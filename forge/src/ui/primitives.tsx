@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { forwardRef, memo, type ComponentProps, type ReactNode } from 'react';
+import { forwardRef, memo, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -131,7 +131,7 @@ export interface ButtonProps extends Omit<PressableProps, 'children' | 'style'> 
   children?: ReactNode;
 }
 
-export const Button = forwardRef<View, ButtonProps>(function Button({ title, icon, iconRight, variant = 'primary', size = 'md', loading, full, disabled, style, onPress, hapticFeedback = true, children, ...rest }, ref) {
+export const Button = forwardRef<ComponentRef<typeof View>, ButtonProps>(function Button({ title, icon, iconRight, variant = 'primary', size = 'md', loading, full, disabled, style, onPress, hapticFeedback = true, children, ...rest }, ref) {
   const { c } = useTheme();
   const h = size === 'sm' ? 36 : size === 'lg' ? touch.large + 4 : touch.min + 2;
   const bg = { primary: c.accent, secondary: c.surface2, ghost: 'transparent', danger: c.danger, tonal: c.accentDim }[variant];

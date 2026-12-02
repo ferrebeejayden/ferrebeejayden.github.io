@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { haptic } from '@/services/haptics';
+import { useWorkout } from '@/state/workout';
 
 import { Icon, IconButton, Row, Text, type IconName } from './primitives';
 import { useTheme } from './theme';
@@ -35,7 +36,8 @@ export interface ScreenProps {
 export function Screen({ title, subtitle, overline, back, close, right, children, scroll = true, tabBar, footer, contentStyle, refreshing, onRefresh, scrollProps, largeTitle = true }: ScreenProps) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const bottomPad = (tabBar ? TAB_BAR_HEIGHT + space.lg : space.xl) + insets.bottom;
+  const workoutActive = useWorkout((s) => !!s.draft);
+  const bottomPad = (tabBar ? TAB_BAR_HEIGHT + space.lg + (workoutActive ? 64 : 0) : space.xl) + insets.bottom;
   const header = (title || back || close || right) && (
     <ScreenHeader title={title} subtitle={subtitle} overline={overline} back={back} close={close} right={right} large={largeTitle} />
   );

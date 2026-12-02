@@ -1,0 +1,85 @@
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { bootstrap } from '@/db/bootstrap';
+import { hasDb } from '@/db/driver';
+import { RestWatcher } from '@/features/workout/RestWatcher';
+import { usePrefs } from '@/hooks/usePrefs';
+import { setHapticsEnabled } from '@/services/haptics';
+import { configureNotifications } from '@/services/notifications';
+import { DialogHost, ToastHost } from '@/ui/inputs';
+import { Text } from '@/ui/primitives';
+import { ThemeProvider, useTheme } from '@/ui/theme';
+
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+
+export default function RootLayout() {
+  const [ready, setReady] = useState(hasDb());
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    bootstrap()
+      .then(() => setReady(true))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => void SplashScreen.hideAsync().catch(() => {}));
+  }, []);
+
+  if (error)
+    return (
+      <View style={{ flex: 1, backgroundColor: '#0C0D0F', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+        <Text variant="h2">Couldn’t open your data</Text>
+        <Text tone="muted" center style={{ marginTop: 8 }}>
+          {error}
+        </Text>
+      </View>
+    );
+  if (!ready)
+    return (
+      <View style={{ flex: 1, backgroundColor: '#0C0D0F', alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color="#C6F432" />
+      </View>
+    );
+  return <AppShell />;
+}
+
+function AppShell() {
+  const prefs = usePrefs();
+  useEffect(() => {
+    void configureNotifications();
+  }, []);
+  useEffect(() => setHapticsEnabled(prefs.haptics), [prefs.haptics]);
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <ThemeProvider pref={prefs.theme} accent={prefs.accent} textScale={prefs.text_scale} reduceMotion={prefs.reduce_motion}>
+          <Navigator />
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+function Navigator() {
+  const { c, dark } = useTheme();
+  return (
+    <>
+      <StatusBar style={dark ? 'light' : 'dark'} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: 'default' }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="onboarding" options={{ gestureEnabled: false, animation: 'fade' }} />
+        <Stack.Screen name="workout/index" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+        <Stack.Screen name="workout/summary" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+        <Stack.Screen name="exercises/pick" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="assistant" options={{ presentation: 'modal' }} />
+      </Stack>
+      <RestWatcher />
+      <DialogHost />
+      <ToastHost />
+    </>
+  );
+}

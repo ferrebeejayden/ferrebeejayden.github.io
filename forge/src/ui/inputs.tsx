@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, Switch as RNSwitch, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -17,7 +17,7 @@ export interface FieldProps extends TextInputProps {
   containerStyle?: StyleProp<ViewStyle>;
 }
 
-export const TextField = forwardRef<TextInput, FieldProps>(function TextField({ label, hint, error, suffix, icon, containerStyle, style, multiline, ...rest }, ref) {
+export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(function TextField({ label, hint, error, suffix, icon, containerStyle, style, multiline, ...rest }, ref) {
   const { c, textScale } = useTheme();
   const [focus, setFocus] = useState(false);
   return (
