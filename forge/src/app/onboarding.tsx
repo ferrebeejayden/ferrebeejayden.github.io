@@ -13,25 +13,12 @@ import { logMeasurement } from '@/db/repos/body';
 import { listGyms, saveGym } from '@/db/repos/gyms';
 import { getProfile, setGoal, updatePreferences, updateProfile, type Profile } from '@/db/repos/settings';
 import { applyPlan, computePlan } from '@/features/nutrition/plan';
+import { ALLERGENS, DIETS, EQUIPMENT_ACCESS } from '@/features/profile/options';
 import { NumberField, OptionList, Segmented, TextField } from '@/ui/inputs';
 import { Screen } from '@/ui/layout';
 import { Button, Card, Chip, Icon, ProgressBar, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
-
-const EQUIPMENT_ACCESS = [
-  { value: 'commercial_gym', label: 'Commercial gym' },
-  { value: 'home_gym', label: 'Home gym (rack & barbell)' },
-  { value: 'dumbbells', label: 'Dumbbells' },
-  { value: 'machines', label: 'Machines & cables' },
-  { value: 'kettlebells', label: 'Kettlebells' },
-  { value: 'bands', label: 'Resistance bands' },
-  { value: 'bodyweight', label: 'Bodyweight only' },
-  { value: 'cardio', label: 'Cardio equipment' },
-];
-
-const DIETS = ['No preference', 'Vegetarian', 'Vegan', 'Pescatarian', 'Keto / low carb', 'Halal', 'Kosher', 'Dairy-free', 'Gluten-free'];
-const ALLERGENS = ['Peanuts', 'Tree nuts', 'Milk', 'Eggs', 'Wheat', 'Soy', 'Fish', 'Shellfish', 'Sesame'];
 
 interface Form {
   name: string;

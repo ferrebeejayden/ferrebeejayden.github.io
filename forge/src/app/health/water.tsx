@@ -1,0 +1,121 @@
+import { useState } from 'react';
+import { View } from 'react-native';
+
+import { addDays, formatClock, range, today, weekday, WEEKDAY_LETTER, type DayKey } from '@/core/dates';
+import { BEVERAGE_LABELS, BEVERAGES, type Beverage } from '@/core/health/hydration';
+import { formatFluid, fromMl, toMl } from '@/core/units';
+import { deleteWater, electrolyteTotals, waterTotals } from '@/db/repos/health';
+import { addWater, useWater, WaterQuickAdd } from '@/features/health/WaterQuickAdd';
+import { DayStepper, Note } from '@/features/health/ui';
+import { useLive } from '@/hooks/useLive';
+import { usePrefs } from '@/hooks/usePrefs';
+import { BarChart } from '@/ui/charts';
+import { confirm, NumberField, SwitchRow } from '@/ui/inputs';
+import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
+import { Button, Card, Chip, Row, Text } from '@/ui/primitives';
+import { space, touch } from '@/ui/tokens';
+
+export default function WaterScreen() {
+  const prefs = usePrefs();
+  const u = prefs.unit_fluid;
+  const t = today();
+  const [date, setDate] = useState<DayKey>(t);
+  const [amount, setAmount] = useState<number | null>(null);
+  const [beverage, setBeverage] = useState<Beverage>('water');
+  const [electro, setElectro] = useState(false);
+  const [na, setNa] = useState<number | null>(null);
+  const [k, setK] = useState<number | null>(null);
+  const [mg, setMg] = useState<number | null>(null);
+  const { logs } = useWater(date);
+  const lytes = useLive(() => electrolyteTotals(date), [date], ['hydration_logs']);
+  const week = useLive(
+    () => {
+      const tot = waterTotals(addDays(date, -6), date);
+      return range(addDays(date, -6), date).map((d) => ({ label: WEEKDAY_LETTER[weekday(d)], value: fromMl(tot.get(d) ?? 0, u) }));
+    },
+    [date, u],
+    ['hydration_logs'],
+  );
+
+  const add = () => {
+    if (amount == null) return;
+    const id = addWater({ amountMl: toMl(amount, u), beverage, date, sodiumMg: electro ? na : null, potassiumMg: electro ? k : null, magnesiumMg: electro ? mg : null }, u);
+    if (id) setAmount(null);
+  };
+  const remove = async (id: string, label: string) => {
+    if (await confirm({ title: `Remove ${label}?`, confirm: 'Remove', destructive: true })) deleteWater(id);
+  };
+  const anyLytes = lytes.sodium + lytes.potassium + lytes.magnesium > 0;
+
+  return (
+    <Screen title="Water" back>
+      <DayStepper date={date} onChange={setDate} />
+      <WaterQuickAdd date={date} />
+
+      <Section title="Custom amount">
+        <Card style={{ gap: space.md }}>
+          <NumberField label="Amount" value={amount} onChangeValue={setAmount} decimals={0} suffix={u} keyboardType="number-pad" placeholder={u === 'ml' ? '330' : '12'} />
+          <View style={{ gap: 6 }}>
+            <Text variant="smallStrong" tone="muted">
+              Drink
+            </Text>
+            <Row gap={6} wrap>
+              {BEVERAGES.map((b) => (
+                <Chip key={b} label={BEVERAGE_LABELS[b]} selected={beverage === b} onPress={() => setBeverage(b)} style={{ minHeight: touch.min }} />
+              ))}
+            </Row>
+          </View>
+          <View style={{ marginHorizontal: -space.lg }}>
+            <SwitchRow label="Add electrolytes" hint="From the label, in mg" value={electro} onChange={setElectro} icon="flash-outline" />
+          </View>
+          {electro && (
+            <Row gap={space.sm} align="flex-start">
+              <NumberField containerStyle={{ flex: 1 }} label="Sodium" value={na} onChangeValue={setNa} decimals={0} suffix="mg" keyboardType="number-pad" />
+              <NumberField containerStyle={{ flex: 1 }} label="Potassium" value={k} onChangeValue={setK} decimals={0} suffix="mg" keyboardType="number-pad" />
+              <NumberField containerStyle={{ flex: 1 }} label="Magnesium" value={mg} onChangeValue={setMg} decimals={0} suffix="mg" keyboardType="number-pad" />
+            </Row>
+          )}
+          <Button title={amount ? `Add ${formatFluid(toMl(amount, u), u)}` : 'Add'} icon="add" disabled={!amount} onPress={add} />
+        </Card>
+      </Section>
+
+      <Section title="Logged" hint={anyLytes ? `Electrolytes: ${lytes.sodium} mg sodium · ${lytes.potassium} mg potassium · ${lytes.magnesium} mg magnesium` : undefined}>
+        {logs.length ? (
+          <Group>
+            {logs.map((l) => {
+              const label = `${formatFluid(l.amount_ml, u)} ${BEVERAGE_LABELS[l.beverage as Beverage]?.toLowerCase() ?? l.beverage}`;
+              return (
+                <ListRow
+                  key={l.id}
+                  title={formatFluid(l.amount_ml, u)}
+                  subtitle={[BEVERAGE_LABELS[l.beverage as Beverage] ?? l.beverage, l.sodium_mg || l.potassium_mg || l.magnesium_mg ? 'electrolytes' : null].filter(Boolean).join(' · ')}
+                  value={formatClock(l.logged_at)}
+                  right={
+                    <Text variant="caption" tone="faint">
+                      Remove
+                    </Text>
+                  }
+                  chevron={false}
+                  accessibilityLabel={`${label} at ${formatClock(l.logged_at)}. Double tap to remove.`}
+                  onPress={() => remove(l.id, label)}
+                />
+              );
+            })}
+          </Group>
+        ) : (
+          <EmptyState icon="water-outline" title="Nothing logged" message="Use the quick-add buttons or enter a custom amount." />
+        )}
+      </Section>
+
+      <Section title="Last 7 days">
+        <Card style={{ gap: space.sm }}>
+          <BarChart bars={week} goal={fromMl(prefs.water_goal_ml, u)} formatValue={(v) => (u === 'ml' ? `${(v / 1000).toFixed(1)}L` : `${Math.round(v)}`)} />
+          <Text variant="caption" tone="faint" tabular>
+            Line = daily goal ({formatFluid(prefs.water_goal_ml, u)})
+          </Text>
+        </Card>
+      </Section>
+      <Note>Every drink you log counts toward your total. Needs vary with heat, activity and body size.</Note>
+    </Screen>
+  );
+}

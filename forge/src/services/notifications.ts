@@ -126,3 +126,26 @@ export async function cancelByPrefix(prefix: string): Promise<void> {
     // ignore
   }
 }
+
+/** One-shot reminder at an exact time (skipped if in the past). */
+export async function scheduleAt(key: string, atMs: number, title: string, body: string): Promise<string | null> {
+  if (isWeb || atMs <= Date.now()) return null;
+  try {
+    return await Notifications.scheduleNotificationAsync({
+      identifier: key,
+      content: { title, body },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(atMs), channelId: 'reminders' },
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function hasPermission(): Promise<boolean> {
+  if (isWeb) return false;
+  try {
+    return (await Notifications.getPermissionsAsync()).granted;
+  } catch {
+    return false;
+  }
+}

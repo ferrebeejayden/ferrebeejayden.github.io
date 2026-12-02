@@ -1,5 +1,7 @@
+import { formatDuration } from '@/core/dates';
+import type { PrKind } from '@/core/training/prs';
 import type { TrackingMetric } from '@/core/types';
-import { fromKg, fromM, toKg, toM, trimNumber, type DistanceUnit, type WeightUnit } from '@/core/units';
+import { formatDistance, fromKg, fromM, toKg, toM, trimNumber, type DistanceUnit, type WeightUnit } from '@/core/units';
 
 export type Field = 'weight' | 'reps' | 'time' | 'distance';
 
@@ -59,5 +61,21 @@ export function prevText(s: { weightKg: number | null; reps: number | null; dura
       return `${showDistance(s.distanceM, du)} ${du} · ${formatTimeInput(s.durationSec ?? 0)}`;
     case 'weight_distance':
       return `${showWeight(s.weightKg, u)} · ${showDistance(s.distanceM, du)}`;
+  }
+}
+
+/** Display text for a personal record value (weights stored in kg, distance in m, duration in s). */
+export function prValueText(r: { kind: PrKind; value: number; reps: number | null; weight_kg: number | null }, u: WeightUnit, du: DistanceUnit = u === 'lb' ? 'mi' : 'km'): string {
+  const w = (kg: number) => `${trimNumber(fromKg(kg, u), 1)} ${u}`;
+  switch (r.kind) {
+    case 'reps':
+    case 'reps_at_weight':
+      return `${r.reps ?? r.value} reps${r.weight_kg ? ` @ ${w(r.weight_kg)}` : ''}`;
+    case 'duration':
+      return formatDuration(Math.round(r.value));
+    case 'distance':
+      return formatDistance(r.value, du);
+    default:
+      return w(r.value);
   }
 }

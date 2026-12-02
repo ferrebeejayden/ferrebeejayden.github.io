@@ -4,10 +4,11 @@ import { View } from 'react-native';
 
 import { addDays, addMonths, dayKey, daysInMonth, formatDay, formatMinutes, relativeDay, startOfMonth, startOfWeek, today, type DayKey } from '@/core/dates';
 import { weeklyStreaks } from '@/core/training/stats';
-import { activeProgram, calendarRange, deleteScheduled, listPrograms, moveScheduled, planFor, programPosition, scheduleWorkout, skipScheduled, type CalendarDay } from '@/db/repos/programs';
+import { activeProgram, calendarRange, deleteScheduled, listPrograms, moveScheduled, programPosition, scheduleWorkout, skipScheduled, type CalendarDay } from '@/db/repos/programs';
 import { allWorkoutDates } from '@/db/repos/sessions';
 import { listTemplates } from '@/db/repos/templates';
 import { MonthCalendar, STATUS_LABEL } from '@/features/training/MonthCalendar';
+import { TodayWorkoutCard } from '@/features/training/TodayWorkoutCard';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { startEmptyFlow, startTemplateFlow } from '@/features/workout/start';
@@ -31,19 +32,16 @@ export default function Training() {
   const gridFrom = startOfWeek(month, prefs.week_start);
   const gridTo = addDays(month, daysInMonth(month) + 7);
   const days = useLive(() => new Map(calendarRange(gridFrom, gridTo).map((d) => [d.date, d])), [gridFrom, gridTo], TABLES);
-  const plan = useLive(() => planFor(t), [t], TABLES);
   const program = useLive(activeProgram, [], TABLES);
   const programs = useLive(listPrograms, [], TABLES);
   const templates = useLive(listTemplates, [], TABLES);
   const dates = useLive(allWorkoutDates, [], ['workout_sessions']);
-  const draft = useWorkout((s) => s.draft);
 
   const weekFrom = startOfWeek(t, prefs.week_start);
   const week = useLive(() => calendarRange(weekFrom, addDays(weekFrom, 6)), [weekFrom], TABLES);
   const weekDone = week.filter((d) => d.status === 'completed' || d.status === 'unplanned_workout').length;
   const weekPlanned = week.filter((d) => d.scheduled.some((s) => s.kind === 'workout')).length || profile.training_days.length;
   const streak = useMemo(() => weeklyStreaks(dates, t, prefs.week_start, () => Math.max(1, Math.min(weekPlanned, 3))), [dates, t, prefs.week_start, weekPlanned]);
-  const pos = program ? programPosition(program, t) : null;
 
   return (
     <Screen
@@ -57,57 +55,7 @@ export default function Training() {
         </>
       }
     >
-      {/* Today */}
-      <Card>
-        <Stack gap={space.sm}>
-          <Text variant="overline" tone="muted">
-            Today · {formatDay(t, 'long')}
-          </Text>
-          {draft ? (
-            <>
-              <Text variant="h1">{draft.name}</Text>
-              <Text tone="muted" variant="small">
-                In progress
-              </Text>
-              <Button title="Resume workout" icon="play" onPress={() => router.push('/workout')} />
-            </>
-          ) : plan?.kind === 'workout' && plan.status === 'planned' && plan.template_id ? (
-            <>
-              <Row gap={space.xs}>
-                <Text variant="h1" style={{ flex: 1 }}>
-                  {plan.template_name ?? plan.title ?? 'Workout'}
-                </Text>
-                {!!plan.is_deload && <Badge label="Deload" tone="info" />}
-              </Row>
-              {program && pos && (
-                <Text variant="small" tone="muted">
-                  {program.name} · Week {pos.week} of {program.lengthWeeks}
-                </Text>
-              )}
-              <Row gap={space.sm}>
-                <Button title="Start workout" icon="play" onPress={() => startTemplateFlow(plan.template_id!, { scheduledId: plan.id, programId: plan.program_id, deload: !!plan.is_deload })} style={{ flex: 1 }} />
-                <Button title="Preview" variant="secondary" onPress={() => router.push({ pathname: '/templates/[id]', params: { id: plan.template_id! } })} />
-              </Row>
-            </>
-          ) : plan?.kind === 'rest' ? (
-            <>
-              <Text variant="h1">Rest day</Text>
-              <Text variant="small" tone="muted">
-                Recovery is part of the plan. Light walking or mobility is a great option.
-              </Text>
-              <Button title="Train anyway" variant="secondary" onPress={startEmptyFlow} />
-            </>
-          ) : (
-            <>
-              <Text variant="h1">{plan?.status === 'completed' ? 'Done for today 💪' : 'Ready when you are'}</Text>
-              <Row gap={space.sm}>
-                <Button title="Empty workout" icon="add" onPress={startEmptyFlow} style={{ flex: 1 }} />
-                {templates[0] && <Button title={templates[0].name} variant="secondary" onPress={() => startTemplateFlow(templates[0].id)} style={{ flex: 1 }} />}
-              </Row>
-            </>
-          )}
-        </Stack>
-      </Card>
+      <TodayWorkoutCard />
 
       {/* Consistency */}
       <Row gap={space.sm}>

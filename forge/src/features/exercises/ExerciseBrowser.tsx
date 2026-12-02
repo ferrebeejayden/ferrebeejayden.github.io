@@ -21,15 +21,17 @@ export interface ExerciseBrowserProps {
   replacing?: string | null;
   header?: React.ReactNode;
   footerPad?: number;
+  /** Pre-select a muscle filter (e.g. tapped on a muscle map). */
+  initialMuscle?: MuscleId | null;
 }
 
 const GROUPS = Object.keys(MUSCLE_GROUPS) as (keyof typeof MUSCLE_GROUPS)[];
 
-export function ExerciseBrowser({ selectable, multi, selected = [], onToggle, onOpen, replacing, header, footerPad = 120 }: ExerciseBrowserProps) {
+export function ExerciseBrowser({ selectable, multi, selected = [], onToggle, onOpen, replacing, header, footerPad = 120, initialMuscle }: ExerciseBrowserProps) {
   const { c } = useTheme();
   const [query, setQuery] = useState('');
-  const [group, setGroup] = useState<keyof typeof MUSCLE_GROUPS | null>(null);
-  const [muscle, setMuscle] = useState<MuscleId | null>(null);
+  const [group, setGroup] = useState<keyof typeof MUSCLE_GROUPS | null>(() => (initialMuscle ? ((Object.keys(MUSCLE_GROUPS) as (keyof typeof MUSCLE_GROUPS)[]).find((g) => (MUSCLE_GROUPS[g] as readonly MuscleId[]).includes(initialMuscle)) ?? null) : null));
+  const [muscle, setMuscle] = useState<MuscleId | null>(initialMuscle ?? null);
   const [equipment, setEquipment] = useState<EquipmentType[]>([]);
   const [scope, setScope] = useState<'all' | 'favorites' | 'custom'>('all');
   const [sort, setSort] = useState<NonNullable<ExerciseFilter['sort']>>('relevance');

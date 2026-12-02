@@ -1,6 +1,9 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
+import { usePrefs } from '@/hooks/usePrefs';
+import { aiAvailable } from '@/services/ai/client';
 import { haptic } from '@/services/haptics';
 import { useWorkout } from '@/state/workout';
 import { Chip, Icon, Row, Text } from '@/ui/primitives';
@@ -18,6 +21,7 @@ export function QuickLogBar() {
   const [text, setText] = useState('');
   const [res, setRes] = useState<QuickLogResult | null>(null);
   const [open, setOpen] = useState(false);
+  const aiOn = usePrefs().ai_enabled && aiAvailable();
 
   const submit = (t = text) => {
     if (!t.trim()) return;
@@ -29,7 +33,12 @@ export function QuickLogBar() {
 
   if (!open)
     return (
-      <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Log sets by typing or voice" style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 44, borderRadius: radius.pill, backgroundColor: c.surface, paddingHorizontal: space.md }}>
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Log sets by typing or voice"
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, height: 44, borderRadius: radius.pill, backgroundColor: c.surface, paddingHorizontal: space.md }}
+      >
         <Icon name="chatbubble-ellipses-outline" size={18} color={c.accent} />
         <Text variant="small" tone="muted">
           Log by voice or text — “60 for 11”, “Got 7”
@@ -58,6 +67,7 @@ export function QuickLogBar() {
               ))}
             </Row>
           ) : null}
+          {!res.ok && aiOn && text.trim() ? <Chip icon="sparkles-outline" label="Ask the assistant" onPress={() => router.push({ pathname: '/assistant', params: { text: text.trim(), task: 'log' } })} /> : null}
         </View>
       )}
       <Row gap={space.xs}>
@@ -73,7 +83,12 @@ export function QuickLogBar() {
           accessibilityLabel="Describe your set"
           style={{ flex: 1, height: 44, borderRadius: radius.pill, backgroundColor: c.surface, color: c.text, paddingHorizontal: space.md, fontSize: 15 }}
         />
-        <Pressable onPress={() => submit()} accessibilityRole="button" accessibilityLabel="Log it" style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}>
+        <Pressable
+          onPress={() => submit()}
+          accessibilityRole="button"
+          accessibilityLabel="Log it"
+          style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}
+        >
           <Icon name="arrow-up" size={20} color={c.onAccent} />
         </Pressable>
         <Pressable onPress={() => (setOpen(false), setRes(null))} accessibilityRole="button" accessibilityLabel="Close quick log" style={{ width: 36, height: 44, alignItems: 'center', justifyContent: 'center' }}>

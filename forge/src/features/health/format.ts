@@ -1,0 +1,46 @@
+/** Display helpers for health values in the user's units. */
+import { formatDay, formatMinutes, MONTHS_SHORT, parseDay, type DayKey } from '@/core/dates';
+import { PACE_ACTIVITIES } from '@/core/health/cardio';
+import { displayWeight, formatDistance, fromM, trimNumber, type DistanceUnit, type WeightUnit } from '@/core/units';
+
+export const formatSteps = (n: number | null | undefined) => (n == null ? '—' : Math.round(n).toLocaleString());
+export const formatSleep = (min: number | null | undefined) => (min == null ? '—' : formatMinutes(min));
+export const formatKg = (kg: number | null | undefined, u: WeightUnit, decimals = 1) => (kg == null ? '—' : `${displayWeight(kg, u, decimals)} ${u}`);
+
+/** Signed change, e.g. "−0.4 kg/wk". */
+export function formatDelta(v: number | null | undefined, unit: string, decimals = 1): string {
+  if (v == null || !Number.isFinite(v)) return '—';
+  const r = Number(v.toFixed(decimals));
+  if (r === 0) return `±0 ${unit}`;
+  return `${r > 0 ? '+' : '−'}${trimNumber(Math.abs(r), decimals)} ${unit}`;
+}
+
+/** "5:24 /km" pace from metres and seconds. */
+export function formatPace(distanceM: number | null | undefined, durationSec: number, u: DistanceUnit): string | null {
+  if (!distanceM || !durationSec) return null;
+  const secPer = durationSec / fromM(distanceM, u);
+  if (!Number.isFinite(secPer) || secPer > 3600) return null;
+  const m = Math.floor(secPer / 60);
+  const s = Math.round(secPer % 60);
+  return `${s === 60 ? m + 1 : m}:${String(s === 60 ? 0 : s).padStart(2, '0')} /${u}`;
+}
+
+export function formatSpeed(kmh: number | null | undefined, u: DistanceUnit): string | null {
+  if (!kmh) return null;
+  return u === 'km' ? `${trimNumber(kmh, 1)} km/h` : `${trimNumber(kmh / 1.609344, 1)} mph`;
+}
+
+/** Pace for running/walking-type activities, speed otherwise. */
+export function paceOrSpeed(activity: string, distanceM: number | null, durationSec: number, kmh: number | null, u: DistanceUnit): string | null {
+  return PACE_ACTIVITIES.has(activity) ? formatPace(distanceM, durationSec, u) : formatSpeed(kmh, u);
+}
+
+export const formatDist = (m: number | null | undefined, u: DistanceUnit) => (m ? formatDistance(m, u, 2) : null);
+
+/** "Dec 2" for chart axes. */
+export function shortDate(key: DayKey): string {
+  const d = parseDay(key);
+  return `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
+}
+
+export const longDate = (key: DayKey) => formatDay(key, 'long');

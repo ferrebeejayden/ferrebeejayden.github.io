@@ -24,7 +24,10 @@ export const MEASUREMENT_LABELS: Record<MeasurementKind, string> = {
 };
 
 /** Circumferences are stored in cm, weight in kg, body fat in %. */
-export const MEASUREMENT_UNIT: Record<MeasurementKind, 'kg' | '%' | 'cm'> = Object.fromEntries(MEASUREMENT_KINDS.map((k) => [k, k === 'weight' ? 'kg' : k === 'body_fat' ? '%' : 'cm'])) as Record<MeasurementKind, 'kg' | '%' | 'cm'>;
+export const MEASUREMENT_UNIT: Record<MeasurementKind, 'kg' | '%' | 'cm'> = Object.fromEntries(MEASUREMENT_KINDS.map((k) => [k, k === 'weight' ? 'kg' : k === 'body_fat' ? '%' : 'cm'])) as Record<
+  MeasurementKind,
+  'kg' | '%' | 'cm'
+>;
 
 /** Circumference sites (everything except weight and body fat). */
 export const CIRCUMFERENCE_KINDS = MEASUREMENT_KINDS.filter((k) => k !== 'weight' && k !== 'body_fat') as Exclude<MeasurementKind, 'weight' | 'body_fat'>[];
@@ -48,9 +51,28 @@ export interface Measurement {
   notes: string | null;
 }
 
+/** Plausible ranges (canonical units) — catches unit mix-ups like entering lb as kg twice. */
+export const MEASUREMENT_RANGE: Record<'kg' | '%' | 'cm', [number, number]> = { kg: [20, 400], '%': [2, 75], cm: [5, 250] };
+
+export function validateMeasurement(kind: MeasurementKind, value: number | null | undefined): string | null {
+  if (value == null || !Number.isFinite(value)) return 'Enter a number.';
+  const [lo, hi] = MEASUREMENT_RANGE[MEASUREMENT_UNIT[kind]];
+  return value < lo || value > hi ? `${MEASUREMENT_LABELS[kind]} looks out of range — check the unit.` : null;
+}
+
 export function logMeasurement(m: { kind: MeasurementKind; value: number; at?: number; side?: Measurement['side']; method?: string | null; source?: string; sourceId?: string | null; notes?: string | null }): string {
   const at = m.at ?? Date.now();
-  return insert('body_measurements', { date: dayKey(at), measured_at: at, kind: m.kind, value: m.value, side: m.side ?? 'both', method: m.method ?? null, source: m.source ?? 'manual', source_id: m.sourceId ?? null, notes: m.notes ?? null });
+  return insert('body_measurements', {
+    date: dayKey(at),
+    measured_at: at,
+    kind: m.kind,
+    value: m.value,
+    side: m.side ?? 'both',
+    method: m.method ?? null,
+    source: m.source ?? 'manual',
+    source_id: m.sourceId ?? null,
+    notes: m.notes ?? null,
+  });
 }
 
 export function updateMeasurement(id: string, patch: Partial<Pick<Measurement, 'value' | 'notes' | 'measured_at' | 'method' | 'side'>>): void {
@@ -66,14 +88,23 @@ export function getMeasurement(id: string): Measurement | null {
 }
 
 export function listMeasurements(kind: MeasurementKind, opts: { from?: DayKey; to?: DayKey; limit?: number; side?: Measurement['side'] } = {}): Measurement[] {
-  return db().all<Measurement>(
-    `SELECT * FROM body_measurements WHERE kind = ? AND ${ALIVE} AND date >= ? AND date <= ? ${opts.side ? 'AND side = ?' : ''} ORDER BY measured_at DESC LIMIT ?`,
-    [kind, opts.from ?? '0000-00-00', opts.to ?? '9999-12-31', ...(opts.side ? [opts.side] : []), opts.limit ?? 10000],
-  );
+  return db().all<Measurement>(`SELECT * FROM body_measurements WHERE kind = ? AND ${ALIVE} AND date >= ? AND date <= ? ${opts.side ? 'AND side = ?' : ''} ORDER BY measured_at DESC LIMIT ?`, [
+    kind,
+    opts.from ?? '0000-00-00',
+    opts.to ?? '9999-12-31',
+    ...(opts.side ? [opts.side] : []),
+    opts.limit ?? 10000,
+  ]);
 }
 
 export function latestMeasurement(kind: MeasurementKind, onOrBefore?: DayKey, side?: Measurement['side']): Measurement | null {
-  return db().get<Measurement>(`SELECT * FROM body_measurements WHERE kind = ? AND ${ALIVE} AND date <= ? ${side ? 'AND side = ?' : ''} ORDER BY measured_at DESC LIMIT 1`, [kind, onOrBefore ?? '9999-12-31', ...(side ? [side] : [])]) ?? null;
+  return (
+    db().get<Measurement>(`SELECT * FROM body_measurements WHERE kind = ? AND ${ALIVE} AND date <= ? ${side ? 'AND side = ?' : ''} ORDER BY measured_at DESC LIMIT 1`, [
+      kind,
+      onOrBefore ?? '9999-12-31',
+      ...(side ? [side] : []),
+    ]) ?? null
+  );
 }
 
 export const latestWeightKg = (onOrBefore?: DayKey) => latestMeasurement('weight', onOrBefore)?.value ?? null;
@@ -115,10 +146,7 @@ export function latestByKind(): LatestMeasurement[] {
 
 /** All circumference readings on a day, grouped (for a "measurement session" view). */
 export function measurementDays(limit = 60): { date: DayKey; count: number }[] {
-  return db().all<{ date: DayKey; count: number }>(
-    `SELECT date, COUNT(*) AS count FROM body_measurements WHERE ${ALIVE} AND kind NOT IN ('weight','body_fat') GROUP BY date ORDER BY date DESC LIMIT ?`,
-    [limit],
-  );
+  return db().all<{ date: DayKey; count: number }>(`SELECT date, COUNT(*) AS count FROM body_measurements WHERE ${ALIVE} AND kind NOT IN ('weight','body_fat') GROUP BY date ORDER BY date DESC LIMIT ?`, [limit]);
 }
 
 export function measurementsOn(date: DayKey): Measurement[] {
@@ -154,5 +182,7 @@ export function listPhotos(pose?: ProgressPhoto['pose']): ProgressPhoto[] {
 }
 /** Days that have at least one photo, newest first. */
 export function photoDates(): DayKey[] {
-  return db().all<{ date: DayKey }>(`SELECT DISTINCT date FROM progress_photos WHERE ${ALIVE} ORDER BY date DESC`).map((r) => r.date);
+  return db()
+    .all<{ date: DayKey }>(`SELECT DISTINCT date FROM progress_photos WHERE ${ALIVE} ORDER BY date DESC`)
+    .map((r) => r.date);
 }

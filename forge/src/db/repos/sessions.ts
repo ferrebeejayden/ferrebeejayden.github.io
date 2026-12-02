@@ -1,4 +1,4 @@
-import { dayKey } from '@/core/dates';
+import { addDays, dayKey, endOfDayMs, startOfDayMs, startOfWeek } from '@/core/dates';
 import { uuid } from '@/core/ids';
 import { e1rm } from '@/core/training/e1rm';
 import { effectiveLoadKg, resolvedRir, summarizeSets, type SetLike } from '@/core/training/load';
@@ -560,4 +560,29 @@ export function totalsForRange(fromMs: number, toMs: number): { volumeKg: number
     reps += v.reps;
   }
   return { volumeKg, sets, hardSets, reps };
+}
+
+/** Exercises logged most often since `fromMs` (for progress charts and plateau checks). */
+export function frequentExercises(fromMs: number, limit = 8): { exercise_id: string; name: string; sessions: number; metric: string }[] {
+  return db().all(
+    `SELECT l.exercise_id, COALESCE(e.name, MAX(l.exercise_name)) AS name, COUNT(DISTINCT l.session_id) AS sessions, COALESCE(e.metric, 'weight_reps') AS metric
+     FROM exercise_logs l LEFT JOIN exercises e ON e.id = l.exercise_id
+     WHERE l.${ALIVE} AND l.performed_at >= ? GROUP BY l.exercise_id ORDER BY sessions DESC, MAX(l.performed_at) DESC LIMIT ?`,
+    [fromMs, limit],
+  );
+}
+
+/** Per-week totals (oldest first) for `weeks` weeks ending with the week containing `endKey`. */
+export function weeklyTotals(endKey: string, weeks: number, weekStart = 0): { week: string; workouts: number; volumeKg: number; hardSets: number; seconds: number }[] {
+  const last = startOfWeek(endKey, weekStart);
+  const out = [];
+  for (let i = weeks - 1; i >= 0; i--) {
+    const wk = addDays(last, -7 * i);
+    const from = startOfDayMs(wk);
+    const to = endOfDayMs(addDays(wk, 6));
+    const t = totalsForRange(from, to);
+    const s = sessionsForRange(from, to);
+    out.push({ week: wk, workouts: s.length, volumeKg: t.volumeKg, hardSets: t.hardSets, seconds: s.reduce((a, r) => a + (r.duration_sec ?? 0), 0) });
+  }
+  return out;
 }

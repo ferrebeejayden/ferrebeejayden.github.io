@@ -1,0 +1,438 @@
+/** Shared nutrition UI: day summary ring, macro bars, meal cards, entry/food rows, nutrient panel. */
+import type { ReactNode } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
+
+import { addDays, formatDay, relativeDay, today, type DayKey } from '@/core/dates';
+import { defaultPortion, formatKcal, formatMacro, gramsFor, macroEnergySplit, quantityLabel, scaleNutrients } from '@/core/nutrition/servings';
+import type { Nutrients } from '@/core/types';
+import { FOOD_SOURCE_LABELS, type Food, type FoodEntry, type MealSlot } from '@/db/repos/nutrition';
+import { Ring } from '@/ui/charts';
+import { Badge, Card, Chip, Icon, IconButton, ProgressBar, Row, Stack, Text, type IconName } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
+import { radius, space } from '@/ui/tokens';
+
+export interface MacroTarget {
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+}
+
+type MacroKey = 'protein' | 'carbs' | 'fat' | 'fiber';
+
+export const MACROS: { key: MacroKey; label: string; short: string }[] = [
+  { key: 'protein', label: 'Protein', short: 'P' },
+  { key: 'carbs', label: 'Carbs', short: 'C' },
+  { key: 'fat', label: 'Fat', short: 'F' },
+  { key: 'fiber', label: 'Fiber', short: 'Fib' },
+];
+
+/** "P 32 · C 45 · F 12" — letters carry the meaning, not colour. */
+export function macroLine(n: Pick<Nutrients, 'protein' | 'carbs' | 'fat'>): string {
+  return `P ${formatMacro(n.protein)} · C ${formatMacro(n.carbs)} · F ${formatMacro(n.fat)}`;
+}
+
+export function entryAmount(e: Pick<FoodEntry, 'foodId' | 'quantity' | 'unit'>): string {
+  return e.foodId ? quantityLabel(e.quantity, e.unit) : 'Quick add';
+}
+
+// ───────────────────────── Date switcher ─────────────────────────
+
+export function DateSwitcher({ date, onChange }: { date: DayKey; onChange: (d: DayKey) => void }) {
+  const { c } = useTheme();
+  const t = today();
+  const rel = relativeDay(date, t);
+  const long = formatDay(date, 'long');
+  return (
+    <Row justify="space-between" style={{ backgroundColor: c.surface, borderRadius: radius.lg, paddingHorizontal: space.xs, minHeight: 52 }}>
+      <IconButton name="chevron-back" label="Previous day" onPress={() => onChange(addDays(date, -1))} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${long}${date === t ? '' : '. Double tap to go to today'}`}
+        onPress={() => onChange(t)}
+        style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44 }}
+      >
+        <Text variant="bodyStrong" numberOfLines={1}>
+          {rel}
+        </Text>
+        {rel !== long && rel !== formatDay(date) && (
+          <Text variant="caption" tone="muted" numberOfLines={1}>
+            {long}
+          </Text>
+        )}
+      </Pressable>
+      <IconButton name="chevron-forward" label="Next day" onPress={() => onChange(addDays(date, 1))} />
+    </Row>
+  );
+}
+
+// ───────────────────────── Day summary ─────────────────────────
+
+export function MacroBar({ label, value, target, color, unit = 'g' }: { label: string; value: number; target?: number | null; color: string; unit?: string }) {
+  const has = target != null && target > 0;
+  const over = has && value > target * 1.1;
+  return (
+    <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
+      <Row justify="space-between" gap={space.xs}>
+        <Text variant="smallStrong" numberOfLines={1}>
+          {label}
+        </Text>
+        <Text variant="caption" tone={over ? 'warning' : 'muted'} tabular numberOfLines={1}>
+          {formatMacro(value)}
+          {has ? ` / ${Math.round(target)}` : ''} {unit}
+        </Text>
+      </Row>
+      <ProgressBar value={has ? value / target : 0} color={color} height={6} />
+    </View>
+  );
+}
+
+export function MacroBars({ totals, target }: { totals: Pick<Nutrients, MacroKey>; target: MacroTarget | null }) {
+  const { c } = useTheme();
+  return (
+    <Stack gap={space.md}>
+      <Row gap={space.lg} align="flex-start">
+        <MacroBar label="Protein" value={totals.protein} target={target?.protein} color={c.protein} />
+        <MacroBar label="Carbs" value={totals.carbs} target={target?.carbs} color={c.carbs} />
+      </Row>
+      <Row gap={space.lg} align="flex-start">
+        <MacroBar label="Fat" value={totals.fat} target={target?.fat} color={c.fat} />
+        <MacroBar label="Fiber" value={totals.fiber} target={target?.fiber} color={c.fiber} />
+      </Row>
+    </Stack>
+  );
+}
+
+export function DaySummary({ totals, target, dayType, onPressTarget }: { totals: Nutrients; target: MacroTarget | null; dayType?: 'training' | 'rest' | null; onPressTarget?: () => void }) {
+  const { c } = useTheme();
+  const remaining = target ? target.kcal - totals.kcal : null;
+  const over = remaining != null && remaining < 0;
+  const ringLabel = remaining == null ? 'kcal eaten' : over ? 'kcal over' : 'kcal left';
+  return (
+    <Card>
+      <Stack gap={space.lg}>
+        <Row gap={space.lg}>
+          <Ring
+            value={target ? totals.kcal / target.kcal : 0}
+            size={136}
+            stroke={12}
+            color={over ? c.warning : c.accent}
+            accessibilityLabel={target ? `${formatKcal(totals.kcal)} of ${formatKcal(target.kcal)} kcal eaten, ${formatKcal(Math.abs(remaining!))} ${over ? 'over' : 'left'}` : `${formatKcal(totals.kcal)} kcal eaten`}
+          >
+            <Text variant="metric" tabular numberOfLines={1} adjustsFontSizeToFit style={{ maxWidth: 104 }}>
+              {formatKcal(remaining == null ? totals.kcal : Math.abs(remaining))}
+            </Text>
+            <Text variant="caption" tone={over ? 'warning' : 'muted'}>
+              {ringLabel}
+            </Text>
+          </Ring>
+          <Stack gap={space.md} style={{ flex: 1 }}>
+            <SummaryStat label="Eaten" value={formatKcal(totals.kcal)} />
+            <Pressable onPress={onPressTarget} disabled={!onPressTarget} accessibilityRole={onPressTarget ? 'button' : undefined} accessibilityLabel={target ? `Target ${formatKcal(target.kcal)} kcal. Edit targets` : 'Set targets'} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <SummaryStat label={dayType ? `Target · ${dayType === 'training' ? 'training day' : 'rest day'}` : 'Target'} value={target ? formatKcal(target.kcal) : 'Set'} accent={!target} />
+            </Pressable>
+          </Stack>
+        </Row>
+        <MacroBars totals={totals} target={target} />
+      </Stack>
+    </Card>
+  );
+}
+
+function SummaryStat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+  return (
+    <View>
+      <Text variant="caption" tone="muted" numberOfLines={1}>
+        {label}
+      </Text>
+      <Row gap={4} align="flex-end">
+        <Text variant="h1" tone={accent ? 'accent' : 'default'} tabular numberOfLines={1}>
+          {value}
+        </Text>
+        {!accent && (
+          <Text variant="caption" tone="faint" style={{ marginBottom: 4 }}>
+            kcal
+          </Text>
+        )}
+      </Row>
+    </View>
+  );
+}
+
+// ───────────────────────── Quick actions ─────────────────────────
+
+export function QuickAction({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({ flex: 1, minHeight: 76, borderRadius: radius.lg, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', gap: 6, padding: space.sm, opacity: pressed ? 0.8 : 1 })}
+    >
+      <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.accentDim, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={icon} size={19} color={c.accent} />
+      </View>
+      <Text variant="caption" numberOfLines={2} center>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+// ───────────────────────── Meals & entries ─────────────────────────
+
+export function EntryRow({ entry, onPress, onLongPress }: { entry: FoodEntry; onPress?: () => void; onLongPress?: () => void }) {
+  const { c } = useTheme();
+  const amount = entryAmount(entry);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${entry.name}, ${amount}, ${formatKcal(entry.nutrients.kcal)} kcal${entry.isEstimate ? ', estimate' : ''}`}
+      accessibilityHint="Edit the entry. Long press for more options."
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingVertical: space.sm, paddingHorizontal: space.lg, backgroundColor: pressed ? c.surface2 : 'transparent' })}
+    >
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="body" numberOfLines={1}>
+          {entry.name}
+        </Text>
+        <Text variant="caption" tone="muted" numberOfLines={1} tabular>
+          {amount}
+          {entry.brand ? ` · ${entry.brand}` : ''} · {macroLine(entry.nutrients)}
+        </Text>
+      </View>
+      {entry.isEstimate && <Badge label="Est." tone="warning" />}
+      <Text variant="bodyStrong" tabular style={{ minWidth: 44, textAlign: 'right' }}>
+        {formatKcal(entry.nutrients.kcal)}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function MealCard({ name, entries, totals, onAdd, onMore, onEntryPress, onEntryLongPress }: { name: string; entries: FoodEntry[]; totals: Pick<Nutrients, 'kcal' | 'protein' | 'carbs' | 'fat'>; onAdd: () => void; onMore: () => void; onEntryPress: (e: FoodEntry) => void; onEntryLongPress: (e: FoodEntry) => void }) {
+  const { c } = useTheme();
+  return (
+    <Card padded={false} style={{ overflow: 'hidden' }}>
+      <Row gap={space.xs} style={{ paddingLeft: space.lg, paddingRight: space.xs, minHeight: 56 }}>
+        <View style={{ flex: 1, paddingVertical: space.sm }}>
+          <Text variant="h3" numberOfLines={1}>
+            {name}
+          </Text>
+          <Text variant="caption" tone="muted" tabular numberOfLines={1}>
+            {entries.length ? `${formatKcal(totals.kcal)} kcal · ${macroLine(totals)}` : 'Nothing logged'}
+          </Text>
+        </View>
+        <IconButton name="ellipsis-horizontal" label={`${name} options`} onPress={onMore} color={c.textMuted} />
+        <IconButton name="add" label={`Add food to ${name}`} onPress={onAdd} bg={c.accentDim} color={c.accent} />
+      </Row>
+      {entries.map((e) => (
+        <View key={e.id}>
+          <View style={{ height: 1, backgroundColor: c.border, marginLeft: space.lg }} />
+          <EntryRow entry={e} onPress={() => onEntryPress(e)} onLongPress={() => onEntryLongPress(e)} />
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+export function MealChips({ slots, value, onChange }: { slots: MealSlot[]; value: string; onChange: (id: string) => void }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingVertical: 2 }} keyboardShouldPersistTaps="handled">
+      {slots.map((s) => (
+        <Chip key={s.id} label={s.name} selected={s.id === value} onPress={() => onChange(s.id)} accessibilityLabel={`Meal: ${s.name}`} />
+      ))}
+    </ScrollView>
+  );
+}
+
+// ───────────────────────── Foods ─────────────────────────
+
+export function SourceBadge({ food }: { food: Pick<Food, 'source' | 'state'> }) {
+  if (food.source === 'usda') return food.state ? <Badge label={food.state === 'raw' ? 'Raw' : 'Cooked'} tone="muted" /> : null;
+  return <Badge label={FOOD_SOURCE_LABELS[food.source]} tone={food.source === 'recipe' ? 'info' : 'muted'} />;
+}
+
+/** Default-portion summary: amount, grams and nutrients of one default portion. */
+export function portionOf(food: Pick<Food, 'servings' | 'per100'>): { quantity: number; unit: string; grams: number; n: Nutrients } {
+  const p = defaultPortion(food.servings);
+  const grams = gramsFor(p.quantity, p.unit, food.servings) ?? 100;
+  return { ...p, grams, n: scaleNutrients(food.per100, grams) };
+}
+
+export function FoodRow({ food, onPress, onQuickLog, quickLogLabel }: { food: Food; onPress: () => void; onQuickLog?: () => void; quickLogLabel?: string }) {
+  const { c } = useTheme();
+  const p = portionOf(food);
+  // The quick-log button is a sibling of the row's pressable (no nested buttons on web).
+  return (
+    <Row gap={0} style={{ minHeight: 60 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${food.name}${food.brand ? `, ${food.brand}` : ''}. ${quantityLabel(p.quantity, p.unit)}, ${formatKcal(p.n.kcal)} kcal`}
+        onPress={onPress}
+        style={({ pressed }) => ({ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 60, paddingVertical: space.sm, paddingLeft: space.lg, paddingRight: onQuickLog ? space.xs : space.lg, backgroundColor: pressed ? c.surface2 : 'transparent' })}
+      >
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="body" numberOfLines={2}>
+            {food.name}
+          </Text>
+          <Row gap={6}>
+            {food.favorite && <Icon name="star" size={12} color={c.warning} />}
+            <Text variant="caption" tone="muted" numberOfLines={1} tabular style={{ flexShrink: 1 }}>
+              {food.brand ? `${food.brand} · ` : ''}
+              {quantityLabel(p.quantity, p.unit)} · {formatKcal(p.n.kcal)} kcal · {macroLine(p.n)}
+            </Text>
+          </Row>
+        </View>
+        <SourceBadge food={food} />
+      </Pressable>
+      {onQuickLog && <IconButton name="add-circle" size={28} color={c.accent} label={quickLogLabel ?? `Log ${quantityLabel(p.quantity, p.unit)} of ${food.name}`} onPress={onQuickLog} style={{ marginRight: space.xs }} />}
+    </Row>
+  );
+}
+
+/**
+ * List row with a tappable main area and separate trailing action buttons. Use instead of
+ * ListRow + `right` buttons, which nests buttons (invalid on web).
+ */
+export function ActionRow({ title, subtitle, icon, iconColor, onPress, accessibilityLabel, actions }: { title: string; subtitle?: string; icon?: IconName; iconColor?: string; onPress: () => void; accessibilityLabel?: string; actions: ReactNode }) {
+  const { c } = useTheme();
+  return (
+    <Row gap={0} style={{ minHeight: 56 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? title}
+        onPress={onPress}
+        style={({ pressed }) => ({ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingVertical: space.sm, paddingLeft: space.lg, paddingRight: space.xs, backgroundColor: pressed ? c.surface2 : 'transparent' })}
+      >
+        {icon && (
+          <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: c.surface3, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={icon} size={18} color={iconColor ?? c.accent} />
+          </View>
+        )}
+        <View style={{ flex: 1, gap: 1 }}>
+          <Text variant="bodyStrong" numberOfLines={1}>
+            {title}
+          </Text>
+          {subtitle && (
+            <Text variant="small" tone="muted" numberOfLines={2} tabular>
+              {subtitle}
+            </Text>
+          )}
+        </View>
+      </Pressable>
+      <Row gap={0} style={{ paddingRight: space.xs }}>
+        {actions}
+      </Row>
+    </Row>
+  );
+}
+
+/** Calories, macro tiles with energy split, and secondary nutrients for an amount. */
+export function NutrientPanel({ n, caption }: { n: Nutrients; caption?: string }) {
+  const { c } = useTheme();
+  const split = macroEnergySplit(n);
+  const tiles = [
+    { key: 'protein' as const, label: 'Protein', color: c.protein, pct: split.protein },
+    { key: 'carbs' as const, label: 'Carbs', color: c.carbs, pct: split.carbs },
+    { key: 'fat' as const, label: 'Fat', color: c.fat, pct: split.fat },
+  ];
+  const secondary: { label: string; value: string }[] = [
+    { label: 'Fiber', value: `${formatMacro(n.fiber)} g` },
+    { label: 'Sugar', value: `${formatMacro(n.sugar)} g` },
+    { label: 'Saturated fat', value: `${formatMacro(n.satFat)} g` },
+    { label: 'Sodium', value: `${Math.round(n.sodium).toLocaleString('en-US')} mg` },
+  ];
+  return (
+    <Card>
+      <Stack gap={space.md}>
+        <Row justify="space-between" align="flex-end">
+          <View>
+            <Text variant="caption" tone="muted">
+              {caption ?? 'Calories'}
+            </Text>
+            <Row gap={4} align="flex-end">
+              <Text variant="metricLarge" tabular numberOfLines={1} adjustsFontSizeToFit>
+                {formatKcal(n.kcal)}
+              </Text>
+              <Text variant="body" tone="muted" style={{ marginBottom: 8 }}>
+                kcal
+              </Text>
+            </Row>
+          </View>
+        </Row>
+        <View style={{ flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: c.surface3 }} accessibilityLabel={`Energy from protein ${Math.round(split.protein * 100)}%, carbs ${Math.round(split.carbs * 100)}%, fat ${Math.round(split.fat * 100)}%`}>
+          {tiles.map((t) => (t.pct > 0 ? <View key={t.key} style={{ flex: t.pct, backgroundColor: t.color }} /> : null))}
+        </View>
+        <Row gap={space.sm}>
+          {tiles.map((t) => (
+            <View key={t.key} style={{ flex: 1, backgroundColor: c.surface2, borderRadius: radius.md, padding: space.md, gap: 2 }}>
+              <Row gap={6}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.color }} />
+                <Text variant="caption" tone="muted">
+                  {t.label}
+                </Text>
+              </Row>
+              <Text variant="h2" tabular>
+                {formatMacro(n[t.key])} g
+              </Text>
+              <Text variant="caption" tone="faint" tabular>
+                {Math.round(t.pct * 100)}% kcal
+              </Text>
+            </View>
+          ))}
+        </Row>
+        <View style={{ gap: 2 }}>
+          {secondary.map((s) => (
+            <Row key={s.label} justify="space-between" style={{ minHeight: 28 }}>
+              <Text variant="small" tone="muted">
+                {s.label}
+              </Text>
+              <Text variant="smallStrong" tabular>
+                {s.value}
+              </Text>
+            </Row>
+          ))}
+        </View>
+      </Stack>
+    </Card>
+  );
+}
+
+/** Label/value row for summaries (tabular numbers). */
+export function KeyValue({ label, value, hint, strong }: { label: string; value: string; hint?: string; strong?: boolean }) {
+  return (
+    <Row justify="space-between" gap={space.md} style={{ minHeight: 32 }}>
+      <View style={{ flex: 1 }}>
+        <Text variant={strong ? 'bodyStrong' : 'small'} tone={strong ? 'default' : 'muted'}>
+          {label}
+        </Text>
+        {hint && (
+          <Text variant="caption" tone="faint">
+            {hint}
+          </Text>
+        )}
+      </View>
+      <Text variant={strong ? 'bodyStrong' : 'smallStrong'} tabular>
+        {value}
+      </Text>
+    </Row>
+  );
+}
+
+/** Small inline notice (warnings, info). Icon + text so meaning never relies on colour. */
+export function Notice({ tone = 'info', icon, children }: { tone?: 'info' | 'warning' | 'danger' | 'success'; icon?: IconName; children: string }) {
+  const { c } = useTheme();
+  const color = { info: c.info, warning: c.warning, danger: c.danger, success: c.success }[tone];
+  const name: IconName = icon ?? (tone === 'warning' ? 'warning-outline' : tone === 'danger' ? 'alert-circle-outline' : tone === 'success' ? 'checkmark-circle-outline' : 'information-circle-outline');
+  return (
+    <Row gap={space.sm} align="flex-start" style={{ backgroundColor: c.surface2, borderRadius: radius.md, padding: space.md }}>
+      <Icon name={name} size={18} color={color} style={{ marginTop: 1 }} />
+      <Text variant="small" style={{ flex: 1 }}>
+        {children}
+      </Text>
+    </Row>
+  );
+}

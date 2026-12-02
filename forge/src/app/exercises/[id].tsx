@@ -10,6 +10,7 @@ import { alternativesFor, archiveExercise, getEffectiveExercise, isFavorite, tog
 import { listSettingsForExercise, settingLabel } from '@/db/repos/gyms';
 import { bestRecords, exerciseHistory, exerciseProgress, previousPerformance } from '@/db/repos/sessions';
 import { useMuscleColors } from '@/features/exercises/useMuscleColors';
+import { prValueText } from '@/features/workout/format';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { LineChart } from '@/ui/charts';
@@ -192,7 +193,7 @@ export default function ExerciseDetail() {
                 iconColor={c.accent}
                 title={PR_LABELS[k]}
                 subtitle={formatDay(dayKey(r.achieved_at), 'short')}
-                value={k === 'reps' || k === 'reps_at_weight' ? `${r.reps ?? r.value} reps${r.weight_kg ? ` @ ${w(r.weight_kg)}` : ''}` : k === 'duration' ? `${Math.round(r.value)} s` : k === 'distance' ? `${Math.round(r.value)} m` : w(r.value)}
+                value={prValueText(r, prefs.unit_weight, prefs.unit_distance)}
               />
             ))}
           </Group>

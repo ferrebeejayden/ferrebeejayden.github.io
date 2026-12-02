@@ -192,9 +192,10 @@ function mapPrefs(r: PrefRow): Preferences {
 
 export function ensureSingletons(): void {
   if (!db().get('SELECT id FROM preferences WHERE id = ?', [ME])) {
-    insert('preferences', { id: ME, dashboard_json: json(DEFAULT_DASHBOARD), notifications_json: json(DEFAULT_NOTIFICATIONS) }, { emit: false });
+    // updated_at 0: defaults never win last-writer-wins against a restored backup or a synced copy.
+    insert('preferences', { id: ME, dashboard_json: json(DEFAULT_DASHBOARD), notifications_json: json(DEFAULT_NOTIFICATIONS), updated_at: 0 }, { emit: false });
   }
-  if (!db().get('SELECT id FROM profile WHERE id = ?', [ME])) insert('profile', { id: ME }, { emit: false });
+  if (!db().get('SELECT id FROM profile WHERE id = ?', [ME])) insert('profile', { id: ME, updated_at: 0 }, { emit: false });
 }
 
 export function getPreferences(): Preferences {

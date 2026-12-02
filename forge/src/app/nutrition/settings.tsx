@@ -1,0 +1,181 @@
+import { useState } from 'react';
+import { Linking } from 'react-native';
+
+import { formatKcal } from '@/core/nutrition/servings';
+import { addMealSlot, moveMealSlot, removeMealSlot, renameMealSlot, type MealSlot } from '@/db/repos/nutrition';
+import { ActionRow, Notice } from '@/features/nutrition/components';
+import { useFdcKey, useMealSlots, useTargetSet } from '@/features/nutrition/hooks';
+import { setFdcKey } from '@/features/nutrition/lookup';
+import { nutritionNav } from '@/features/nutrition/nav';
+import { haptic } from '@/services/haptics';
+import { confirm, Sheet, TextField, toast } from '@/ui/inputs';
+import { Group, ListRow, Screen, Section } from '@/ui/layout';
+import { Badge, Button, Card, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
+import { space } from '@/ui/tokens';
+
+const FDC_SIGNUP_URL = 'https://fdc.nal.usda.gov/api-key-signup';
+
+function SlotEditor({ slot, isNew, onClose }: { slot: MealSlot | null; isNew: boolean; onClose: () => void }) {
+  const [name, setName] = useState(slot?.name ?? '');
+  const save = () => {
+    try {
+      if (isNew) addMealSlot(name);
+      else if (slot) renameMealSlot(slot.id, name);
+      haptic('light');
+      onClose();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not save.');
+    }
+  };
+  return (
+    <Stack gap={space.md}>
+      <TextField label="Name" placeholder="e.g. Pre-workout" value={name} onChangeText={setName} autoFocus maxLength={40} returnKeyType="done" onSubmitEditing={save} />
+      <Button title={isNew ? 'Add meal' : 'Save'} full disabled={!name.trim()} onPress={save} />
+      {slot?.custom && (
+        <Button
+          title="Remove meal"
+          variant="ghost"
+          icon="trash-outline"
+          onPress={async () => {
+            if (!(await confirm({ title: `Remove ${slot.name}?`, message: 'Foods already logged to it stay in your diary.', confirm: 'Remove', destructive: true }))) return;
+            removeMealSlot(slot.id);
+            onClose();
+          }}
+        />
+      )}
+    </Stack>
+  );
+}
+
+export default function NutritionSettingsScreen() {
+  const { c } = useTheme();
+  const slots = useMealSlots();
+  const targets = useTargetSet();
+  const fdc = useFdcKey();
+  const [editing, setEditing] = useState<{ slot: MealSlot | null; isNew: boolean } | null>(null);
+  const [keyText, setKeyText] = useState('');
+  const [savingKey, setSavingKey] = useState(false);
+
+  const saveKey = async (value: string | null) => {
+    setSavingKey(true);
+    try {
+      await setFdcKey(value);
+      setKeyText('');
+      fdc.refresh();
+      toast(value ? 'API key saved on this device' : 'API key removed');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not update the key.');
+    } finally {
+      setSavingKey(false);
+    }
+  };
+
+  return (
+    <Screen back title="Nutrition settings" largeTitle={false}>
+      <Section title="Targets">
+        <Group>
+          <ListRow icon="flag-outline" title="Calories & macros" subtitle={targets.all ? `${formatKcal(targets.all.kcal)} kcal · P ${targets.all.protein} · C ${targets.all.carbs} · F ${targets.all.fat} g${targets.split ? ' · training/rest split' : ''}` : 'Not set yet'} onPress={nutritionNav.targets} />
+          <ListRow icon="pulse-outline" title="Weekly check-in" subtitle="Adaptive adjustments from your progress" onPress={nutritionNav.checkin} />
+          <ListRow icon="stats-chart-outline" title="Insights" onPress={nutritionNav.insights} />
+        </Group>
+      </Section>
+
+      <Section title="Meals" hint="Rename, reorder or add meals. The four standard meals can’t be removed.">
+        <Group>
+          {slots.map((s, i) => (
+            <ActionRow
+              key={s.id}
+              title={s.name}
+              subtitle={s.custom ? 'Custom' : undefined}
+              onPress={() => setEditing({ slot: s, isNew: false })}
+              accessibilityLabel={`${s.name}. Rename`}
+              actions={
+                <>
+                  <IconButton name="chevron-up" label={`Move ${s.name} up`} disabled={i === 0} color={i === 0 ? c.textFaint : c.text} onPress={() => moveMealSlot(s.id, -1)} />
+                  <IconButton name="chevron-down" label={`Move ${s.name} down`} disabled={i === slots.length - 1} color={i === slots.length - 1 ? c.textFaint : c.text} onPress={() => moveMealSlot(s.id, 1)} />
+                </>
+              }
+            />
+          ))}
+          <ListRow icon="add" title="Add a meal" onPress={() => setEditing({ slot: null, isNew: true })} chevron={false} />
+        </Group>
+      </Section>
+
+      <Section title="Barcode scanning">
+        <Card>
+          <Text variant="small">
+            Barcodes are looked up on Open Food Facts, a free, community-built product database. Only the barcode number is sent. Foods you scan are saved on this device, so they work offline afterwards — always check scanned values against the label.
+          </Text>
+        </Card>
+      </Section>
+
+      <Section title="Online food search (optional)">
+        <Card>
+          <Stack gap={space.md}>
+            <Row justify="space-between" align="flex-start">
+              <Text variant="bodyStrong" style={{ flex: 1 }}>
+                USDA FoodData Central
+              </Text>
+              <Badge label={fdc.key ? 'Key saved' : 'Optional'} tone={fdc.key ? 'success' : 'muted'} />
+            </Row>
+            <Text variant="small" tone="muted">
+              Forge’s built-in food database works offline and needs no account. If you want to search more branded foods online, add your own free API key from the USDA. It’s stored in this device’s secure storage and only ever sent to api.nal.usda.gov.
+            </Text>
+            {fdc.loading ? null : !fdc.available ? (
+              <Notice tone="info">Online USDA search isn’t available in the web version — there’s no secure storage for the key.</Notice>
+            ) : fdc.key ? (
+              <Row gap={space.sm}>
+                <Text variant="small" tone="muted" tabular style={{ flex: 1 }}>
+                  {`Key ending ••••${fdc.key.slice(-4)}`}
+                </Text>
+                <Button
+                  title="Remove key"
+                  variant="secondary"
+                  size="sm"
+                  loading={savingKey}
+                  onPress={async () => {
+                    if (await confirm({ title: 'Remove your USDA API key?', message: 'Online USDA search turns off. Foods you already added stay.', confirm: 'Remove', destructive: true })) void saveKey(null);
+                  }}
+                />
+              </Row>
+            ) : (
+              <Stack gap={space.sm}>
+                <TextField label="API key" placeholder="Paste your key" value={keyText} onChangeText={setKeyText} secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={100} icon="key-outline" />
+                <Row gap={space.sm}>
+                  <Button title="Get a free key" variant="ghost" size="sm" icon="open-outline" onPress={() => void Linking.openURL(FDC_SIGNUP_URL)} />
+                  <Button title="Save key" size="sm" disabled={keyText.trim().length < 10} loading={savingKey} onPress={() => void saveKey(keyText)} style={{ marginLeft: 'auto' }} />
+                </Row>
+              </Stack>
+            )}
+          </Stack>
+        </Card>
+      </Section>
+
+      <Section title="About the data">
+        <Card>
+          <Stack gap={space.sm}>
+            <Text variant="small">Food nutrition data from TempoLife (tempolife.app), CC-BY-4.0.</Text>
+            <Text variant="small" tone="muted">
+              The built-in foods are the tempo-food-db rows taken from USDA FoodData Central, SR Legacy (U.S. Department of Agriculture, Agricultural Research Service; public domain). Forge changed the data: a subset of foods, converted and rounded units, merged duplicate names, its own categories and household servings.
+            </Text>
+            <Row gap={space.sm} wrap>
+              <Button title="CC-BY-4.0 license" variant="ghost" size="sm" icon="open-outline" onPress={() => void Linking.openURL('https://creativecommons.org/licenses/by/4.0/')} />
+              <Button title="FoodData Central" variant="ghost" size="sm" icon="open-outline" onPress={() => void Linking.openURL('https://fdc.nal.usda.gov/')} />
+            </Row>
+            <Text variant="small" tone="muted">
+              Scanned products: © Open Food Facts contributors, available under the Open Database License (ODbL).
+            </Text>
+            <Text variant="caption" tone="faint">
+              Nutrition values are estimates and can differ from what you actually eat. Forge isn’t a medical device and doesn’t give medical advice.
+            </Text>
+          </Stack>
+        </Card>
+      </Section>
+
+      <Sheet visible={!!editing} onClose={() => setEditing(null)} title={editing?.isNew ? 'Add a meal' : 'Rename meal'}>
+        {editing && <SlotEditor slot={editing.slot} isNew={editing.isNew} onClose={() => setEditing(null)} />}
+      </Sheet>
+    </Screen>
+  );
+}
