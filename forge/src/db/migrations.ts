@@ -1,0 +1,859 @@
+import type { Db } from './driver';
+
+/**
+ * Ordered, append-only schema migrations. `PRAGMA user_version` stores the applied version.
+ * NEVER edit a shipped migration — add a new one.
+ *
+ * Conventions
+ *  - User-owned rows: id TEXT (uuid) + created_at/updated_at (epoch ms) + deleted_at tombstone.
+ *  - Canonical units: kg, cm, m, ml, kcal, seconds. Calendar days: 'YYYY-MM-DD' local.
+ *  - JSON columns are TEXT and named *_json or are documented arrays.
+ *  - History tables snapshot names/nutrients so editing definitions never rewrites the past.
+ */
+
+const SYNC = `created_at INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL DEFAULT 0,
+  deleted_at INTEGER`;
+
+const V1 = `
+CREATE TABLE kv (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+-- Hard-deleted row ids (e.g. sets removed while editing a past workout) so sync can propagate them.
+CREATE TABLE tombstones (
+  table_name TEXT NOT NULL,
+  row_id TEXT NOT NULL,
+  deleted_at INTEGER NOT NULL,
+  PRIMARY KEY (table_name, row_id)
+);
+
+CREATE TABLE sync_state (
+  table_name TEXT PRIMARY KEY NOT NULL,
+  last_pulled_at INTEGER NOT NULL DEFAULT 0,
+  last_pushed_at INTEGER NOT NULL DEFAULT 0
+);
+
+-- ───────────────────────── User ─────────────────────────
+CREATE TABLE profile (
+  id TEXT PRIMARY KEY NOT NULL,
+  display_name TEXT,
+  birth_date TEXT,
+  sex TEXT,
+  height_cm REAL,
+  activity_level TEXT NOT NULL DEFAULT 'light',
+  occupation TEXT,
+  avg_steps INTEGER,
+  experience TEXT NOT NULL DEFAULT 'beginner',
+  training_days_json TEXT NOT NULL DEFAULT '[]',
+  session_minutes INTEGER NOT NULL DEFAULT 60,
+  equipment_access_json TEXT NOT NULL DEFAULT '[]',
+  diet_prefs_json TEXT NOT NULL DEFAULT '[]',
+  allergies_json TEXT NOT NULL DEFAULT '[]',
+  sleep_bedtime TEXT,
+  sleep_wake TEXT,
+  injuries TEXT,
+  onboarded_at INTEGER,
+  ${SYNC}
+);
+
+CREATE TABLE preferences (
+  id TEXT PRIMARY KEY NOT NULL,
+  unit_weight TEXT NOT NULL DEFAULT 'lb',
+  unit_distance TEXT NOT NULL DEFAULT 'mi',
+  unit_length TEXT NOT NULL DEFAULT 'in',
+  unit_fluid TEXT NOT NULL DEFAULT 'oz',
+  theme TEXT NOT NULL DEFAULT 'dark',
+  accent TEXT NOT NULL DEFAULT 'lime',
+  text_scale REAL NOT NULL DEFAULT 1,
+  reduce_motion INTEGER NOT NULL DEFAULT 0,
+  haptics INTEGER NOT NULL DEFAULT 1,
+  sounds INTEGER NOT NULL DEFAULT 1,
+  keep_awake INTEGER NOT NULL DEFAULT 1,
+  week_start INTEGER NOT NULL DEFAULT 0,
+  default_rest_sec INTEGER NOT NULL DEFAULT 120,
+  warmup_rest_sec INTEGER NOT NULL DEFAULT 60,
+  auto_rest_timer INTEGER NOT NULL DEFAULT 1,
+  timer_count_up INTEGER NOT NULL DEFAULT 1,
+  rest_strategy TEXT NOT NULL DEFAULT 'smart',
+  bar_weight_kg REAL NOT NULL DEFAULT 20.411656,
+  plates_json TEXT NOT NULL DEFAULT '[]',
+  active_gym_id TEXT,
+  step_goal INTEGER NOT NULL DEFAULT 10000,
+  water_goal_ml INTEGER NOT NULL DEFAULT 2957,
+  sleep_goal_min INTEGER NOT NULL DEFAULT 480,
+  dashboard_json TEXT NOT NULL DEFAULT '[]',
+  notifications_json TEXT NOT NULL DEFAULT '{}',
+  quiet_start TEXT NOT NULL DEFAULT '22:00',
+  quiet_end TEXT NOT NULL DEFAULT '07:00',
+  ai_enabled INTEGER NOT NULL DEFAULT 0,
+  ai_provider TEXT NOT NULL DEFAULT 'anthropic',
+  ai_permissions_json TEXT NOT NULL DEFAULT '{}',
+  health_priority_json TEXT NOT NULL DEFAULT '["manual","apple_health","health_connect"]',
+  sync_enabled INTEGER NOT NULL DEFAULT 0,
+  ${SYNC}
+);
+
+CREATE TABLE goals (
+  id TEXT PRIMARY KEY NOT NULL,
+  type TEXT NOT NULL,
+  started_on TEXT NOT NULL,
+  start_weight_kg REAL,
+  target_weight_kg REAL,
+  target_body_fat REAL,
+  calorie_strategy TEXT NOT NULL DEFAULT 'maintenance',
+  custom_adjust_kcal INTEGER,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  notes TEXT,
+  ${SYNC}
+);
+
+-- ───────────────────────── Gyms & equipment ─────────────────────────
+CREATE TABLE gyms (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  notes TEXT,
+  is_default INTEGER NOT NULL DEFAULT 0,
+  ${SYNC}
+);
+
+CREATE TABLE equipment (
+  id TEXT PRIMARY KEY NOT NULL,
+  gym_id TEXT REFERENCES gyms(id),
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'other',
+  brand TEXT,
+  model TEXT,
+  increment_kg REAL,
+  base_weight_kg REAL,
+  notes TEXT,
+  photo_uri TEXT,
+  ${SYNC}
+);
+CREATE INDEX idx_equipment_gym ON equipment(gym_id);
+
+-- ───────────────────────── Exercises ─────────────────────────
+CREATE TABLE exercises (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  aliases_json TEXT NOT NULL DEFAULT '[]',
+  primary_json TEXT NOT NULL DEFAULT '[]',
+  secondary_json TEXT NOT NULL DEFAULT '[]',
+  equipment TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'strength',
+  pattern TEXT NOT NULL DEFAULT 'other',
+  mechanic TEXT NOT NULL DEFAULT 'compound',
+  level TEXT NOT NULL DEFAULT 'intermediate',
+  metric TEXT NOT NULL DEFAULT 'weight_reps',
+  load_type TEXT NOT NULL DEFAULT 'total',
+  unilateral INTEGER NOT NULL DEFAULT 0,
+  instructions_json TEXT NOT NULL DEFAULT '[]',
+  cues_json TEXT NOT NULL DEFAULT '[]',
+  mistakes_json TEXT NOT NULL DEFAULT '[]',
+  rep_min INTEGER NOT NULL DEFAULT 8,
+  rep_max INTEGER NOT NULL DEFAULT 12,
+  rest_sec INTEGER NOT NULL DEFAULT 120,
+  alternatives_json TEXT NOT NULL DEFAULT '[]',
+  family TEXT,
+  search_text TEXT NOT NULL DEFAULT '',
+  media_uri TEXT,
+  is_builtin INTEGER NOT NULL DEFAULT 0,
+  archived INTEGER NOT NULL DEFAULT 0,
+  ${SYNC}
+);
+CREATE INDEX idx_exercises_equipment ON exercises(equipment);
+CREATE INDEX idx_exercises_family ON exercises(family);
+
+-- Derived index (rebuilt from exercises.primary_json/secondary_json; not synced).
+CREATE TABLE exercise_muscles (
+  exercise_id TEXT NOT NULL REFERENCES exercises(id) ON DELETE CASCADE,
+  muscle TEXT NOT NULL,
+  role TEXT NOT NULL,
+  PRIMARY KEY (exercise_id, muscle)
+);
+CREATE INDEX idx_exercise_muscles_muscle ON exercise_muscles(muscle, role);
+
+CREATE TABLE exercise_favorites (
+  id TEXT PRIMARY KEY NOT NULL, -- = exercise_id
+  ${SYNC}
+);
+
+-- Per-exercise user overrides of built-in defaults (rest, rep range, load type, progression).
+CREATE TABLE exercise_prefs (
+  id TEXT PRIMARY KEY NOT NULL, -- = exercise_id
+  rest_sec INTEGER,
+  warmup_rest_sec INTEGER,
+  rep_min INTEGER,
+  rep_max INTEGER,
+  load_type TEXT,
+  progression TEXT,
+  increment_kg REAL,
+  target_rir REAL,
+  notes TEXT,
+  ${SYNC}
+);
+
+-- Most recent machine setup per exercise per gym (history lives on exercise_logs.settings_json).
+CREATE TABLE equipment_settings (
+  id TEXT PRIMARY KEY NOT NULL,
+  exercise_id TEXT NOT NULL,
+  gym_id TEXT,
+  equipment_id TEXT,
+  values_json TEXT NOT NULL DEFAULT '{}',
+  notes TEXT,
+  photo_uri TEXT,
+  last_used_at INTEGER,
+  ${SYNC}
+);
+CREATE UNIQUE INDEX idx_equipment_settings_unique ON equipment_settings(exercise_id, IFNULL(gym_id, ''));
+
+-- ───────────────────────── Templates & programs ─────────────────────────
+CREATE TABLE template_folders (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  ${SYNC}
+);
+
+CREATE TABLE workout_templates (
+  id TEXT PRIMARY KEY NOT NULL,
+  folder_id TEXT,
+  name TEXT NOT NULL,
+  notes TEXT,
+  warmup_notes TEXT,
+  color TEXT,
+  position INTEGER NOT NULL DEFAULT 0,
+  last_used_at INTEGER,
+  archived INTEGER NOT NULL DEFAULT 0,
+  ${SYNC}
+);
+
+CREATE TABLE template_exercises (
+  id TEXT PRIMARY KEY NOT NULL,
+  template_id TEXT NOT NULL REFERENCES workout_templates(id),
+  exercise_id TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  superset_group INTEGER,
+  rep_min INTEGER,
+  rep_max INTEGER,
+  target_rir REAL,
+  rest_sec INTEGER,
+  load_type TEXT,
+  progression TEXT,
+  notes TEXT,
+  alternatives_json TEXT NOT NULL DEFAULT '[]',
+  ${SYNC}
+);
+CREATE INDEX idx_template_exercises_template ON template_exercises(template_id, position);
+
+CREATE TABLE template_sets (
+  id TEXT PRIMARY KEY NOT NULL,
+  template_exercise_id TEXT NOT NULL REFERENCES template_exercises(id),
+  position INTEGER NOT NULL DEFAULT 0,
+  set_type TEXT NOT NULL DEFAULT 'normal',
+  target_reps INTEGER,
+  target_weight_kg REAL,
+  target_rir REAL,
+  target_duration_sec INTEGER,
+  target_distance_m REAL,
+  ${SYNC}
+);
+CREATE INDEX idx_template_sets_te ON template_sets(template_exercise_id, position);
+
+CREATE TABLE programs (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT,
+  goal TEXT,
+  length_weeks INTEGER NOT NULL DEFAULT 8,
+  cycle_days INTEGER NOT NULL DEFAULT 7,
+  start_date TEXT,
+  status TEXT NOT NULL DEFAULT 'draft',
+  notes TEXT,
+  ${SYNC}
+);
+
+CREATE TABLE program_blocks (
+  id TEXT PRIMARY KEY NOT NULL,
+  program_id TEXT NOT NULL REFERENCES programs(id),
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'accumulation',
+  start_week INTEGER NOT NULL,
+  end_week INTEGER NOT NULL,
+  volume_targets_json TEXT NOT NULL DEFAULT '{}',
+  intensity_note TEXT,
+  ${SYNC}
+);
+
+-- day_index within the repeating cycle; week NULL = applies every week, else override for that week.
+CREATE TABLE program_days (
+  id TEXT PRIMARY KEY NOT NULL,
+  program_id TEXT NOT NULL REFERENCES programs(id),
+  day_index INTEGER NOT NULL,
+  week INTEGER,
+  kind TEXT NOT NULL DEFAULT 'workout',
+  template_id TEXT,
+  label TEXT,
+  notes TEXT,
+  ${SYNC}
+);
+CREATE INDEX idx_program_days_program ON program_days(program_id, day_index);
+
+CREATE TABLE scheduled_workouts (
+  id TEXT PRIMARY KEY NOT NULL,
+  date TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'workout',
+  title TEXT,
+  template_id TEXT,
+  program_id TEXT,
+  program_day_id TEXT,
+  program_week INTEGER,
+  is_deload INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'planned',
+  session_id TEXT,
+  notes TEXT,
+  ${SYNC}
+);
+CREATE INDEX idx_scheduled_date ON scheduled_workouts(date);
+CREATE INDEX idx_scheduled_program ON scheduled_workouts(program_id, date);
+
+-- ───────────────────────── Workout history ─────────────────────────
+CREATE TABLE workout_sessions (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  template_id TEXT,
+  scheduled_id TEXT,
+  program_id TEXT,
+  gym_id TEXT,
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER,
+  duration_sec INTEGER,
+  date TEXT NOT NULL,
+  notes TEXT,
+  rating INTEGER,
+  bodyweight_kg REAL,
+  source TEXT NOT NULL DEFAULT 'app',
+  ${SYNC}
+);
+CREATE INDEX idx_sessions_started ON workout_sessions(started_at);
+CREATE INDEX idx_sessions_date ON workout_sessions(date);
+
+CREATE TABLE exercise_logs (
+  id TEXT PRIMARY KEY NOT NULL,
+  session_id TEXT NOT NULL REFERENCES workout_sessions(id),
+  exercise_id TEXT NOT NULL,
+  exercise_name TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  superset_group INTEGER,
+  load_type TEXT NOT NULL DEFAULT 'total',
+  metric TEXT NOT NULL DEFAULT 'weight_reps',
+  gym_id TEXT,
+  equipment_id TEXT,
+  settings_json TEXT NOT NULL DEFAULT '{}',
+  rest_sec INTEGER,
+  rep_min INTEGER,
+  rep_max INTEGER,
+  target_rir REAL,
+  notes TEXT,
+  performed_at INTEGER NOT NULL,
+  ${SYNC}
+);
+CREATE INDEX idx_exercise_logs_session ON exercise_logs(session_id, position);
+CREATE INDEX idx_exercise_logs_exercise ON exercise_logs(exercise_id, performed_at);
+
+CREATE TABLE sets (
+  id TEXT PRIMARY KEY NOT NULL,
+  exercise_log_id TEXT NOT NULL REFERENCES exercise_logs(id),
+  session_id TEXT NOT NULL,
+  exercise_id TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  set_type TEXT NOT NULL DEFAULT 'normal',
+  weight_kg REAL,
+  reps INTEGER,
+  rpe REAL,
+  rir REAL,
+  duration_sec INTEGER,
+  distance_m REAL,
+  resistance REAL,
+  tempo TEXT,
+  rom TEXT,
+  side TEXT NOT NULL DEFAULT 'both',
+  completed INTEGER NOT NULL DEFAULT 1,
+  completed_at INTEGER,
+  rest_sec INTEGER,
+  target_reps INTEGER,
+  target_weight_kg REAL,
+  notes TEXT,
+  performed_at INTEGER NOT NULL,
+  ${SYNC}
+);
+CREATE INDEX idx_sets_log ON sets(exercise_log_id, position);
+CREATE INDEX idx_sets_exercise ON sets(exercise_id, performed_at);
+CREATE INDEX idx_sets_session ON sets(session_id);
+
+CREATE TABLE personal_records (
+  id TEXT PRIMARY KEY NOT NULL,
+  exercise_id TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  set_id TEXT,
+  kind TEXT NOT NULL,
+  value REAL NOT NULL,
+  weight_kg REAL,
+  reps INTEGER,
+  load_type TEXT,
+  achieved_at INTEGER NOT NULL,
+  ${SYNC}
+);
+CREATE INDEX idx_prs_exercise ON personal_records(exercise_id, kind, achieved_at);
+CREATE INDEX idx_prs_session ON personal_records(session_id);
+
+-- ───────────────────────── Nutrition ─────────────────────────
+-- Custom, scanned, API-fetched and recipe foods + reference foods the user has used (cached).
+CREATE TABLE foods (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  brand TEXT,
+  barcode TEXT,
+  source TEXT NOT NULL DEFAULT 'custom',
+  source_ref TEXT,
+  category TEXT,
+  state TEXT,
+  servings_json TEXT NOT NULL DEFAULT '[]',
+  kcal REAL NOT NULL DEFAULT 0,
+  protein REAL NOT NULL DEFAULT 0,
+  carbs REAL NOT NULL DEFAULT 0,
+  fat REAL NOT NULL DEFAULT 0,
+  fiber REAL NOT NULL DEFAULT 0,
+  sugar REAL NOT NULL DEFAULT 0,
+  sodium REAL NOT NULL DEFAULT 0,
+  sat_fat REAL NOT NULL DEFAULT 0,
+  micros_json TEXT NOT NULL DEFAULT '{}',
+  recipe_id TEXT,
+  favorite INTEGER NOT NULL DEFAULT 0,
+  use_count INTEGER NOT NULL DEFAULT 0,
+  last_used_at INTEGER,
+  ${SYNC}
+);
+CREATE INDEX idx_foods_barcode ON foods(barcode);
+CREATE INDEX idx_foods_recent ON foods(last_used_at);
+
+CREATE TABLE meal_slots (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  ${SYNC}
+);
+
+CREATE TABLE food_entries (
+  id TEXT PRIMARY KEY NOT NULL,
+  date TEXT NOT NULL,
+  meal TEXT NOT NULL,
+  food_id TEXT,
+  name TEXT NOT NULL,
+  brand TEXT,
+  quantity REAL NOT NULL DEFAULT 1,
+  unit TEXT NOT NULL DEFAULT 'g',
+  grams REAL,
+  kcal REAL NOT NULL DEFAULT 0,
+  protein REAL NOT NULL DEFAULT 0,
+  carbs REAL NOT NULL DEFAULT 0,
+  fat REAL NOT NULL DEFAULT 0,
+  fiber REAL NOT NULL DEFAULT 0,
+  sugar REAL NOT NULL DEFAULT 0,
+  sodium REAL NOT NULL DEFAULT 0,
+  sat_fat REAL NOT NULL DEFAULT 0,
+  micros_json TEXT NOT NULL DEFAULT '{}',
+  source TEXT NOT NULL DEFAULT 'search',
+  is_estimate INTEGER NOT NULL DEFAULT 0,
+  logged_at INTEGER NOT NULL,
+  notes TEXT,
+  ${SYNC}
+);
+CREATE INDEX idx_food_entries_date ON food_entries(date, meal);
+
+CREATE TABLE saved_meals (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  notes TEXT,
+  ${SYNC}
+);
+
+CREATE TABLE saved_meal_items (
+  id TEXT PRIMARY KEY NOT NULL,
+  saved_meal_id TEXT NOT NULL REFERENCES saved_meals(id),
+  food_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  quantity REAL NOT NULL DEFAULT 1,
+  unit TEXT NOT NULL DEFAULT 'g',
+  grams REAL NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  ${SYNC}
+);
+
+CREATE TABLE recipes (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  servings REAL NOT NULL DEFAULT 1,
+  cooked_weight_g REAL,
+  prep_min INTEGER,
+  cook_min INTEGER,
+  instructions TEXT,
+  tags_json TEXT NOT NULL DEFAULT '[]',
+  total_cost REAL,
+  food_id TEXT,
+  notes TEXT,
+  ${SYNC}
+);
+
+CREATE TABLE recipe_ingredients (
+  id TEXT PRIMARY KEY NOT NULL,
+  recipe_id TEXT NOT NULL REFERENCES recipes(id),
+  food_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  quantity REAL NOT NULL DEFAULT 1,
+  unit TEXT NOT NULL DEFAULT 'g',
+  grams REAL NOT NULL,
+  cost REAL,
+  position INTEGER NOT NULL DEFAULT 0,
+  ${SYNC}
+);
+
+CREATE TABLE meal_plans (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  start_date TEXT,
+  days INTEGER NOT NULL DEFAULT 7,
+  is_template INTEGER NOT NULL DEFAULT 0,
+  budget REAL,
+  notes TEXT,
+  ${SYNC}
+);
+
+CREATE TABLE meal_plan_items (
+  id TEXT PRIMARY KEY NOT NULL,
+  plan_id TEXT NOT NULL REFERENCES meal_plans(id),
+  day_index INTEGER NOT NULL,
+  meal TEXT NOT NULL,
+  food_id TEXT,
+  recipe_id TEXT,
+  name TEXT NOT NULL,
+  servings REAL NOT NULL DEFAULT 1,
+  grams REAL,
+  prep_day_index INTEGER,
+  notes TEXT,
+  ${SYNC}
+);
+CREATE INDEX idx_meal_plan_items_plan ON meal_plan_items(plan_id, day_index);
+
+CREATE TABLE grocery_items (
+  id TEXT PRIMARY KEY NOT NULL,
+  plan_id TEXT,
+  name TEXT NOT NULL,
+  quantity REAL,
+  unit TEXT,
+  category TEXT,
+  checked INTEGER NOT NULL DEFAULT 0,
+  est_cost REAL,
+  food_id TEXT,
+  ${SYNC}
+);
+
+CREATE TABLE nutrition_targets (
+  id TEXT PRIMARY KEY NOT NULL,
+  effective_from TEXT NOT NULL,
+  day_type TEXT NOT NULL DEFAULT 'all',
+  kcal INTEGER NOT NULL,
+  protein INTEGER NOT NULL,
+  carbs INTEGER NOT NULL,
+  fat INTEGER NOT NULL,
+  fiber INTEGER NOT NULL,
+  source TEXT NOT NULL DEFAULT 'calculated',
+  tdee_estimate INTEGER,
+  notes TEXT,
+  ${SYNC}
+);
+CREATE INDEX idx_targets_from ON nutrition_targets(effective_from, day_type);
+
+CREATE TABLE nutrition_checkins (
+  id TEXT PRIMARY KEY NOT NULL,
+  week_start TEXT NOT NULL,
+  week_end TEXT NOT NULL,
+  avg_intake REAL,
+  logged_days INTEGER NOT NULL DEFAULT 0,
+  trend_start_kg REAL,
+  trend_end_kg REAL,
+  est_tdee REAL,
+  confidence REAL,
+  previous_kcal INTEGER,
+  recommended_kcal INTEGER,
+  applied INTEGER NOT NULL DEFAULT 0,
+  explanation TEXT,
+  ${SYNC}
+);
+
+-- ───────────────────────── Body & health ─────────────────────────
+CREATE TABLE body_measurements (
+  id TEXT PRIMARY KEY NOT NULL,
+  date TEXT NOT NULL,
+  measured_at INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  value REAL NOT NULL,
+  side TEXT NOT NULL DEFAULT 'both',
+  method TEXT,
+  source TEXT NOT NULL DEFAULT 'manual',
+  source_id TEXT,
+  notes TEXT,
+  ${SYNC}
+);
+CREATE INDEX idx_measurements_kind_date ON body_measurements(kind, date);
+CREATE INDEX idx_measurements_source ON body_measurements(source, source_id);
+
+CREATE TABLE progress_photos (
+  id TEXT PRIMARY KEY NOT NULL,
+  date TEXT NOT NULL,
+  uri TEXT NOT NULL,
+  pose TEXT NOT NULL DEFAULT 'front',
+  weight_kg REAL,
+  notes TEXT,
+  ${SYNC}
+);
+CREATE INDEX idx_photos_date ON progress_photos(date);
+
+CREATE TABLE sleep_records (
+  id TEXT PRIMARY KEY NOT NULL,
+  date TEXT NOT NULL,
+  bed_at INTEGER,
+  wake_at INTEGER,
+  duration_min INTEGER NOT NULL,
+  quality INTEGER,
+  awakenings INTEGER,
+  deep_min INTEGER,
+  rem_min INTEGER,
+  light_min INTEGER,
+  awake_min INTEGER,
+  source TEXT NOT NULL DEFAULT 'manual',
+  source_id TEXT,
+  notes TEXT,
+  ${SYNC}
+);
+CREATE INDEX idx_sleep_date ON sleep_records(date);
+
+CREATE TABLE hydration_logs (
+  id TEXT PRIMARY KEY NOT NULL,
+  date TEXT NOT NULL,
+  logged_at INTEGER NOT NULL,
+  amount_ml REAL NOT NULL,
+  beverage TEXT NOT NULL DEFAULT 'water',
+  sodium_mg REAL,
+  potassium_mg REAL,
+  magnesium_mg REAL,
+  ${SYNC}
+);
+CREATE INDEX idx_hydration_date ON hydration_logs(date);
+
+-- One row per (date, source); the effective daily value is chosen by source priority.
+CREATE TABLE activity_days (
+  id TEXT PRIMARY KEY NOT NULL,
+  date TEXT NOT NULL,
+  source TEXT NOT NULL,
+  steps INTEGER,
+  distance_m REAL,
+  active_kcal REAL,
+  resting_hr REAL,
+  hrv_ms REAL,
+  flights INTEGER,
+  ${SYNC}
+);
+CREATE UNIQUE INDEX idx_activity_date_source ON activity_days(date, source);
+
+CREATE TABLE cardio_sessions (
+  id TEXT PRIMARY KEY NOT NULL,
+  activity TEXT NOT NULL,
+  date TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  duration_sec INTEGER NOT NULL,
+  distance_m REAL,
+  incline_pct REAL,
+  resistance REAL,
+  avg_speed_kmh REAL,
+  avg_hr REAL,
+  max_hr REAL,
+  zones_json TEXT NOT NULL DEFAULT '[]',
+  kcal REAL,
+  kcal_estimated INTEGER NOT NULL DEFAULT 1,
+  rpe REAL,
+  notes TEXT,
+  source TEXT NOT NULL DEFAULT 'manual',
+  source_id TEXT,
+  session_id TEXT,
+  ${SYNC}
+);
+CREATE INDEX idx_cardio_date ON cardio_sessions(date);
+CREATE INDEX idx_cardio_source ON cardio_sessions(source, source_id);
+
+CREATE TABLE recovery_checkins (
+  id TEXT PRIMARY KEY NOT NULL,
+  date TEXT NOT NULL,
+  sleep_quality INTEGER,
+  soreness INTEGER,
+  stress INTEGER,
+  energy INTEGER,
+  motivation INTEGER,
+  sore_muscles_json TEXT NOT NULL DEFAULT '[]',
+  score INTEGER,
+  recommendation TEXT,
+  notes TEXT,
+  ${SYNC}
+);
+CREATE UNIQUE INDEX idx_recovery_date ON recovery_checkins(date);
+
+-- ───────────────────────── Habits & supplements ─────────────────────────
+CREATE TABLE supplements (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  dose REAL,
+  unit TEXT,
+  days_json TEXT NOT NULL DEFAULT '[0,1,2,3,4,5,6]',
+  times_json TEXT NOT NULL DEFAULT '[]',
+  reminders INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  notes TEXT,
+  position INTEGER NOT NULL DEFAULT 0,
+  ${SYNC}
+);
+
+CREATE TABLE supplement_logs (
+  id TEXT PRIMARY KEY NOT NULL,
+  supplement_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  taken_at INTEGER NOT NULL,
+  dose REAL,
+  ${SYNC}
+);
+CREATE INDEX idx_supplement_logs ON supplement_logs(supplement_id, date);
+
+CREATE TABLE habits (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  icon TEXT,
+  target INTEGER NOT NULL DEFAULT 1,
+  unit TEXT,
+  days_json TEXT NOT NULL DEFAULT '[0,1,2,3,4,5,6]',
+  reminder_time TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  position INTEGER NOT NULL DEFAULT 0,
+  ${SYNC}
+);
+
+CREATE TABLE habit_logs (
+  id TEXT PRIMARY KEY NOT NULL,
+  habit_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  value INTEGER NOT NULL DEFAULT 1,
+  ${SYNC}
+);
+CREATE UNIQUE INDEX idx_habit_logs ON habit_logs(habit_id, date);
+
+-- ───────────────────────── AI ─────────────────────────
+CREATE TABLE ai_conversations (
+  id TEXT PRIMARY KEY NOT NULL,
+  title TEXT,
+  ${SYNC}
+);
+
+CREATE TABLE ai_messages (
+  id TEXT PRIMARY KEY NOT NULL,
+  conversation_id TEXT NOT NULL,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  actions_json TEXT NOT NULL DEFAULT '[]',
+  ${SYNC}
+);
+CREATE INDEX idx_ai_messages_conv ON ai_messages(conversation_id, created_at);
+`;
+
+export interface Migration {
+  version: number;
+  name: string;
+  up: (db: Db) => void;
+}
+
+export const MIGRATIONS: Migration[] = [
+  {
+    version: 1,
+    name: 'initial schema',
+    up: (db) => db.exec(V1),
+  },
+];
+
+export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
+
+export function currentVersion(db: Db): number {
+  const row = db.get<{ user_version: number }>('PRAGMA user_version');
+  return row?.user_version ?? 0;
+}
+
+export function migrate(db: Db): { from: number; to: number } {
+  const from = currentVersion(db);
+  for (const m of MIGRATIONS) {
+    if (m.version <= from) continue;
+    db.tx(() => {
+      m.up(db);
+      db.exec(`PRAGMA user_version = ${m.version}`);
+    });
+  }
+  return { from, to: currentVersion(db) };
+}
+
+/** Tables that sync to the cloud (user-owned, have sync columns). */
+export const SYNCED_TABLES = [
+  'profile',
+  'preferences',
+  'goals',
+  'gyms',
+  'equipment',
+  'exercises',
+  'exercise_favorites',
+  'exercise_prefs',
+  'equipment_settings',
+  'template_folders',
+  'workout_templates',
+  'template_exercises',
+  'template_sets',
+  'programs',
+  'program_blocks',
+  'program_days',
+  'scheduled_workouts',
+  'workout_sessions',
+  'exercise_logs',
+  'sets',
+  'personal_records',
+  'foods',
+  'meal_slots',
+  'food_entries',
+  'saved_meals',
+  'saved_meal_items',
+  'recipes',
+  'recipe_ingredients',
+  'meal_plans',
+  'meal_plan_items',
+  'grocery_items',
+  'nutrition_targets',
+  'nutrition_checkins',
+  'body_measurements',
+  'progress_photos',
+  'sleep_records',
+  'hydration_logs',
+  'activity_days',
+  'cardio_sessions',
+  'recovery_checkins',
+  'supplements',
+  'supplement_logs',
+  'habits',
+  'habit_logs',
+  'ai_conversations',
+  'ai_messages',
+] as const;
+export type SyncedTable = (typeof SYNCED_TABLES)[number];

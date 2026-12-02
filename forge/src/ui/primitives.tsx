@@ -1,0 +1,276 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { forwardRef, memo, type ComponentProps, type ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  Text as RNText,
+  View,
+  type PressableProps,
+  type StyleProp,
+  type TextProps as RNTextProps,
+  type TextStyle,
+  type ViewProps,
+  type ViewStyle,
+} from 'react-native';
+
+import { haptic } from '@/services/haptics';
+
+import { useTheme } from './theme';
+import { radius, space, touch, type, type TypeVariant } from './tokens';
+
+export type IconName = ComponentProps<typeof Ionicons>['name'];
+
+export function Icon({ name, size = 20, color, style }: { name: IconName; size?: number; color?: string; style?: StyleProp<TextStyle> }) {
+  const { c } = useTheme();
+  return <Ionicons name={name} size={size} color={color ?? c.text} style={style} />;
+}
+
+export type Tone = 'default' | 'muted' | 'faint' | 'accent' | 'danger' | 'success' | 'warning' | 'onAccent' | 'info';
+
+export interface TextProps extends RNTextProps {
+  variant?: TypeVariant;
+  tone?: Tone;
+  color?: string;
+  center?: boolean;
+  tabular?: boolean;
+  weight?: TextStyle['fontWeight'];
+}
+
+export const Text = memo(function Text({ variant = 'body', tone = 'default', color, center, tabular, weight, style, ...rest }: TextProps) {
+  const { c, textScale } = useTheme();
+  const t = type[variant];
+  const toneColor = {
+    default: c.text,
+    muted: c.textMuted,
+    faint: c.textFaint,
+    accent: c.accent,
+    danger: c.danger,
+    success: c.success,
+    warning: c.warning,
+    onAccent: c.onAccent,
+    info: c.info,
+  }[tone];
+  return (
+    <RNText
+      maxFontSizeMultiplier={1.6}
+      {...rest}
+      style={[
+        t,
+        { color: color ?? toneColor, fontSize: t.fontSize * textScale, lineHeight: t.lineHeight * textScale },
+        center && { textAlign: 'center' },
+        tabular && { fontVariant: ['tabular-nums'] },
+        weight != null && { fontWeight: weight },
+        style,
+      ]}
+    />
+  );
+});
+
+export interface CardProps extends ViewProps {
+  level?: 1 | 2 | 3;
+  padded?: boolean | number;
+  onPress?: () => void;
+  onLongPress?: () => void;
+  accessibilityLabel?: string;
+}
+
+export function Card({ level = 1, padded = true, style, onPress, onLongPress, children, ...rest }: CardProps) {
+  const { c } = useTheme();
+  const bg = level === 1 ? c.surface : level === 2 ? c.surface2 : c.surface3;
+  const pad = padded === true ? space.lg : padded === false ? 0 : padded;
+  const s: StyleProp<ViewStyle> = [{ backgroundColor: bg, borderRadius: level === 1 ? radius.xl : radius.lg, padding: pad, borderWidth: c.mode === 'light' && level === 1 ? 1 : 0, borderColor: c.border }, style];
+  if (onPress || onLongPress) {
+    return (
+      <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" style={({ pressed }) => [s, pressed && { opacity: 0.85, transform: [{ scale: 0.995 }] }]} {...(rest as PressableProps)}>
+        {children}
+      </Pressable>
+    );
+  }
+  return (
+    <View style={s} {...rest}>
+      {children}
+    </View>
+  );
+}
+
+export function Row({ gap = space.sm, align = 'center', justify, wrap, style, children, ...rest }: ViewProps & { gap?: number; align?: ViewStyle['alignItems']; justify?: ViewStyle['justifyContent']; wrap?: boolean }) {
+  return (
+    <View style={[{ flexDirection: 'row', alignItems: align, justifyContent: justify, gap, flexWrap: wrap ? 'wrap' : undefined }, style]} {...rest}>
+      {children}
+    </View>
+  );
+}
+
+export function Stack({ gap = space.sm, style, children, ...rest }: ViewProps & { gap?: number }) {
+  return (
+    <View style={[{ gap }, style]} {...rest}>
+      {children}
+    </View>
+  );
+}
+
+export const Spacer = ({ size, flex }: { size?: number; flex?: boolean }) => <View style={flex ? { flex: 1 } : { height: size ?? space.md, width: size ?? space.md }} />;
+
+export function Divider({ inset = 0, vertical }: { inset?: number; vertical?: boolean }) {
+  const { c } = useTheme();
+  return <View style={vertical ? { width: 1, alignSelf: 'stretch', backgroundColor: c.border } : { height: 1, backgroundColor: c.border, marginLeft: inset }} />;
+}
+
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'tonal';
+
+export interface ButtonProps extends Omit<PressableProps, 'children' | 'style'> {
+  title?: string;
+  icon?: IconName;
+  iconRight?: IconName;
+  variant?: ButtonVariant;
+  size?: 'sm' | 'md' | 'lg';
+  loading?: boolean;
+  full?: boolean;
+  style?: StyleProp<ViewStyle>;
+  hapticFeedback?: boolean;
+  children?: ReactNode;
+}
+
+export const Button = forwardRef<View, ButtonProps>(function Button({ title, icon, iconRight, variant = 'primary', size = 'md', loading, full, disabled, style, onPress, hapticFeedback = true, children, ...rest }, ref) {
+  const { c } = useTheme();
+  const h = size === 'sm' ? 36 : size === 'lg' ? touch.large + 4 : touch.min + 2;
+  const bg = { primary: c.accent, secondary: c.surface2, ghost: 'transparent', danger: c.danger, tonal: c.accentDim }[variant];
+  const fg = { primary: c.onAccent, secondary: c.text, ghost: c.accent, danger: '#fff', tonal: c.accent }[variant];
+  return (
+    <Pressable
+      ref={ref}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled, busy: !!loading }}
+      accessibilityLabel={title}
+      disabled={disabled || loading}
+      onPress={(e) => {
+        if (hapticFeedback) haptic('light');
+        onPress?.(e);
+      }}
+      style={({ pressed }) => [
+        {
+          height: h,
+          paddingHorizontal: size === 'sm' ? space.md : space.lg,
+          borderRadius: size === 'sm' ? radius.md : radius.lg,
+          backgroundColor: bg,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: space.sm,
+          alignSelf: full ? 'stretch' : 'auto',
+          opacity: disabled ? 0.45 : pressed ? 0.82 : 1,
+        },
+        style,
+      ]}
+      {...rest}
+    >
+      {loading ? (
+        <ActivityIndicator color={fg} />
+      ) : (
+        <>
+          {icon && <Icon name={icon} size={size === 'sm' ? 16 : 20} color={fg} />}
+          {title != null && (
+            <Text variant={size === 'sm' ? 'smallStrong' : 'bodyStrong'} color={fg} numberOfLines={1}>
+              {title}
+            </Text>
+          )}
+          {children}
+          {iconRight && <Icon name={iconRight} size={size === 'sm' ? 16 : 18} color={fg} />}
+        </>
+      )}
+    </Pressable>
+  );
+});
+
+export function IconButton({ name, onPress, size = 22, color, bg, label, disabled, style, box = touch.min }: { name: IconName; onPress?: () => void; size?: number; color?: string; bg?: string; label: string; disabled?: boolean; style?: StyleProp<ViewStyle>; box?: number }) {
+  const { c } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
+      disabled={disabled}
+      onPress={() => {
+        haptic('selection');
+        onPress?.();
+      }}
+      style={({ pressed }) => [{ width: box, height: box, borderRadius: box / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: bg ?? 'transparent', opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }, style]}
+    >
+      <Icon name={name} size={size} color={color ?? c.text} />
+    </Pressable>
+  );
+}
+
+export function Badge({ label, tone = 'accent', style }: { label: string; tone?: 'accent' | 'muted' | 'danger' | 'warning' | 'success' | 'info'; style?: StyleProp<ViewStyle> }) {
+  const { c } = useTheme();
+  const map = {
+    accent: [c.accentDim, c.accent],
+    muted: [c.surface3, c.textMuted],
+    danger: [c.mode === 'light' ? '#FBE3E3' : '#3A1E1E', c.danger],
+    warning: [c.mode === 'light' ? '#FBEFD8' : '#3A311B', c.warning],
+    success: [c.mode === 'light' ? '#DDF3E2' : '#1D3522', c.success],
+    info: [c.mode === 'light' ? '#E1EAFC' : '#1D2A44', c.info],
+  } as const;
+  const [bg, fg] = map[tone];
+  return (
+    <View style={[{ backgroundColor: bg, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' }, style]}>
+      <Text variant="caption" color={fg} weight="700">
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+export function Chip({ label, selected, onPress, icon, style, accessibilityLabel }: { label: string; selected?: boolean; onPress?: () => void; icon?: IconName; style?: StyleProp<ViewStyle>; accessibilityLabel?: string }) {
+  const { c } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!selected }}
+      accessibilityLabel={accessibilityLabel ?? label}
+      onPress={() => {
+        haptic('selection');
+        onPress?.();
+      }}
+      style={({ pressed }) => [
+        {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          minHeight: 36,
+          paddingHorizontal: 14,
+          borderRadius: radius.pill,
+          backgroundColor: selected ? c.accent : c.surface2,
+          borderWidth: 1,
+          borderColor: selected ? c.accent : c.border,
+          opacity: pressed ? 0.8 : 1,
+        },
+        style,
+      ]}
+    >
+      {icon && <Icon name={icon} size={15} color={selected ? c.onAccent : c.textMuted} />}
+      <Text variant="smallStrong" color={selected ? c.onAccent : c.text}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function ProgressBar({ value, color, height = 6, track, style }: { value: number; color?: string; height?: number; track?: string; style?: StyleProp<ViewStyle> }) {
+  const { c } = useTheme();
+  const pct = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+  return (
+    <View style={[{ height, borderRadius: height, backgroundColor: track ?? c.surface3, overflow: 'hidden' }, style]} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(pct * 100) }}>
+      <View style={{ width: `${pct * 100}%`, height, borderRadius: height, backgroundColor: color ?? c.accent }} />
+    </View>
+  );
+}
+
+export function Pill({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const { c } = useTheme();
+  return <View style={[{ backgroundColor: c.surface2, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 }, style]}>{children}</View>;
+}
+
+export function Dot({ color, size = 8 }: { color: string; size?: number }) {
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />;
+}

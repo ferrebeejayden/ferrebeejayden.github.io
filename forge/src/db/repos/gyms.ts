@@ -1,0 +1,138 @@
+import { emit } from '../bus';
+import { db } from '../driver';
+import { ALIVE, insert, json, now, parseJson, remove, update } from '../helpers';
+
+export interface Gym {
+  id: string;
+  name: string;
+  notes: string | null;
+  is_default: number;
+}
+
+export interface Equipment {
+  id: string;
+  gym_id: string | null;
+  name: string;
+  kind: string;
+  brand: string | null;
+  model: string | null;
+  increment_kg: number | null;
+  base_weight_kg: number | null;
+  notes: string | null;
+  photo_uri: string | null;
+}
+
+export interface EquipmentSettings {
+  id: string;
+  exercise_id: string;
+  gym_id: string | null;
+  equipment_id: string | null;
+  values: Record<string, string>;
+  notes: string | null;
+  photo_uri: string | null;
+  last_used_at: number | null;
+}
+
+/** Standard machine-setup fields. Users can add any custom key too. */
+export const SETTING_FIELDS: { key: string; label: string; placeholder: string }[] = [
+  { key: 'seat', label: 'Seat height', placeholder: 'e.g. 4' },
+  { key: 'backrest', label: 'Backrest position', placeholder: 'e.g. 3' },
+  { key: 'bench_angle', label: 'Bench angle', placeholder: 'e.g. 30°' },
+  { key: 'chest_pad', label: 'Chest pad', placeholder: 'e.g. 2' },
+  { key: 'pad', label: 'Leg / thigh pad', placeholder: 'e.g. 5' },
+  { key: 'safety', label: 'Safety stops', placeholder: 'e.g. pin 7' },
+  { key: 'cable_height', label: 'Cable height', placeholder: 'e.g. 12' },
+  { key: 'attachment', label: 'Handle / attachment', placeholder: 'e.g. rope' },
+  { key: 'grip', label: 'Grip / width', placeholder: 'e.g. 1 thumb from ring' },
+  { key: 'feet', label: 'Foot placement', placeholder: 'e.g. high & wide' },
+  { key: 'start', label: 'Starting position', placeholder: 'e.g. 2nd hole' },
+  { key: 'brand', label: 'Machine brand', placeholder: 'e.g. Hammer Strength' },
+  { key: 'model', label: 'Machine model', placeholder: 'e.g. MTS Incline' },
+  { key: 'increment', label: 'Weight increments', placeholder: 'e.g. 5 lb' },
+];
+
+export const settingLabel = (key: string) => SETTING_FIELDS.find((f) => f.key === key)?.label ?? key.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+export function listGyms(): Gym[] {
+  return db().all<Gym>(`SELECT * FROM gyms WHERE ${ALIVE} ORDER BY is_default DESC, name`);
+}
+
+export function getGym(id: string): Gym | null {
+  return db().get<Gym>(`SELECT * FROM gyms WHERE id = ? AND ${ALIVE}`, [id]) ?? null;
+}
+
+export function saveGym(g: { id?: string; name: string; notes?: string | null; is_default?: boolean }): string {
+  if (!g.name.trim()) throw new Error('Gym name is required');
+  return db().tx(() => {
+    if (g.is_default) db().run('UPDATE gyms SET is_default = 0, updated_at = ? WHERE is_default = 1', [now()]);
+    if (g.id) {
+      update('gyms', g.id, { name: g.name.trim(), notes: g.notes ?? null, is_default: g.is_default ? 1 : 0 });
+      return g.id;
+    }
+    const first = !db().get(`SELECT id FROM gyms WHERE ${ALIVE}`);
+    return insert('gyms', { name: g.name.trim(), notes: g.notes ?? null, is_default: g.is_default || first ? 1 : 0 });
+  });
+}
+
+export function deleteGym(id: string): void {
+  remove('gyms', id);
+}
+
+export function listEquipment(gymId?: string | null): Equipment[] {
+  return gymId
+    ? db().all<Equipment>(`SELECT * FROM equipment WHERE gym_id = ? AND ${ALIVE} ORDER BY name`, [gymId])
+    : db().all<Equipment>(`SELECT * FROM equipment WHERE ${ALIVE} ORDER BY name`);
+}
+
+export function getEquipment(id: string): Equipment | null {
+  return db().get<Equipment>(`SELECT * FROM equipment WHERE id = ?`, [id]) ?? null;
+}
+
+export function saveEquipment(e: Partial<Equipment> & { name: string }): string {
+  if (!e.name.trim()) throw new Error('Name is required');
+  const row = { gym_id: e.gym_id ?? null, name: e.name.trim(), kind: e.kind ?? 'other', brand: e.brand ?? null, model: e.model ?? null, increment_kg: e.increment_kg ?? null, base_weight_kg: e.base_weight_kg ?? null, notes: e.notes ?? null, photo_uri: e.photo_uri ?? null };
+  if (e.id) {
+    update('equipment', e.id, row);
+    return e.id;
+  }
+  return insert('equipment', row);
+}
+
+export function deleteEquipment(id: string): void {
+  remove('equipment', id);
+}
+
+type SettingsRow = Omit<EquipmentSettings, 'values'> & { values_json: string };
+const mapSettings = (r: SettingsRow): EquipmentSettings => ({ ...r, values: parseJson(r.values_json, {}) });
+
+/** Latest settings for an exercise at a gym (separate per gym; null gym = "no gym"). */
+export function getEquipmentSettings(exerciseId: string, gymId: string | null): EquipmentSettings | null {
+  const r = db().get<SettingsRow>(`SELECT * FROM equipment_settings WHERE exercise_id = ? AND IFNULL(gym_id,'') = IFNULL(?, '') AND ${ALIVE}`, [exerciseId, gymId]);
+  return r ? mapSettings(r) : null;
+}
+
+export function listSettingsForExercise(exerciseId: string): (EquipmentSettings & { gym_name: string | null })[] {
+  return db()
+    .all<SettingsRow & { gym_name: string | null }>(`SELECT es.*, g.name AS gym_name FROM equipment_settings es LEFT JOIN gyms g ON g.id = es.gym_id WHERE es.exercise_id = ? AND es.${ALIVE} ORDER BY es.last_used_at DESC`, [exerciseId])
+    .map((r) => ({ ...mapSettings(r), gym_name: r.gym_name }));
+}
+
+export function saveEquipmentSettings(exerciseId: string, gymId: string | null, patch: { values?: Record<string, string>; notes?: string | null; photoUri?: string | null; equipmentId?: string | null }, opts: { emit?: boolean } = {}): void {
+  const existing = getEquipmentSettings(exerciseId, gymId);
+  const values = Object.fromEntries(Object.entries(patch.values ?? existing?.values ?? {}).filter(([, v]) => v != null && String(v).trim() !== ''));
+  const t = now();
+  if (existing) {
+    db().run(`UPDATE equipment_settings SET values_json = ?, notes = ?, photo_uri = ?, equipment_id = ?, last_used_at = ?, updated_at = ? WHERE id = ?`, [
+      json(values),
+      patch.notes !== undefined ? patch.notes : existing.notes,
+      patch.photoUri !== undefined ? patch.photoUri : existing.photo_uri,
+      patch.equipmentId !== undefined ? patch.equipmentId : existing.equipment_id,
+      t,
+      t,
+      existing.id,
+    ]);
+  } else {
+    insert('equipment_settings', { exercise_id: exerciseId, gym_id: gymId, equipment_id: patch.equipmentId ?? null, values_json: json(values), notes: patch.notes ?? null, photo_uri: patch.photoUri ?? null, last_used_at: t }, { emit: false });
+  }
+  if (opts.emit !== false) emit('equipment_settings');
+}
