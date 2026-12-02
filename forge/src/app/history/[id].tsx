@@ -1,9 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { Share } from 'react-native';
 
 import { formatClock, formatDay, formatDuration } from '@/core/dates';
 import { fromKg } from '@/core/units';
 import { deleteSession, getSession } from '@/db/repos/sessions';
 import { templateFromSession } from '@/db/repos/templates';
+import { sessionText } from '@/features/workout/format';
 import { SessionView } from '@/features/workout/SessionView';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -17,7 +19,12 @@ export default function SessionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const prefs = usePrefs();
   const d = useLive(() => getSession(id), [id], ['workout_sessions', 'sets', 'exercise_logs', 'personal_records']);
-  if (!d) return <Screen back title="Workout">{<EmptyState title="Workout not found" message="It may have been deleted." />}</Screen>;
+  if (!d)
+    return (
+      <Screen back title="Workout">
+        {<EmptyState title="Workout not found" message="It may have been deleted." />}
+      </Screen>
+    );
   const s = d.session;
   const busy = () => {
     if (useWorkout.getState().draft) {
@@ -39,6 +46,12 @@ export default function SessionDetailScreen() {
         <ListRow icon="repeat" title="Repeat this workout" subtitle="Same exercises with targets from your latest numbers" onPress={() => !busy() && useWorkout.getState().startRepeat(id) && router.push('/workout')} />
         <ListRow icon="create-outline" title="Edit workout" subtitle="Fix weights, reps or exercises" onPress={() => !busy() && useWorkout.getState().startEdit(id) && router.push('/workout')} />
         <ListRow icon="bookmark-outline" title="Save as template" onPress={() => templateFromSession(id) && toast('Saved as a template')} />
+        <ListRow
+          icon="share-outline"
+          title="Share workout"
+          subtitle="As text, to messages, notes or a coach"
+          onPress={() => void Share.share({ message: sessionText(d, prefs.unit_weight, prefs.unit_distance), title: s.name }).catch(() => toast('Could not open the share sheet'))}
+        />
         <ListRow
           icon="trash-outline"
           title="Delete workout"

@@ -12,8 +12,9 @@ import { fromKg, toKg, toM, toMl, trimNumber, type WeightUnit } from '@/core/uni
 import { newSet } from '@/core/workout';
 import { logMeasurement } from '@/db/repos/body';
 import { logSleep, logWater, saveCardio } from '@/db/repos/health';
-import { getFood, logFood, quickAdd } from '@/db/repos/nutrition';
-import { listTemplates, saveTemplate } from '@/db/repos/templates';
+import { deleteEntry, getFood, logFood, quickAdd } from '@/db/repos/nutrition';
+import { remove } from '@/db/helpers';
+import { deleteTemplate, listTemplates, saveTemplate } from '@/db/repos/templates';
 import { scheduleWorkout } from '@/db/repos/programs';
 import { getPreferences, getProfile } from '@/db/repos/settings';
 import { saveTargets } from '@/features/nutrition/plan';
@@ -29,7 +30,15 @@ export interface ProposedAction {
   /** Set when the proposal cannot be applied (shown instead of the Apply button). */
   invalid?: string;
   estimated?: boolean;
-  apply: () => string;
+  apply: () => ApplyResult;
+}
+
+/** What an applied action wrote, so it can be undone. Serializable: it is stored with the conversation. */
+export type UndoRef = { table: string; id: string } | { set: { exId: string; setId: string } };
+
+export interface ApplyResult {
+  message: string;
+  undo: UndoRef | null;
 }
 
 type A = Record<string, unknown>;
@@ -41,7 +50,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function invalid(type: ActionType, title: string, reason: string): Omit<ProposedAction, 'key'> {
-  return { type, title, detail: reason, invalid: reason, apply: () => reason };
+  return { type, title, detail: reason, invalid: reason, apply: () => ({ message: reason, undo: null }) };
 }
 
 function build(a: A): Omit<ProposedAction, 'key'> {
@@ -79,7 +88,7 @@ function build(a: A): Omit<ProposedAction, 'key'> {
           }
           useWorkout.getState().updateSet(exId, slot.id, { setType, weightKg, reps, rir: rir ?? null });
           useWorkout.getState().completeSet(exId, slot.id);
-          return `Logged ${ex.name}`;
+          return { message: `Logged ${ex.name}`, undo: { set: { exId, setId: slot.id } } };
         },
       };
     }
@@ -100,7 +109,7 @@ function build(a: A): Omit<ProposedAction, 'key'> {
           type,
           title: food.name,
           detail: `${meal} · ${trimNumber(qty, 1)} ${unit} · ≈${kcal} kcal`,
-          apply: () => (logFood({ foodId: food.id, date: today(), meal, quantity: qty, unit, source: 'search' }), `Logged ${food.name}`),
+          apply: () => ({ message: `Logged ${food.name}`, undo: { table: 'food_entries', id: logFood({ foodId: food.id, date: today(), meal, quantity: qty, unit, source: 'search' }) } }),
         };
       }
       const kcal = num(a.kcal);
@@ -113,7 +122,10 @@ function build(a: A): Omit<ProposedAction, 'key'> {
         title: name,
         estimated: true,
         detail: `${meal} · ${Math.round(kcal)} kcal · P ${Math.round(p)} · C ${Math.round(c)} · F ${Math.round(f)} (estimate)`,
-        apply: () => (quickAdd({ date: today(), meal, name, kcal, protein: p, carbs: c, fat: f, isEstimate: true, notes: 'Estimated by the assistant' }), `Logged ${name}`),
+        apply: () => ({
+          message: `Logged ${name}`,
+          undo: { table: 'food_entries', id: quickAdd({ date: today(), meal, name, kcal, protein: p, carbs: c, fat: f, isEstimate: true, notes: 'Estimated by the assistant' }) },
+        }),
       };
     }
     case 'log_water': {
@@ -122,14 +134,19 @@ function build(a: A): Omit<ProposedAction, 'key'> {
       if (!amount || amount <= 0) return invalid(type, 'Water', 'Amount is missing.');
       const ml = toMl(amount, u);
       if (ml > 3000) return invalid(type, 'Water', 'More than 3 L at once — log it in parts.');
-      return { type, title: 'Water', detail: `${trimNumber(amount, 1)} ${u}`, apply: () => (logWater({ amountMl: ml, beverage: 'water' }), 'Water logged') };
+      return { type, title: 'Water', detail: `${trimNumber(amount, 1)} ${u}`, apply: () => ({ message: 'Water logged', undo: { table: 'hydration_logs', id: logWater({ amountMl: ml, beverage: 'water' }) } }) };
     }
     case 'log_weight': {
       const v = num(a.value);
       if (!v) return invalid(type, 'Weight', 'Value is missing.');
       const kg = toKg(v, unitW);
       if (kg < 25 || kg > 350) return invalid(type, 'Weight', 'That weight looks wrong.');
-      return { type, title: 'Body weight', detail: `${trimNumber(v, 1)} ${unitW}`, apply: () => (logMeasurement({ kind: 'weight', value: kg, source: 'manual', notes: 'Logged via assistant' }), 'Weight logged') };
+      return {
+        type,
+        title: 'Body weight',
+        detail: `${trimNumber(v, 1)} ${unitW}`,
+        apply: () => ({ message: 'Weight logged', undo: { table: 'body_measurements', id: logMeasurement({ kind: 'weight', value: kg, source: 'manual', notes: 'Logged via assistant' }) } }),
+      };
     }
     case 'log_cardio': {
       const activity = text(a.activity, 40)?.toLowerCase().replace(/\s+/g, '_');
@@ -141,7 +158,10 @@ function build(a: A): Omit<ProposedAction, 'key'> {
         type,
         title: activity.replace(/_/g, ' '),
         detail: `${Math.round(minutes)} min${dist ? ` · ${trimNumber(dist, 2)} ${du}` : ''} · calories estimated by the app`,
-        apply: () => (saveCardio({ activity, startedAt: Date.now() - minutes * 60000, durationSec: Math.round(minutes * 60), distanceM: dist ? toM(dist, du) : null }), 'Cardio logged'),
+        apply: () => ({
+          message: 'Cardio logged',
+          undo: { table: 'cardio_sessions', id: saveCardio({ activity, startedAt: Date.now() - minutes * 60000, durationSec: Math.round(minutes * 60), distanceM: dist ? toM(dist, du) : null }) },
+        }),
       };
     }
     case 'log_sleep': {
@@ -155,7 +175,12 @@ function build(a: A): Omit<ProposedAction, 'key'> {
       if (bedAt >= wakeAt) bedAt -= 86400000;
       const q = num(a.quality);
       const hours = (wakeAt - bedAt) / 3600000;
-      return { type, title: 'Sleep', detail: `${bed}–${wake} (${trimNumber(hours, 1)} h)${date !== today() ? ` · ${date}` : ''}`, apply: () => (logSleep({ bedAt, wakeAt, quality: q }), 'Sleep logged') };
+      return {
+        type,
+        title: 'Sleep',
+        detail: `${bed}–${wake} (${trimNumber(hours, 1)} h)${date !== today() ? ` · ${date}` : ''}`,
+        apply: () => ({ message: 'Sleep logged', undo: { table: 'sleep_records', id: logSleep({ bedAt, wakeAt, quality: q }) } }),
+      };
     }
     case 'create_template': {
       const name = text(a.name, 60);
@@ -169,7 +194,7 @@ function build(a: A): Omit<ProposedAction, 'key'> {
         title: `Template: ${name}`,
         detail: resolved.map(({ e, ex }) => `${ex!.name} ${Math.max(1, Math.min(10, num(e.sets) ?? 3))}×${num(e.rep_min) ?? 8}–${num(e.rep_max) ?? 12}`).join(' · '),
         apply: () => {
-          saveTemplate({
+          const id = saveTemplate({
             folderId: null,
             name,
             notes: 'Created with the assistant',
@@ -203,7 +228,7 @@ function build(a: A): Omit<ProposedAction, 'key'> {
               };
             }),
           });
-          return `Template "${name}" created`;
+          return { message: `Template "${name}" created`, undo: { table: 'workout_templates', id } };
         },
       };
     }
@@ -213,7 +238,12 @@ function build(a: A): Omit<ProposedAction, 'key'> {
       if (!DATE.test(date) || date < today()) return invalid(type, 'Schedule workout', 'Date must be today or later (YYYY-MM-DD).');
       const tpl = listTemplates().find((t) => t.id === ref || t.name.toLowerCase() === ref?.toLowerCase());
       if (!tpl) return invalid(type, 'Schedule workout', `No template named "${ref ?? ''}".`);
-      return { type, title: tpl.name, detail: `Scheduled for ${date}`, apply: () => (scheduleWorkout({ date, kind: 'workout', templateId: tpl.id }), 'Workout scheduled') };
+      return {
+        type,
+        title: tpl.name,
+        detail: `Scheduled for ${date}`,
+        apply: () => ({ message: 'Workout scheduled', undo: { table: 'scheduled_workouts', id: scheduleWorkout({ date, kind: 'workout', templateId: tpl.id }) } }),
+      };
     }
     case 'set_nutrition_targets': {
       const kcal = num(a.kcal);
@@ -230,7 +260,10 @@ function build(a: A): Omit<ProposedAction, 'key'> {
         type,
         title: 'New nutrition targets',
         detail: `${Math.round(kcal)} kcal · P ${Math.round(p)} g · C ${Math.round(c)} g · F ${Math.round(f)} g`,
-        apply: () => (saveTargets({ kcal, protein: p, carbs: c, fat: f, fiber: Math.round((kcal / 1000) * 14), source: 'coach', tdee_estimate: null, notes: 'Set with the assistant' }), 'Targets updated from today'),
+        apply: () => ({
+          message: 'Targets updated from today',
+          undo: { table: 'nutrition_targets', id: saveTargets({ kcal, protein: p, carbs: c, fat: f, fiber: Math.round((kcal / 1000) * 14), source: 'coach', tdee_estimate: null, notes: 'Set with the assistant' }) },
+        }),
       };
     }
     default:
@@ -239,6 +272,26 @@ function build(a: A): Omit<ProposedAction, 'key'> {
 }
 
 /** Validates the raw `propose_actions` input. Never throws. */
+const UNDO_TABLES = new Set(['food_entries', 'hydration_logs', 'body_measurements', 'cardio_sessions', 'sleep_records', 'scheduled_workouts', 'nutrition_targets', 'workout_templates']);
+
+/**
+ * Reverses an applied action. Returns false when it can no longer be undone here (for example a
+ * set in a workout that has since been finished; that is edited from History instead).
+ */
+export function undoApplied(u: UndoRef): boolean {
+  if ('set' in u) {
+    const d = useWorkout.getState().draft;
+    if (!d?.exercises.find((e) => e.id === u.set.exId)?.sets.some((s) => s.id === u.set.setId)) return false;
+    useWorkout.getState().removeSet(u.set.exId, u.set.setId);
+    return true;
+  }
+  if (!UNDO_TABLES.has(u.table)) return false;
+  if (u.table === 'food_entries') deleteEntry(u.id);
+  else if (u.table === 'workout_templates') deleteTemplate(u.id);
+  else remove(u.table, u.id);
+  return true;
+}
+
 export function parseProposal(input: unknown): { summary: string; actions: ProposedAction[]; error?: string } {
   if (!input || typeof input !== 'object') return { summary: '', actions: [], error: 'Invalid proposal' };
   const i = input as A;

@@ -17,7 +17,11 @@ function anthropic(): Anthropic {
 
 /** New user message in Anthropic's shape. */
 function newUserMessage(input: ProxyRequest['input']): MessageParam {
-  if (input.type === 'text') return { role: 'user', content: [{ type: 'text', text: userTurnText(input.text, input.data) }] };
+  if (input.type === 'text') {
+    const text = { type: 'text' as const, text: userTurnText(input.text, input.data) };
+    if (!input.image) return { role: 'user', content: [text] };
+    return { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: input.image.media_type, data: input.image.data } }, text] };
+  }
   return {
     role: 'user',
     content: input.results.map((r) => ({ type: 'tool_result' as const, tool_use_id: r.id, content: r.content, is_error: r.is_error || undefined })),

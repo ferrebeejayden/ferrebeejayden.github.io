@@ -49,13 +49,25 @@ export async function scheduleRestEnd(endsAt: number, label: string, sound: bool
   const seconds = Math.max(1, Math.round((endsAt - Date.now()) / 1000));
   try {
     restEndId = await Notifications.scheduleNotificationAsync({
-      content: { title: 'Rest complete', body: label ? `Time for your next set — ${label}` : 'Time for your next set', sound: sound ? 'default' : undefined, interruptionLevel: 'timeSensitive' },
+      content: {
+        title: 'Rest complete',
+        body: label ? `Time for your next set — ${label}` : 'Time for your next set',
+        sound: sound ? 'default' : undefined,
+        interruptionLevel: 'timeSensitive',
+        data: { url: '/workout' },
+      },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds, channelId: 'rest-timer' },
     });
     if (Platform.OS === 'android') {
       const end = new Date(endsAt);
       restOngoingId = await Notifications.scheduleNotificationAsync({
-        content: { title: 'Resting', body: `Next set at ${end.getHours()}:${String(end.getMinutes()).padStart(2, '0')}:${String(end.getSeconds()).padStart(2, '0')}${label ? ` · ${label}` : ''}`, sticky: true, autoDismiss: false },
+        content: {
+          data: { url: '/workout' },
+          title: 'Resting',
+          body: `Next set at ${end.getHours()}:${String(end.getMinutes()).padStart(2, '0')}:${String(end.getSeconds()).padStart(2, '0')}${label ? ` · ${label}` : ''}`,
+          sticky: true,
+          autoDismiss: false,
+        },
         trigger: { channelId: 'rest-ongoing' },
       });
     }
@@ -148,4 +160,39 @@ export async function hasPermission(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Where a tapped reminder should open, from its identifier prefix. */
+const ROUTES: [string, string][] = [
+  ['wk:', '/training'],
+  ['water:', '/health/water'],
+  ['weigh:', '/body/weight'],
+  ['meal:', '/nutrition'],
+  ['bed:', '/health/sleep'],
+  ['steps:', '/health/activity'],
+  ['checkin:', '/nutrition/checkin'],
+  ['habit:', '/health/habits'],
+  ['supp:', '/health/supplements'],
+];
+
+export function routeForNotification(identifier: string, data?: Record<string, unknown> | null): string | null {
+  if (typeof data?.url === 'string' && data.url.startsWith('/')) return data.url;
+  return ROUTES.find(([p]) => identifier.startsWith(p))?.[1] ?? null;
+}
+
+/** Opens the matching screen when the user taps a notification (including the one that launched the app). */
+export function handleNotificationTaps(open: (url: string) => void): () => void {
+  if (isWeb) return () => {};
+  const go = (r: Notifications.NotificationResponse | null) => {
+    if (!r || r.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    const url = routeForNotification(r.notification.request.identifier, r.notification.request.content.data);
+    if (url) open(url);
+  };
+  try {
+    go(Notifications.getLastNotificationResponse());
+  } catch {
+    // Not available on this platform.
+  }
+  const sub = Notifications.addNotificationResponseReceivedListener(go);
+  return () => sub.remove();
 }

@@ -75,7 +75,13 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(
  * Numeric text field that commits a parsed number (or null) on change. Keeps its own
  * text state so partially-typed values like "72." aren't clobbered by re-renders.
  */
-export function NumberField({ value, onChangeValue, decimals = 2, allowEmpty = true, ...rest }: Omit<FieldProps, 'value' | 'onChangeText'> & { value: number | null | undefined; onChangeValue: (v: number | null) => void; decimals?: number; allowEmpty?: boolean }) {
+export function NumberField({
+  value,
+  onChangeValue,
+  decimals = 2,
+  allowEmpty = true,
+  ...rest
+}: Omit<FieldProps, 'value' | 'onChangeText'> & { value: number | null | undefined; onChangeValue: (v: number | null) => void; decimals?: number; allowEmpty?: boolean }) {
   const fmt = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? '' : String(Number(v.toFixed(decimals))));
   const [text, setText] = useState(fmt(value));
   const last = useRef(value);
@@ -105,7 +111,19 @@ export function NumberField({ value, onChangeValue, decimals = 2, allowEmpty = t
   );
 }
 
-export function Segmented<T extends string | number>({ options, value, onChange, style, size = 'md' }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; style?: StyleProp<ViewStyle>; size?: 'sm' | 'md' }) {
+export function Segmented<T extends string | number>({
+  options,
+  value,
+  onChange,
+  style,
+  size = 'md',
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  style?: StyleProp<ViewStyle>;
+  size?: 'sm' | 'md';
+}) {
   const { c } = useTheme();
   return (
     <Row gap={4} style={[{ backgroundColor: c.surface2, borderRadius: radius.lg, padding: 4 }, style]} accessibilityRole="tablist">
@@ -132,7 +150,25 @@ export function Segmented<T extends string | number>({ options, value, onChange,
   );
 }
 
-export function Stepper({ value, onChange, step = 1, min = -Infinity, max = Infinity, format, label, large }: { value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; format?: (v: number) => string; label?: string; large?: boolean }) {
+export function Stepper({
+  value,
+  onChange,
+  step = 1,
+  min = -Infinity,
+  max = Infinity,
+  format,
+  label,
+  large,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  step?: number;
+  min?: number;
+  max?: number;
+  format?: (v: number) => string;
+  label?: string;
+  large?: boolean;
+}) {
   const { c } = useTheme();
   const box = large ? touch.large : touch.min;
   const btn = (delta: number, icon: IconName, a11y: string) => (
@@ -184,6 +220,8 @@ export function SwitchRow({ label, value, onChange, hint, icon }: { label: strin
         }}
         trackColor={{ true: c.accent, false: c.surface3 }}
         thumbColor={c.mode === 'light' ? '#fff' : value ? c.onAccent : '#ddd'}
+        // react-native-web ignores trackColor.true/thumbColor for the "on" state.
+        {...({ activeTrackColor: c.accent, activeThumbColor: c.mode === 'light' ? '#fff' : c.onAccent } as object)}
         accessibilityLabel={label}
       />
     </Row>
@@ -307,7 +345,20 @@ export function ToastHost() {
   if (!t) return null;
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: insets.bottom + 90, alignItems: 'center' }}>
-      <Row gap={space.md} style={{ backgroundColor: c.mode === 'light' ? '#1B1E24' : c.surface3, borderRadius: radius.lg, paddingHorizontal: space.lg, paddingVertical: space.md, maxWidth: 520, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, elevation: 6 }}>
+      <Row
+        gap={space.md}
+        style={{
+          backgroundColor: c.mode === 'light' ? '#1B1E24' : c.surface3,
+          borderRadius: radius.lg,
+          paddingHorizontal: space.lg,
+          paddingVertical: space.md,
+          maxWidth: 520,
+          shadowColor: '#000',
+          shadowOpacity: 0.3,
+          shadowRadius: 12,
+          elevation: 6,
+        }}
+      >
         <Text variant="small" color="#F2F4F7" style={{ flexShrink: 1 }}>
           {t.message}
         </Text>

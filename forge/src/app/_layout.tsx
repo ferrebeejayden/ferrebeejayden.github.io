@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router';
+import { router, Stack, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
@@ -14,7 +14,7 @@ import { RestWatcher } from '@/features/workout/RestWatcher';
 import { usePrefs } from '@/hooks/usePrefs';
 import { setHapticsEnabled } from '@/services/haptics';
 import { maybeAutoSync } from '@/services/health';
-import { configureNotifications } from '@/services/notifications';
+import { configureNotifications, handleNotificationTaps } from '@/services/notifications';
 import { startAutoSync } from '@/services/sync';
 import { DialogHost, ToastHost } from '@/ui/inputs';
 import { Text } from '@/ui/primitives';
@@ -76,9 +76,11 @@ function AppShell() {
     };
     const offHealth = onForeground(() => void maybeAutoSync());
     const offSync = startAutoSync(onForeground);
+    const offTaps = handleNotificationTaps((url) => router.push(url as Href));
     return () => {
       offHealth();
       offSync();
+      offTaps();
     };
   }, []);
   return (

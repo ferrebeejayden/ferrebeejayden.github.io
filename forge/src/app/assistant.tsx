@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, View } from 'react-native';
 
 import type { AiTask } from '@shared/aiTools';
 
@@ -9,10 +9,11 @@ import { parseProposal } from '@/features/assistant/actions';
 import { suggestions } from '@/features/assistant/context';
 import { usePrefs } from '@/hooks/usePrefs';
 import { aiAvailable } from '@/services/ai/client';
+import { pickAssistantPhoto } from '@/services/ai/photo';
 import { useAssistant, type ChatItem } from '@/state/assistant';
 import { useWorkout } from '@/state/workout';
-import { TextField, toast } from '@/ui/inputs';
-import { Screen } from '@/ui/layout';
+import { Sheet, TextField, toast } from '@/ui/inputs';
+import { Group, ListRow, Screen } from '@/ui/layout';
 import { Badge, Button, Card, Chip, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
@@ -58,6 +59,8 @@ function ActionsCard({ item }: { item: ChatItem }) {
   const status = useAssistant((s) => s.conv?.actionStatus ?? {});
   const applyAction = useAssistant((s) => s.applyAction);
   const dismissAction = useAssistant((s) => s.dismissAction);
+  const undoAction = useAssistant((s) => s.undoAction);
+  const canUndo = useAssistant((s) => s.conv?.undo ?? {});
   const parsed = useMemo(() => parseProposal(item.proposal), [item.proposal]);
   const pending = parsed.actions.filter((a) => !a.invalid && !status[`${item.id}:${a.key}`]);
   const apply = (key: string) => {
@@ -93,13 +96,22 @@ function ActionsCard({ item }: { item: ChatItem }) {
               ) : st ? (
                 <Row gap={space.xs}>
                   <Icon
-                    name={st === 'applied' ? 'checkmark-circle' : st === 'failed' ? 'alert-circle' : 'close-circle-outline'}
+                    name={st === 'applied' ? 'checkmark-circle' : st === 'failed' ? 'alert-circle' : st === 'undone' ? 'arrow-undo-outline' : 'close-circle-outline'}
                     size={16}
                     color={st === 'applied' ? c.success : st === 'failed' ? c.danger : c.textMuted}
                   />
-                  <Text variant="caption" tone={st === 'applied' ? 'success' : 'muted'}>
-                    {st === 'applied' ? 'Saved' : st === 'failed' ? 'Failed to save' : 'Dismissed'}
+                  <Text variant="caption" tone={st === 'applied' ? 'success' : 'muted'} style={{ flex: 1 }}>
+                    {st === 'applied' ? 'Saved' : st === 'failed' ? 'Failed to save' : st === 'undone' ? 'Undone' : 'Dismissed'}
                   </Text>
+                  {st === 'applied' && canUndo[`${item.id}:${a.key}`] && (
+                    <Button
+                      title="Undo"
+                      size="sm"
+                      variant="ghost"
+                      icon="arrow-undo-outline"
+                      onPress={() => toast(undoAction(item.id, a.key) ? 'Undone' : 'This can no longer be undone here. Edit it from its screen instead.')}
+                    />
+                  )}
                 </Row>
               ) : (
                 <Row gap={space.sm}>
@@ -158,6 +170,14 @@ function Bubble({ item, onRetry }: { item: ChatItem; onRetry: () => void }) {
           paddingVertical: space.sm,
         }}
       >
+        {item.photo && (
+          <Row gap={4}>
+            <Icon name="camera-outline" size={14} color={c.textMuted} />
+            <Text variant="caption" tone="muted">
+              Photo attached
+            </Text>
+          </Row>
+        )}
         {mine ? <Text variant="body">{item.text}</Text> : <Rich text={item.text} />}
       </View>
     </Stack>
@@ -199,7 +219,7 @@ function ConsentCard() {
 export default function Assistant() {
   const { c } = useTheme();
   const prefs = usePrefs();
-  const params = useLocalSearchParams<{ text?: string; task?: string }>();
+  const params = useLocalSearchParams<{ text?: string; task?: string; photo?: string }>();
   const { conv, busy, status, load, send, stop, clear } = useAssistant();
   const hasDraft = useWorkout((s) => !!s.draft);
   const [draft, setDraft] = useState(params.text ?? '');
@@ -208,6 +228,8 @@ export default function Assistant() {
   const available = aiAvailable();
   const ready = prefs.ai_enabled && available;
   const task: AiTask = params.task === 'log' ? 'log' : 'chat';
+  const [photoSheet, setPhotoSheet] = useState(false);
+  const openedPhoto = useRef(false);
 
   useEffect(load, [load]);
   useEffect(() => {
@@ -217,6 +239,27 @@ export default function Assistant() {
       void send(params.text, { task });
     }
   }, [ready, params.text, params.task, send, task]);
+
+  useEffect(() => {
+    if (ready && params.photo && !openedPhoto.current) {
+      openedPhoto.current = true;
+      setPhotoSheet(true);
+    }
+  }, [ready, params.photo]);
+
+  const attachPhoto = async (source: 'camera' | 'library') => {
+    setPhotoSheet(false);
+    const r = await pickAssistantPhoto(source);
+    if (!r.ok) {
+      if (r.reason === 'denied') toast(source === 'camera' ? 'Camera access is off for Forge in system settings' : 'Photo access is off for Forge in system settings');
+      else if (r.reason === 'too_large') toast('That photo is too large to send');
+      else if (r.reason === 'error') toast('Could not use that photo');
+      return;
+    }
+    const t = draft;
+    setDraft('');
+    void send(t, { task, image: r.image });
+  };
 
   const submit = (t = draft) => {
     if (!t.trim() || busy) return;
@@ -243,6 +286,7 @@ export default function Assistant() {
         ready ? (
           <Stack gap={space.xs}>
             <Row gap={space.sm} align="flex-end">
+              <IconButton name="camera-outline" label="Attach a food photo" size={26} onPress={() => setPhotoSheet(true)} disabled={busy} />
               <TextField
                 containerStyle={{ flex: 1 }}
                 value={draft}
@@ -264,6 +308,18 @@ export default function Assistant() {
             <Text variant="caption" tone="faint" center>
               AI can be wrong. Nothing is saved until you tap Apply. Not medical advice.
             </Text>
+            <Sheet visible={photoSheet} onClose={() => setPhotoSheet(false)} title="Food photo">
+              <Stack gap={space.md}>
+                <Text variant="small" tone="muted">
+                  The assistant estimates what’s on the plate, or reads a nutrition label, and prepares entries for you to check. Photo estimates are rough, so adjust portions before applying. The photo is sent with this
+                  one message and isn’t stored.
+                </Text>
+                <Group>
+                  {Platform.OS !== 'web' && <ListRow icon="camera-outline" title="Take photo" onPress={() => void attachPhoto('camera')} />}
+                  <ListRow icon="images-outline" title="Choose from library" onPress={() => void attachPhoto('library')} />
+                </Group>
+              </Stack>
+            </Sheet>
           </Stack>
         ) : undefined
       }

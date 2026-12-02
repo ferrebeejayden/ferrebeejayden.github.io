@@ -79,3 +79,49 @@ export function prValueText(r: { kind: PrKind; value: number; reps: number | nul
       return w(r.value);
   }
 }
+
+const SET_TAG: Partial<Record<string, string>> = { warmup: 'warm-up', failure: 'failure', drop: 'drop', amrap: 'AMRAP', rest_pause: 'rest-pause', myo: 'myo' };
+
+/** Plain-text summary of a finished workout for the share sheet. */
+export function sessionText(
+  d: {
+    session: { name: string; date: string; duration_sec: number | null; notes: string | null };
+    logs: {
+      exercise_name: string;
+      metric: TrackingMetric;
+      notes: string | null;
+      sets: { set_type: string; weight_kg: number | null; reps: number | null; duration_sec: number | null; distance_m: number | null; rir: number | null; completed: number }[];
+    }[];
+    prs: unknown[];
+    volumeKg: number;
+  },
+  u: WeightUnit,
+  du: DistanceUnit,
+): string {
+  const lines = [
+    `${d.session.name} · ${d.session.date}`,
+    [
+      d.session.duration_sec ? formatDuration(d.session.duration_sec) : null,
+      `${Math.round(fromKg(d.volumeKg, u)).toLocaleString()} ${u} volume`,
+      d.prs.length ? `${d.prs.length} PR${d.prs.length === 1 ? '' : 's'}` : null,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  ];
+  if (d.session.notes) lines.push(d.session.notes);
+  for (const l of d.logs) {
+    const done = l.sets.filter((s) => s.completed);
+    if (!done.length) continue;
+    lines.push('', l.exercise_name);
+    done.forEach((s, i) => {
+      const tag = SET_TAG[s.set_type];
+      let body = prevText({ weightKg: s.weight_kg, reps: s.reps, durationSec: s.duration_sec, distanceM: s.distance_m }, l.metric, u, du);
+      // The workout table shows the unit in its header; a shared message needs it inline.
+      if (s.weight_kg != null && l.metric.startsWith('weight')) body = body.replace(/^([\d.,]+)/, `$1 ${u}`);
+      lines.push(`  ${i + 1}. ${body}${s.rir != null ? ` @ ${s.rir} RIR` : ''}${tag ? ` (${tag})` : ''}`);
+    });
+    if (l.notes) lines.push(`  ${l.notes}`);
+  }
+  lines.push('', 'Logged with Forge');
+  return lines.join('\n');
+}

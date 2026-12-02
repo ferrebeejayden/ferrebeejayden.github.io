@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -9,6 +10,8 @@ import { DateSwitcher, DaySummary, entryAmount, MealCard, MealChips, Notice, Qui
 import { useDayComplete, useDayTargets, useEntries, useMealSlots, useMealTotals } from '@/features/nutrition/hooks';
 import { nutritionNav } from '@/features/nutrition/nav';
 import { useLive } from '@/hooks/useLive';
+import { usePrefs } from '@/hooks/usePrefs';
+import { aiAvailable } from '@/services/ai/client';
 import { haptic } from '@/services/haptics';
 import { confirm, Sheet, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { Group, ListRow, Screen, Section } from '@/ui/layout';
@@ -20,6 +23,7 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 export default function NutritionScreen() {
   const { c } = useTheme();
+  const prefs = usePrefs();
   const [date, setDate] = useState<DayKey>(today());
   const totals = useLive(() => dayTotals(date), [date], ['food_entries']);
   const entries = useEntries(date);
@@ -45,7 +49,15 @@ export default function NutritionScreen() {
   const copyPrevDay = async () => {
     const n = entriesFor(prev).length;
     if (!n) return toast(`Nothing logged ${relativeDay(prev).toLowerCase()}.`);
-    if (entries.length && !(await confirm({ title: `Copy ${plural(n, 'item')}?`, message: `Adds everything from ${relativeDay(prev).toLowerCase()} to ${relativeDay(date).toLowerCase()}. Nothing already logged is replaced.`, confirm: 'Copy' }))) return;
+    if (
+      entries.length &&
+      !(await confirm({
+        title: `Copy ${plural(n, 'item')}?`,
+        message: `Adds everything from ${relativeDay(prev).toLowerCase()} to ${relativeDay(date).toLowerCase()}. Nothing already logged is replaced.`,
+        confirm: 'Copy',
+      }))
+    )
+      return;
     undoable(copyDay(prev, date), `Copied ${plural(n, 'item')} from ${relativeDay(prev).toLowerCase()}`);
   };
 
@@ -106,6 +118,17 @@ export default function NutritionScreen() {
         <QuickAction icon="copy-outline" label={isToday ? 'Copy yesterday' : 'Copy prev. day'} onPress={copyPrevDay} />
         <QuickAction icon="bookmark-outline" label="Saved meals" onPress={() => nutritionNav.savedMeals({ date })} />
       </Row>
+      {isToday && prefs.ai_enabled && aiAvailable() && (
+        <Button
+          title="Estimate a meal from a photo"
+          icon="camera-outline"
+          variant="ghost"
+          size="sm"
+          accessibilityHint="Opens the assistant, which prepares estimated entries for you to check"
+          onPress={() => router.push({ pathname: '/assistant', params: { task: 'log', photo: '1' } })}
+          style={{ alignSelf: 'flex-start' }}
+        />
+      )}
 
       {meals.map((m) => (
         <MealCard

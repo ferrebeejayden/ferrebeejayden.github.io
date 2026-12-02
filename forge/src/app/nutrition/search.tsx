@@ -5,12 +5,14 @@ import { ActivityIndicator, ScrollView, View } from 'react-native';
 import { relativeDay, today } from '@/core/dates';
 import type { FdcFood } from '@/core/nutrition/foodApis';
 import { quantityLabel } from '@/core/nutrition/servings';
-import { deleteEntries, FOOD_TABS, logFood, mealName, searchFoodHits, suggestedMeal, type Food, type FoodTab } from '@/db/repos/nutrition';
+import { checkableDiets } from '@/core/nutrition/diet';
+import { deleteEntries, FOOD_TABS, foodDietConflicts, logFood, mealName, searchFoodHits, suggestedMeal, type Food, type FoodTab } from '@/db/repos/nutrition';
 import { FoodRow, MealChips, Notice, portionOf } from '@/features/nutrition/components';
 import { useFdcKey, useMealSlots } from '@/features/nutrition/hooks';
 import { saveFdcFood, searchFdc } from '@/features/nutrition/lookup';
 import { nutritionNav, param } from '@/features/nutrition/nav';
 import { useLive } from '@/hooks/useLive';
+import { useProfile } from '@/hooks/usePrefs';
 import { haptic } from '@/services/haptics';
 import { Segmented, TextField, toast } from '@/ui/inputs';
 import { EmptyState, Group, Screen, Section } from '@/ui/layout';
@@ -56,7 +58,11 @@ export default function FoodSearchScreen() {
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<FoodTab>('all');
   const q = useDeferredValue(query);
-  const hits = useLive(() => searchFoodHits(q, tab, 50), [q, tab], ['foods']);
+  const allHits = useLive(() => searchFoodHits(q, tab, 50), [q, tab], ['foods']);
+  const diets = checkableDiets(useProfile().diet_prefs);
+  const [fitDiet, setFitDiet] = useState(true);
+  const hits = diets.length && fitDiet ? allHits.filter((f) => !foodDietConflicts(f, diets).length) : allHits;
+  const hidden = allHits.length - hits.length;
   const fdc = useFdcKey();
   const [online, setOnline] = useState<{ query: string; loading: boolean; foods: FdcFood[]; error?: string } | null>(null);
 
@@ -110,6 +116,7 @@ export default function FoodSearchScreen() {
       />
       <Segmented options={FOOD_TABS} value={tab} onChange={setTab} size="sm" />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }} keyboardShouldPersistTaps="handled">
+        {diets.length > 0 && <Chip icon="leaf-outline" label={`Fits ${diets.join(', ')}`} selected={fitDiet} onPress={() => setFitDiet(!fitDiet)} />}
         <Chip icon="barcode-outline" label="Scan" onPress={() => nutritionNav.scan(ctx)} />
         {!pick && <Chip icon="flash-outline" label="Quick add" onPress={() => nutritionNav.quickAdd({ date, meal })} />}
         <Chip icon="create-outline" label="Create food" onPress={() => nutritionNav.custom({ ...ctx, name: query.trim() || undefined })} />
@@ -117,6 +124,11 @@ export default function FoodSearchScreen() {
         <Chip icon="restaurant-outline" label="Recipes" onPress={nutritionNav.recipes} />
       </ScrollView>
 
+      {diets.length > 0 && fitDiet && hidden > 0 && (
+        <Text variant="caption" tone="faint">
+          {`${hidden} result${hidden === 1 ? '' : 's'} hidden that may not fit your diet. Based on names and categories, so check labels.`}
+        </Text>
+      )}
       {hits.length > 0 ? (
         <Section title={searching ? undefined : tab === 'all' ? 'Recent & popular' : undefined}>
           <Group>
@@ -126,7 +138,13 @@ export default function FoodSearchScreen() {
           </Group>
         </Section>
       ) : searching ? (
-        <EmptyState icon="search-outline" title={`No matches for “${q.trim()}”`} message={tab === 'all' ? 'Try fewer words, or create the food from its label.' : 'Try the All tab, or create the food from its label.'} action="Create this food" onAction={() => nutritionNav.custom({ ...ctx, name: q.trim() })} />
+        <EmptyState
+          icon="search-outline"
+          title={`No matches for “${q.trim()}”`}
+          message={tab === 'all' ? 'Try fewer words, or create the food from its label.' : 'Try the All tab, or create the food from its label.'}
+          action="Create this food"
+          onAction={() => nutritionNav.custom({ ...ctx, name: q.trim() })}
+        />
       ) : (
         <EmptyState icon={empty.icon} title={empty.title} message={empty.message} action={tab === 'mine' ? 'Create a food' : undefined} onAction={() => nutritionNav.custom(ctx)} />
       )}

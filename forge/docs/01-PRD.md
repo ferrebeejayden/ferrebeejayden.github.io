@@ -43,7 +43,7 @@ cleanly, the way it does in WHOOP or Apple Health.
 ## 4. Scope (feature list)
 
 Each numbered area of the original brief maps to an epic. Acceptance criteria
-follow; implementation status is tracked in [`CHECKLIST.md`](CHECKLIST.md).
+follow; implementation status is tracked in [`CHECKLIST.md`](../CHECKLIST.md).
 
 ### E1 Design & UX
 - Dark, light and OLED true-black themes; 6 accent colours; system-follow option.

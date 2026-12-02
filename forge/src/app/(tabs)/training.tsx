@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { addDays, addMonths, dayKey, daysInMonth, formatDay, formatMinutes, relativeDay, startOfMonth, startOfWeek, today, type DayKey } from '@/core/dates';
 import { weeklyStreaks } from '@/core/training/stats';
 import { activeProgram, calendarRange, deleteScheduled, listPrograms, moveScheduled, programPosition, scheduleWorkout, skipScheduled, type CalendarDay } from '@/db/repos/programs';
 import { allWorkoutDates } from '@/db/repos/sessions';
-import { listTemplates } from '@/db/repos/templates';
+import { listFolders, listTemplates, type TemplateSummary } from '@/db/repos/templates';
 import { MonthCalendar, STATUS_LABEL } from '@/features/training/MonthCalendar';
 import { TodayWorkoutCard } from '@/features/training/TodayWorkoutCard';
 import { useLive } from '@/hooks/useLive';
@@ -15,7 +15,7 @@ import { startEmptyFlow, startTemplateFlow } from '@/features/workout/start';
 import { useWorkout } from '@/state/workout';
 import { Sheet, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen, Section, StatTile } from '@/ui/layout';
-import { Badge, Button, Card, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { Badge, Button, Card, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
@@ -35,6 +35,12 @@ export default function Training() {
   const program = useLive(activeProgram, [], TABLES);
   const programs = useLive(listPrograms, [], TABLES);
   const templates = useLive(listTemplates, [], TABLES);
+  const folders = useLive(listFolders, [], ['template_folders']);
+  const groups = [
+    ...folders.map((f) => ({ id: f.id, name: f.name, list: templates.filter((tp) => tp.folder_id === f.id) })),
+    { id: null, name: folders.length ? 'Other' : null, list: templates.filter((tp) => !tp.folder_id || !folders.some((f) => f.id === tp.folder_id)) },
+  ].filter((g) => g.list.length);
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
   const dates = useLive(allWorkoutDates, [], ['workout_sessions']);
 
   const weekFrom = startOfWeek(t, prefs.week_start);
@@ -102,25 +108,36 @@ export default function Training() {
       <Section title="Templates" action="New" onAction={() => router.push({ pathname: '/templates/[id]', params: { id: 'new' } })}>
         {templates.length ? (
           <Stack gap={space.sm}>
-            {templates.map((tp) => (
-              <Card key={tp.id} level={1} onPress={() => router.push({ pathname: '/templates/[id]', params: { id: tp.id } })}>
-                <Row justify="space-between" align="flex-start">
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text variant="h3">{tp.name}</Text>
-                    <Text variant="small" tone="muted" numberOfLines={2}>
-                      {tp.exercise_names || 'No exercises'}
-                    </Text>
-                    <Text variant="caption" tone="faint">
-                      {tp.exercise_count} exercises · {tp.set_count} sets{tp.last_used_at ? ` · last ${relativeDay(dayKey(tp.last_used_at)).toLowerCase()}` : ''}
-                    </Text>
-                  </View>
-                  <Button title="Start" size="sm" variant="tonal" onPress={() => startTemplateFlow(tp.id)} />
-                </Row>
-              </Card>
+            {groups.map((g) => (
+              <Stack key={g.id ?? 'none'} gap={space.sm}>
+                {g.name && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: !closed[g.id ?? 'none'] }}
+                    onPress={() => setClosed((x) => ({ ...x, [g.id ?? 'none']: !x[g.id ?? 'none'] }))}
+                    style={{ minHeight: 44, justifyContent: 'center' }}
+                  >
+                    <Row gap={space.xs}>
+                      <Icon name={closed[g.id ?? 'none'] ? 'chevron-forward' : 'chevron-down'} size={16} color={c.textMuted} />
+                      <Icon name="folder-outline" size={16} color={c.textMuted} />
+                      <Text variant="smallStrong" tone="muted">
+                        {g.name} · {g.list.length}
+                      </Text>
+                    </Row>
+                  </Pressable>
+                )}
+                {!closed[g.id ?? 'none'] && g.list.map((tp) => <TemplateCard key={tp.id} tp={tp} />)}
+              </Stack>
             ))}
           </Stack>
         ) : (
-          <EmptyState icon="list-outline" title="No templates yet" message="Create a template, or save any finished workout as one." action="Create template" onAction={() => router.push({ pathname: '/templates/[id]', params: { id: 'new' } })} />
+          <EmptyState
+            icon="list-outline"
+            title="No templates yet"
+            message="Create a template, or save any finished workout as one."
+            action="Create template"
+            onAction={() => router.push({ pathname: '/templates/[id]', params: { id: 'new' } })}
+          />
         )}
       </Section>
 
@@ -132,7 +149,7 @@ export default function Training() {
         </Group>
       </Section>
 
-      <DaySheet day={selected ? days.get(selected) ?? null : null} onClose={() => setSelected(null)} templates={templates} />
+      <DaySheet day={selected ? (days.get(selected) ?? null) : null} onClose={() => setSelected(null)} templates={templates} />
     </Screen>
   );
 }
@@ -146,19 +163,27 @@ function DaySheet({ day, onClose, templates }: { day: CalendarDay | null; onClos
       <Stack gap={space.md}>
         {STATUS_LABEL[day.status] ? <Badge label={STATUS_LABEL[day.status]} tone={day.status === 'missed' ? 'danger' : day.status === 'rest' ? 'muted' : 'accent'} style={{ alignSelf: 'flex-start' }} /> : null}
         {day.sessions.map((s) => (
-          <ListRow key={s.id} icon="checkmark-circle" title={s.name} subtitle={s.duration_sec ? formatMinutes(s.duration_sec / 60) : undefined} onPress={() => (onClose(), router.push({ pathname: '/history/[id]', params: { id: s.id } }))} />
+          <ListRow
+            key={s.id}
+            icon="checkmark-circle"
+            title={s.name}
+            subtitle={s.duration_sec ? formatMinutes(s.duration_sec / 60) : undefined}
+            onPress={() => (onClose(), router.push({ pathname: '/history/[id]', params: { id: s.id } }))}
+          />
         ))}
         {day.scheduled.map((s) => (
           <Card key={s.id} level={2}>
             <Stack gap={space.sm}>
-              <Text variant="bodyStrong">{s.kind === 'rest' ? 'Planned rest' : s.template_name ?? s.title ?? s.kind}</Text>
+              <Text variant="bodyStrong">{s.kind === 'rest' ? 'Planned rest' : (s.template_name ?? s.title ?? s.kind)}</Text>
               <Text variant="caption" tone="muted">
                 {s.status === 'completed' ? 'Completed' : s.status === 'skipped' ? 'Skipped' : 'Planned'}
                 {s.is_deload ? ' · Deload week' : ''}
               </Text>
               {s.status !== 'completed' && (
                 <Row gap={space.xs} wrap>
-                  {s.kind === 'workout' && s.template_id && day.date <= t && s.status === 'planned' && <Button size="sm" title="Start" onPress={() => (onClose(), startTemplateFlow(s.template_id!, { scheduledId: s.id, programId: s.program_id, deload: !!s.is_deload }))} />}
+                  {s.kind === 'workout' && s.template_id && day.date <= t && s.status === 'planned' && (
+                    <Button size="sm" title="Start" onPress={() => (onClose(), startTemplateFlow(s.template_id!, { scheduledId: s.id, programId: s.program_id, deload: !!s.is_deload }))} />
+                  )}
                   <Button size="sm" variant="secondary" title="Move +1 day" onPress={() => (moveScheduled(s.id, addDays(s.date, 1)), toast('Moved to the next day'))} />
                   {s.kind === 'workout' && <Button size="sm" variant="secondary" title={s.status === 'skipped' ? 'Unskip' : 'Skip'} onPress={() => skipScheduled(s.id, s.status !== 'skipped')} />}
                   <Button size="sm" variant="ghost" title="Remove" onPress={() => deleteScheduled(s.id)} />
@@ -207,3 +232,21 @@ function DaySheet({ day, onClose, templates }: { day: CalendarDay | null; onClos
   );
 }
 
+function TemplateCard({ tp }: { tp: TemplateSummary }) {
+  return (
+    <Card level={1} onPress={() => router.push({ pathname: '/templates/[id]', params: { id: tp.id } })}>
+      <Row justify="space-between" align="flex-start">
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="h3">{tp.name}</Text>
+          <Text variant="small" tone="muted" numberOfLines={2}>
+            {tp.exercise_names || 'No exercises'}
+          </Text>
+          <Text variant="caption" tone="faint">
+            {tp.exercise_count} exercises · {tp.set_count} sets{tp.last_used_at ? ` · last ${relativeDay(dayKey(tp.last_used_at)).toLowerCase()}` : ''}
+          </Text>
+        </View>
+        <Button title="Start" size="sm" variant="tonal" onPress={() => startTemplateFlow(tp.id)} />
+      </Row>
+    </Card>
+  );
+}

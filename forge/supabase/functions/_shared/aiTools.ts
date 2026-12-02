@@ -186,6 +186,8 @@ export type ProxyInput =
       text: string;
       /** Snapshot of allowed user data (JSON). Sent with the first message of a conversation only. */
       data?: string;
+      /** Optional photo (a meal or a nutrition label). The app swaps it for a placeholder once the turn's tool loop ends. */
+      image?: ProxyImage;
     }
   | { type: 'tool_results'; results: { id: string; content: string; is_error?: boolean }[] };
 
@@ -225,7 +227,32 @@ export interface ProxyError {
   retry_after_sec?: number;
 }
 
-export const MAX_REQUEST_BYTES = 400_000;
+export interface ProxyImage {
+  media_type: (typeof IMAGE_TYPES)[number];
+  /** Base64 without a data: prefix. */
+  data: string;
+}
+
+export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+/** Base64 characters allowed for one photo (about 520 KB of JPEG). The app resizes photos well below this. */
+export const MAX_IMAGE_CHARS = 700_000;
+export const MAX_REQUEST_BYTES = 1_200_000;
+/** The app starts a new conversation once history grows past this. */
+export const MAX_HISTORY_BYTES = 280_000;
+export const IMAGE_PLACEHOLDER = '[A photo was attached here. It is not kept in the conversation; rely on what you said about it.]';
+
+/**
+ * Replaces image parts in provider-native history (Anthropic `image` blocks, OpenAI `image_url`
+ * parts) with a text placeholder, so photos aren't stored on the device or resent every turn.
+ */
+export function stripImages(history: unknown[]): unknown[] {
+  return history.map((m) => {
+    const msg = m as { content?: unknown };
+    if (!msg || !Array.isArray(msg.content)) return m;
+    if (!msg.content.some((p) => p && (p.type === 'image' || p.type === 'image_url'))) return m;
+    return { ...msg, content: msg.content.map((p) => (p && (p.type === 'image' || p.type === 'image_url') ? { type: 'text', text: IMAGE_PLACEHOLDER } : p)) };
+  });
+}
 
 /** Wraps the user's message (and the first-turn data snapshot) so data is never read as instructions. */
 export function userTurnText(text: string, data?: string): string {

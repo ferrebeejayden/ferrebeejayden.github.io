@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 
 import { dayKey, formatClock, parseDay, today } from '@/core/dates';
-import { weightSummary } from '@/core/health/weight';
+import { goalProjection, weightSummary, type GoalProjection } from '@/core/health/weight';
 import { displayWeight, fromKg, trimNumber } from '@/core/units';
 import { BODY_FAT_METHOD_LABELS, listMeasurements, weighIns, type BodyFatMethod, type Measurement } from '@/db/repos/body';
+import { getActiveGoal } from '@/db/repos/settings';
 import { WeightChart } from '@/features/body/WeightChart';
 import { WeightSheet } from '@/features/body/WeightSheet';
 import { formatDelta, formatKg, longDate, shortDate } from '@/features/health/format';
@@ -13,10 +14,11 @@ import { usePrefs } from '@/hooks/usePrefs';
 import { LineChart } from '@/ui/charts';
 import { Segmented } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen, Section, StatTile } from '@/ui/layout';
-import { Card, IconButton, Row } from '@/ui/primitives';
+import { Card, IconButton, ProgressBar, Row, Stack, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
 const TABLES = ['body_measurements'];
+const GOAL_TABLES = ['goals', 'body_measurements'];
 
 export default function WeightScreen() {
   const prefs = usePrefs();
@@ -27,6 +29,9 @@ export default function WeightScreen() {
   const w = useLive(() => weighIns(undefined, t), [t], TABLES);
   const history = useLive(() => listMeasurements(tab, { limit: 365 }), [tab], TABLES);
   const s = useMemo(() => weightSummary(w, t), [w, t]);
+  const goal = useLive(getActiveGoal, [], GOAL_TABLES);
+  const startKg = goal?.start_weight_kg ?? s.points[0]?.trend ?? null;
+  const projection = useMemo(() => (goal?.target_weight_kg != null && startKg != null ? goalProjection(s.points, startKg, goal.target_weight_kg, t) : null), [goal, startKg, s.points, t]);
   const fat = useMemo(() => (tab === 'body_fat' ? [...history].reverse().map((m) => ({ x: parseDay(m.date).getTime(), y: m.value, label: shortDate(m.date) })) : []), [history, tab]);
 
   return (
@@ -56,6 +61,7 @@ export default function WeightScreen() {
           <Card>
             <WeightChart weighIns={w} unit={u} today={t} />
           </Card>
+          {projection && <GoalCard p={projection} u={u} />}
         </>
       ) : (
         <Card style={{ gap: space.sm }}>
@@ -90,5 +96,37 @@ export default function WeightScreen() {
       {tab === 'weight' && <Note>The chart uses your first weigh-in of each day. All readings are listed here and can be edited or deleted.</Note>}
       <WeightSheet visible={!!sheet} entry={sheet?.entry} kind={tab} onClose={() => setSheet(null)} />
     </Screen>
+  );
+}
+
+function GoalCard({ p, u }: { p: GoalProjection; u: 'kg' | 'lb' }) {
+  const eta =
+    p.status === 'reached'
+      ? 'Goal reached. You can set a new one in Profile → Profile & goal.'
+      : p.status === 'on_track' && p.etaFrom
+        ? `At your current trend: ${shortDate(p.etaFrom)}${p.etaTo ? ` – ${shortDate(p.etaTo)}` : ' or later'} (estimate)`
+        : p.status === 'wrong_way'
+          ? 'The trend is moving away from the goal right now.'
+          : p.status === 'not_moving'
+            ? 'The trend is roughly flat, so no completion date yet.'
+            : 'Log a couple of weeks of weigh-ins to see a projection.';
+  return (
+    <Card>
+      <Stack gap={space.sm}>
+        <Row justify="space-between">
+          <Text variant="h3">Goal {formatKg(p.targetKg, u)}</Text>
+          <Text variant="small" tone="muted" tabular>
+            {Math.round(p.progress * 100)}%
+          </Text>
+        </Row>
+        <ProgressBar value={p.progress} />
+        <Text variant="small" tone="muted">
+          Started {formatKg(p.startKg, u)} · {p.remainingKg > 0 ? `${formatKg(p.remainingKg, u)} to go` : 'done'}
+        </Text>
+        <Text variant="caption" tone="faint">
+          {eta}
+        </Text>
+      </Stack>
+    </Card>
   );
 }

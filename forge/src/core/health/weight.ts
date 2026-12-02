@@ -61,3 +61,62 @@ export function weightSummary(weighIns: WeighIn[], today: DayKey, rateDays = 14)
     points,
   };
 }
+
+export type GoalStatus = 'reached' | 'on_track' | 'not_moving' | 'wrong_way' | 'no_data';
+
+export interface GoalProjection {
+  status: GoalStatus;
+  startKg: number;
+  targetKg: number;
+  currentKg: number | null;
+  /** Fraction of the way from start to target, clamped to 0–1. */
+  progress: number;
+  /** Kilograms still to go (always ≥ 0). */
+  remainingKg: number;
+  /** Estimated completion window. Null unless the trend is moving toward the target. */
+  etaFrom: DayKey | null;
+  etaTo: DayKey | null;
+}
+
+/** Slower than this (kg/week) counts as "not moving" for projection purposes. */
+const MIN_RATE = 0.05;
+const MAX_WEEKS = 104;
+
+/**
+ * Progress toward a target weight and a projected completion *range* (never a single date):
+ * the faster and slower of the 2- and 4-week trend rates bound the window, widened by ±20%
+ * when only one rate is available. Projections are estimates and are labelled as such.
+ */
+export function goalProjection(points: TrendPoint[], startKg: number, targetKg: number, today: DayKey): GoalProjection {
+  const currentKg = points.length ? points[points.length - 1].trend : null;
+  const total = Math.abs(targetKg - startKg);
+  const dir = Math.sign(targetKg - startKg);
+  const base = { startKg, targetKg, currentKg, etaFrom: null, etaTo: null };
+  if (currentKg == null) return { ...base, status: 'no_data', progress: 0, remainingKg: total };
+  const done = dir === 0 ? total : (currentKg - startKg) * dir;
+  const remainingKg = Math.max(0, total - done);
+  const progress = total > 0 ? Math.min(1, Math.max(0, done / total)) : 1;
+  if (remainingKg <= 0.1 || (dir !== 0 && (targetKg - currentKg) * dir <= 0)) return { ...base, status: 'reached', progress: 1, remainingKg: 0 };
+  const rates = [weeklyRate(points, 14), weeklyRate(points, 28)].filter((r): r is number => r != null).map((r) => r * dir);
+  if (!rates.length) return { ...base, status: 'no_data', progress, remainingKg };
+  const toward = rates.filter((r) => r >= MIN_RATE);
+  if (!toward.length) return { ...base, status: rates.every((r) => r <= -MIN_RATE) ? 'wrong_way' : 'not_moving', progress, remainingKg };
+  let fast = Math.max(...toward);
+  let slow = Math.min(...toward);
+  if (toward.length === 1 || fast - slow < fast * 0.2) {
+    const mid = (fast + slow) / 2;
+    fast = mid * 1.2;
+    slow = mid * 0.8;
+  }
+  const weeksFast = remainingKg / fast;
+  const weeksSlow = remainingKg / slow;
+  if (weeksFast > MAX_WEEKS) return { ...base, status: 'not_moving', progress, remainingKg };
+  return {
+    ...base,
+    status: 'on_track',
+    progress,
+    remainingKg,
+    etaFrom: addDays(today, Math.max(1, Math.round(weeksFast * 7))),
+    etaTo: weeksSlow > MAX_WEEKS ? null : addDays(today, Math.round(weeksSlow * 7)),
+  };
+}

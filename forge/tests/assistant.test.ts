@@ -20,14 +20,14 @@ vi.mock('@/services/ai/client', () => ({
 
 import { echoableContent } from '../supabase/functions/ai-proxy/anthropic';
 import { validateRequest } from '../supabase/functions/ai-proxy/validate';
-import { toolsFor, userTurnText } from '@shared/aiTools';
+import { IMAGE_PLACEHOLDER, stripImages, toolsFor, userTurnText } from '@shared/aiTools';
 
 import { addDays, today } from '@/core/dates';
 import { invalidateExerciseIndex, saveCustomExercise } from '@/db/repos/exercises';
 import { dayTotals } from '@/db/repos/nutrition';
 import { getTemplate, listTemplates } from '@/db/repos/templates';
 import { getPreferences, updatePreferences, updateProfile } from '@/db/repos/settings';
-import { parseProposal } from '@/features/assistant/actions';
+import { parseProposal, undoApplied } from '@/features/assistant/actions';
 import { buildSnapshot } from '@/features/assistant/context';
 import { runReadTool } from '@/features/assistant/tools';
 import { targetsForDay } from '@/features/nutrition/plan';
@@ -59,6 +59,44 @@ describe('ai-proxy request validation', () => {
     expect(validateRequest({ ...ok, history: new Array(201).fill({}) })).toMatch(/history/);
     expect(validateRequest({ ...ok, input: { type: 'tool_results', results: [{ id: 1, content: 'x' }] } })).toMatch(/tool results/);
     expect(validateRequest({ ...ok, input: { type: 'tool_results', results: [{ id: 'a', content: 'x' }] } })).toBeNull();
+  });
+  it('accepts small base64 photos and rejects the rest', () => {
+    const img = (media_type: string, data: string) => ({ ...ok, input: { type: 'text', text: 'what is this?', image: { media_type, data } } });
+    expect(validateRequest(img('image/jpeg', 'QUJD'))).toBeNull();
+    expect(validateRequest(img('image/gif', 'QUJD'))).toMatch(/image/i);
+    expect(validateRequest(img('image/jpeg', 'not base64!'))).toMatch(/base64/);
+    expect(validateRequest(img('image/jpeg', 'A'.repeat(700_001)))).toMatch(/too large/);
+  });
+});
+
+describe('photo history', () => {
+  it('replaces Anthropic and OpenAI image parts with a placeholder and leaves the rest alone', () => {
+    const h = [
+      {
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'QUJD' } },
+          { type: 'text', text: 'lunch' },
+        ],
+      },
+      { role: 'assistant', content: [{ type: 'text', text: 'ok' }] },
+      {
+        role: 'user',
+        content: [
+          { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,QUJD' } },
+          { type: 'text', text: 'dinner' },
+        ],
+      },
+      { role: 'user', content: 'plain' },
+    ];
+    const out = stripImages(h) as { content: unknown }[];
+    expect(JSON.stringify(out)).not.toMatch(/QUJD/);
+    expect(out[0].content).toEqual([
+      { type: 'text', text: IMAGE_PLACEHOLDER },
+      { type: 'text', text: 'lunch' },
+    ]);
+    expect(out[1]).toBe(h[1]);
+    expect(out[3]).toBe(h[3]);
   });
 });
 
@@ -122,9 +160,12 @@ describe('proposed actions', () => {
     expect(parseProposal({ summary: 's', actions: [{ type: 'set_nutrition_targets', kcal: 2500, protein: 50, carbs: 50, fat: 20 }] }).actions[0].invalid).toMatch(/add up/);
     const a = parseProposal({ summary: 's', actions: [{ type: 'set_nutrition_targets', kcal: 2400, protein: 180, carbs: 260, fat: 70 }] }).actions[0];
     expect(a.invalid).toBeUndefined();
-    a.apply();
+    const before = targetsForDay(today())?.kcal ?? null;
+    const r = a.apply();
     expect(targetsForDay(today())?.kcal).toBe(2400);
     expect(targetsForDay(today())?.source).toBe('coach');
+    expect(undoApplied(r.undo!)).toBe(true);
+    expect(targetsForDay(today())?.kcal ?? null).toBe(before);
   });
   it('logs a set into the active workout in the user unit', () => {
     updatePreferences({ unit_weight: 'lb' });
@@ -136,6 +177,16 @@ describe('proposed actions', () => {
     expect(done).toHaveLength(1);
     expect(done[0].reps).toBe(7);
     expect(done[0].weightKg).toBeCloseTo(70 * 0.45359237, 3);
+  });
+  it('undoes a logged set and a logged food, but not a set from a finished workout', () => {
+    const set = parseProposal({ summary: 's', actions: [{ type: 'log_set', exercise: 'MTS Incline Press', weight: 50, reps: 8 }] }).actions[0].apply();
+    expect(undoApplied(set.undo!)).toBe(true);
+    expect(useWorkout.getState().draft!.exercises[0].sets.filter((s) => s.completed)).toHaveLength(0);
+    expect(undoApplied(set.undo!)).toBe(false);
+    const food = parseProposal({ summary: 's', actions: [{ type: 'log_food', name: 'Toast', meal: 'breakfast', kcal: 200, protein: 6, carbs: 30, fat: 5 }] }).actions[0].apply();
+    expect(Math.round(dayTotals(today()).kcal)).toBe(200);
+    expect(undoApplied(food.undo!)).toBe(true);
+    expect(Math.round(dayTotals(today()).kcal)).toBe(0);
   });
   it('flags unknown exercises instead of guessing', () => {
     expect(parseProposal({ summary: 's', actions: [{ type: 'log_set', exercise: 'Quantum Squat', reps: 5, weight: 100 }] }).actions[0].invalid).toMatch(/find/);
@@ -219,6 +270,39 @@ describe('assistant tool loop', () => {
     expect(useAssistant.getState().applyAction(item.id, '0-log_water')).toMatch(/Water/);
     expect(todaySummary().waterMl).toBe(500);
     expect(useAssistant.getState().applyAction(item.id, '0-log_water')).toBeNull();
+    expect(useAssistant.getState().undoAction(item.id, '0-log_water')).toBe(true);
+    expect(todaySummary().waterMl).toBe(0);
+    expect(useAssistant.getState().conv!.actionStatus[`${item.id}:0-log_water`]).toBe('undone');
+    expect(useAssistant.getState().undoAction(item.id, '0-log_water')).toBe(false);
+  });
+
+  it('sends a photo with one turn only and does not keep it in history', async () => {
+    const userWithImage = {
+      role: 'user',
+      content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'QUJD' } },
+        { type: 'text', text: 'm' },
+      ],
+    };
+    sendTurn
+      .mockResolvedValueOnce({
+        provider: 'anthropic',
+        model: 'm',
+        stop: 'tool_calls',
+        appended: [userWithImage, { role: 'assistant', content: [] }],
+        text: '',
+        tool_calls: [{ id: 't1', name: 'search_foods', input: { query: 'rice' } }],
+      })
+      .mockResolvedValueOnce({ provider: 'anthropic', model: 'm', stop: 'end', appended: ['r', 'a'], text: 'Looks like rice and chicken.', tool_calls: [] });
+    await useAssistant.getState().send('', { task: 'log', image: { media_type: 'image/jpeg', data: 'QUJD' } });
+    expect(sendTurn.mock.calls[0][0].input.image.data).toBe('QUJD');
+    expect(sendTurn.mock.calls[0][0].input.text).toMatch(/photo/);
+    // The tool loop still sees the photo…
+    expect(JSON.stringify(sendTurn.mock.calls[1][0].history)).toMatch(/QUJD/);
+    // …but once the turn ends it is gone from stored history.
+    const conv = useAssistant.getState().conv!;
+    expect(JSON.stringify(conv.history)).not.toMatch(/QUJD/);
+    expect(conv.items.find((i) => i.role === 'user')?.photo).toBe(true);
   });
 
   it('never leaves an unanswered tool call in history after a failure', async () => {

@@ -15,7 +15,19 @@ function openai(): OpenAI {
 export const openaiConfigured = () => !!Deno.env.get('OPENAI_API_KEY') && !!Deno.env.get('AI_OPENAI_MODEL');
 
 function newMessages(input: ProxyRequest['input']): Msg[] {
-  if (input.type === 'text') return [{ role: 'user', content: userTurnText(input.text, input.data) }];
+  if (input.type === 'text') {
+    const text = userTurnText(input.text, input.data);
+    if (!input.image) return [{ role: 'user', content: text }];
+    return [
+      {
+        role: 'user',
+        content: [
+          { type: 'image_url', image_url: { url: `data:${input.image.media_type};base64,${input.image.data}` } },
+          { type: 'text', text },
+        ],
+      },
+    ];
+  }
   return input.results.map((r) => ({ role: 'tool' as const, tool_call_id: r.id, content: r.is_error ? `ERROR: ${r.content}` : r.content }));
 }
 

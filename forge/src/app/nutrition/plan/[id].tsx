@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { addDays, formatDay, relativeDay, startOfWeek, today, WEEKDAY_SHORT, type DayKey } from '@/core/dates';
+import { checkableDiets, conflictLabel } from '@/core/nutrition/diet';
 import { describeGrams, formatKcal } from '@/core/nutrition/servings';
 import { EMPTY_NUTRIENTS } from '@/core/types';
 import {
@@ -19,6 +20,7 @@ import {
   MAX_PLAN_DAYS,
   planDate,
   planDayTotals,
+  planItemDietConflicts,
   recipeFoodId,
   removePlanItem,
   updatePlan,
@@ -32,7 +34,7 @@ import { nutritionNav, param } from '@/features/nutrition/nav';
 import { targetsForDay } from '@/features/nutrition/plan';
 import { beginPick } from '@/features/nutrition/picker';
 import { useLive } from '@/hooks/useLive';
-import { usePrefs } from '@/hooks/usePrefs';
+import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { haptic } from '@/services/haptics';
 import { confirm, Sheet, Stepper, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
@@ -58,6 +60,7 @@ function itemAmount(it: PlanItem) {
 export default function PlanEditorScreen() {
   const { c } = useTheme();
   const prefs = usePrefs();
+  const diets = checkableDiets(useProfile().diet_prefs);
   const id = param(useLocalSearchParams<{ id: string }>().id) ?? '';
   const plan = useLive(() => getPlan(id), [id], ['meal_plans', 'meal_plan_items', 'recipes', 'foods']);
   const slots = useMealSlots();
@@ -172,7 +175,13 @@ export default function PlanEditorScreen() {
       {plan.days > 1 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
           {Array.from({ length: plan.days }, (_, i) => (
-            <Chip key={i} label={`${dayLabel(i)}${totals[i].kcal > 0 ? ` · ${formatKcal(totals[i].kcal)}` : ''}`} selected={i === d} onPress={() => setDay(i)} accessibilityLabel={`${fullDayLabel(i)}, ${formatKcal(totals[i].kcal)} kcal planned`} />
+            <Chip
+              key={i}
+              label={`${dayLabel(i)}${totals[i].kcal > 0 ? ` · ${formatKcal(totals[i].kcal)}` : ''}`}
+              selected={i === d}
+              onPress={() => setDay(i)}
+              accessibilityLabel={`${fullDayLabel(i)}, ${formatKcal(totals[i].kcal)} kcal planned`}
+            />
           ))}
         </ScrollView>
       )}
@@ -201,7 +210,7 @@ export default function PlanEditorScreen() {
             {items.length ? (
               <Group>
                 {items.map((it) => (
-                  <ListRow key={it.id} icon={it.recipeId ? 'restaurant-outline' : undefined} title={it.name} subtitle={`${it.amountLabel} · ${formatKcal(it.nutrients.kcal)} kcal · ${macroLine(it.nutrients)}`} onPress={() => setEditing(it)} accessibilityLabel={`${it.name}, ${it.amountLabel}. Edit`} />
+                  <PlanItemRow key={it.id} it={it} diets={diets} onPress={() => setEditing(it)} />
                 ))}
               </Group>
             ) : (
@@ -343,5 +352,19 @@ export default function PlanEditorScreen() {
         </Stack>
       </Sheet>
     </Screen>
+  );
+}
+
+function PlanItemRow({ it, diets, onPress }: { it: PlanItem; diets: string[]; onPress: () => void }) {
+  const conflicts = diets.length ? planItemDietConflicts(it, diets) : [];
+  const warn = conflictLabel(conflicts);
+  return (
+    <ListRow
+      icon={it.recipeId ? 'restaurant-outline' : conflicts.length ? 'alert-circle-outline' : undefined}
+      title={it.name}
+      subtitle={`${it.amountLabel} · ${formatKcal(it.nutrients.kcal)} kcal · ${macroLine(it.nutrients)}${warn ? `\n${warn} (check the label)` : ''}`}
+      onPress={onPress}
+      accessibilityLabel={`${it.name}, ${it.amountLabel}.${warn ? ` ${warn}.` : ''} Edit`}
+    />
   );
 }

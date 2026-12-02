@@ -5,13 +5,13 @@
  * Data permissions are fixed when a conversation starts, so a running conversation never gains
  * access the user did not grant at that point.
  */
-import { MAX_REQUEST_BYTES, type AiProvider, type AiTask, type ProxyResponse } from '@shared/aiTools';
+import { MAX_HISTORY_BYTES, stripImages, type AiProvider, type AiTask, type ProxyImage, type ProxyResponse } from '@shared/aiTools';
 import { create } from 'zustand';
 
 import { hasDb } from '@/db/driver';
 import { kvDelete, kvGet, kvSet } from '@/db/helpers';
 import { getPreferences } from '@/db/repos/settings';
-import { parseProposal } from '@/features/assistant/actions';
+import { parseProposal, undoApplied, type UndoRef } from '@/features/assistant/actions';
 import { buildSnapshot, type Permissions } from '@/features/assistant/context';
 import { runReadTool } from '@/features/assistant/tools';
 import { AiError, sendTurn } from '@/services/ai/client';
@@ -28,11 +28,13 @@ export interface ChatItem {
   at: number;
   /** Raw `propose_actions` input; rebuilt into validated cards when rendered. */
   proposal?: unknown;
+  /** The user attached a photo to this message (the photo itself is not kept). */
+  photo?: boolean;
   /** Names of the read tools used to produce the reply that follows. */
   tools?: string[];
 }
 
-export type ActionStatus = 'applied' | 'dismissed' | 'failed';
+export type ActionStatus = 'applied' | 'dismissed' | 'failed' | 'undone';
 
 export interface Conversation {
   id: string;
@@ -42,6 +44,8 @@ export interface Conversation {
   history: unknown[];
   items: ChatItem[];
   actionStatus: Record<string, ActionStatus>;
+  /** What each applied action wrote, keyed like actionStatus, so it can be undone later. */
+  undo?: Record<string, UndoRef>;
   createdAt: number;
   model?: string;
   tokens: { input: number; output: number };
@@ -53,11 +57,13 @@ interface AssistantState {
   status: string | null;
   load: () => void;
   start: (task?: AiTask) => Conversation;
-  send: (text: string, opts?: { task?: AiTask }) => Promise<void>;
+  send: (text: string, opts?: { task?: AiTask; image?: ProxyImage }) => Promise<void>;
   stop: () => void;
   clear: () => void;
   applyAction: (itemId: string, actionKey: string) => string | null;
   dismissAction: (itemId: string, actionKey: string) => void;
+  /** Reverses an applied action. Returns false when it can't be undone from here. */
+  undoAction: (itemId: string, actionKey: string) => boolean;
 }
 
 let abort: AbortController | null = null;
@@ -121,20 +127,21 @@ export const useAssistant = create<AssistantState>((set, get) => {
     },
 
     send: async (raw, opts) => {
-      const text = raw.trim();
+      const image = opts?.image;
+      const text = raw.trim() || (image ? 'Estimate this meal from the photo and get it ready to log.' : '');
       if (!text || get().busy) return;
       if (!getPreferences().ai_enabled) return;
       let conv = get().conv ?? get().start(opts?.task);
-      if (conv.history.length > 170 || JSON.stringify(conv.history).length > MAX_REQUEST_BYTES * 0.7) {
+      if (conv.history.length > 170 || JSON.stringify(conv.history).length > MAX_HISTORY_BYTES) {
         push({ role: 'notice', text: 'This conversation is getting long. Starting a new one keeps replies fast.' });
         conv = get().start(conv.task);
       }
       const first = conv.history.length === 0;
-      push({ role: 'user', text });
+      push({ role: 'user', text, photo: image ? true : undefined });
       abort = new AbortController();
       set({ busy: true, status: 'Thinking' });
 
-      let input: Parameters<typeof sendTurn>[0]['input'] = { type: 'text', text, data: first ? buildSnapshot(conv.permissions) : undefined };
+      let input: Parameters<typeof sendTurn>[0]['input'] = { type: 'text', text, data: first ? buildSnapshot(conv.permissions) : undefined, image };
       // True while the last history message is an assistant turn whose tool calls have no results yet.
       let dangling = false;
       let toolsUsed: string[] = [];
@@ -194,6 +201,8 @@ export const useAssistant = create<AssistantState>((set, get) => {
       } finally {
         // Never leave a tool call without its result in history; providers reject that on the next turn.
         if (dangling) update((x) => ({ ...x, history: x.history.slice(0, -1) }));
+        // Photos are only needed for this turn's tool loop: don't store or resend them.
+        if (image) update((x) => ({ ...x, history: stripImages(x.history) }));
         abort = null;
         set({ busy: false, status: null });
       }
@@ -214,9 +223,10 @@ export const useAssistant = create<AssistantState>((set, get) => {
       const action = parseProposal(item.proposal).actions.find((a) => a.key === actionKey);
       if (!action || action.invalid) return null;
       try {
-        const msg = action.apply();
-        update((x) => ({ ...x, actionStatus: { ...x.actionStatus, [`${itemId}:${actionKey}`]: 'applied' } }));
-        return msg;
+        const { message, undo } = action.apply();
+        const k = `${itemId}:${actionKey}`;
+        update((x) => ({ ...x, actionStatus: { ...x.actionStatus, [k]: 'applied' }, undo: undo ? { ...x.undo, [k]: undo } : x.undo }));
+        return message;
       } catch {
         update((x) => ({ ...x, actionStatus: { ...x.actionStatus, [`${itemId}:${actionKey}`]: 'failed' } }));
         return null;
@@ -224,5 +234,19 @@ export const useAssistant = create<AssistantState>((set, get) => {
     },
 
     dismissAction: (itemId, actionKey) => update((x) => ({ ...x, actionStatus: { ...x.actionStatus, [`${itemId}:${actionKey}`]: 'dismissed' } })),
+
+    undoAction: (itemId, actionKey) => {
+      const k = `${itemId}:${actionKey}`;
+      const c = get().conv;
+      const ref = c?.undo?.[k];
+      if (!c || c.actionStatus[k] !== 'applied' || !ref) return false;
+      try {
+        if (!undoApplied(ref)) return false;
+      } catch {
+        return false;
+      }
+      update((x) => ({ ...x, actionStatus: { ...x.actionStatus, [k]: 'undone' } }));
+      return true;
+    },
   };
 });

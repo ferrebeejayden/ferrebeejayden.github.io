@@ -158,7 +158,12 @@ function NutritionWidget({ date }: { date: string }) {
 function Tile({ icon, label, value, sub, progress, onPress, action }: { icon: IconName; label: string; value: string; sub?: string; progress?: number | null; onPress?: () => void; action?: ReactNode }) {
   const { c } = useTheme();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label} ${value}${sub ? `, ${sub}` : ''}`} style={({ pressed }) => ({ flex: 1, backgroundColor: c.surface, borderRadius: radius.lg, padding: space.md, gap: 6, opacity: pressed ? 0.85 : 1, borderWidth: 1, borderColor: c.border })}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label} ${value}${sub ? `, ${sub}` : ''}`}
+      style={({ pressed }) => ({ flex: 1, backgroundColor: c.surface, borderRadius: radius.lg, padding: space.md, gap: 6, opacity: pressed ? 0.85 : 1, borderWidth: 1, borderColor: c.border })}
+    >
       <Row justify="space-between">
         <Row gap={6}>
           <Icon name={icon} size={16} color={c.textMuted} />
@@ -190,8 +195,22 @@ function QuickStats({ date }: { date: string }) {
   return (
     <Stack gap={space.sm}>
       <Row gap={space.sm} align="stretch">
-        <Tile icon="footsteps-outline" label="Steps" value={s.steps == null ? '—' : Math.round(s.steps).toLocaleString()} progress={s.steps != null && prefs.step_goal ? s.steps / prefs.step_goal : null} sub={`Goal ${prefs.step_goal.toLocaleString()}`} onPress={() => router.push('/health')} />
-        <Tile icon="moon-outline" label="Sleep" value={s.sleepMin == null ? '—' : formatMinutes(s.sleepMin)} progress={s.sleepMin != null && prefs.sleep_goal_min ? s.sleepMin / prefs.sleep_goal_min : null} sub={s.sleepMin == null ? 'Log last night' : `Goal ${formatMinutes(prefs.sleep_goal_min)}`} onPress={() => router.push('/health')} />
+        <Tile
+          icon="footsteps-outline"
+          label="Steps"
+          value={s.steps == null ? '—' : Math.round(s.steps).toLocaleString()}
+          progress={s.steps != null && prefs.step_goal ? s.steps / prefs.step_goal : null}
+          sub={`Goal ${prefs.step_goal.toLocaleString()}`}
+          onPress={() => router.push('/health')}
+        />
+        <Tile
+          icon="moon-outline"
+          label="Sleep"
+          value={s.sleepMin == null ? '—' : formatMinutes(s.sleepMin)}
+          progress={s.sleepMin != null && prefs.sleep_goal_min ? s.sleepMin / prefs.sleep_goal_min : null}
+          sub={s.sleepMin == null ? 'Log last night' : `Goal ${formatMinutes(prefs.sleep_goal_min)}`}
+          onPress={() => router.push('/health')}
+        />
       </Row>
       <Row gap={space.sm} align="stretch">
         <Tile
@@ -201,7 +220,16 @@ function QuickStats({ date }: { date: string }) {
           progress={prefs.water_goal_ml ? s.waterMl / prefs.water_goal_ml : null}
           sub={`Goal ${formatFluid(prefs.water_goal_ml, prefs.unit_fluid)}`}
           onPress={() => router.push('/health')}
-          action={<IconButton name="add-circle" color={c.accent} size={22} box={28} label={`Add ${formatFluid(glass, prefs.unit_fluid)} of water`} onPress={() => addWater({ amountMl: glass, beverage: 'water', date }, prefs.unit_fluid)} />}
+          action={
+            <IconButton
+              name="add-circle"
+              color={c.accent}
+              size={22}
+              box={28}
+              label={`Add ${formatFluid(glass, prefs.unit_fluid)} of water`}
+              onPress={() => addWater({ amountMl: glass, beverage: 'water', date }, prefs.unit_fluid)}
+            />
+          }
         />
         <Tile
           icon="scale-outline"
@@ -289,7 +317,15 @@ function ConsistencyWidget({ date }: { date: string }) {
                     borderColor: planned ? c.accent : d.status === 'missed' ? c.danger : c.border,
                   }}
                 >
-                  {done ? <Icon name="checkmark" size={16} color={c.onAccent} /> : d.status === 'rest' ? <Text variant="caption" tone="faint">–</Text> : d.status === 'cardio' ? <Icon name="walk-outline" size={14} color={c.info} /> : null}
+                  {done ? (
+                    <Icon name="checkmark" size={16} color={c.onAccent} />
+                  ) : d.status === 'rest' ? (
+                    <Text variant="caption" tone="faint">
+                      –
+                    </Text>
+                  ) : d.status === 'cardio' ? (
+                    <Icon name="walk-outline" size={14} color={c.info} />
+                  ) : null}
                 </View>
               </Stack>
             );
@@ -303,7 +339,14 @@ function ConsistencyWidget({ date }: { date: string }) {
 // ───────────────────────── Upcoming ─────────────────────────
 
 function UpcomingWidget({ date }: { date: string }) {
-  const items = useLive(() => listScheduled(addDays(date, 1), addDays(date, 7)).filter((s) => s.status === 'planned' && s.kind === 'workout').slice(0, 3), [date], TRAINING_TABLES);
+  const items = useLive(
+    () =>
+      listScheduled(addDays(date, 1), addDays(date, 7))
+        .filter((s) => s.status === 'planned' && s.kind === 'workout')
+        .slice(0, 3),
+    [date],
+    TRAINING_TABLES,
+  );
   if (!items.length) return null;
   return (
     <Stack gap={space.xs}>
@@ -318,7 +361,11 @@ function UpcomingWidget({ date }: { date: string }) {
             title={s.template_name ?? s.title ?? 'Workout'}
             subtitle={`${relativeDay(s.date)}${s.is_deload ? ' · Deload' : ''}`}
             onPress={() => (s.template_id ? router.push({ pathname: '/templates/[id]', params: { id: s.template_id } }) : router.push('/training'))}
-            right={s.template_id && s.date === addDays(date, 1) ? <Button title="Start early" size="sm" variant="ghost" onPress={() => startTemplateFlow(s.template_id!, { scheduledId: s.id, programId: s.program_id, deload: !!s.is_deload })} /> : undefined}
+            right={
+              s.template_id && s.date === addDays(date, 1) ? (
+                <Button title="Start early" size="sm" variant="ghost" onPress={() => startTemplateFlow(s.template_id!, { scheduledId: s.id, programId: s.program_id, deload: !!s.is_deload })} />
+              ) : undefined
+            }
           />
         ))}
       </Group>
@@ -354,7 +401,14 @@ function HabitsWidget({ date }: { date: string }) {
 function PrsWidget() {
   const prefs = usePrefs();
   const since = startOfDayMs(addDays(today(), -14));
-  const prs = useLive(() => listPrs({ limit: 20 }).filter((p) => p.achieved_at >= since && p.kind !== 'session_volume').slice(0, 3), [since], ['personal_records']);
+  const prs = useLive(
+    () =>
+      listPrs({ limit: 20 })
+        .filter((p) => p.achieved_at >= since && p.kind !== 'session_volume')
+        .slice(0, 3),
+    [since],
+    ['personal_records'],
+  );
   if (!prs.length) return null;
   return (
     <Stack gap={space.xs}>
@@ -363,7 +417,14 @@ function PrsWidget() {
       </Text>
       <Group>
         {prs.map((p) => (
-          <ListRow key={p.id} icon="trophy-outline" title={p.exercise_name} subtitle={`${PR_LABELS[p.kind]} · ${relativeDay(dayKey(p.achieved_at))}`} value={prValueText(p, prefs.unit_weight, prefs.unit_distance)} onPress={() => router.push('/progress/records')} />
+          <ListRow
+            key={p.id}
+            icon="trophy-outline"
+            title={p.exercise_name}
+            subtitle={`${PR_LABELS[p.kind]} · ${relativeDay(dayKey(p.achieved_at))}`}
+            value={prValueText(p, prefs.unit_weight, prefs.unit_distance)}
+            onPress={() => router.push('/progress/records')}
+          />
         ))}
       </Group>
     </Stack>
@@ -401,7 +462,7 @@ function WeekSummary({ date }: { date: string }) {
     { label: 'Avg steps', value: s.steps == null ? '—' : Math.round(s.steps).toLocaleString() },
   ];
   return (
-    <Card>
+    <Card onPress={() => router.push('/progress/report')} accessibilityLabel="Week so far. Open reports">
       <Stack gap={space.md}>
         <Text variant="overline" tone="muted">
           Week so far

@@ -5,10 +5,11 @@ import { View } from 'react-native';
 import { uuid } from '@/core/ids';
 import { SET_TYPE_LABELS, SET_TYPES, type SetType } from '@/core/types';
 import { getEffectiveExercise, getExercises } from '@/db/repos/exercises';
-import { deleteTemplate, duplicateTemplate, getTemplate, saveTemplate, validateTemplate, type Template, type TemplateExercise, type TemplateSet } from '@/db/repos/templates';
+import { deleteTemplate, duplicateTemplate, getTemplate, listFolders, saveFolder, saveTemplate, validateTemplate, type Template, type TemplateExercise, type TemplateSet } from '@/db/repos/templates';
 import { openExercisePicker } from '@/features/exercises/picker';
 import { startTemplateFlow } from '@/features/workout/start';
 import { confirm, Segmented, Sheet, Stepper, TextField, toast } from '@/ui/inputs';
+import { useLive } from '@/hooks/useLive';
 import { EmptyState, ListRow, Screen } from '@/ui/layout';
 import { Badge, Button, Card, Chip, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -16,14 +17,36 @@ import { space } from '@/ui/tokens';
 
 type Draft = Omit<Template, 'id' | 'position' | 'lastUsedAt' | 'archived'> & { id?: string };
 
-const newTplSet = (setType: SetType = 'normal', targetReps: number | null = null): TemplateSet => ({ id: uuid(), setType, targetReps, targetWeightKg: null, targetRir: null, targetDurationSec: null, targetDistanceM: null });
+const newTplSet = (setType: SetType = 'normal', targetReps: number | null = null): TemplateSet => ({
+  id: uuid(),
+  setType,
+  targetReps,
+  targetWeightKg: null,
+  targetRir: null,
+  targetDurationSec: null,
+  targetDistanceM: null,
+});
 
 function teFor(exerciseId: string): TemplateExercise | null {
   const e = getEffectiveExercise(exerciseId);
   if (!e) return null;
   const repMin = e.prefs?.rep_min ?? e.repMin;
   const repMax = e.prefs?.rep_max ?? e.repMax;
-  return { id: uuid(), exerciseId, name: e.name, supersetGroup: null, repMin, repMax, targetRir: e.mechanic === 'compound' ? 2 : 1, restSec: e.prefs?.rest_sec ?? null, loadType: null, progression: e.prefs?.progression ?? 'double', notes: null, alternatives: [], sets: [newTplSet(), newTplSet(), newTplSet()] };
+  return {
+    id: uuid(),
+    exerciseId,
+    name: e.name,
+    supersetGroup: null,
+    repMin,
+    repMax,
+    targetRir: e.mechanic === 'compound' ? 2 : 1,
+    restSec: e.prefs?.rest_sec ?? null,
+    loadType: null,
+    progression: e.prefs?.progression ?? 'double',
+    notes: null,
+    alternatives: [],
+    sets: [newTplSet(), newTplSet(), newTplSet()],
+  };
 }
 
 export default function TemplateEditor() {
@@ -37,6 +60,8 @@ export default function TemplateEditor() {
   const [dirty, setDirty] = useState(isNew);
   const [editing, setEditing] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
+  const folders = useLive(listFolders, [], ['template_folders']);
+  const [newFolder, setNewFolder] = useState<string | null>(null);
   const err = validateTemplate(t);
   const names = getExercises(t.exercises.map((e) => e.exerciseId));
 
@@ -81,11 +106,7 @@ export default function TemplateEditor() {
     <Screen
       back
       title={isNew ? 'New template' : 'Template'}
-      right={
-        !isNew && (
-          <IconButton name="ellipsis-horizontal" label="Template options" onPress={() => setMenu(true)} />
-        )
-      }
+      right={!isNew && <IconButton name="ellipsis-horizontal" label="Template options" onPress={() => setMenu(true)} />}
       footer={
         <Row gap={space.sm}>
           <Button title={dirty ? 'Save' : 'Saved'} variant="secondary" onPress={() => save()} disabled={!dirty || !!err} style={{ flex: 1 }} />
@@ -94,6 +115,18 @@ export default function TemplateEditor() {
       }
     >
       <TextField label="Name" value={t.name} onChangeText={(v) => patch({ name: v })} placeholder="e.g. Upper A" />
+      <Stack gap={space.xs}>
+        <Text variant="smallStrong" tone="muted">
+          Folder
+        </Text>
+        <Row gap={space.sm} wrap>
+          <Chip label="None" selected={!t.folderId} onPress={() => patch({ folderId: null })} />
+          {folders.map((f) => (
+            <Chip key={f.id} label={f.name} selected={t.folderId === f.id} onPress={() => patch({ folderId: f.id })} />
+          ))}
+          <Chip icon="add" label="New folder" onPress={() => setNewFolder('')} />
+        </Row>
+      </Stack>
       <TextField label="Notes" value={t.notes ?? ''} onChangeText={(v) => patch({ notes: v || null })} multiline placeholder="Focus, intent, cues" />
       <TextField label="Warm-up" value={t.warmupNotes ?? ''} onChangeText={(v) => patch({ warmupNotes: v || null })} multiline placeholder="e.g. 5 min bike, band pull-aparts" />
 
@@ -124,6 +157,25 @@ export default function TemplateEditor() {
         </Text>
       ) : null}
 
+      <Sheet
+        visible={newFolder != null}
+        onClose={() => setNewFolder(null)}
+        title="New folder"
+        footer={
+          <Button
+            title="Create"
+            full
+            disabled={!newFolder?.trim()}
+            onPress={() => {
+              const id = saveFolder(newFolder!.trim().slice(0, 40));
+              patch({ folderId: id });
+              setNewFolder(null);
+            }}
+          />
+        }
+      >
+        <TextField label="Name" placeholder="e.g. Hypertrophy block" value={newFolder ?? ''} onChangeText={setNewFolder} autoFocus maxLength={40} />
+      </Sheet>
       <Sheet visible={menu} onClose={() => setMenu(false)} title="Template options">
         <View>
           <ListRow
@@ -150,7 +202,7 @@ export default function TemplateEditor() {
         </View>
       </Sheet>
 
-      <Sheet visible={!!current} onClose={() => setEditing(null)} title={current ? names.get(current.exerciseId)?.name ?? current.name : ''}>
+      <Sheet visible={!!current} onClose={() => setEditing(null)} title={current ? (names.get(current.exerciseId)?.name ?? current.name) : ''}>
         {current && (
           <Stack gap={space.md}>
             <Row gap={space.sm}>
@@ -162,10 +214,28 @@ export default function TemplateEditor() {
               </View>
             </Row>
             <Stepper label="Target RIR (reps in reserve)" value={current.targetRir ?? 2} min={0} max={5} step={0.5} onChange={(v) => patchEx(current.id, { targetRir: v })} />
-            <Stepper label="Rest" value={current.restSec ?? 120} min={0} max={900} step={15} onChange={(v) => patchEx(current.id, { restSec: v })} format={(v) => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`} />
+            <Stepper
+              label="Rest"
+              value={current.restSec ?? 120}
+              min={0}
+              max={900}
+              step={15}
+              onChange={(v) => patchEx(current.id, { restSec: v })}
+              format={(v) => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`}
+            />
             <Stack gap={space.xs}>
               <Text variant="smallStrong">Progression</Text>
-              <Segmented size="sm" options={[{ value: 'double', label: 'Double' }, { value: 'linear', label: 'Linear' }, { value: 'percentage', label: '% 1RM' }, { value: 'manual', label: 'Manual' }]} value={(current.progression as 'double') ?? 'double'} onChange={(v) => patchEx(current.id, { progression: v })} />
+              <Segmented
+                size="sm"
+                options={[
+                  { value: 'double', label: 'Double' },
+                  { value: 'linear', label: 'Linear' },
+                  { value: 'percentage', label: '% 1RM' },
+                  { value: 'manual', label: 'Manual' },
+                ]}
+                value={(current.progression as 'double') ?? 'double'}
+                onChange={(v) => patchEx(current.id, { progression: v })}
+              />
               <Text variant="caption" tone="muted">
                 Double: add reps within the range, then add weight when every working set reaches the top with good form. Suggestions are never forced.
               </Text>
@@ -208,7 +278,11 @@ export default function TemplateEditor() {
                 title="Replace exercise"
                 onPress={() => {
                   setEditing(null);
-                  openExercisePicker({ title: 'Replace exercise', replacing: current.exerciseId, onPick: (r) => r.ids[0] && patchEx(current.id, { exerciseId: r.ids[0], name: getEffectiveExercise(r.ids[0])?.name ?? '' }) });
+                  openExercisePicker({
+                    title: 'Replace exercise',
+                    replacing: current.exerciseId,
+                    onPick: (r) => r.ids[0] && patchEx(current.id, { exerciseId: r.ids[0], name: getEffectiveExercise(r.ids[0])?.name ?? '' }),
+                  });
                 }}
               />
               <ListRow icon="trash-outline" title="Remove from template" destructive onPress={() => (patch({ exercises: t.exercises.filter((e) => e.id !== current.id) }), setEditing(null))} />

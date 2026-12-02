@@ -136,7 +136,12 @@ export default function Progress() {
             </Card>
           </Section>
 
-          <Section title="Muscle volume · last 7 days" action={showAll ? 'Major only' : 'All muscles'} onAction={() => setShowAll(!showAll)} hint={`Primary mover = 1 set, secondary = ½. The marker shows ${WEEKLY_SET_GUIDE} sets, a common general guideline — not a requirement.`}>
+          <Section
+            title="Muscle volume · last 7 days"
+            action={showAll ? 'Major only' : 'All muscles'}
+            onAction={() => setShowAll(!showAll)}
+            hint={`Primary mover = 1 set, secondary = ½. The marker shows ${WEEKLY_SET_GUIDE} sets, a common general guideline — not a requirement.`}
+          >
             <Card>
               <HBars rows={muscleRows} max={Math.max(20, ...muscleRows.map((r) => r.value))} target formatValue={(v) => trimNumber(v, 1)} />
             </Card>
@@ -144,7 +149,13 @@ export default function Progress() {
 
           <Section title="Muscle map · last 7 days">
             <Card style={{ alignItems: 'center' }}>
-              <MuscleMap intensities={intensities} width={Math.min(320, width - 64)} colors={muscleColors} onPressMuscle={(m) => router.push({ pathname: '/exercises', params: { muscle: m } })} accessibilityLabel="Muscles trained in the last 7 days; brighter means more sets" />
+              <MuscleMap
+                intensities={intensities}
+                width={Math.min(320, width - 64)}
+                colors={muscleColors}
+                onPressMuscle={(m) => router.push({ pathname: '/exercises', params: { muscle: m } })}
+                accessibilityLabel="Muscles trained in the last 7 days; brighter means more sets"
+              />
               <Text variant="caption" tone="faint" center>
                 Brighter = more sets. Tap a muscle to browse exercises.
               </Text>
@@ -200,7 +211,13 @@ export default function Progress() {
                   <ListRow
                     key={p.exercise_id}
                     title={p.name}
-                    subtitle={p.status === 'plateau' ? 'Options: add a rep before adding weight, adjust the rep range, take a deload, or try a variation.' : p.changePct != null ? `${p.changePct >= 0 ? '+' : ''}${trimNumber(p.changePct, 1)}%` : `${p.sessions} sessions logged`}
+                    subtitle={
+                      p.status === 'plateau'
+                        ? 'Options: add a rep before adding weight, adjust the rep range, take a deload, or try a variation.'
+                        : p.changePct != null
+                          ? `${p.changePct >= 0 ? '+' : ''}${trimNumber(p.changePct, 1)}%`
+                          : `${p.sessions} sessions logged`
+                    }
                     right={<Badge label={STATUS[p.status].label} tone={STATUS[p.status].tone} />}
                     onPress={() => router.push({ pathname: '/exercises/[id]', params: { id: p.exercise_id } })}
                   />
@@ -239,6 +256,7 @@ export default function Progress() {
 
           <Group>
             <ListRow icon="trophy-outline" title="Personal records" onPress={() => router.push('/progress/records')} />
+            <ListRow icon="document-text-outline" title="Weekly & monthly reports" onPress={() => router.push('/progress/report')} />
             <ListRow icon="time-outline" title="Workout history" onPress={() => router.push('/history')} />
           </Group>
         </>

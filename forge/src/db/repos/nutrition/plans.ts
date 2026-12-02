@@ -3,6 +3,7 @@
  * grocery list generated from a plan (plus manual items).
  */
 import { addDays, type DayKey } from '@/core/dates';
+import { checkableDiets, dietConflicts, dishConflicts } from '@/core/nutrition/diet';
 import { aggregateGrocery, groceryQuantityLabel, grocerySection, planGroceryLines, type FoodLike, type RecipeLike } from '@/core/nutrition/grocery';
 import { describeGrams, multiplyNutrients, quantityLabel, scaleNutrients, sumNutrients } from '@/core/nutrition/servings';
 import { EMPTY_NUTRIENTS, type Nutrients } from '@/core/types';
@@ -170,7 +171,11 @@ export function addPlanRecipe(i: { planId: string; dayIndex: number; meal: strin
   const rec = getRecipe(i.recipeId);
   if (!rec) throw new Error('Recipe not found.');
   const servings = i.servings > 0 ? i.servings : 1;
-  const id = insert('meal_plan_items', { plan_id: i.planId, day_index: i.dayIndex, meal: i.meal, recipe_id: rec.id, name: rec.name, servings, grams: Math.round(rec.nutrition.servingGrams * servings * 10) / 10 }, { emit: false });
+  const id = insert(
+    'meal_plan_items',
+    { plan_id: i.planId, day_index: i.dayIndex, meal: i.meal, recipe_id: rec.id, name: rec.name, servings, grams: Math.round(rec.nutrition.servingGrams * servings * 10) / 10 },
+    { emit: false },
+  );
   update('meal_plans', i.planId, {}, { emit: false });
   emit(PLAN_TABLES);
   return id;
@@ -250,6 +255,8 @@ export interface GroceryItem {
   foodId: string | null;
   /** "≈ 3 medium · 354 g", "2 cartons". */
   label: string;
+  /** User-entered estimated price for this line, in their own currency. */
+  estCost: number | null;
 }
 
 interface GroceryRow {
@@ -261,6 +268,7 @@ interface GroceryRow {
   category: string | null;
   checked: number;
   food_id: string | null;
+  est_cost: number | null;
 }
 
 /**
@@ -288,10 +296,16 @@ export function generateGroceryList(planId: string): number {
   }
   const agg = aggregateGrocery(planGroceryLines(plan.items, recipes, foods));
   db().tx(() => {
-    const old = db().all<{ food_id: string; checked: number }>(`SELECT food_id, checked FROM grocery_items WHERE ${ALIVE} AND plan_id = ? AND food_id IS NOT NULL`, [planId]);
+    const old = db().all<{ food_id: string; checked: number; est_cost: number | null }>(`SELECT food_id, checked, est_cost FROM grocery_items WHERE ${ALIVE} AND plan_id = ? AND food_id IS NOT NULL`, [planId]);
     const checked = new Set(old.filter((o) => o.checked).map((o) => o.food_id));
+    const cost = new Map(old.filter((o) => o.est_cost != null).map((o) => [o.food_id, o.est_cost]));
     removeWhere('grocery_items', 'plan_id = ? AND food_id IS NOT NULL', [planId], { emit: false });
-    for (const a of agg) insert('grocery_items', { plan_id: planId, name: a.name, quantity: a.grams, unit: 'g', category: a.section, checked: checked.has(a.foodId) ? 1 : 0, food_id: a.foodId }, { emit: false });
+    for (const a of agg)
+      insert(
+        'grocery_items',
+        { plan_id: planId, name: a.name, quantity: a.grams, unit: 'g', category: a.section, checked: checked.has(a.foodId) ? 1 : 0, food_id: a.foodId, est_cost: cost.get(a.foodId) ?? null },
+        { emit: false },
+      );
   });
   emit('grocery_items');
   return agg.length;
@@ -307,7 +321,7 @@ export function listGrocery(): GroceryItem[] {
       label = groceryQuantityLabel(r.quantity, (r.food_id && servings.get(r.food_id)?.servings) || []);
     } else if (r.quantity != null) label = quantityLabel(r.quantity, r.unit || 'pcs').replace(/ pcs$/, '');
     else if (r.unit) label = r.unit;
-    return { id: r.id, planId: r.plan_id, name: r.name, quantity: r.quantity, unit: r.unit, section: grocerySection(r.category), checked: !!r.checked, foodId: r.food_id, label };
+    return { id: r.id, planId: r.plan_id, name: r.name, quantity: r.quantity, unit: r.unit, section: grocerySection(r.category), checked: !!r.checked, foodId: r.food_id, label, estCost: r.est_cost ?? null };
   });
 }
 
@@ -323,6 +337,28 @@ export function setGroceryChecked(id: string, checked: boolean): void {
 
 export const removeGroceryItem = (id: string) => remove('grocery_items', id);
 
+export function setGroceryCost(id: string, cost: number | null): void {
+  if (cost != null && (!Number.isFinite(cost) || cost < 0 || cost > 100000)) throw new Error('Enter a price between 0 and 100,000.');
+  update('grocery_items', id, { est_cost: cost == null ? null : Math.round(cost * 100) / 100 });
+}
+
+export interface GroceryCost {
+  total: number;
+  priced: number;
+  items: number;
+  /** Budget of the plan the list was built from (when it's a single plan with a budget). */
+  budget: number | null;
+  planId: string | null;
+}
+
+/** Estimated cost of the list against its plan's budget. Unpriced items are counted, not guessed. */
+export function groceryCost(items: GroceryItem[]): GroceryCost {
+  const priced = items.filter((i) => i.estCost != null);
+  const plans = [...new Set(items.map((i) => i.planId).filter((x): x is string => !!x))];
+  const plan = plans.length === 1 ? getPlan(plans[0]) : null;
+  return { total: priced.reduce((a, i) => a + (i.estCost ?? 0), 0), priced: priced.length, items: items.length, budget: plan?.budget ?? null, planId: plan?.id ?? null };
+}
+
 export function clearCheckedGrocery(): number {
   const n = db().get<{ n: number }>(`SELECT COUNT(*) AS n FROM grocery_items WHERE ${ALIVE} AND checked = 1`)?.n ?? 0;
   removeWhere('grocery_items', 'checked = 1', []);
@@ -333,3 +369,25 @@ export function clearGrocery(): void {
   removeWhere('grocery_items', '1 = 1', []);
 }
 
+// ───────────────────────── Dietary fit ─────────────────────────
+
+/** Diets from the user's profile that a food likely breaks (heuristic; the UI says to check labels). */
+export function foodDietConflicts(f: Pick<Food, 'name' | 'category' | 'per100'>, diets: string[]): string[] {
+  return dietConflicts({ name: f.name, category: f.category, carbs: f.per100.carbs }, diets);
+}
+
+export function planItemDietConflicts(it: Pick<PlanItem, 'foodId' | 'recipeId' | 'name' | 'grams' | 'nutrients'>, diets: string[]): string[] {
+  if (!checkableDiets(diets).length) return [];
+  if (it.recipeId) {
+    const r = getRecipe(it.recipeId);
+    if (!r) return [];
+    const parts = r.ingredients.map((x) => {
+      const f = x.foodId ? getFood(x.foodId, { includeDeleted: true }) : null;
+      return { name: f?.name ?? x.name, category: f?.category ?? null };
+    });
+    const carbs = it.grams ? (it.nutrients.carbs / it.grams) * 100 : null;
+    return dishConflicts([...parts, { name: r.name, carbs }], diets);
+  }
+  const f = it.foodId ? getFood(it.foodId, { includeDeleted: true }) : null;
+  return f ? foodDietConflicts(f, diets) : dietConflicts({ name: it.name }, diets);
+}

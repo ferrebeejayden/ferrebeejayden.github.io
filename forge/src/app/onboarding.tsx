@@ -69,13 +69,28 @@ export default function Onboarding() {
     }),
     [existing, f],
   );
-  const plan = useMemo(() => (f.weightKg ? computePlan({ profile: profileDraft, weightKg: f.weightKg, bodyFatPct: f.bodyFat, goal: f.goal, strategy: f.strategy }) : null), [profileDraft, f.weightKg, f.bodyFat, f.goal, f.strategy]);
+  const plan = useMemo(
+    () => (f.weightKg ? computePlan({ profile: profileDraft, weightKg: f.weightKg, bodyFatPct: f.bodyFat, goal: f.goal, strategy: f.strategy }) : null),
+    [profileDraft, f.weightKg, f.bodyFat, f.goal, f.strategy],
+  );
 
   const validTime = (t: string) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(t.trim());
   const canNext = (() => {
     switch (STEPS[step]) {
       case 'Body':
-        return !!f.sex && !!f.age && f.age >= 13 && f.age <= 100 && !!f.heightCm && f.heightCm > 100 && f.heightCm < 250 && !!f.weightKg && f.weightKg > 30 && f.weightKg < 350 && (f.bodyFat == null || (f.bodyFat >= 3 && f.bodyFat <= 60));
+        return (
+          !!f.sex &&
+          !!f.age &&
+          f.age >= 13 &&
+          f.age <= 100 &&
+          !!f.heightCm &&
+          f.heightCm > 100 &&
+          f.heightCm < 250 &&
+          !!f.weightKg &&
+          f.weightKg > 30 &&
+          f.weightKg < 350 &&
+          (f.bodyFat == null || (f.bodyFat >= 3 && f.bodyFat <= 60))
+        );
       case 'Training':
         return f.sessionMinutes >= 10;
       case 'Sleep':
@@ -88,7 +103,13 @@ export default function Onboarding() {
   const finish = () => {
     batch(() =>
       db().tx(() => {
-        updatePreferences({ unit_weight: f.unitWeight, unit_length: f.unitLength, unit_distance: f.unitLength === 'cm' ? 'km' : 'mi', unit_fluid: f.unitLength === 'cm' ? 'ml' : 'oz', bar_weight_kg: f.unitWeight === 'kg' ? 20 : 20.411656 });
+        updatePreferences({
+          unit_weight: f.unitWeight,
+          unit_length: f.unitLength,
+          unit_distance: f.unitLength === 'cm' ? 'km' : 'mi',
+          unit_fluid: f.unitLength === 'cm' ? 'ml' : 'oz',
+          bar_weight_kg: f.unitWeight === 'kg' ? 20 : 20.411656,
+        });
         updateProfile({
           display_name: profileDraft.display_name,
           sex: f.sex,
@@ -176,11 +197,25 @@ export default function Onboarding() {
           <TextField label="Name (optional)" value={f.name} onChangeText={(v) => set('name', v)} placeholder="What should we call you?" autoCapitalize="words" />
           <Stack gap={space.xs}>
             <Text variant="smallStrong">Weight unit</Text>
-            <Segmented options={[{ value: 'lb', label: 'Pounds (lb)' }, { value: 'kg', label: 'Kilograms (kg)' }]} value={f.unitWeight} onChange={(v) => set('unitWeight', v as WeightUnit)} />
+            <Segmented
+              options={[
+                { value: 'lb', label: 'Pounds (lb)' },
+                { value: 'kg', label: 'Kilograms (kg)' },
+              ]}
+              value={f.unitWeight}
+              onChange={(v) => set('unitWeight', v as WeightUnit)}
+            />
           </Stack>
           <Stack gap={space.xs}>
             <Text variant="smallStrong">Height & distance</Text>
-            <Segmented options={[{ value: 'in', label: 'ft / in · miles' }, { value: 'cm', label: 'cm · km' }]} value={f.unitLength} onChange={(v) => set('unitLength', v as LengthUnit)} />
+            <Segmented
+              options={[
+                { value: 'in', label: 'ft / in · miles' },
+                { value: 'cm', label: 'cm · km' },
+              ]}
+              value={f.unitLength}
+              onChange={(v) => set('unitLength', v as LengthUnit)}
+            />
           </Stack>
         </Stack>
       )}
@@ -191,7 +226,14 @@ export default function Onboarding() {
           <Text tone="muted" variant="small">
             Used to estimate your energy needs. Sex refers to physiology for the BMR equation.
           </Text>
-          <Segmented options={[{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} value={f.sex ?? ('' as Sex)} onChange={(v) => set('sex', v as Sex)} />
+          <Segmented
+            options={[
+              { value: 'male', label: 'Male' },
+              { value: 'female', label: 'Female' },
+            ]}
+            value={f.sex ?? ('' as Sex)}
+            onChange={(v) => set('sex', v as Sex)}
+          />
           <NumberField label="Age" value={f.age} onChangeValue={(v) => set('age', v)} decimals={0} keyboardType="number-pad" suffix="years" />
           {f.unitLength === 'cm' ? (
             <NumberField label="Height" value={f.heightCm} onChangeValue={(v) => set('heightCm', v)} decimals={1} suffix="cm" />
@@ -206,11 +248,7 @@ export default function Onboarding() {
       {STEPS[step] === 'Goal' && (
         <Stack gap={space.lg}>
           <Text variant="title">What’s your main goal?</Text>
-          <OptionList
-            options={FITNESS_GOALS.map((g) => ({ value: g, label: FITNESS_GOAL_LABELS[g] }))}
-            value={f.goal}
-            onChange={(g) => setF((p) => ({ ...p, goal: g, strategy: defaultStrategyForGoal(g) }))}
-          />
+          <OptionList options={FITNESS_GOALS.map((g) => ({ value: g, label: FITNESS_GOAL_LABELS[g] }))} value={f.goal} onChange={(g) => setF((p) => ({ ...p, goal: g, strategy: defaultStrategyForGoal(g) }))} />
           {(f.goal === 'fat_loss' || f.goal === 'muscle_building' || f.goal === 'recomposition') && (
             <NumberField label="Target weight (optional)" value={w(f.targetWeightKg)} onChangeValue={(v) => set('targetWeightKg', v == null ? null : toKg(v, f.unitWeight))} decimals={1} suffix={f.unitWeight} />
           )}
@@ -222,7 +260,15 @@ export default function Onboarding() {
           <Text variant="title">Your training</Text>
           <Stack gap={space.xs}>
             <Text variant="smallStrong">Experience</Text>
-            <Segmented options={[{ value: 'beginner', label: 'Beginner' }, { value: 'intermediate', label: 'Intermediate' }, { value: 'advanced', label: 'Advanced' }]} value={f.experience} onChange={(v) => set('experience', v as Experience)} />
+            <Segmented
+              options={[
+                { value: 'beginner', label: 'Beginner' },
+                { value: 'intermediate', label: 'Intermediate' },
+                { value: 'advanced', label: 'Advanced' },
+              ]}
+              value={f.experience}
+              onChange={(v) => set('experience', v as Experience)}
+            />
           </Stack>
           <Stack gap={space.xs}>
             <Text variant="smallStrong">Preferred training days</Text>
@@ -251,7 +297,14 @@ export default function Onboarding() {
             Outside of workouts and walking — steps and training are counted separately so nothing is double counted.
           </Text>
           <OptionList options={ACTIVITY_LEVELS.map((a) => ({ value: a, label: ACTIVITY_LABELS[a].label, hint: ACTIVITY_LABELS[a].hint }))} value={f.activity} onChange={(v) => set('activity', v)} />
-          <NumberField label="Average daily steps (optional)" hint="Connect Apple Health or Health Connect later to use real step data." value={f.avgSteps} onChangeValue={(v) => set('avgSteps', v)} decimals={0} keyboardType="number-pad" />
+          <NumberField
+            label="Average daily steps (optional)"
+            hint="Connect Apple Health or Health Connect later to use real step data."
+            value={f.avgSteps}
+            onChangeValue={(v) => set('avgSteps', v)}
+            decimals={0}
+            keyboardType="number-pad"
+          />
         </Stack>
       )}
 
@@ -262,7 +315,12 @@ export default function Onboarding() {
             <Text variant="smallStrong">Diet</Text>
             <Row gap={space.xs} wrap>
               {DIETS.map((d) => (
-                <Chip key={d} label={d} selected={f.diet.includes(d)} onPress={() => set('diet', d === 'No preference' ? ['No preference'] : f.diet.includes(d) ? f.diet.filter((x) => x !== d) : [...f.diet.filter((x) => x !== 'No preference'), d])} />
+                <Chip
+                  key={d}
+                  label={d}
+                  selected={f.diet.includes(d)}
+                  onPress={() => set('diet', d === 'No preference' ? ['No preference'] : f.diet.includes(d) ? f.diet.filter((x) => x !== d) : [...f.diet.filter((x) => x !== 'No preference'), d])}
+                />
               ))}
             </Row>
           </Stack>
@@ -276,7 +334,11 @@ export default function Onboarding() {
           </Stack>
           <Stack gap={space.xs}>
             <Text variant="smallStrong">Calorie approach</Text>
-            <OptionList options={(Object.keys(STRATEGY_LABELS) as CalorieStrategy[]).filter((s) => s !== 'custom').map((s) => ({ value: s, label: STRATEGY_LABELS[s].label, hint: STRATEGY_LABELS[s].hint }))} value={f.strategy} onChange={(v) => set('strategy', v)} />
+            <OptionList
+              options={(Object.keys(STRATEGY_LABELS) as CalorieStrategy[]).filter((s) => s !== 'custom').map((s) => ({ value: s, label: STRATEGY_LABELS[s].label, hint: STRATEGY_LABELS[s].hint }))}
+              value={f.strategy}
+              onChange={(v) => set('strategy', v)}
+            />
           </Stack>
         </Stack>
       )}
@@ -287,8 +349,22 @@ export default function Onboarding() {
           <Text variant="small" tone="muted">
             Optional. Used for your sleep goal and to keep reminders out of your sleep window (24-hour time, e.g. 22:30).
           </Text>
-          <TextField label="Usual bedtime" value={f.bedtime} onChangeText={(v) => set('bedtime', v)} placeholder="22:30" keyboardType="numbers-and-punctuation" error={f.bedtime && !validTime(f.bedtime) ? 'Use HH:MM' : undefined} />
-          <TextField label="Usual wake time" value={f.wake} onChangeText={(v) => set('wake', v)} placeholder="06:30" keyboardType="numbers-and-punctuation" error={f.wake && !validTime(f.wake) ? 'Use HH:MM' : undefined} />
+          <TextField
+            label="Usual bedtime"
+            value={f.bedtime}
+            onChangeText={(v) => set('bedtime', v)}
+            placeholder="22:30"
+            keyboardType="numbers-and-punctuation"
+            error={f.bedtime && !validTime(f.bedtime) ? 'Use HH:MM' : undefined}
+          />
+          <TextField
+            label="Usual wake time"
+            value={f.wake}
+            onChangeText={(v) => set('wake', v)}
+            placeholder="06:30"
+            keyboardType="numbers-and-punctuation"
+            error={f.wake && !validTime(f.wake) ? 'Use HH:MM' : undefined}
+          />
         </Stack>
       )}
 
@@ -304,7 +380,7 @@ export default function Onboarding() {
                   </Text>
                   <Text variant="metricLarge">{plan.calories.kcal.toLocaleString()}</Text>
                   <Text variant="small" tone="muted">
-                    Estimated maintenance {plan.tdee.tdee.toLocaleString()} kcal · {STRATEGY_LABELS[plan.strategy].label}
+                    Estimated maintenance {Math.round(plan.tdee.tdee).toLocaleString()} kcal · {STRATEGY_LABELS[plan.strategy].label}
                   </Text>
                   <Row gap={space.md} style={{ marginTop: space.sm }}>
                     <Macro label="Protein" g={plan.macros.protein} color={c.protein} />
