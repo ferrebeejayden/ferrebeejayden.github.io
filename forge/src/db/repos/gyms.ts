@@ -136,3 +136,10 @@ export function saveEquipmentSettings(exerciseId: string, gymId: string | null, 
   }
   if (opts.emit !== false) emit('equipment_settings');
 }
+
+/** All saved exercise settings at a gym (for the gym page). */
+export function listSettingsForGym(gymId: string): (EquipmentSettings & { exercise_name: string })[] {
+  return db()
+    .all<SettingsRow & { exercise_name: string }>(`SELECT es.*, e.name AS exercise_name FROM equipment_settings es JOIN exercises e ON e.id = es.exercise_id WHERE es.gym_id = ? AND es.${ALIVE} ORDER BY e.name`, [gymId])
+    .map((r) => ({ ...mapSettings(r), exercise_name: r.exercise_name }));
+}
