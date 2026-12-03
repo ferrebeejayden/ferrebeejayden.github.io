@@ -395,6 +395,22 @@ export function createDemoSocialApi(): SocialApi {
   w.users.get('demo-alex')!.settings = { ...DEFAULT_SETTINGS, share_workouts: true };
   w.invites.push({ id: 'inv-alex', owner_id: 'demo-alex', code: 'SQUAT2345678', max_uses: 3, uses: 0, expires_at: new Date(Date.now() + 7 * 86400000).toISOString(), created_at: new Date().toISOString() });
   const sam = m.as('demo-sam');
+  // Oldest first, so the feed (newest first) reads Upper A + its PR, then Lower A.
+  void sam.post({
+    kind: 'workout',
+    source_id: 'sam-2',
+    title: 'Lower A',
+    performed_on: dayOffset(3),
+    duration_sec: 4200,
+    exercise_count: 3,
+    set_count: 12,
+    volume_kg: 9100,
+    exercises: [
+      { name: 'Barbell Back Squat', sets: 5, reps: 25 },
+      { name: 'Romanian Deadlift', sets: 4, reps: 32 },
+      { name: 'Leg Extension', sets: 3, reps: 36 },
+    ],
+  });
   void sam.post({
     kind: 'workout',
     source_id: 'sam-1',
@@ -412,21 +428,6 @@ export function createDemoSocialApi(): SocialApi {
     ],
   });
   void sam.post({ kind: 'pr', source_id: 'sam-pr-1', title: 'Barbell Bench Press', performed_on: dayOffset(1), pr_kind: 'weight', pr_value: 100, pr_weight_kg: 100, pr_reps: 3 });
-  void sam.post({
-    kind: 'workout',
-    source_id: 'sam-2',
-    title: 'Lower A',
-    performed_on: dayOffset(3),
-    duration_sec: 4200,
-    exercise_count: 3,
-    set_count: 12,
-    volume_kg: 9100,
-    exercises: [
-      { name: 'Barbell Back Squat', sets: 5, reps: 25 },
-      { name: 'Romanian Deadlift', sets: 4, reps: 32 },
-      { name: 'Leg Extension', sets: 3, reps: 36 },
-    ],
-  });
   w.challenges.push({ id: 'ch-demo', owner_id: 'demo-sam', title: 'December consistency', metric: 'workouts', starts_on: dayOffset(7), ends_on: dayOffset(-21), created_at: new Date().toISOString() });
   w.members.push({ challenge_id: 'ch-demo', user_id: 'demo-sam' });
   m.onProfileCreated = (id) => {
@@ -484,6 +485,7 @@ export function createDemoSocialApi(): SocialApi {
         exercises: [
           {
             id: 'custom-demo-y-raise',
+            builtin: false,
             name: 'Half-Kneeling Cable Y-Raise',
             aliases: [],
             primary: ['side_delts'],

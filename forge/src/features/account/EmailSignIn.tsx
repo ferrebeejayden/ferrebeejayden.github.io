@@ -18,10 +18,11 @@ export function EmailSignIn({ onSignedIn, note }: { onSignedIn: () => void; note
 
   return (
     <Stack gap={space.sm}>
-      <TextField label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" editable={!sent} />
+      <TextField label="Email" accessibilityLabel="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" editable={!sent} />
       {sent && (
         <TextField
           label="Code from the email"
+          accessibilityLabel="Code from the email"
           value={code}
           onChangeText={(v: string) => setCode(v.replace(/\D/g, ''))}
           keyboardType="number-pad"

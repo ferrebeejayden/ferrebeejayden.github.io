@@ -1,10 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
-import { displayWeight } from '@/core/units';
 import { socialApi } from '@/features/social/api';
 import { rememberSettings } from '@/features/social/autopost';
-import { Avatar, ErrorCard, METRIC_LABEL, SocialGate, useResult } from '@/features/social/ui';
+import { Avatar, ErrorCard, METRIC_LABEL, SocialGate, useResult, volumeText } from '@/features/social/ui';
 import { usePrefs } from '@/hooks/usePrefs';
 import { confirm, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
@@ -39,7 +38,7 @@ function ChallengeBody({ id, meId, userId }: { id: string; meId: string; userId:
       const yes = await confirm({
         title: 'Appear in challenges?',
         message: 'Members of challenges you join will see your name and your totals from workouts you post. You can turn this off any time in Friends settings.',
-        confirm: 'Turn on and join',
+        confirm: 'Turn on',
       });
       if (!yes) return;
       setBusy(true);
@@ -54,7 +53,7 @@ function ChallengeBody({ id, meId, userId }: { id: string; meId: string; userId:
   };
 
   const score = (row: { workouts: number; sets: number; volume_kg: number }) =>
-    ch.metric === 'workouts' ? `${row.workouts} workouts` : ch.metric === 'sets' ? `${row.sets} sets` : `${displayWeight(row.volume_kg, prefs.unit_weight, 0)} ${prefs.unit_weight}`;
+    ch.metric === 'workouts' ? `${row.workouts} workouts` : ch.metric === 'sets' ? `${row.sets} sets` : volumeText(row.volume_kg, prefs.unit_weight);
 
   return (
     <Stack gap={space.lg}>

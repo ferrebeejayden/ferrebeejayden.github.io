@@ -162,7 +162,7 @@ function FriendsList({ me }: { me: PublicProfile }) {
       <Button title="Invite a friend" icon="person-add-outline" onPress={() => router.push('/social/invite')} />
       <Section title="Have an invite code?">
         <Row gap={space.sm} align="flex-end">
-          <TextField label="Invite code" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} containerStyle={{ flex: 1 }} placeholder="ABCD-EFGH-JKMN" />
+          <TextField label="Invite code" accessibilityLabel="Invite code" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} containerStyle={{ flex: 1 }} placeholder="ABCD-EFGH-JKMN" />
           <Button title="Open" variant="secondary" disabled={cleaned.length !== 12} onPress={() => router.push({ pathname: '/invite/[code]', params: { code: cleaned } })} />
         </Row>
       </Section>
@@ -272,7 +272,7 @@ function Challenges() {
         }
       >
         <Stack gap={space.md}>
-          <TextField label="Name" value={title} onChangeText={setTitle} maxLength={60} placeholder="December consistency" />
+          <TextField label="Name" accessibilityLabel="Challenge name" value={title} onChangeText={setTitle} maxLength={60} placeholder="December consistency" />
           <Text variant="smallStrong" tone="muted">
             Scored by
           </Text>

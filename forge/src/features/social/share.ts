@@ -191,7 +191,9 @@ export function programSnapshot(programId: string): ShareSnapshot | null {
 
 export function parseSnapshot(raw: unknown, expected?: SharedKind): { ok: true; snapshot: ShareSnapshot } | { ok: false; error: string } {
   const r = snapshotSchema.safeParse(raw);
-  if (!r.success) return { ok: false, error: 'This shared item is damaged or from a newer version of Forge.' };
+  if (!r.success) {
+    return { ok: false, error: 'This shared item is damaged or from a newer version of Forge.' };
+  }
   const s = r.data;
   if (s.version > SHARE_VERSION) return { ok: false, error: 'This was shared from a newer version of Forge. Update the app to import it.' };
   if (expected && s.kind !== expected) return { ok: false, error: 'This shared item is damaged.' };

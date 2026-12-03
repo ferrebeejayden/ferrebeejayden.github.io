@@ -15,7 +15,7 @@ import { getTemplate, listTemplates, saveTemplate } from '@/db/repos/templates';
 import { friendlyError, setSocialApi } from '@/features/social/api';
 import { isPosted, markPosted, rememberSettings, runAutoPost } from '@/features/social/autopost';
 import { exerciseShare } from '@/features/social/exerciseShare';
-import { createMemorySocialWorld } from '@/features/social/memoryApi';
+import { createDemoSocialApi, createMemorySocialWorld } from '@/features/social/memoryApi';
 import { importSnapshot, parseSnapshot, previewSnapshot, programSnapshot, templateSnapshot } from '@/features/social/share';
 import { prPost, prShareable, prSourceId, sessionPrs, workoutPost } from '@/features/social/summary';
 import { buildDraftExercise, currentBuildContext } from '@/features/workout/build';
@@ -340,6 +340,23 @@ describe('automatic posting', () => {
     expect(await runAutoPost()).toMatchObject({ skipped: 'off' });
     markPosted('workout', 'x');
     expect(isPosted('workout', 'x')).toBe(true);
+  });
+});
+
+describe('seeded demo (stub web builds)', () => {
+  it('has a shared template that imports cleanly', async () => {
+    const api = createDemoSocialApi();
+    expect(await api.saveProfile({ handle: 'me_me', display_name: 'Me', avatar_color: 'lime', avatar_initials: null })).toMatchObject({ ok: true });
+    const inbox = await api.inbox();
+    if (!inbox.ok) throw new Error(inbox.error);
+    expect(inbox.data.map((i) => i.title)).toEqual(['Sam’s Push Day']);
+    const item = await api.getShared(inbox.data[0].id);
+    if (!item.ok || !item.data) throw new Error('missing');
+    const parsed = parseSnapshot(item.data.snapshot, 'template');
+    if (!parsed.ok) throw new Error(parsed.error);
+    const r = importSnapshot(parsed.snapshot, { from: '@sam_lifts' });
+    expect(r.createdExercises).toBe(1);
+    expect(getTemplate(r.templateIds[0])!.exercises.map((e) => e.name)).toEqual(['Barbell Bench Press', 'Half-Kneeling Cable Y-Raise']);
   });
 });
 

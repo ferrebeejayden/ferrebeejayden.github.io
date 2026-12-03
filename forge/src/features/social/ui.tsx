@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, View } from 'react-native';
 
 import { formatDay } from '@/core/dates';
-import { displayWeight, type WeightUnit } from '@/core/units';
+import { displayWeight, fromKg, type WeightUnit } from '@/core/units';
 import { EmailSignIn } from '@/features/account/EmailSignIn';
 import { Card, Chip, IconButton, Row, Stack, Text, Button } from '@/ui/primitives';
 import { EmptyState } from '@/ui/layout';
@@ -107,6 +107,7 @@ export function ProfileForm({ initial, submitLabel, onSaved }: { initial?: Publi
       </Row>
       <TextField
         label="Handle"
+        accessibilityLabel="Handle"
         value={handle}
         onChangeText={(v: string) =>
           setHandle(
@@ -121,7 +122,7 @@ export function ProfileForm({ initial, submitLabel, onSaved }: { initial?: Publi
         hint="3–20 letters, numbers or _. Friends see it; nobody can search for it."
         error={handle && !validHandle ? 'Use at least 3 characters' : undefined}
       />
-      <TextField label="Display name" value={name} onChangeText={setName} maxLength={40} hint="Your first name or a nickname is plenty." />
+      <TextField label="Display name" accessibilityLabel="Display name" value={name} onChangeText={setName} maxLength={40} hint="Your first name or a nickname is plenty." />
       <Stack gap={space.xs}>
         <Text variant="smallStrong" tone="muted">
           Avatar colour
@@ -290,7 +291,7 @@ export function PostCard({ item, unit, onKudos, onMenu }: { item: FeedItem; unit
         {p.kind === 'workout' ? (
           <>
             <Text variant="small" tone="muted">
-              {dur(p.duration_sec)} · {p.exercise_count} exercises · {p.set_count} sets{p.volume_kg > 0 ? ` · ${displayWeight(p.volume_kg, unit, 0)} ${unit} lifted` : ''}
+              {dur(p.duration_sec)} · {p.exercise_count} exercises · {p.set_count} sets{p.volume_kg > 0 ? ` · ${volumeText(p.volume_kg, unit)} lifted` : ''}
             </Text>
             {p.exercises.slice(0, 6).map((e, i) => (
               <Text key={i} variant="small" numberOfLines={1}>
@@ -323,6 +324,7 @@ export function PostCard({ item, unit, onKudos, onMenu }: { item: FeedItem; unit
               label={item.kudos ? `Kudos · ${item.kudos}` : 'Kudos'}
               selected={item.kudosByMe}
               onPress={onKudos}
+              style={{ minHeight: 44, minWidth: 96 }}
               accessibilityLabel={item.kudosByMe ? `Remove kudos, ${item.kudos} total` : `Give kudos, ${item.kudos} so far`}
             />
           </Row>
@@ -331,6 +333,9 @@ export function PostCard({ item, unit, onKudos, onMenu }: { item: FeedItem; unit
     </Card>
   );
 }
+
+/** Large volumes with thousands separators: "20,062 lb". */
+export const volumeText = (kg: number, u: WeightUnit) => `${Math.round(fromKg(kg, u)).toLocaleString('en-US')} ${u}`;
 
 export const METRIC_LABEL = { workouts: 'Most workouts', sets: 'Most sets', volume: 'Most volume' } as const;
 
