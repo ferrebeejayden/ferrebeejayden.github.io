@@ -196,9 +196,12 @@ language sql stable security definer set search_path = '' as $$
                  where a.user_id = private.me() and b.user_id = other)
 $$;
 
+-- Blockers keep seeing the name of people they blocked (so they can unblock); never the reverse.
 create or replace function private.can_see_profile(target uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select private.me() is not null and (target = private.me() or private.is_friend(target) or private.co_member(target))
+  select private.me() is not null
+     and (target = private.me() or private.is_friend(target) or private.co_member(target)
+          or exists (select 1 from public.blocks b where b.blocker_id = private.me() and b.blocked_id = target))
 $$;
 
 -- Is `author` currently sharing posts of this kind?

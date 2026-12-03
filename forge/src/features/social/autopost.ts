@@ -1,0 +1,125 @@
+/**
+ * Opt-in automatic posting. When "Post my workouts automatically" (or "Share PRs automatically")
+ * is on, workouts finished AFTER the switch was turned on are posted once, with retries while
+ * offline. Nothing from before that moment is ever posted automatically.
+ *
+ * Local state (kv, per device): the cached server settings, the time each auto switch was turned
+ * on, and which items were already posted. Posting is idempotent on the server too
+ * (unique per author/kind/source), so two devices never double-post.
+ */
+import { subscribe } from '@/db/bus';
+import { db, hasDb } from '@/db/driver';
+import { kvGet, kvSet } from '@/db/helpers';
+
+import { socialApi } from './api';
+import { prPost, sessionPrs, workoutPost } from './summary';
+import { DEFAULT_SETTINGS, type SocialSettings } from './types';
+
+const SETTINGS_KEY = 'social.settings';
+const SINCE_KEY = 'social.autopost.since';
+const POSTED_KEY = 'social.posted';
+const MAX_POSTED = 3000;
+
+interface CachedSettings {
+  userId: string;
+  settings: SocialSettings;
+}
+
+export const cachedSettings = (userId: string | null): SocialSettings => {
+  const c = kvGet<CachedSettings | null>(SETTINGS_KEY, null);
+  return c && c.userId === userId ? c.settings : DEFAULT_SETTINGS;
+};
+
+/** Call after every successful settings read/update. Records when auto switches turn on. */
+export function rememberSettings(userId: string, s: SocialSettings, at = Date.now()): void {
+  const prev = cachedSettings(userId);
+  const since = kvGet<{ workouts: number | null; prs: number | null }>(SINCE_KEY, { workouts: null, prs: null });
+  const autoW = s.share_workouts && s.auto_post_workouts;
+  const autoP = s.share_prs && s.auto_share_prs;
+  const next = {
+    workouts: autoW ? (prev.share_workouts && prev.auto_post_workouts && since.workouts != null ? since.workouts : at) : null,
+    prs: autoP ? (prev.share_prs && prev.auto_share_prs && since.prs != null ? since.prs : at) : null,
+  };
+  kvSet(SINCE_KEY, next);
+  kvSet(SETTINGS_KEY, { userId, settings: s });
+}
+
+export function forgetSocialCache(): void {
+  kvSet(SETTINGS_KEY, null);
+  kvSet(SINCE_KEY, { workouts: null, prs: null });
+}
+
+const postedSet = () => new Set(kvGet<string[]>(POSTED_KEY, []));
+export const isPosted = (kind: 'workout' | 'pr', sourceId: string) => postedSet().has(`${kind}:${sourceId}`);
+export function markPosted(kind: 'workout' | 'pr', sourceId: string): void {
+  const list = kvGet<string[]>(POSTED_KEY, []).filter((k) => k !== `${kind}:${sourceId}`);
+  list.push(`${kind}:${sourceId}`);
+  kvSet(POSTED_KEY, list.slice(-MAX_POSTED));
+}
+export function unmarkPosted(kind: 'workout' | 'pr', sourceId: string): void {
+  kvSet(
+    POSTED_KEY,
+    kvGet<string[]>(POSTED_KEY, []).filter((k) => k !== `${kind}:${sourceId}`),
+  );
+}
+
+export interface AutoPostResult {
+  posted: number;
+  failed: number;
+  skipped?: string;
+}
+
+let running: Promise<AutoPostResult> | null = null;
+
+/** Posts eligible new workouts/PRs. Concurrent calls share one run. */
+export function runAutoPost(): Promise<AutoPostResult> {
+  if (!running) running = autoPost().finally(() => (running = null));
+  return running;
+}
+
+async function autoPost(): Promise<AutoPostResult> {
+  if (!hasDb()) return { posted: 0, failed: 0, skipped: 'no database' };
+  const since = kvGet<{ workouts: number | null; prs: number | null }>(SINCE_KEY, { workouts: null, prs: null });
+  if (since.workouts == null && since.prs == null) return { posted: 0, failed: 0, skipped: 'off' };
+  const api = socialApi();
+  const acct = await api.account();
+  if (!acct.signedIn) return { posted: 0, failed: 0, skipped: 'signed out' };
+  const s = cachedSettings(acct.userId);
+  const from = Math.min(since.workouts ?? Infinity, since.prs ?? Infinity);
+  const sessions = db().all<{ id: string; ended_at: number }>('SELECT id, ended_at FROM workout_sessions WHERE deleted_at IS NULL AND ended_at IS NOT NULL AND ended_at >= ? ORDER BY ended_at LIMIT 50', [from]);
+  let posted = 0;
+  let failed = 0;
+  const send = async (kind: 'workout' | 'pr', p: Parameters<typeof api.post>[0] | null, sourceId: string) => {
+    if (!p) return markPosted(kind, sourceId);
+    const r = await api.post(p);
+    if (r.ok) {
+      markPosted(kind, sourceId);
+      if (!r.data.duplicate) posted++;
+    } else failed++;
+  };
+  for (const row of sessions) {
+    if (since.workouts != null && s.share_workouts && s.auto_post_workouts && row.ended_at >= since.workouts && !isPosted('workout', row.id)) await send('workout', workoutPost(row.id), row.id);
+    if (since.prs != null && s.share_prs && s.auto_share_prs && row.ended_at >= since.prs) for (const pr of sessionPrs(row.id)) if (!isPosted('pr', pr.id)) await send('pr', prPost(pr, pr.exercise_name), pr.id);
+  }
+  return { posted, failed };
+}
+
+/** Starts background auto-posting: shortly after workouts are saved, and when the app returns. */
+export function startSocialAutoPost(onForeground: (cb: () => void) => () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const kick = (delay: number) => {
+    if (!hasDb()) return;
+    const since = kvGet<{ workouts: number | null; prs: number | null }>(SINCE_KEY, { workouts: null, prs: null });
+    if (since.workouts == null && since.prs == null) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => void runAutoPost(), delay);
+  };
+  kick(4000);
+  const offBus = subscribe(['workout_sessions', 'personal_records'], () => kick(5000));
+  const offFg = onForeground(() => kick(1500));
+  return () => {
+    if (timer) clearTimeout(timer);
+    offBus();
+    offFg();
+  };
+}

@@ -75,7 +75,7 @@ select tests.throws($$ select public.block_user(tests.id('dave')) $$, 'you can o
 select tests.lives($$ select public.block_user(tests.id('bob')) $$, 'alice blocks bob');
 select tests.is(tests.rows($$ select * from public.blocks $$), 1::bigint, 'alice sees her block list');
 select tests.is(tests.rows($$ select * from public.friendships where tests.id('bob') in (user_a, user_b) $$), 0::bigint, 'blocking ends the friendship');
-select tests.is(tests.rows($$ select * from public.profiles where handle = 'bob' $$), 0::bigint, 'alice no longer sees bob');
+select tests.is(tests.rows($$ select * from public.profiles where handle = 'bob' $$), 1::bigint, 'alice still sees the name of the person she blocked (to unblock)');
 reset role;
 
 select tests.login('bob');
@@ -91,7 +91,8 @@ reset role;
 
 select tests.login('alice');
 select tests.lives($$ delete from public.blocks where blocked_id = tests.id('bob') $$, 'alice unblocks bob');
-select tests.is(tests.rows($$ select * from public.profiles where handle = 'bob' $$), 0::bigint, 'unblocking does not restore the friendship');
+select tests.is(tests.rows($$ select * from public.profiles where handle = 'bob' $$), 0::bigint, 'after unblocking bob is neither friend nor visible');
+select tests.is(tests.rows($$ select * from public.friendships where tests.id('bob') in (user_a, user_b) $$), 0::bigint, 'unblocking does not restore the friendship');
 reset role;
 
 -- ── Leaving Friends (deleting your social profile) ──
