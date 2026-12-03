@@ -6,11 +6,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '@/services/haptics';
 import { useWorkout } from '@/state/workout';
 
-import { Icon, IconButton, Row, Text, type IconName } from './primitives';
+import { Button, Icon, IconButton, Row, Text, type IconName } from './primitives';
 import { useTheme } from './theme';
-import { radius, space } from './tokens';
+import { radius, space, touch } from './tokens';
+import { insetFocus, useWebKeyboard } from './web';
 
 export const TAB_BAR_HEIGHT = 64;
+/**
+ * Content column width. Phones use the full width; on tablets and desktop browsers screens,
+ * the tab bar and sheets are centred at this width instead of stretching edge to edge.
+ */
+export const CONTENT_MAX_WIDTH = 640;
+/** Style for a centred content column (use on custom list screens that don't use Screen). */
+export const contentColumn: ViewStyle = { width: '100%', maxWidth: CONTENT_MAX_WIDTH, alignSelf: 'center' };
 
 export interface ScreenProps {
   title?: string;
@@ -20,6 +28,8 @@ export interface ScreenProps {
   back?: boolean;
   /** Close button instead of back (modals). */
   close?: boolean;
+  /** Replaces the default back/close action (e.g. to confirm discarding unsaved changes). */
+  onBack?: () => void;
   right?: ReactNode;
   children: ReactNode;
   scroll?: boolean;
@@ -33,19 +43,18 @@ export interface ScreenProps {
   largeTitle?: boolean;
 }
 
-export function Screen({ title, subtitle, overline, back, close, right, children, scroll = true, tabBar, footer, contentStyle, refreshing, onRefresh, scrollProps, largeTitle = true }: ScreenProps) {
+export function Screen({ title, subtitle, overline, back, close, onBack, right, children, scroll = true, tabBar, footer, contentStyle, refreshing, onRefresh, scrollProps, largeTitle = true }: ScreenProps) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  const keyboard = useWebKeyboard();
   const workoutActive = useWorkout((s) => !!s.draft);
   const bottomPad = (tabBar ? TAB_BAR_HEIGHT + space.lg + (workoutActive ? 64 : 0) : space.xl) + insets.bottom;
-  const header = (title || back || close || right) && (
-    <ScreenHeader title={title} subtitle={subtitle} overline={overline} back={back} close={close} right={right} large={largeTitle} />
-  );
+  const header = (title || back || close || right) && <ScreenHeader title={title} subtitle={subtitle} overline={overline} back={back} close={close} onBack={onBack} right={right} large={largeTitle} />;
   const body = scroll ? (
     <ScrollView
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
-      contentContainerStyle={[{ paddingHorizontal: space.lg, paddingBottom: footer ? space.xl : bottomPad, gap: space.md }, contentStyle]}
+      contentContainerStyle={[{ paddingHorizontal: space.lg, paddingBottom: footer ? space.xl : bottomPad, gap: space.md }, contentColumn, contentStyle]}
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.accent} /> : undefined}
       {...scrollProps}
     >
@@ -53,23 +62,54 @@ export function Screen({ title, subtitle, overline, back, close, right, children
       {children}
     </ScrollView>
   ) : (
-    <View style={[{ flex: 1, paddingHorizontal: space.lg }, contentStyle]}>
+    <View style={[{ flex: 1, paddingHorizontal: space.lg }, contentColumn, contentStyle]}>
       {header}
       {children}
     </View>
   );
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
+    // On web the on-screen keyboard covers the page instead of resizing it: lift the footer.
+    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top, paddingBottom: keyboard.inset }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {body}
-        {footer && <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.md) + (tabBar ? TAB_BAR_HEIGHT : 0), backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.border }}>{footer}</View>}
+        {footer && (
+          <View
+            style={{
+              paddingTop: space.sm,
+              paddingBottom: (keyboard.inset ? space.sm : Math.max(insets.bottom, space.md)) + (tabBar ? TAB_BAR_HEIGHT : 0),
+              backgroundColor: c.bg,
+              borderTopWidth: 1,
+              borderTopColor: c.border,
+            }}
+          >
+            <View style={[{ paddingHorizontal: space.lg }, contentColumn]}>{footer}</View>
+          </View>
+        )}
       </KeyboardAvoidingView>
     </View>
   );
 }
 
-export function ScreenHeader({ title, subtitle, overline, back, close, right, large = true }: { title?: string; subtitle?: string; overline?: string; back?: boolean; close?: boolean; right?: ReactNode; large?: boolean }) {
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+export function ScreenHeader({
+  title,
+  subtitle,
+  overline,
+  back,
+  close,
+  onBack,
+  right,
+  large = true,
+}: {
+  title?: string;
+  subtitle?: string;
+  overline?: string;
+  back?: boolean;
+  close?: boolean;
+  onBack?: () => void;
+  right?: ReactNode;
+  large?: boolean;
+}) {
+  const goBack = onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')));
   return (
     <View style={{ paddingTop: space.sm, paddingBottom: space.xs, gap: 2 }}>
       {(back || close || right) && (
@@ -98,19 +138,35 @@ export function ScreenHeader({ title, subtitle, overline, back, close, right, la
   );
 }
 
+/** Text-style action (e.g. a section's "See all"): small text, 44 pt pressable area. */
+export function TextAction({ label, onPress, accessibilityLabel }: { label: string; onPress?: () => void; accessibilityLabel?: string }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      style={({ pressed }) => ({ minHeight: touch.min, minWidth: touch.min, marginVertical: -12, paddingHorizontal: space.xs, justifyContent: 'center', alignItems: 'flex-end', opacity: pressed ? 0.6 : 1 })}
+    >
+      <Text variant="smallStrong" tone="accent">
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 export function Section({ title, action, onAction, children, style, hint }: { title?: string; action?: string; onAction?: () => void; children: ReactNode; style?: StyleProp<ViewStyle>; hint?: string }) {
   return (
     <View style={[{ gap: space.sm, marginTop: space.sm }, style]}>
       {(title || action) && (
         <Row justify="space-between" style={{ paddingHorizontal: 2 }}>
-          {title ? <Text variant="h2">{title}</Text> : <View />}
-          {action && (
-            <Pressable onPress={onAction} hitSlop={10} accessibilityRole="button">
-              <Text variant="smallStrong" tone="accent">
-                {action}
-              </Text>
-            </Pressable>
+          {title ? (
+            <Text variant="h2" accessibilityRole="header" style={{ flexShrink: 1 }}>
+              {title}
+            </Text>
+          ) : (
+            <View />
           )}
+          {action && <TextAction label={action} onPress={onAction} accessibilityLabel={title ? `${action} · ${title}` : action} />}
         </Row>
       )}
       {hint && (
@@ -146,11 +202,11 @@ export function ListRow({ title, subtitle, left, icon, iconColor, value, right, 
       {left}
       {icon && (
         <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: c.surface3, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={icon} size={18} color={iconColor ?? c.accent} />
+          <Icon name={icon} size={18} color={iconColor ?? (destructive ? c.danger : c.accent)} />
         </View>
       )}
       <View style={{ flex: 1, gap: 1 }}>
-        <Text variant="bodyStrong" tone={destructive ? 'danger' : 'default'} numberOfLines={1}>
+        <Text variant="bodyStrong" tone={destructive ? 'danger' : 'default'} numberOfLines={2}>
           {title}
         </Text>
         {subtitle && (
@@ -172,13 +228,15 @@ export function ListRow({ title, subtitle, left, icon, iconColor, value, right, 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityLabel={accessibilityLabel ?? (value ? `${title}, ${value}` : title)}
+      accessibilityHint={subtitle}
       onPress={() => {
         haptic('selection');
         onPress?.();
       }}
       onLongPress={onLongPress}
       style={({ pressed }) => ({ backgroundColor: pressed ? c.surface2 : 'transparent' })}
+      {...insetFocus}
     >
       {content}
     </Pressable>
@@ -216,13 +274,7 @@ export function EmptyState({ icon = 'sparkles-outline', title, message, action, 
           {message}
         </Text>
       )}
-      {action && (
-        <Pressable onPress={onAction} style={{ marginTop: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: radius.lg, backgroundColor: c.accent }} accessibilityRole="button">
-          <Text variant="smallStrong" tone="onAccent">
-            {action}
-          </Text>
-        </Pressable>
-      )}
+      {action && <Button title={action} onPress={onAction} style={{ marginTop: space.sm }} />}
     </View>
   );
 }
@@ -232,7 +284,7 @@ export function StatTile({ label, value, sub, onPress, style, accent }: { label:
   const { c } = useTheme();
   const inner = (
     <>
-      <Text variant="small" tone="muted">
+      <Text variant="small" tone="muted" numberOfLines={1}>
         {label}
       </Text>
       <Text variant="metric" color={accent ? c.accent : c.text} numberOfLines={1} adjustsFontSizeToFit>
@@ -248,7 +300,7 @@ export function StatTile({ label, value, sub, onPress, style, accent }: { label:
   const s: StyleProp<ViewStyle> = [{ flex: 1, backgroundColor: c.surface2, borderRadius: radius.lg, padding: space.md, gap: 2, minHeight: 84 }, style];
   if (onPress)
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel={`${label} ${value}`} onPress={onPress} style={({ pressed }) => [s, pressed && { opacity: 0.85 }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${label} ${value}${sub ? ` ${sub}` : ''}`} onPress={onPress} style={({ pressed }) => [s, pressed && { opacity: 0.85 }]}>
         {inner}
       </Pressable>
     );

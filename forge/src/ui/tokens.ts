@@ -14,12 +14,12 @@ export type AccentKey = keyof typeof ACCENTS;
 
 /** Light-mode accents need deeper shades to pass contrast on white. */
 const LIGHT_ACCENT: Record<AccentKey, { base: string; dim: string; on: string }> = {
-  lime: { base: '#4E7A12', dim: '#E7F3D3', on: '#FFFFFF' },
+  lime: { base: '#477010', dim: '#E7F3D3', on: '#FFFFFF' },
   blue: { base: '#2F5FD0', dim: '#E1EAFC', on: '#FFFFFF' },
-  orange: { base: '#B25E00', dim: '#FBEBD8', on: '#FFFFFF' },
-  pink: { base: '#C0306F', dim: '#FADDEA', on: '#FFFFFF' },
+  orange: { base: '#9A5100', dim: '#FBEBD8', on: '#FFFFFF' },
+  pink: { base: '#B02A64', dim: '#FADDEA', on: '#FFFFFF' },
   violet: { base: '#6A47D6', dim: '#ECE5FD', on: '#FFFFFF' },
-  teal: { base: '#0F7F69', dim: '#D9F4EE', on: '#FFFFFF' },
+  teal: { base: '#0A715D', dim: '#D9F4EE', on: '#FFFFFF' },
 };
 
 export interface Palette {
@@ -62,12 +62,12 @@ export function palette(mode: ThemeMode, accent: AccentKey): Palette {
       borderStrong: 'rgba(15,18,24,0.16)',
       text: '#0E1116',
       textMuted: '#5A616C',
-      textFaint: '#8A919C',
+      textFaint: '#636A75',
       accent: a.base,
       accentDim: a.dim,
       onAccent: a.on,
-      success: '#1F8A3B',
-      warning: '#A56700',
+      success: '#1C7D35',
+      warning: '#935C00',
       danger: '#C93636',
       info: '#2F5FD0',
       protein: '#4E7A12',
@@ -91,7 +91,7 @@ export function palette(mode: ThemeMode, accent: AccentKey): Palette {
     borderStrong: 'rgba(255,255,255,0.12)',
     text: '#F2F4F7',
     textMuted: '#A1A7B0',
-    textFaint: '#6E747E',
+    textFaint: '#8A909A',
     accent: a.base,
     accentDim: a.dim,
     onAccent: a.on,
