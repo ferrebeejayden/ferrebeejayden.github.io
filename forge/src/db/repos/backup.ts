@@ -63,51 +63,106 @@ function columns(table: string): Set<string> {
   return c;
 }
 
+/** Settings that are consent given on this device: never switched on by a backup file or another device. */
+const DEVICE_PREFS: readonly string[] = ['ai_enabled', 'ai_provider', 'ai_permissions_json', 'sync_enabled'];
+/** Singleton rows are updated, never deleted, by a backup or sync. */
+const SINGLETONS: readonly string[] = ['profile', 'preferences'];
+/** Accept a little clock difference between devices; anything further ahead is treated as "now". */
+const MAX_FUTURE_MS = 5 * 60_000;
+const MAX_CELL_CHARS = 1_000_000;
+/** Media columns hold paths to files on the device; a remote or script URL never belongs there. */
+const LOCAL_URI = /^(file|content|ph|assets-library|blob):|^data:image\/(png|jpe?g|webp|gif|heic);/i;
+const isPortable = (t: string): t is SyncedTable => (PORTABLE_TABLES as readonly string[]).includes(t);
+const validId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 128;
+const finite = (v: unknown, fallback: number) => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : fallback;
+};
+
+/** A JSON value as an SQLite parameter, or `undefined` when it can't be stored (objects, huge strings). */
+function cell(v: unknown): Param | undefined {
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'string') return v.length <= MAX_CELL_CHARS ? v : undefined;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
+  if (typeof v === 'boolean') return v ? 1 : 0;
+  return undefined;
+}
+
 /**
  * Last-writer-wins upsert of rows from a backup or the cloud. A row is written only when it is
  * newer than the local copy; unknown columns (from a newer app version) are ignored.
  * Runs with foreign keys off so rows can arrive in any order.
+ *
+ * Input is untrusted (a file someone sent, or rows another device pushed), so: only portable
+ * tables are touched (never progress photos or assistant chats); rows with values that can't be
+ * stored are skipped one by one instead of failing the whole restore; built-in exercises can't be
+ * overwritten or deleted; timestamps from the future are capped at "now" so a bad clock can't win
+ * every later conflict; the singleton settings rows are never deleted; media paths must be local;
+ * and device consent settings (assistant, sync) keep this device's values.
  */
 export function applyRows(byTable: Partial<Record<string, Row[]>>, tombstones: { table_name: string; row_id: string; deleted_at: number }[] = []): { written: number; skipped: number } {
   let written = 0;
   let skipped = 0;
   const touched = new Set<string>();
+  const latest = now() + MAX_FUTURE_MS;
+  for (const [table, rows] of Object.entries(byTable)) if (!isPortable(table) && Array.isArray(rows)) skipped += rows.length;
   db().exec('PRAGMA foreign_keys = OFF');
   try {
     db().tx(() => {
-      for (const table of SYNCED_TABLES) {
+      for (const table of PORTABLE_TABLES) {
         const rows = byTable[table];
-        if (!rows?.length) continue;
+        if (!Array.isArray(rows) || !rows.length) continue;
         const cols = columns(table);
-        for (const raw of rows) {
-          if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') {
+        for (const raw of rows as unknown[]) {
+          const r = raw as Record<string, unknown> | null;
+          if (!r || typeof r !== 'object' || Array.isArray(r) || !validId(r.id) || (table === 'exercises' && r.is_builtin)) {
             skipped++;
             continue;
           }
-          if (table === 'exercises' && raw.is_builtin) {
+          const updatedAt = Math.min(finite(r.updated_at, 0), latest);
+          const local = db().get<Record<string, Param>>(`SELECT * FROM ${table} WHERE id = ?`, [r.id]);
+          if (local && (Number(local.updated_at) >= updatedAt || (table === 'exercises' && local.is_builtin))) {
             skipped++;
             continue;
           }
-          const local = db().get<{ updated_at: number }>(`SELECT updated_at FROM ${table} WHERE id = ?`, [raw.id]);
-          if (local && local.updated_at >= Number(raw.updated_at ?? 0)) {
+          const keys = Object.keys(r).filter((k) => cols.has(k) && !(table === 'preferences' && DEVICE_PREFS.includes(k)));
+          const pairs: [string, Param][] = [];
+          let bad = false;
+          for (const k of keys) {
+            let v = k === 'updated_at' ? updatedAt : cell(r[k]);
+            if (v === undefined) {
+              bad = true;
+              break;
+            }
+            if (k.endsWith('_uri') && typeof v === 'string' && !LOCAL_URI.test(v)) v = null;
+            pairs.push([k, v]);
+          }
+          if (bad) {
             skipped++;
             continue;
           }
-          const keys = Object.keys(raw).filter((k) => cols.has(k));
-          db().run(
-            `INSERT OR REPLACE INTO ${table} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`,
-            keys.map((k) => (raw[k] === undefined ? null : (raw[k] as Param))),
-          );
-          touched.add(table);
-          written++;
+          // Consent settings keep this device's values (or the schema defaults, which are off).
+          if (table === 'preferences' && local) for (const k of DEVICE_PREFS) pairs.push([k, local[k]]);
+          try {
+            db().run(
+              `INSERT OR REPLACE INTO ${table} (${pairs.map(([k]) => k).join(',')}) VALUES (${pairs.map(() => '?').join(',')})`,
+              pairs.map(([, v]) => v),
+            );
+            touched.add(table);
+            written++;
+          } catch {
+            // The row breaks a constraint (missing required value, failed check): skip just this row.
+            skipped++;
+          }
         }
       }
       for (const t of tombstones) {
-        if (!(SYNCED_TABLES as readonly string[]).includes(t.table_name)) continue;
-        const local = db().get<{ updated_at: number }>(`SELECT updated_at FROM ${t.table_name} WHERE id = ?`, [t.row_id]);
-        if (local && local.updated_at > t.deleted_at) continue;
+        if (!t || typeof t.table_name !== 'string' || !isPortable(t.table_name) || SINGLETONS.includes(t.table_name) || !validId(t.row_id)) continue;
+        const deletedAt = Math.min(finite(t.deleted_at, 0), latest);
+        const local = db().get<{ updated_at: number; is_builtin?: number }>(`SELECT * FROM ${t.table_name} WHERE id = ?`, [t.row_id]);
+        if (local && (local.updated_at > deletedAt || (t.table_name === 'exercises' && local.is_builtin))) continue;
         db().run(`DELETE FROM ${t.table_name} WHERE id = ?`, [t.row_id]);
-        db().run('INSERT OR REPLACE INTO tombstones (table_name, row_id, deleted_at) VALUES (?, ?, ?)', [t.table_name, t.row_id, t.deleted_at]);
+        db().run('INSERT OR REPLACE INTO tombstones (table_name, row_id, deleted_at) VALUES (?, ?, ?)', [t.table_name, t.row_id, deletedAt]);
         touched.add(t.table_name);
       }
     });
@@ -115,6 +170,7 @@ export function applyRows(byTable: Partial<Record<string, Row[]>>, tombstones: {
     db().exec('PRAGMA foreign_keys = ON');
   }
   if (touched.has('exercises')) rebuildExerciseMuscles();
+  if (touched.has('preferences') || touched.has('profile')) ensureSingletons();
   batch(() => emit([...touched]));
   return { written, skipped };
 }
@@ -162,17 +218,46 @@ export function backupSummary(b: Backup): { rows: number; workouts: number; food
   };
 }
 
-export function parseBackup(text: string): Backup | { error: string } {
+/** Backups bigger than this are refused before parsing (a phone could run out of memory). */
+export const MAX_BACKUP_CHARS = 150_000_000;
+const MAX_BACKUP_ROWS = 2_000_000;
+
+/**
+ * Checks a backup file's structure. Tables this version doesn't restore (unknown names, progress
+ * photos, assistant chats) are dropped and listed in `ignored`; damaged structure is refused.
+ * Row contents are checked one by one when the backup is applied (see applyRows).
+ */
+export function parseBackup(text: string): (Backup & { ignored: string[] }) | { error: string } {
+  if (typeof text !== 'string' || text.length > MAX_BACKUP_CHARS) return { error: 'This file is too large to be a Forge backup.' };
   let b: unknown;
   try {
     b = JSON.parse(text);
   } catch {
     return { error: 'This file is not valid JSON.' };
   }
-  const x = b as Partial<Backup>;
-  if (!x || x.format !== BACKUP_FORMAT || typeof x.tables !== 'object' || !x.tables) return { error: 'This is not a Forge backup file.' };
-  if ((x.version ?? 0) > BACKUP_VERSION || (x.schema ?? 0) > LATEST_VERSION) return { error: 'This backup was made by a newer version of Forge. Update the app first.' };
-  return { ...x, tombstones: Array.isArray(x.tombstones) ? x.tombstones : [] } as Backup;
+  const x = b as Partial<Backup> | null;
+  if (!x || typeof x !== 'object' || x.format !== BACKUP_FORMAT || typeof x.tables !== 'object' || !x.tables || Array.isArray(x.tables)) return { error: 'This is not a Forge backup file.' };
+  const version = finite(x.version, 0);
+  const schema = finite(x.schema, 0);
+  if (version > BACKUP_VERSION || schema > LATEST_VERSION) return { error: 'This backup was made by a newer version of Forge. Update the app first.' };
+  const tables: Backup['tables'] = {};
+  const ignored: string[] = [];
+  let count = 0;
+  for (const [name, rows] of Object.entries(x.tables as Record<string, unknown>)) {
+    if (!Array.isArray(rows)) return { error: 'This backup file is damaged.' };
+    if (!isPortable(name)) {
+      ignored.push(name.slice(0, 64));
+      continue;
+    }
+    count += rows.length;
+    if (count > MAX_BACKUP_ROWS) return { error: 'This backup has more rows than Forge can restore.' };
+    tables[name] = rows as Row[];
+  }
+  const tombstones = (Array.isArray(x.tombstones) ? (x.tombstones as unknown[]) : []).filter((t): t is Backup['tombstones'][number] => {
+    const o = t as Record<string, unknown> | null;
+    return !!o && typeof o === 'object' && typeof o.table_name === 'string' && isPortable(o.table_name) && validId(o.row_id) && Number.isFinite(o.deleted_at);
+  });
+  return { format: BACKUP_FORMAT, version, schema, exported_at: finite(x.exported_at, 0), tables, tombstones, ignored };
 }
 
 /** Merges a backup into this device: newer rows win, nothing is deleted except recorded deletions. */

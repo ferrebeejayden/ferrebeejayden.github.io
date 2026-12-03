@@ -4,20 +4,30 @@
  * pushed, resolving conflicts last-writer-wins on updated_at (per row). Requires an email
  * account; anonymous assistant sessions cannot sync.
  *
- * Known limitation: LWW uses device clocks, so a device with a badly wrong clock can win
- * conflicts it should lose. Progress photos are not synced (they are local files).
+ * Clocks: LWW uses device clocks. The server caps timestamps at its own time + 5 min, pulled rows
+ * are capped the same way, a device whose clock jumped backwards re-sends everything, and the
+ * status reports a clock that is more than 2 minutes off so the person can fix it.
+ * Progress photos and assistant chats are never synced (they are local only).
+ *
+ * Rows the server would refuse (over 60 KB) are kept on this device and reported, instead of
+ * blocking every later sync.
  */
 import { subscribe } from '@/db/bus';
 import { db, hasDb } from '@/db/driver';
 import { kvGet, kvSet, now } from '@/db/helpers';
 import { applyRows, PORTABLE_TABLES, userRows } from '@/db/repos/backup';
 import { getPreferences } from '@/db/repos/settings';
+import { forgetSocialCache, startSocialAutoPost } from '@/features/social/autopost';
 import { currentSession, supabase } from '@/services/supabase';
 
 const CURSOR_KEY = 'sync.cursor';
 const STATUS_KEY = 'sync.status';
 const PUSH_CHUNK = 300;
 const PULL_PAGE = 1000;
+/** Server limit is 64 KiB per row (jsonb); stay safely under it. */
+export const MAX_ROW_BYTES = 60_000;
+/** Warn when the device clock differs from the server by more than this. */
+export const CLOCK_WARN_MS = 2 * 60_000;
 
 interface Cursor {
   userId: string;
@@ -31,6 +41,25 @@ export interface SyncStatus {
   pushed: number;
   pulled: number;
   error?: string;
+  /** Rows too large to sync (kept on this device). */
+  tooLarge?: number;
+  /** Device clock minus server clock, when it is off by more than CLOCK_WARN_MS. */
+  clockSkewMs?: number;
+}
+
+/** Upper bound of a string's UTF-8 size. */
+const utf8Bytes = (s: string) => {
+  let n = s.length;
+  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) > 0x7f) n += 2;
+  return n;
+};
+
+/** Plain-language versions of server refusals. */
+function syncError(message: string, code?: string): string {
+  if (code === '53400' || /quota/i.test(message)) return 'Your cloud storage is full. Your data is safe on this device.';
+  if (code === '28000' || /sign in with email/i.test(message)) return 'Sign in with your email to sync.';
+  if (/fetch|network|timed? ?out/i.test(message)) return 'You appear to be offline. Your data is safe on this device.';
+  return message || 'Sync failed. Your data is safe on this device.';
 }
 
 export const lastSyncStatus = () => kvGet<SyncStatus | null>(STATUS_KEY, null);
@@ -57,6 +86,7 @@ export async function verifyCode(email: string, token: string): Promise<string |
 
 export async function signOut(): Promise<void> {
   await supabase()?.auth.signOut();
+  forgetSocialCache();
 }
 
 let running: Promise<SyncStatus> | null = null;
@@ -82,18 +112,44 @@ async function run(): Promise<SyncStatus> {
   if (!cursor || cursor.userId !== session.user.id) cursor = { userId: session.user.id, pushedAt: 0, pulledSeq: 0 };
 
   try {
-    // Push local changes.
-    const pushStart = now();
-    const out: { tbl: string; row_id: string; data: unknown; updated_at: number; deleted: boolean }[] = [];
-    for (const t of PORTABLE_TABLES) for (const r of userRows(t, { since: cursor.pushedAt, includeDeleted: true })) out.push({ tbl: t, row_id: String(r.id), data: r, updated_at: Number(r.updated_at), deleted: false });
-    for (const tb of db().all<{ table_name: string; row_id: string; deleted_at: number }>('SELECT * FROM tombstones WHERE deleted_at > ?', [cursor.pushedAt])) {
-      if ((PORTABLE_TABLES as readonly string[]).includes(tb.table_name)) out.push({ tbl: tb.table_name, row_id: tb.row_id, data: null, updated_at: tb.deleted_at, deleted: true });
+    // Clock check (servers without server_time_ms just skip it).
+    let clockSkewMs: number | undefined;
+    const t0 = Date.now();
+    const clock = await sb.rpc('server_time_ms');
+    if (!clock.error && Number.isFinite(Number(clock.data))) {
+      const skew = Math.round((t0 + Date.now()) / 2 - Number(clock.data));
+      if (Math.abs(skew) > CLOCK_WARN_MS) clockSkewMs = skew;
     }
+
+    // Push local changes. If the clock went backwards since the last push, edits made since
+    // then carry older timestamps than the cursor, so send everything again (LWW makes it safe).
+    const pushStart = now();
+    if (pushStart < cursor.pushedAt - 60_000) cursor = { ...cursor, pushedAt: 0 };
+    const latest = new Map<string, { tbl: string; row_id: string; data: unknown; updated_at: number; deleted: boolean }>();
+    const add = (r: { tbl: string; row_id: string; data: unknown; updated_at: number; deleted: boolean }) => {
+      const k = `${r.tbl}\u0000${r.row_id}`;
+      const prev = latest.get(k);
+      if (!prev || r.updated_at > prev.updated_at || (r.updated_at === prev.updated_at && r.deleted)) latest.set(k, r);
+    };
+    let tooLarge = 0;
+    for (const t of PORTABLE_TABLES)
+      for (const r of userRows(t, { since: cursor.pushedAt, includeDeleted: true })) {
+        if (utf8Bytes(JSON.stringify(r)) > MAX_ROW_BYTES) {
+          tooLarge++;
+          continue;
+        }
+        add({ tbl: t, row_id: String(r.id), data: r, updated_at: Number(r.updated_at), deleted: false });
+      }
+    for (const tb of db().all<{ table_name: string; row_id: string; deleted_at: number }>('SELECT * FROM tombstones WHERE deleted_at > ?', [cursor.pushedAt])) {
+      if ((PORTABLE_TABLES as readonly string[]).includes(tb.table_name)) add({ tbl: tb.table_name, row_id: tb.row_id, data: null, updated_at: tb.deleted_at, deleted: true });
+    }
+    const out = [...latest.values()];
     for (let i = 0; i < out.length; i += PUSH_CHUNK) {
       const { error } = await sb.rpc('sync_push', { p_rows: out.slice(i, i + PUSH_CHUNK) });
-      if (error) throw new Error(error.message);
+      if (error) throw Object.assign(new Error(error.message), { code: (error as { code?: string }).code });
     }
-    cursor = { ...cursor, pushedAt: pushStart };
+    // 1 ms overlap: a row saved in the same millisecond as pushStart is sent next time.
+    cursor = { ...cursor, pushedAt: pushStart - 1 };
     kvSet(CURSOR_KEY, cursor);
 
     // Pull everything newer than our cursor (including our own pushes, which LWW skips).
@@ -106,19 +162,20 @@ async function run(): Promise<SyncStatus> {
       const byTable: Record<string, Record<string, never>[]> = {};
       const tombstones: { table_name: string; row_id: string; deleted_at: number }[] = [];
       for (const r of page) {
-        if (r.deleted || !r.data) tombstones.push({ table_name: r.tbl, row_id: r.row_id, deleted_at: Number(r.updated_at) });
-        else (byTable[r.tbl] ??= []).push(r.data as Record<string, never>);
+        if (r.deleted || !r.data || typeof r.data !== 'object') tombstones.push({ table_name: r.tbl, row_id: r.row_id, deleted_at: Number(r.updated_at) });
+        // The server's updated_at is capped at its clock; never let the copy inside data claim later.
+        else (byTable[r.tbl] ??= []).push({ ...r.data, id: r.row_id, updated_at: Math.min(Number(r.data.updated_at) || 0, Number(r.updated_at)) } as unknown as Record<string, never>);
       }
       pulled += applyRows(byTable, tombstones).written;
       cursor = { ...cursor, pulledSeq: Number(page[page.length - 1].seq) };
       kvSet(CURSOR_KEY, cursor);
       if (page.length < PULL_PAGE) break;
     }
-    const status: SyncStatus = { at: now(), ok: true, pushed: out.length, pulled };
+    const status: SyncStatus = { at: now(), ok: true, pushed: out.length, pulled, ...(tooLarge ? { tooLarge } : {}), ...(clockSkewMs != null ? { clockSkewMs } : {}) };
     kvSet(STATUS_KEY, status);
     return status;
   } catch (e) {
-    return fail((e as Error).message || 'Sync failed. Your data is safe on this device.');
+    return fail(syncError((e as Error).message ?? '', (e as { code?: string }).code));
   }
 }
 
@@ -133,8 +190,12 @@ export async function deleteCloudData(): Promise<string | null> {
   return null;
 }
 
-/** Background sync: on start, when the app returns to the foreground, and 30 s after local changes. */
+/**
+ * Background sync: on start, when the app returns to the foreground, and 30 s after local changes.
+ * Also starts Friends auto-posting (it does nothing unless the person switched it on).
+ */
 export function startAutoSync(onForeground: (cb: () => void) => () => void): () => void {
+  const offSocial = startSocialAutoPost(onForeground);
   let timer: ReturnType<typeof setTimeout> | null = null;
   const kick = (delay: number) => {
     if (!hasDb() || !getPreferences().sync_enabled) return;
@@ -148,5 +209,6 @@ export function startAutoSync(onForeground: (cb: () => void) => () => void): () 
     if (timer) clearTimeout(timer);
     offBus();
     offFg();
+    offSocial();
   };
 }

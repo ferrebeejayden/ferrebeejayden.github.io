@@ -12,7 +12,7 @@ import { db, hasDb } from '@/db/driver';
 import { kvGet, kvSet } from '@/db/helpers';
 
 import { socialApi } from './api';
-import { prPost, sessionPrs, workoutPost } from './summary';
+import { prPost, prSourceId, sessionPrs, workoutPost } from './summary';
 import { DEFAULT_SETTINGS, type SocialSettings } from './types';
 
 const SETTINGS_KEY = 'social.settings';
@@ -99,7 +99,11 @@ async function autoPost(): Promise<AutoPostResult> {
   };
   for (const row of sessions) {
     if (since.workouts != null && s.share_workouts && s.auto_post_workouts && row.ended_at >= since.workouts && !isPosted('workout', row.id)) await send('workout', workoutPost(row.id), row.id);
-    if (since.prs != null && s.share_prs && s.auto_share_prs && row.ended_at >= since.prs) for (const pr of sessionPrs(row.id)) if (!isPosted('pr', pr.id)) await send('pr', prPost(pr, pr.exercise_name), pr.id);
+    if (since.prs != null && s.share_prs && s.auto_share_prs && row.ended_at >= since.prs)
+      for (const pr of sessionPrs(row.id)) {
+        const key = prSourceId(pr);
+        if (!isPosted('pr', key)) await send('pr', prPost(pr, pr.exercise_name), key);
+      }
   }
   return { posted, failed };
 }

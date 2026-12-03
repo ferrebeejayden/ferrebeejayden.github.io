@@ -65,13 +65,24 @@ export function prShareable(kind: string, loadType: LoadType | null): boolean {
   return loadType != null && EXTERNAL_LOAD.includes(loadType);
 }
 
+/**
+ * Stable id for a PR post: PR rows get new ids whenever history is recomputed (after an edit or
+ * import), so posts are keyed by session + exercise + kind (+ weight for reps-at-weight).
+ */
+export function prSourceId(pr: Pick<PrRow, 'session_id' | 'exercise_id' | 'kind' | 'weight_kg'>): string {
+  const key = `${pr.exercise_id}|${pr.kind}|${pr.weight_kg ?? ''}`;
+  let h = 5381;
+  for (let i = 0; i < key.length; i++) h = ((h * 33) ^ key.charCodeAt(i)) >>> 0;
+  return `${pr.session_id.slice(0, 64)}:${h.toString(36)}`;
+}
+
 export function prPost(pr: PrRow, exerciseName: string): Extract<NewPost, { kind: 'pr' }> | null {
   if (!prShareable(pr.kind, pr.load_type)) return null;
   const date = db().get<{ date: string }>('SELECT date FROM workout_sessions WHERE id = ?', [pr.session_id])?.date;
   if (!date) return null;
   return {
     kind: 'pr',
-    source_id: pr.id,
+    source_id: prSourceId(pr),
     title: clean(exerciseName, 80),
     performed_on: date,
     pr_kind: pr.kind as PrKindShared,

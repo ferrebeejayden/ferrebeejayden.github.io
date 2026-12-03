@@ -197,6 +197,8 @@ export function saveWorkout(draft: WorkoutDraft, opts: { endedAt?: number; keepI
 function computeSessionPrs(sessionId: string): SaveResult['prs'] {
   const session = db().get<SessionRow>('SELECT * FROM workout_sessions WHERE id = ?', [sessionId]);
   if (!session) return [];
+  // Tombstone the rows being replaced so synced devices drop them too (otherwise PRs duplicate there).
+  db().run(`INSERT OR REPLACE INTO tombstones (table_name, row_id, deleted_at) SELECT 'personal_records', id, ? FROM personal_records WHERE session_id = ?`, [now(), sessionId]);
   db().run('DELETE FROM personal_records WHERE session_id = ?', [sessionId]);
   const logs = db().all<ExerciseLogRow>(`SELECT * FROM exercise_logs WHERE session_id = ? AND ${ALIVE} ORDER BY position`, [sessionId]);
   const hits: SaveResult['prs'] = [];

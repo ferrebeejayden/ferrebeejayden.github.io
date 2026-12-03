@@ -10,14 +10,14 @@ import { EXERCISES, EXERCISE_LIBRARY_VERSION } from '@/data/exercises';
 import { db } from '@/db/driver';
 import { invalidateExerciseIndex, saveCustomExercise, seedExercises } from '@/db/repos/exercises';
 import { getProgram, saveProgram } from '@/db/repos/programs';
-import { listPrs, saveWorkout } from '@/db/repos/sessions';
+import { listPrs, recomputePrs, saveWorkout } from '@/db/repos/sessions';
 import { getTemplate, listTemplates, saveTemplate } from '@/db/repos/templates';
 import { friendlyError, setSocialApi } from '@/features/social/api';
 import { isPosted, markPosted, rememberSettings, runAutoPost } from '@/features/social/autopost';
 import { exerciseShare } from '@/features/social/exerciseShare';
 import { createMemorySocialWorld } from '@/features/social/memoryApi';
 import { importSnapshot, parseSnapshot, previewSnapshot, programSnapshot, templateSnapshot } from '@/features/social/share';
-import { prPost, prShareable, sessionPrs, workoutPost } from '@/features/social/summary';
+import { prPost, prShareable, prSourceId, sessionPrs, workoutPost } from '@/features/social/summary';
 import { buildDraftExercise, currentBuildContext } from '@/features/workout/build';
 
 import { freshDb } from './helpers/db';
@@ -96,6 +96,15 @@ describe('workout posts never reveal body weight', () => {
     const weight = prs.find((p) => p.kind === 'weight')!;
     expect(prPost(weight, weight.exercise_name)).toMatchObject({ kind: 'pr', pr_kind: 'weight', pr_value: 90, pr_weight_kg: 90, pr_reps: 5, title: 'Barbell Bench Press' });
     expect(listPrs().length).toBe(prs.length);
+
+    // Recomputing history replaces PR rows: the old ones are tombstoned (so synced devices drop
+    // them too) and the post id stays the same (so auto-sharing never posts a PR twice).
+    const key = prSourceId(weight);
+    recomputePrs([BENCH]);
+    const again = sessionPrs(s.sessionId).find((p) => p.kind === 'weight')!;
+    expect(again.id).not.toBe(weight.id);
+    expect(prSourceId(again)).toBe(key);
+    expect(db().get<{ n: number }>("SELECT COUNT(*) AS n FROM tombstones WHERE table_name = 'personal_records' AND row_id = ?", [weight.id])!.n).toBe(1);
   });
 });
 
