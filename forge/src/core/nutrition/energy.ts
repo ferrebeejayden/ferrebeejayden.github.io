@@ -105,11 +105,14 @@ export interface TdeeBreakdown {
   tdee: number;
 }
 
+/** Steps assumed when the user doesn't know their daily average. */
+export const TYPICAL_STEPS: Record<ActivityLevel, number> = { sedentary: 4000, light: 6000, moderate: 8000, active: 10000, very_active: 12000 };
+
 export function estimateTdee(i: TdeeInput): TdeeBreakdown {
   const b = bmr(i);
   const lifestyle = b.kcal * LIFESTYLE_FACTOR[i.activity] - b.kcal;
   // If the user doesn't know their steps, infer a typical count from lifestyle level.
-  const steps = i.avgSteps ?? { sedentary: 4000, light: 6000, moderate: 8000, active: 10000, very_active: 12000 }[i.activity];
+  const steps = i.avgSteps ?? TYPICAL_STEPS[i.activity];
   const s = stepEnergy(steps, i.weightKg);
   const t = trainingEnergyPerDay(i.trainingDaysPerWeek, i.sessionMinutes, i.weightKg);
   return { bmr: b.kcal, bmrMethod: b.method, lifestyle, steps: s, training: t, tdee: b.kcal + lifestyle + s + t };

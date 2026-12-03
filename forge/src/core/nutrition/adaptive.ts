@@ -4,15 +4,21 @@ import { KCAL_PER_KG } from './targets';
 /**
  * Adaptive expenditure engine (energy-balance method).
  *
- * expenditure ≈ average intake − (Δ trend weight × 7,700 kcal/kg) / days
+ * expenditure ≈ average logged intake − (trend-weight change per day × 7,700 kcal/kg)
  *
  * Design rules:
  *  - Trend weight (EWMA) instead of raw scale weight → water/glycogen noise is damped.
- *  - Only days marked complete (or with intake ≥ 50 % of target) count toward intake.
+ *  - Only days marked complete (or with intake ≥ 50 % of target) count toward intake;
+ *    unlogged days are skipped, never treated as zero intake.
+ *  - The EWMA lags behind a steady change; the weight rate is lag-corrected (see
+ *    estimateExpenditure) so short histories don't under-report change.
  *  - Confidence grows with logged days, weigh-ins and window length; low-confidence
  *    estimates move the prior only slightly.
  *  - Recommended changes are capped per week; single weigh-ins never drive big changes.
  *  - Smartwatch "active calories" are never added on top — energy balance already includes them.
+ *  - 7,700 kcal per kg of trend change is the classic energy density of mostly-fat tissue.
+ *    Early in a diet some loss is water and glycogen (much less energy per kg), which the
+ *    weekly cap and confidence damping absorb.
  */
 
 export interface WeighIn {
@@ -26,24 +32,37 @@ export interface TrendPoint {
   trend: number;
 }
 
-/** Exponentially weighted moving average with gap-aware smoothing (α per day). */
-export function trendWeight(weighIns: WeighIn[], alpha = 0.1, until?: DayKey): TrendPoint[] {
+/**
+ * Exponentially weighted moving average of daily weigh-ins (α per day). Several weigh-ins on
+ * one day are averaged. Days without a weigh-in carry the trend forward.
+ *
+ * `gapAware`: after a gap of g days the next weigh-in gets the weight of g daily updates
+ * (α_eff = 1 − (1 − α)^g), so the trend reacts at the same speed whether you weigh in daily
+ * or twice a week. The adaptive check-in uses this; charts keep the classic behaviour.
+ */
+export function trendWeight(weighIns: WeighIn[], alpha = 0.1, until?: DayKey, opts: { gapAware?: boolean } = {}): TrendPoint[] {
   if (!weighIns.length) return [];
   const byDay = new Map<DayKey, number[]>();
   for (const w of weighIns) {
+    if (!Number.isFinite(w.kg) || w.kg <= 0) continue;
     const a = byDay.get(w.date) ?? [];
     a.push(w.kg);
     byDay.set(w.date, a);
   }
+  if (!byDay.size) return [];
   const days = [...byDay.keys()].sort();
   const end = until ?? days[days.length - 1];
   const out: TrendPoint[] = [];
   let trend = avg(byDay.get(days[0])!);
+  let gap = 0;
   for (let d = days[0]; d <= end; d = addDays(d, 1)) {
     const vals = byDay.get(d);
+    gap++;
     if (vals) {
       const v = avg(vals);
-      trend = trend + alpha * (v - trend);
+      const a = opts.gapAware && gap > 1 ? 1 - Math.pow(1 - alpha, gap) : alpha;
+      trend = trend + a * (v - trend);
+      gap = 0;
       out.push({ date: d, raw: v, trend });
     } else {
       out.push({ date: d, raw: null, trend });
@@ -71,30 +90,97 @@ export interface ExpenditureEstimate {
   kgPerWeek: number | null;
   confidence: number; // 0..1
   days: number;
+  /** Days between the two trend values compared. */
+  spanDays?: number;
+  /** Trend change between the two dates, kg (before lag correction). */
+  trendChangeKg?: number | null;
+  /** Share of a steady change the smoothed trend has caught up with (1 = fully settled). */
+  trendResponse?: number | null;
+  /** Energy stored (+) or released (−) per day, kcal. */
+  storedKcalPerDay?: number | null;
 }
 
-export function estimateExpenditure(opts: { from: DayKey; to: DayKey; intake: IntakeDay[]; weighIns: WeighIn[]; targetKcal?: number | null }): ExpenditureEstimate {
+/** Smoothing used by the check-in's trend (per day). */
+export const CHECKIN_ALPHA = 0.1;
+
+function trendAt(pts: readonly TrendPoint[], d: DayKey): number | null {
+  let best: TrendPoint | null = null;
+  for (const p of pts) {
+    if (p.date > d) break;
+    best = p;
+  }
+  return best?.trend ?? null;
+}
+
+/**
+ * Energy-balance expenditure over [from, to]:
+ *
+ *   rate (kg/day) = Δ trend weight ÷ trend response (lag-corrected, below)
+ *   expenditure   = average intake on counted days − rate × 7,700 kcal/kg
+ *
+ * Only days with real logging count toward intake (marked complete, or ≥ 50 % of the
+ * calorie target); unlogged days are skipped, never treated as zero. The trend is
+ * gap-aware, and because an EWMA lags behind a steady change (and starts flat at the first
+ * weigh-in) the trend change is divided by how far the same filter moves for a steady
+ * 1 kg/day change on the same weigh-in days. Without this, a first check-in under-reports
+ * the weight change by up to half and underestimates expenditure by ~250 kcal a day.
+ */
+export function estimateExpenditure(opts: { from: DayKey; to: DayKey; intake: IntakeDay[]; weighIns: WeighIn[]; targetKcal?: number | null; alpha?: number }): ExpenditureEstimate {
+  const alpha = opts.alpha ?? CHECKIN_ALPHA;
   const days = diffDays(opts.from, opts.to) + 1;
   const threshold = (opts.targetKcal ?? 0) * 0.5;
-  const valid = opts.intake.filter((d) => d.date >= opts.from && d.date <= opts.to && (d.complete || (d.kcal > 0 && d.kcal >= threshold)));
-  const inWindow = opts.weighIns.filter((w) => w.date >= opts.from && w.date <= opts.to);
-  // Build the trend with history before the window so the start value is settled.
-  const trend = trendWeight(opts.weighIns.filter((w) => w.date <= opts.to), 0.1, opts.to);
-  const at = (d: DayKey) => {
-    let best: TrendPoint | null = null;
-    for (const p of trend) if (p.date <= d) best = p;
-    return best?.trend ?? null;
-  };
-  const trendStart = at(opts.from);
-  const trendEnd = at(opts.to);
+  const valid = opts.intake.filter((d) => d.date >= opts.from && d.date <= opts.to && Number.isFinite(d.kcal) && (d.complete || (d.kcal > 0 && d.kcal >= threshold)));
+  const usable = opts.weighIns.filter((w) => w.date <= opts.to && Number.isFinite(w.kg) && w.kg > 0);
+  const inWindow = usable.filter((w) => w.date >= opts.from);
   const avgIntake = valid.length ? avg(valid.map((d) => d.kcal)) : null;
-  const confidence = Math.min(1, (valid.length / days) * 0.5 + Math.min(1, inWindow.length / (days * 0.5)) * 0.3 + Math.min(1, days / 21) * 0.2) * (valid.length >= 5 && inWindow.length >= 3 ? 1 : 0.3);
-  if (avgIntake == null || trendStart == null || trendEnd == null || days < 7) {
-    return { tdee: null, avgIntake, loggedDays: valid.length, weighIns: inWindow.length, trendStart, trendEnd, kgPerWeek: null, confidence: 0, days };
+  const empty: ExpenditureEstimate = { tdee: null, avgIntake, loggedDays: valid.length, weighIns: inWindow.length, trendStart: null, trendEnd: null, kgPerWeek: null, confidence: 0, days };
+
+  // History before the window settles the start value.
+  const trend = trendWeight(usable, alpha, opts.to, { gapAware: true });
+  if (!trend.length) return empty;
+  // Compare from the window start, or from the first weigh-in when history begins later.
+  const start = trend[0].date > opts.from ? trend[0].date : opts.from;
+  const trendStart = trendAt(trend, start);
+  const trendEnd = trendAt(trend, opts.to);
+  const span = diffDays(start, opts.to);
+  if (avgIntake == null || trendStart == null || trendEnd == null || days < 7 || span < 6) {
+    return { ...empty, trendStart, trendEnd, spanDays: span };
   }
-  const deltaKg = trendEnd - trendStart;
-  const tdee = avgIntake - (deltaKg * KCAL_PER_KG) / days;
-  return { tdee, avgIntake, loggedDays: valid.length, weighIns: inWindow.length, trendStart, trendEnd, kgPerWeek: (deltaKg / days) * 7, confidence, days };
+
+  // Response of the same filter to a steady 1 kg/day ramp sampled on the same days.
+  const first = trend[0].date;
+  const ramp = trendWeight(
+    usable.map((w) => ({ date: w.date, kg: 1000 + diffDays(first, w.date) })),
+    alpha,
+    opts.to,
+    { gapAware: true },
+  );
+  const gain = (trendAt(ramp, opts.to) ?? 0) - (trendAt(ramp, start) ?? 0);
+  const response = span > 0 ? Math.max(0, Math.min(1, gain / span)) : 0;
+  const change = trendEnd - trendStart;
+  // Below ~35 % the correction would mostly amplify noise: no estimate yet.
+  if (!(gain > 0) || response < 0.35) return { ...empty, trendStart, trendEnd, spanDays: span, trendChangeKg: change, trendResponse: response };
+
+  const kgPerDay = change / gain;
+  const stored = kgPerDay * KCAL_PER_KG;
+  const tdee = avgIntake - stored;
+  const enough = valid.length >= 5 && inWindow.length >= 3;
+  const confidence = Math.min(1, (valid.length / days) * 0.5 + Math.min(1, inWindow.length / (days * 0.5)) * 0.3 + Math.min(1, days / 21) * 0.2) * (enough ? 1 : 0.3) * (0.5 + 0.5 * response);
+  return {
+    tdee,
+    avgIntake,
+    loggedDays: valid.length,
+    weighIns: inWindow.length,
+    trendStart,
+    trendEnd,
+    kgPerWeek: kgPerDay * 7,
+    confidence,
+    days,
+    spanDays: span,
+    trendChangeKg: change,
+    trendResponse: response,
+    storedKcalPerDay: stored,
+  };
 }
 
 /** Blends a new observation into the prior estimate according to confidence. */
@@ -111,6 +197,13 @@ export interface CheckinInput {
   estimate: ExpenditureEstimate;
   floorKcal: number;
   maxWeeklyChange?: number; // kcal
+  /**
+   * Goal target for a maintenance estimate with all safety limits applied (calorieTarget).
+   * When given it replaces `newTdee + goalAdjustment`, so deficit caps use the NEW estimate.
+   */
+  targetFor?: (tdee: number) => { kcal: number; adjustment: number; warnings?: string[] };
+  /** Plain-language goal name for the explanation, e.g. "Moderate fat loss". */
+  goalLabel?: string;
 }
 
 export interface CheckinResult {
@@ -119,13 +212,22 @@ export interface CheckinResult {
   change: number;
   capped: boolean;
   explanation: string[];
+  /** Goal target before the weekly cap. */
+  idealKcal?: number;
+  warnings?: string[];
 }
+
+const fmt = (v: number) => Math.round(v).toLocaleString('en-US');
+const signedKg = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)} kg`;
 
 export function weeklyCheckin(i: CheckinInput): CheckinResult {
   const maxChange = i.maxWeeklyChange ?? 150;
   const e = i.estimate;
   const newTdee = blendTdee(i.priorTdee, e.tdee, e.confidence);
-  const ideal = Math.max(i.floorKcal, newTdee + i.goalAdjustment);
+  const goal = i.targetFor ? i.targetFor(newTdee) : null;
+  const adjustment = goal ? goal.adjustment : i.goalAdjustment;
+  const rawIdeal = goal ? goal.kcal : newTdee + i.goalAdjustment;
+  const ideal = Math.max(i.floorKcal, rawIdeal);
   let change = Math.round((ideal - i.currentTargetKcal) / 10) * 10;
   let capped = false;
   if (Math.abs(change) > maxChange) {
@@ -135,15 +237,36 @@ export function weeklyCheckin(i: CheckinInput): CheckinResult {
   // Ignore tiny adjustments (noise).
   if (Math.abs(change) < 30) change = 0;
   const recommendedKcal = Math.max(i.floorKcal, i.currentTargetKcal + change);
+
   const ex: string[] = [];
-  if (e.avgIntake != null) ex.push(`Average logged intake: ${Math.round(e.avgIntake)} kcal over ${e.loggedDays} of ${e.days} days.`);
-  if (e.kgPerWeek != null) ex.push(`Trend weight changed ${e.kgPerWeek >= 0 ? '+' : ''}${e.kgPerWeek.toFixed(2)} kg/week (${e.weighIns} weigh-ins).`);
-  if (e.tdee != null) ex.push(`That implies expenditure of about ${Math.round(e.tdee)} kcal/day.`);
-  ex.push(`Confidence ${Math.round(e.confidence * 100)}% → estimate updated from ${Math.round(i.priorTdee)} to ${Math.round(newTdee)} kcal.`);
+  if (e.avgIntake != null) ex.push(`Average logged intake: ${fmt(e.avgIntake)} kcal over ${e.loggedDays} of ${e.days} days (days you didn’t log are left out, not counted as zero).`);
+  if (e.kgPerWeek != null) {
+    const lag =
+      e.trendResponse != null && e.trendResponse < 0.95 && e.trendChangeKg != null ? ` The smoothed trend itself moved ${signedKg(e.trendChangeKg)}; it lags behind real change, so Forge corrects for that.` : '';
+    ex.push(`Trend weight changed ${signedKg(e.kgPerWeek)} a week (${e.weighIns} weigh-ins).${lag}`);
+  }
+  if (e.tdee != null && e.avgIntake != null && e.storedKcalPerDay != null) {
+    const loss = e.storedKcalPerDay <= 0;
+    ex.push(
+      `${loss ? 'Losing' : 'Gaining'} that much is about ${fmt(Math.abs(e.storedKcalPerDay))} kcal a day (7,700 kcal per kg), so expenditure ≈ ${fmt(e.avgIntake)} ${loss ? '+' : '−'} ${fmt(Math.abs(e.storedKcalPerDay))} = ${fmt(e.tdee)} kcal/day.`,
+    );
+  } else if (e.tdee != null) ex.push(`That implies expenditure of about ${fmt(e.tdee)} kcal/day.`);
+  if (e.tdee != null) {
+    const k = Math.round(0.6 * Math.max(0, Math.min(1, e.confidence)) * 100);
+    ex.push(`Confidence ${Math.round(e.confidence * 100)}%, so your maintenance estimate moves ${k}% of the way from ${fmt(i.priorTdee)} toward ${fmt(e.tdee)}: now ${fmt(newTdee)} kcal.`);
+  } else ex.push(`Confidence ${Math.round(e.confidence * 100)}%, so your maintenance estimate stays at ${fmt(i.priorTdee)} kcal.`);
   if (e.confidence < 0.4) ex.push('Not enough complete logging or weigh-ins this period, so the estimate barely moved. Log consistently and weigh in 3+ times a week for better accuracy.');
-  if (change === 0) ex.push('No change to your target this week.');
-  else ex.push(`Recommended target ${change > 0 ? 'increase' : 'decrease'} of ${Math.abs(change)} kcal${capped ? ` (capped at ${maxChange} kcal per week to avoid drastic swings)` : ''}.`);
-  return { newTdee, recommendedKcal, change: recommendedKcal - i.currentTargetKcal, capped, explanation: ex };
+  const goalName = i.goalLabel ? `${i.goalLabel}: ` : 'Your goal: ';
+  const atFloor = rawIdeal < i.floorKcal;
+  ex.push(
+    `${goalName}${adjustment === 0 ? 'eat at maintenance' : `${adjustment > 0 ? '+' : '−'}${fmt(Math.abs(adjustment))} kcal vs maintenance`} → ${fmt(ideal)} kcal${atFloor ? ' (the lowest target Forge suggests for you)' : ''}.`,
+  );
+  if (change === 0) ex.push(Math.abs(ideal - i.currentTargetKcal) < 30 ? 'That’s within 30 kcal of your current target, so nothing changes this week.' : 'No change to your target this week.');
+  else
+    ex.push(
+      `Recommended ${change > 0 ? 'increase' : 'decrease'} of ${Math.abs(change)} kcal${capped ? ` (capped at ${maxChange} kcal per week to avoid drastic swings)` : ''}: ${fmt(i.currentTargetKcal)} → ${fmt(recommendedKcal)} kcal.`,
+    );
+  return { newTdee, recommendedKcal, change: recommendedKcal - i.currentTargetKcal, capped, explanation: ex, idealKcal: ideal, warnings: goal?.warnings ?? [] };
 }
 
 /**
