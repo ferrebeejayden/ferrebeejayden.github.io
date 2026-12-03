@@ -1,12 +1,20 @@
+/**
+ * Rest timer store. The state is absolute timestamps only (see core/training/timer), so the
+ * countdown is right after backgrounding, phone lock, throttled timers, reloads and crashes.
+ * It is saved to the kv table and, on web, mirrored synchronously to localStorage.
+ */
 import { create } from 'zustand';
 
 import { adjustTimer, pauseTimer, remainingMs, restartTimer, resumeTimer, startTimer, type TimerState } from '@/core/training/timer';
-import { hasDb } from '@/db/driver';
-import { kvDelete, kvGet, kvSet } from '@/db/helpers';
+import { db, hasDb } from '@/db/driver';
+import { kvDelete, kvSet, parseJson } from '@/db/helpers';
 import { getPreferences } from '@/db/repos/settings';
 import { haptic } from '@/services/haptics';
 import { endRestActivity, updateRestActivity } from '@/services/liveActivity';
 import { cancelRestNotifications, scheduleRestEnd } from '@/services/notifications';
+import { cancelRestAlert, clearRestNotification, LATE_ALERT_MS, pageHidden, playRestBeep, scheduleRestAlert, showRestNotification, vibrate } from '@/services/restAlert';
+
+import { mirrorRead, mirrorWrite } from './mirror';
 
 export interface RestTimer extends TimerState {
   label: string;
@@ -27,28 +35,44 @@ interface TimerStore {
   restart: () => void;
   skip: () => void;
   markAlerted: () => void;
+  /** End-of-rest feedback, once per timer (on-screen watcher and the web wake-up both call it). */
+  fireEnd: (now?: number) => void;
   hydrate: () => void;
 }
 
 const KEY = 'rest_timer';
+export const TIMER_MIRROR_KEY = 'forge.rest_timer.v1';
+/** Timers that ended longer ago than this are dropped on start-up. */
+const STALE_MS = 30 * 60 * 1000;
 
 function persist(t: RestTimer | null) {
-  if (!hasDb()) return;
-  if (t) kvSet(KEY, t);
-  else kvDelete(KEY);
+  const at = Date.now();
+  if (hasDb()) {
+    if (t) kvSet(KEY, t);
+    else kvDelete(KEY);
+  }
+  mirrorWrite(TIMER_MIRROR_KEY, t, at);
 }
 
 function sideEffects(t: RestTimer | null) {
   if (!t) {
     void cancelRestNotifications();
+    cancelRestAlert();
+    void clearRestNotification();
     endRestActivity();
     return;
   }
   const prefs = hasDb() ? getPreferences() : null;
   const now = Date.now();
-  if (t.pausedRemainingMs != null) void cancelRestNotifications();
-  else if (prefs?.notifications.rest_timer.enabled !== false) void scheduleRestEnd(t.endsAt, t.label, prefs?.sounds ?? true);
-  updateRestActivity({ startedAt: t.startedAt, endsAt: t.endsAt, title: t.label || 'Rest', subtitle: t.reason ?? 'Next set coming up', paused: t.pausedRemainingMs != null, remainingSec: Math.round(remainingMs(t, now) / 1000) });
+  const paused = t.pausedRemainingMs != null;
+  if (paused) {
+    void cancelRestNotifications();
+    cancelRestAlert();
+  } else {
+    if (prefs?.notifications.rest_timer.enabled !== false) void scheduleRestEnd(t.endsAt, t.label, prefs?.sounds ?? true);
+    if (!t.alerted) scheduleRestAlert(t.endsAt, () => useRestTimer.getState().fireEnd());
+  }
+  updateRestActivity({ startedAt: t.startedAt, endsAt: t.endsAt, title: t.label || 'Rest', subtitle: t.reason ?? 'Next set coming up', paused, remainingSec: Math.round(remainingMs(t, now) / 1000) });
 }
 
 export const useRestTimer = create<TimerStore>((set, get) => {
@@ -88,14 +112,40 @@ export const useRestTimer = create<TimerStore>((set, get) => {
         persist(n);
       }
     },
+    fireEnd: (now = Date.now()) => {
+      const t = get().timer;
+      if (!t || t.alerted || t.pausedRemainingMs != null || now < t.endsAt) return;
+      get().markAlerted();
+      endRestActivity();
+      // Coming back long after the end: show the overtime quietly instead of beeping.
+      if (now - t.endsAt > LATE_ALERT_MS) return;
+      const prefs = hasDb() ? getPreferences() : null;
+      haptic('success');
+      setTimeout(() => haptic('heavy'), 180);
+      if (prefs?.sounds !== false) playRestBeep();
+      if (prefs?.haptics !== false) vibrate();
+      if (pageHidden() && prefs?.notifications.rest_timer.enabled !== false) void showRestNotification('Rest complete', t.reason ?? (t.label ? `Time for your next set — ${t.label}` : 'Time for your next set'));
+    },
     hydrate: () => {
-      const t = kvGet<RestTimer | null>(KEY, null);
+      // Newest of the database copy and the web mirror.
+      const row = hasDb() ? db().get<{ value: string; updated_at: number }>('SELECT value, updated_at FROM kv WHERE key = ?', [KEY]) : undefined;
+      const fromDb = row ? { savedAt: row.updated_at, value: parseJson<RestTimer | null>(row.value, null) } : null;
+      const mirror = mirrorRead<RestTimer | null>(TIMER_MIRROR_KEY);
+      const pick = mirror && (!fromDb || mirror.savedAt > fromDb.savedAt) ? mirror : fromDb;
+      const t = pick?.value ?? null;
       // Drop stale timers (e.g. app reopened hours later).
-      if (t && Date.now() - t.endsAt > 30 * 60 * 1000 && t.pausedRemainingMs == null) {
+      if (t && Date.now() - t.endsAt > STALE_MS && t.pausedRemainingMs == null) {
         apply(null);
         return;
       }
       set({ timer: t });
+      if (pick === mirror && hasDb()) {
+        if (t) kvSet(KEY, t);
+        else kvDelete(KEY);
+      }
+      // Web: re-arm the in-page wake-up. Native notifications scheduled before a restart still
+      // exist, so they are not scheduled again (that would fire twice).
+      if (t && !t.alerted && t.pausedRemainingMs == null) scheduleRestAlert(t.endsAt, () => useRestTimer.getState().fireEnd());
     },
   };
 });

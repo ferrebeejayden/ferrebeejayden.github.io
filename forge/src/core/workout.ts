@@ -1,5 +1,6 @@
 /** Active-workout document model (pure; shared by the store, repositories and AI logger). */
 import { uuid } from './ids';
+import { alignPrevious, type PrevSet } from './training/previous';
 import type { LoadType, SetType, Side, TrackingMetric } from './types';
 
 export interface DraftSet {
@@ -22,6 +23,28 @@ export interface DraftSet {
   targetReps: number | null;
   targetWeightKg: number | null;
   notes: string | null;
+  /**
+   * Unilateral sets logged per side. `reps`/`weightKg` then hold the weaker side (see
+   * `sideSummary`) so analytics and PR detection keep working on one comparable number.
+   * Optional so drafts saved by older versions still load.
+   */
+  leftReps?: number | null;
+  rightReps?: number | null;
+  /** Only when the two sides used different weights; otherwise `weightKg` applies to both. */
+  leftWeightKg?: number | null;
+  rightWeightKg?: number | null;
+}
+
+/** Where the "previous" numbers came from (machines and gyms differ). */
+export type PreviousMatch = 'machine' | 'gym' | 'other_machine' | 'other_gym' | 'any';
+
+/** Last performance of this exercise, snapshotted into the draft (works offline, survives reloads). */
+export interface PreviousSnapshot {
+  at: number;
+  sessionName: string;
+  match: PreviousMatch;
+  equipmentId: string | null;
+  sets: (PrevSet & { leftReps?: number | null; rightReps?: number | null })[];
 }
 
 export interface DraftExercise {
@@ -48,6 +71,14 @@ export interface DraftExercise {
   sets: DraftSet[];
   /** Suggestion shown when the exercise was added (for reference/undo). */
   suggestion?: { weightKg: number | null; targetReps: number | null; reason: string; action: string } | null;
+  /** Previous performance (same machine → same gym → anywhere). Optional for older drafts. */
+  previous?: PreviousSnapshot | null;
+  /** Log left and right separately (unilateral exercises). */
+  splitSides?: boolean;
+  /** Load step for the +/- buttons and progression (machine increment, exercise setting or default). */
+  incrementKg?: number | null;
+  /** Name of the selected machine/equipment at this gym (display only). */
+  equipmentName?: string | null;
 }
 
 export interface WorkoutDraft {
@@ -119,9 +150,148 @@ export function draftStats(d: WorkoutDraft) {
 
 /** Sets with values entered but not ticked complete (asked about on finish). */
 export function incompleteFilledSets(d: WorkoutDraft): number {
-  return d.exercises.reduce((n, e) => n + e.sets.filter((s) => !s.completed && (s.reps != null || s.weightKg != null || s.durationSec != null)).length, 0);
+  return d.exercises.reduce((n, e) => n + e.sets.filter((s) => !s.completed && hasValues(s)).length, 0);
 }
 
 export function hasValues(s: DraftSet): boolean {
-  return s.reps != null || s.weightKg != null || s.durationSec != null || s.distanceM != null;
+  return s.reps != null || s.weightKg != null || s.durationSec != null || s.distanceM != null || s.leftReps != null || s.rightReps != null;
+}
+
+// ───────────── Set defaults, current set, sides ─────────────
+
+/** Set families that inherit values from each other (a drop set never inherits a working weight). */
+export function setFamily(t: SetType): 'warmup' | 'drop' | 'work' {
+  return t === 'warmup' ? 'warmup' : t === 'drop' ? 'drop' : 'work';
+}
+
+export interface SetDefaults {
+  weightKg: number | null;
+  reps: number | null;
+  durationSec: number | null;
+  distanceM: number | null;
+  /** Where the weight came from, for the placeholder hint. */
+  source: 'target' | 'today' | 'previous' | null;
+}
+
+/**
+ * What one tap on "complete" should record for an empty field, in order:
+ *  1. today's last completed set of the same family, when it deviated from the plan
+ *     (you went up to 62.5 on set 1 → set 2 offers 62.5), unless this set has its own,
+ *     different planned target (pyramids keep their plan);
+ *  2. the set's target (template, progression suggestion or plan);
+ *  3. the previous session's matching set (warm-ups matched to warm-ups);
+ *  4. today's last completed set of the same family.
+ */
+export function setDefaults(ex: Pick<DraftExercise, 'sets' | 'previous'>, index: number): SetDefaults {
+  const s = ex.sets[index];
+  if (!s) return { weightKg: null, reps: null, durationSec: null, distanceM: null, source: null };
+  const fam = setFamily(s.setType);
+  const prev = alignPrevious(ex.sets, ex.previous?.sets ?? [])[index] ?? null;
+  let earlier: DraftSet | null = null;
+  for (let i = index - 1; i >= 0; i--) {
+    const x = ex.sets[i];
+    if (x.completed && setFamily(x.setType) === fam) {
+      earlier = x;
+      break;
+    }
+  }
+  const followToday = earlier != null && earlier.weightKg != null && (s.targetWeightKg == null || s.targetWeightKg === earlier.targetWeightKg) && earlier.weightKg !== earlier.targetWeightKg;
+  let weightKg: number | null;
+  let source: SetDefaults['source'];
+  if (followToday) {
+    weightKg = earlier!.weightKg;
+    source = 'today';
+  } else if (s.targetWeightKg != null) {
+    weightKg = s.targetWeightKg;
+    source = 'target';
+  } else if (prev?.weightKg != null) {
+    weightKg = prev.weightKg;
+    source = 'previous';
+  } else {
+    weightKg = earlier?.weightKg ?? null;
+    source = weightKg != null ? 'today' : null;
+  }
+  return {
+    weightKg,
+    reps: s.targetReps ?? prev?.reps ?? earlier?.reps ?? null,
+    durationSec: prev?.durationSec ?? earlier?.durationSec ?? null,
+    distanceM: prev?.distanceM ?? earlier?.distanceM ?? null,
+    source,
+  };
+}
+
+/**
+ * Summary reps/weight for a set logged per side: the weaker side (lower weight, then fewer
+ * reps), so e1RM and PRs never overstate what both sides did. Returns null if no side is set.
+ */
+export function sideSummary(s: Pick<DraftSet, 'weightKg' | 'leftReps' | 'rightReps' | 'leftWeightKg' | 'rightWeightKg'>): { weightKg: number | null; reps: number | null } | null {
+  const sides = [
+    { w: s.leftWeightKg ?? s.weightKg, r: s.leftReps ?? null },
+    { w: s.rightWeightKg ?? s.weightKg, r: s.rightReps ?? null },
+  ].filter((x) => x.r != null);
+  if (!sides.length) return null;
+  sides.sort((a, b) => (a.w ?? 0) - (b.w ?? 0) || (a.r ?? 0) - (b.r ?? 0));
+  return { weightKg: sides[0].w ?? null, reps: sides[0].r };
+}
+
+/** True when a set has per-side reps. */
+export const hasSides = (s: Pick<DraftSet, 'leftReps' | 'rightReps'>) => s.leftReps != null || s.rightReps != null;
+
+export interface SetRef {
+  exId: string;
+  setId: string;
+  exIndex: number;
+  setIndex: number;
+}
+
+/**
+ * The set the lifter is on now: the first unticked set of the focused exercise; when that
+ * exercise is done, the next exercise with work left (the next member first inside a
+ * superset); otherwise the first unticked set anywhere.
+ */
+export function currentSet(d: WorkoutDraft): SetRef | null {
+  const ex = d.exercises;
+  const first = (i: number): SetRef | null => {
+    const k = ex[i]?.sets.findIndex((s) => !s.completed) ?? -1;
+    return k >= 0 ? { exId: ex[i].id, setId: ex[i].sets[k].id, exIndex: i, setIndex: k } : null;
+  };
+  const fi = ex.findIndex((e) => e.id === d.focusExerciseId);
+  if (fi >= 0) {
+    const g = ex[fi].supersetGroup;
+    if (g != null) {
+      // Superset: alternate — the next member after the one just worked, wrapping round.
+      const members = ex.map((e, i) => (e.supersetGroup === g ? i : -1)).filter((i) => i >= 0);
+      const lastDone = Math.max(...ex[fi].sets.map((s) => s.completedAt ?? 0));
+      const pos = members.indexOf(fi);
+      if (lastDone > 0) {
+        for (let k = 1; k <= members.length; k++) {
+          const r = first(members[(pos + k) % members.length]);
+          if (r) return r;
+        }
+      } else {
+        const r = first(fi);
+        if (r) return r;
+      }
+    } else {
+      const r = first(fi);
+      if (r) return r;
+    }
+    for (let i = fi + 1; i < ex.length; i++) {
+      const r = first(i);
+      if (r) return r;
+    }
+  }
+  for (let i = 0; i < ex.length; i++) {
+    const r = first(i);
+    if (r) return r;
+  }
+  return null;
+}
+
+/** Working-set ordinal (warm-ups excluded) and count, for "Set 2 of 3". */
+export function setOrdinal(e: Pick<DraftExercise, 'sets'>, setIndex: number): { n: number; of: number; warmup: boolean } {
+  const s = e.sets[setIndex];
+  const warm = s?.setType === 'warmup';
+  const same = e.sets.filter((x) => (x.setType === 'warmup') === warm);
+  return { n: same.indexOf(s) + 1, of: same.length, warmup: warm };
 }

@@ -79,9 +79,7 @@ export function deleteGym(id: string): void {
 }
 
 export function listEquipment(gymId?: string | null): Equipment[] {
-  return gymId
-    ? db().all<Equipment>(`SELECT * FROM equipment WHERE gym_id = ? AND ${ALIVE} ORDER BY name`, [gymId])
-    : db().all<Equipment>(`SELECT * FROM equipment WHERE ${ALIVE} ORDER BY name`);
+  return gymId ? db().all<Equipment>(`SELECT * FROM equipment WHERE gym_id = ? AND ${ALIVE} ORDER BY name`, [gymId]) : db().all<Equipment>(`SELECT * FROM equipment WHERE ${ALIVE} ORDER BY name`);
 }
 
 export function getEquipment(id: string): Equipment | null {
@@ -90,7 +88,17 @@ export function getEquipment(id: string): Equipment | null {
 
 export function saveEquipment(e: Partial<Equipment> & { name: string }): string {
   if (!e.name.trim()) throw new Error('Name is required');
-  const row = { gym_id: e.gym_id ?? null, name: e.name.trim(), kind: e.kind ?? 'other', brand: e.brand ?? null, model: e.model ?? null, increment_kg: e.increment_kg ?? null, base_weight_kg: e.base_weight_kg ?? null, notes: e.notes ?? null, photo_uri: e.photo_uri ?? null };
+  const row = {
+    gym_id: e.gym_id ?? null,
+    name: e.name.trim(),
+    kind: e.kind ?? 'other',
+    brand: e.brand ?? null,
+    model: e.model ?? null,
+    increment_kg: e.increment_kg ?? null,
+    base_weight_kg: e.base_weight_kg ?? null,
+    notes: e.notes ?? null,
+    photo_uri: e.photo_uri ?? null,
+  };
   if (e.id) {
     update('equipment', e.id, row);
     return e.id;
@@ -113,11 +121,19 @@ export function getEquipmentSettings(exerciseId: string, gymId: string | null): 
 
 export function listSettingsForExercise(exerciseId: string): (EquipmentSettings & { gym_name: string | null })[] {
   return db()
-    .all<SettingsRow & { gym_name: string | null }>(`SELECT es.*, g.name AS gym_name FROM equipment_settings es LEFT JOIN gyms g ON g.id = es.gym_id WHERE es.exercise_id = ? AND es.${ALIVE} ORDER BY es.last_used_at DESC`, [exerciseId])
+    .all<SettingsRow & { gym_name: string | null }>(
+      `SELECT es.*, g.name AS gym_name FROM equipment_settings es LEFT JOIN gyms g ON g.id = es.gym_id WHERE es.exercise_id = ? AND es.${ALIVE} ORDER BY es.last_used_at DESC`,
+      [exerciseId],
+    )
     .map((r) => ({ ...mapSettings(r), gym_name: r.gym_name }));
 }
 
-export function saveEquipmentSettings(exerciseId: string, gymId: string | null, patch: { values?: Record<string, string>; notes?: string | null; photoUri?: string | null; equipmentId?: string | null }, opts: { emit?: boolean } = {}): void {
+export function saveEquipmentSettings(
+  exerciseId: string,
+  gymId: string | null,
+  patch: { values?: Record<string, string>; notes?: string | null; photoUri?: string | null; equipmentId?: string | null },
+  opts: { emit?: boolean } = {},
+): void {
   const existing = getEquipmentSettings(exerciseId, gymId);
   const values = Object.fromEntries(Object.entries(patch.values ?? existing?.values ?? {}).filter(([, v]) => v != null && String(v).trim() !== ''));
   const t = now();
@@ -132,9 +148,27 @@ export function saveEquipmentSettings(exerciseId: string, gymId: string | null, 
       existing.id,
     ]);
   } else {
-    insert('equipment_settings', { exercise_id: exerciseId, gym_id: gymId, equipment_id: patch.equipmentId ?? null, values_json: json(values), notes: patch.notes ?? null, photo_uri: patch.photoUri ?? null, last_used_at: t }, { emit: false });
+    insert(
+      'equipment_settings',
+      { exercise_id: exerciseId, gym_id: gymId, equipment_id: patch.equipmentId ?? null, values_json: json(values), notes: patch.notes ?? null, photo_uri: patch.photoUri ?? null, last_used_at: t },
+      { emit: false },
+    );
   }
   if (opts.emit !== false) emit('equipment_settings');
+}
+
+/**
+ * Latest setup used for an exercise on one specific machine: the saved per-gym settings when
+ * they were for this machine, otherwise the most recent workout on it (history is the record).
+ */
+export function machineSettings(exerciseId: string, equipmentId: string, gymId: string | null): Record<string, string> | null {
+  const saved = getEquipmentSettings(exerciseId, gymId);
+  if (saved && saved.equipment_id === equipmentId && Object.keys(saved.values).length) return saved.values;
+  const r = db().get<{ settings_json: string }>(
+    `SELECT l.settings_json FROM exercise_logs l JOIN workout_sessions s ON s.id = l.session_id WHERE l.exercise_id = ? AND l.equipment_id = ? AND l.${ALIVE} AND s.${ALIVE} ORDER BY l.performed_at DESC LIMIT 1`,
+    [exerciseId, equipmentId],
+  );
+  return r ? parseJson<Record<string, string>>(r.settings_json, {}) : null;
 }
 
 /** All saved exercise settings at a gym (for the gym page). */

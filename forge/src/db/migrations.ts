@@ -786,6 +786,22 @@ export const MIGRATIONS: Migration[] = [
     name: 'initial schema',
     up: (db) => db.exec(V1),
   },
+  {
+    // Workout workstream. Unilateral exercises can record each side separately. `reps` and
+    // `weight_kg` keep holding the summary (weaker side) so history, analytics and PRs are unchanged.
+    version: 3,
+    name: 'sets: left/right reps and weights',
+    up: (db) => {
+      const have = new Set(db.all<{ name: string }>('PRAGMA table_info(sets)').map((c) => c.name));
+      for (const [name, type] of [
+        ['left_reps', 'INTEGER'],
+        ['right_reps', 'INTEGER'],
+        ['left_weight_kg', 'REAL'],
+        ['right_weight_kg', 'REAL'],
+      ])
+        if (!have.has(name)) db.exec(`ALTER TABLE sets ADD COLUMN ${name} ${type}`);
+    },
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

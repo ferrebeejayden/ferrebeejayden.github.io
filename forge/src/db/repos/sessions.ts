@@ -5,7 +5,7 @@ import { effectiveLoadKg, resolvedRir, summarizeSets, type SetLike } from '@/cor
 import { detectPrs, detectSessionVolumePr, type PrHit, type PrKind, type PrSet } from '@/core/training/prs';
 import type { SessionSets } from '@/core/training/progression';
 import type { LoadType, SetType, Side, TrackingMetric } from '@/core/types';
-import { newSet, type DraftExercise, type WorkoutDraft } from '@/core/workout';
+import { hasSides, newSet, sideSummary, type DraftExercise, type PreviousMatch, type WorkoutDraft } from '@/core/workout';
 
 import { batch, emit } from '../bus';
 import { db } from '../driver';
@@ -37,6 +37,11 @@ export interface SetRow {
   target_weight_kg: number | null;
   notes: string | null;
   performed_at: number;
+  /** Per-side detail (migration 3); null for sets logged as one. */
+  left_reps?: number | null;
+  right_reps?: number | null;
+  left_weight_kg?: number | null;
+  right_weight_kg?: number | null;
 }
 
 export interface ExerciseLogRow {
@@ -99,6 +104,10 @@ const toSetLike = (s: SetRow): SetLike & PrSet => ({
   durationSec: s.duration_sec,
   distanceM: s.distance_m,
   completed: !!s.completed,
+  leftReps: s.left_reps ?? null,
+  rightReps: s.right_reps ?? null,
+  leftWeightKg: s.left_weight_kg ?? null,
+  rightWeightKg: s.right_weight_kg ?? null,
 });
 
 // ───────────── Previous performance ─────────────
@@ -109,36 +118,62 @@ export interface PreviousPerformance {
   settings: Record<string, string>;
   sessionName: string;
   performedAt: number;
+  /** How well it matches today: same machine, same gym, another machine/gym, or no gym given. */
+  match: PreviousMatch;
 }
 
 /**
- * Latest completed log of an exercise. When a gym is given, the same gym is preferred
- * (machines differ between gyms), falling back to any gym.
+ * Latest completed log of an exercise. Machines differ, so the same machine is preferred
+ * (when one is selected), then the same gym, then anywhere; `match` says which was used.
  */
-export function previousPerformance(exerciseId: string, gymId?: string | null, beforeMs?: number): PreviousPerformance | null {
+export function previousPerformance(exerciseId: string, gymId?: string | null, beforeMs?: number, equipmentId?: string | null): PreviousPerformance | null {
   const before = beforeMs ?? Number.MAX_SAFE_INTEGER;
-  const q = (gymClause: string, params: (string | number)[]) =>
+  const q = (clause: string, params: (string | number)[]) =>
     db().get<ExerciseLogRow & { session_name: string }>(
       `SELECT l.*, s.name AS session_name FROM exercise_logs l JOIN workout_sessions s ON s.id = l.session_id
-       WHERE l.exercise_id = ? AND l.${ALIVE} AND s.${ALIVE} AND l.performed_at < ? ${gymClause}
+       WHERE l.exercise_id = ? AND l.${ALIVE} AND s.${ALIVE} AND l.performed_at < ? ${clause}
          AND EXISTS (SELECT 1 FROM sets x WHERE x.exercise_log_id = l.id AND x.completed = 1 AND x.${ALIVE})
        ORDER BY l.performed_at DESC LIMIT 1`,
       [exerciseId, before, ...params],
     );
-  const log = (gymId ? q('AND l.gym_id = ?', [gymId]) : undefined) ?? q('', []);
+  const otherMachine = (l: ExerciseLogRow) => !!equipmentId && !!l.equipment_id && l.equipment_id !== equipmentId;
+  let log: (ExerciseLogRow & { session_name: string }) | undefined;
+  let match: PreviousMatch = 'any';
+  if (equipmentId) {
+    log = q('AND l.equipment_id = ?', [equipmentId]);
+    match = 'machine';
+  }
+  if (!log && gymId) {
+    log = q('AND l.gym_id = ?', [gymId]);
+    if (log) match = otherMachine(log) ? 'other_machine' : 'gym';
+  }
+  if (!log) {
+    log = q('', []);
+    if (log) match = gymId && log.gym_id !== gymId ? 'other_gym' : otherMachine(log) ? 'other_machine' : 'any';
+  }
   if (!log) return null;
   const sets = db().all<SetRow>(`SELECT * FROM sets WHERE exercise_log_id = ? AND completed = 1 AND ${ALIVE} ORDER BY position`, [log.id]);
-  return { log, sets, settings: parseJson(log.settings_json, {}), sessionName: log.session_name, performedAt: log.performed_at };
+  return { log, sets, settings: parseJson(log.settings_json, {}), sessionName: log.session_name, performedAt: log.performed_at, match };
 }
 
-/** Recent sessions for an exercise, most recent first (for progression). */
-export function exerciseHistory(exerciseId: string, limit = 8, gymId?: string | null): SessionSets[] {
-  const logs = db().all<{ id: string; performed_at: number }>(
-    `SELECT l.id, l.performed_at FROM exercise_logs l JOIN workout_sessions s ON s.id = l.session_id WHERE l.exercise_id = ? AND l.${ALIVE} AND s.${ALIVE} ${gymId ? 'AND l.gym_id = ?' : ''} ORDER BY l.performed_at DESC LIMIT ?`,
-    gymId ? [exerciseId, gymId, limit] : [exerciseId, limit],
-  );
+/**
+ * Recent sessions for an exercise, most recent first (for progression). With a machine or gym,
+ * history from that machine (then gym) is used when it exists, otherwise all history.
+ */
+export function exerciseHistory(exerciseId: string, limit = 8, gymId?: string | null, equipmentId?: string | null, beforeMs?: number): SessionSets[] {
+  const pick = (clause: string, params: (string | number)[]) =>
+    db().all<{ id: string; performed_at: number }>(
+      `SELECT l.id, l.performed_at FROM exercise_logs l JOIN workout_sessions s ON s.id = l.session_id WHERE l.exercise_id = ? AND l.${ALIVE} AND s.${ALIVE} AND l.performed_at < ? ${clause} ORDER BY l.performed_at DESC LIMIT ?`,
+      [exerciseId, beforeMs ?? Number.MAX_SAFE_INTEGER, ...params, limit],
+    );
+  let logs = equipmentId ? pick('AND l.equipment_id = ?', [equipmentId]) : [];
+  if (!logs.length && gymId) logs = pick('AND l.gym_id = ?', [gymId]);
+  if (!logs.length) logs = pick('', []);
   if (!logs.length) return [];
-  const sets = db().all<SetRow>(`SELECT * FROM sets WHERE exercise_log_id IN (${placeholders(logs.length)}) AND ${ALIVE} ORDER BY position`, logs.map((l) => l.id));
+  const sets = db().all<SetRow>(
+    `SELECT * FROM sets WHERE exercise_log_id IN (${placeholders(logs.length)}) AND ${ALIVE} ORDER BY position`,
+    logs.map((l) => l.id),
+  );
   return logs.map((l) => ({ at: l.performed_at, sets: sets.filter((s) => s.exercise_log_id === l.id).map(toSetLike) }));
 }
 
@@ -163,7 +198,23 @@ export function saveWorkout(draft: WorkoutDraft, opts: { endedAt?: number; keepI
   db().tx(() => {
     db().run(
       `INSERT INTO workout_sessions (id,name,template_id,scheduled_id,program_id,gym_id,started_at,ended_at,duration_sec,date,notes,bodyweight_kg,source,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [draft.id, draft.name.trim() || 'Workout', draft.templateId, draft.scheduledId, draft.programId, draft.gymId, draft.startedAt, endedAt, Math.max(0, Math.round((endedAt - draft.startedAt) / 1000)), dayKey(draft.startedAt), draft.notes, draft.bodyweightKg, opts.source ?? 'app', t, t],
+      [
+        draft.id,
+        draft.name.trim() || 'Workout',
+        draft.templateId,
+        draft.scheduledId,
+        draft.programId,
+        draft.gymId,
+        draft.startedAt,
+        endedAt,
+        Math.max(0, Math.round((endedAt - draft.startedAt) / 1000)),
+        dayKey(draft.startedAt),
+        draft.notes,
+        draft.bodyweightKg,
+        opts.source ?? 'app',
+        t,
+        t,
+      ],
     );
     let pos = 0;
     for (const ex of draft.exercises) {
@@ -172,15 +223,74 @@ export function saveWorkout(draft: WorkoutDraft, opts: { endedAt?: number; keepI
       const performedAt = sets.find((s) => s.completedAt)?.completedAt ?? draft.startedAt;
       db().run(
         `INSERT INTO exercise_logs (id,session_id,exercise_id,exercise_name,position,superset_group,load_type,metric,gym_id,equipment_id,settings_json,rest_sec,rep_min,rep_max,target_rir,notes,performed_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        [ex.id, draft.id, ex.exerciseId, ex.name, pos++, ex.supersetGroup, ex.loadType, ex.metric, draft.gymId, ex.equipmentId, json(ex.settings), ex.restSec, ex.repMin, ex.repMax, ex.targetRir, ex.notes, performedAt, t, t],
+        [
+          ex.id,
+          draft.id,
+          ex.exerciseId,
+          ex.name,
+          pos++,
+          ex.supersetGroup,
+          ex.loadType,
+          ex.metric,
+          draft.gymId,
+          ex.equipmentId,
+          json(ex.settings),
+          ex.restSec,
+          ex.repMin,
+          ex.repMax,
+          ex.targetRir,
+          ex.notes,
+          performedAt,
+          t,
+          t,
+        ],
       );
       sets.forEach((s, i) => {
+        // Per-side sets store the weaker side as the summary so analytics/PRs stay comparable.
+        const sum = hasSides(s) ? sideSummary(s) : null;
+        const weightKg = sum ? sum.weightKg : s.weightKg;
+        const reps = sum ? sum.reps : s.reps;
+        const sameWeight = s.leftWeightKg == null && s.rightWeightKg == null;
         db().run(
-          `INSERT INTO sets (id,exercise_log_id,session_id,exercise_id,position,set_type,weight_kg,reps,rpe,rir,duration_sec,distance_m,resistance,tempo,rom,side,completed,completed_at,rest_sec,target_reps,target_weight_kg,notes,performed_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-          [s.id, ex.id, draft.id, ex.exerciseId, i, s.setType, s.weightKg, s.reps, s.rpe, s.rir, s.durationSec, s.distanceM, s.resistance, s.tempo, s.rom, s.side, s.completed ? 1 : 0, s.completedAt, s.restSec, s.targetReps, s.targetWeightKg, s.notes, s.completedAt ?? performedAt, t, t],
+          `INSERT INTO sets (id,exercise_log_id,session_id,exercise_id,position,set_type,weight_kg,reps,rpe,rir,duration_sec,distance_m,resistance,tempo,rom,side,completed,completed_at,rest_sec,target_reps,target_weight_kg,notes,performed_at,left_reps,right_reps,left_weight_kg,right_weight_kg,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          [
+            s.id,
+            ex.id,
+            draft.id,
+            ex.exerciseId,
+            i,
+            s.setType,
+            weightKg,
+            reps,
+            s.rpe,
+            s.rir,
+            s.durationSec,
+            s.distanceM,
+            s.resistance,
+            s.tempo,
+            s.rom,
+            s.side,
+            s.completed ? 1 : 0,
+            s.completedAt,
+            s.restSec,
+            s.targetReps,
+            s.targetWeightKg,
+            s.notes,
+            s.completedAt ?? performedAt,
+            sum ? (s.leftReps ?? null) : null,
+            sum ? (s.rightReps ?? null) : null,
+            sum && !sameWeight ? (s.leftWeightKg ?? s.weightKg) : null,
+            sum && !sameWeight ? (s.rightWeightKg ?? s.weightKg) : null,
+            t,
+            t,
+          ],
         );
       });
-      const v = summarizeSets(sets.map((s) => ({ ...s })), ex.loadType, { bodyweightKg: draft.bodyweightKg, unilateral: ex.unilateral });
+      const v = summarizeSets(
+        sets.map((s) => ({ ...s, ...(hasSides(s) ? sideSummary(s) : null) })),
+        ex.loadType,
+        { bodyweightKg: draft.bodyweightKg },
+      );
       result.volumeKg += v.volumeKg;
       result.sets += v.sets;
       if (Object.keys(ex.settings).length || ex.equipmentId) saveEquipmentSettings(ex.exerciseId, draft.gymId, { values: ex.settings, equipmentId: ex.equipmentId }, { emit: false });
@@ -207,10 +317,15 @@ function computeSessionPrs(sessionId: string): SaveResult['prs'] {
   for (const [exerciseId, ls] of byExercise) {
     const loadType = ls[0].load_type;
     const metric = ls[0].metric;
-    const cur = db().all<SetRow>(`SELECT * FROM sets WHERE exercise_log_id IN (${placeholders(ls.length)}) AND ${ALIVE}`, ls.map((l) => l.id));
-    // Stack weights aren't comparable across gyms (different machines).
-    const gymClause = loadType === 'stack' ? (session.gym_id ? 'AND l.gym_id = ?' : 'AND l.gym_id IS NULL') : '';
-    const gymParams = loadType === 'stack' && session.gym_id ? [session.gym_id] : [];
+    const cur = db().all<SetRow>(
+      `SELECT * FROM sets WHERE exercise_log_id IN (${placeholders(ls.length)}) AND ${ALIVE}`,
+      ls.map((l) => l.id),
+    );
+    // Stack weights aren't comparable across machines: compare on the same machine when one
+    // is recorded, otherwise within the same gym.
+    const machine = loadType === 'stack' ? (ls.find((l) => l.equipment_id)?.equipment_id ?? null) : null;
+    const gymClause = loadType === 'stack' ? (machine ? 'AND l.equipment_id = ?' : session.gym_id ? 'AND l.gym_id = ?' : 'AND l.gym_id IS NULL') : '';
+    const gymParams = loadType === 'stack' ? (machine ? [machine] : session.gym_id ? [session.gym_id] : []) : [];
     const prior = db().all<SetRow>(
       `SELECT x.* FROM sets x JOIN exercise_logs l ON l.id = x.exercise_log_id JOIN workout_sessions s ON s.id = l.session_id
        WHERE x.exercise_id = ? AND l.load_type = ? AND x.${ALIVE} AND l.${ALIVE} AND s.${ALIVE} AND s.started_at < ? ${gymClause}`,
@@ -325,7 +440,9 @@ export function getSession(id: string): SessionDetail | null {
 }
 
 export function deleteSession(id: string): void {
-  const exIds = db().all<{ exercise_id: string }>(`SELECT DISTINCT exercise_id FROM exercise_logs WHERE session_id = ?`, [id]).map((r) => r.exercise_id);
+  const exIds = db()
+    .all<{ exercise_id: string }>(`SELECT DISTINCT exercise_id FROM exercise_logs WHERE session_id = ?`, [id])
+    .map((r) => r.exercise_id);
   const t = now();
   db().tx(() => {
     db().run('UPDATE workout_sessions SET deleted_at = ?, updated_at = ? WHERE id = ?', [t, t, id]);
@@ -377,8 +494,13 @@ export function sessionToDraft(id: string, mode: 'edit' | 'repeat'): WorkoutDraf
         equipmentId: l.equipment_id,
         settings: l.settings,
         notes: mode === 'edit' ? l.notes : null,
+        splitSides: l.sets.some((s) => s.left_reps != null || s.right_reps != null),
         sets: l.sets.map((s) =>
           newSet({
+            leftReps: s.left_reps ?? null,
+            rightReps: s.right_reps ?? null,
+            leftWeightKg: s.left_weight_kg ?? null,
+            rightWeightKg: s.right_weight_kg ?? null,
             id: mode === 'edit' ? s.id : uuid(),
             setType: s.set_type,
             weightKg: s.weight_kg,
@@ -405,7 +527,9 @@ export function sessionToDraft(id: string, mode: 'edit' | 'repeat'): WorkoutDraf
 /** Replaces an existing session's contents with an edited draft; history-wide PRs are recomputed. */
 export function replaceSession(draft: WorkoutDraft, endedAt: number): SaveResult {
   const old = db().get<SessionRow>('SELECT * FROM workout_sessions WHERE id = ?', [draft.id]);
-  const oldEx = db().all<{ exercise_id: string }>(`SELECT DISTINCT exercise_id FROM exercise_logs WHERE session_id = ?`, [draft.id]).map((r) => r.exercise_id);
+  const oldEx = db()
+    .all<{ exercise_id: string }>(`SELECT DISTINCT exercise_id FROM exercise_logs WHERE session_id = ?`, [draft.id])
+    .map((r) => r.exercise_id);
   const keepSets = new Set(draft.exercises.flatMap((e) => e.sets.filter((s) => s.completed).map((s) => s.id)));
   const keepLogs = new Set(draft.exercises.map((e) => e.id));
   let res!: SaveResult;
@@ -441,7 +565,9 @@ export function workoutDates(from: string, to: string): { date: string; count: n
 }
 
 export function allWorkoutDates(): string[] {
-  return db().all<{ date: string }>(`SELECT DISTINCT date FROM workout_sessions WHERE ${ALIVE} ORDER BY date`).map((r) => r.date);
+  return db()
+    .all<{ date: string }>(`SELECT DISTINCT date FROM workout_sessions WHERE ${ALIVE} ORDER BY date`)
+    .map((r) => r.date);
 }
 
 export function sessionTotals(from?: string, to?: string): { count: number; seconds: number; avgSeconds: number } {
@@ -495,7 +621,10 @@ export function exerciseProgress(exerciseId: string, opts: { fromMs?: number; gy
     opts.gymId ? [exerciseId, opts.fromMs ?? 0, opts.gymId] : [exerciseId, opts.fromMs ?? 0],
   );
   if (!logs.length) return [];
-  const sets = db().all<SetRow>(`SELECT * FROM sets WHERE exercise_log_id IN (${placeholders(logs.length)}) AND ${ALIVE} AND completed = 1`, logs.map((l) => l.id));
+  const sets = db().all<SetRow>(
+    `SELECT * FROM sets WHERE exercise_log_id IN (${placeholders(logs.length)}) AND ${ALIVE} AND completed = 1`,
+    logs.map((l) => l.id),
+  );
   const bySession = new Map<string, ExerciseSessionPoint>();
   for (const l of logs) {
     const ss = sets.filter((s) => s.exercise_log_id === l.id && s.set_type !== 'warmup');

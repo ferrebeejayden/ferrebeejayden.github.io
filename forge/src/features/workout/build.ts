@@ -1,17 +1,17 @@
 /**
  * Builds draft exercises for the active workout from the library, the user's per-exercise
- * preferences, the template (if any), previous performance at the current gym, saved
- * equipment settings and the progression engine.
+ * preferences, the template (if any), previous performance (same machine → same gym →
+ * anywhere), saved equipment settings and the progression engine.
  */
 import { uuid } from '@/core/ids';
 import { suggestProgression, type ProgressionMethod } from '@/core/training/progression';
 import { recommendRest } from '@/core/training/rest';
 import type { LoadType } from '@/core/types';
 import { KG_PER_LB } from '@/core/units';
-import { emptyDraft, newSet, type DraftExercise, type DraftSet, type WorkoutDraft } from '@/core/workout';
+import { emptyDraft, newSet, type DraftExercise, type DraftSet, type PreviousSnapshot, type WorkoutDraft } from '@/core/workout';
 import { getEffectiveExercise } from '@/db/repos/exercises';
-import { getEquipmentSettings } from '@/db/repos/gyms';
-import { exerciseHistory, previousPerformance } from '@/db/repos/sessions';
+import { getEquipment, getEquipmentSettings, machineSettings, type Equipment } from '@/db/repos/gyms';
+import { exerciseHistory, previousPerformance, type PreviousPerformance } from '@/db/repos/sessions';
 import { getActiveGoal, getPreferences, type Preferences } from '@/db/repos/settings';
 import { getTemplate, type TemplateExercise } from '@/db/repos/templates';
 
@@ -29,7 +29,44 @@ export function defaultIncrementFor(loadType: LoadType, unit: 'kg' | 'lb'): numb
   return unit === 'kg' ? 2.5 : 5 * KG_PER_LB;
 }
 
-export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: TemplateExercise | null): DraftExercise | null {
+/** Snapshot of the previous performance for the draft (display, one-tap defaults). */
+export function previousSnapshot(prev: PreviousPerformance | null): PreviousSnapshot | null {
+  if (!prev) return null;
+  return {
+    at: prev.performedAt,
+    sessionName: prev.sessionName,
+    match: prev.match,
+    equipmentId: prev.log.equipment_id,
+    sets: prev.sets.map((s) => ({
+      setType: s.set_type,
+      weightKg: s.weight_kg,
+      reps: s.reps,
+      rir: s.rir,
+      rpe: s.rpe,
+      durationSec: s.duration_sec,
+      distanceM: s.distance_m,
+      leftReps: s.left_reps ?? null,
+      rightReps: s.right_reps ?? null,
+    })),
+  };
+}
+
+/** A machine is usable at a gym if it exists, isn't deleted and belongs to that gym (or to no gym). */
+function usableEquipment(id: string | null | undefined, gymId: string | null): Equipment | null {
+  if (!id) return null;
+  const e = getEquipment(id) as (Equipment & { deleted_at?: number | null }) | null;
+  if (!e || e.deleted_at) return null;
+  return e.gym_id == null || e.gym_id === gymId ? e : null;
+}
+
+export interface BuildOptions {
+  /** Use this machine (null = none); otherwise the one last used for this exercise at the gym. */
+  equipmentId?: string | null;
+  /** Only history before this time (editing a past workout). */
+  before?: number;
+}
+
+export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: TemplateExercise | null, opts: BuildOptions = {}): DraftExercise | null {
   const ex = getEffectiveExercise(exerciseId);
   if (!ex) return null;
   const p = ex.prefs;
@@ -38,11 +75,19 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
   const repMax = tpl?.repMax ?? p?.rep_max ?? ex.repMax;
   const targetRir = tpl?.targetRir ?? p?.target_rir ?? null;
   const method = (tpl?.progression as ProgressionMethod | null) ?? p?.progression ?? 'double';
-  const incrementKg = p?.increment_kg ?? defaultIncrementFor(loadType, ctx.prefs.unit_weight);
 
-  const prev = previousPerformance(exerciseId, ctx.gymId);
+  // Machine: explicit → saved for this exercise at this gym → the one used here last time.
   const saved = getEquipmentSettings(exerciseId, ctx.gymId);
-  const settings = saved?.values ?? prev?.settings ?? {};
+  const gymPrev = ctx.gymId ? previousPerformance(exerciseId, ctx.gymId, opts.before) : null;
+  const lastHere = gymPrev?.match === 'gym' ? gymPrev.log.equipment_id : null;
+  const equipment = usableEquipment(opts.equipmentId !== undefined ? opts.equipmentId : (saved?.equipment_id ?? lastHere), ctx.gymId);
+  const equipmentId = equipment?.id ?? null;
+  const incrementKg = equipment?.increment_kg ?? p?.increment_kg ?? defaultIncrementFor(loadType, ctx.prefs.unit_weight);
+
+  const prev = previousPerformance(exerciseId, ctx.gymId, opts.before, equipmentId);
+  // Setup: this machine's last setup → saved setup for this gym → previous session here.
+  const sameSetup = prev && prev.match !== 'other_gym' && prev.match !== 'other_machine';
+  const settings = (equipmentId ? machineSettings(exerciseId, equipmentId, ctx.gymId) : null) ?? (saved && (!equipmentId || !saved.equipment_id) ? saved.values : null) ?? (sameSetup ? prev.settings : null) ?? {};
 
   const goal = getActiveGoal()?.type ?? null;
   const restRec = recommendRest({
@@ -76,7 +121,7 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
       repMax,
       targetRir,
       incrementKg,
-      history: exerciseHistory(exerciseId, 6, ctx.gymId).filter((h) => h.sets.some((x) => x.completed)),
+      history: exerciseHistory(exerciseId, 6, ctx.gymId, equipmentId, opts.before).filter((h) => h.sets.some((x) => x.completed)),
       plannedSets: working,
       readiness: ctx.readiness ?? null,
       deload: ctx.deload,
@@ -85,6 +130,7 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
   }
 
   // Targets: warm-ups copy the previous session's warm-ups; working sets use the suggestion.
+  // Anything left empty falls back to the previous session when completed (see setDefaults).
   const prevWarm = prev?.sets.filter((s) => s.set_type === 'warmup') ?? [];
   let wi = 0;
   for (const s of sets) {
@@ -98,6 +144,7 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
     }
   }
 
+  const previous = previousSnapshot(prev);
   return {
     id: uuid(),
     exerciseId,
@@ -114,11 +161,39 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
     repMin,
     repMax,
     targetRir,
-    equipmentId: saved?.equipment_id ?? prev?.log.equipment_id ?? null,
+    equipmentId,
+    equipmentName: equipment?.name ?? null,
+    incrementKg,
     settings,
     notes: tpl?.notes ?? null,
     sets,
     suggestion,
+    previous,
+    // Logged per side last time → keep doing so.
+    splitSides: ex.unilateral && !!previous?.sets.some((s) => s.leftReps != null || s.rightReps != null),
+  };
+}
+
+/**
+ * Re-points an exercise at another machine (null = none, undefined = the one last used at the
+ * gym): previous numbers, progression, increment and saved setup follow the machine. Logged
+ * sets are kept; planned targets refresh.
+ */
+export function withEquipment(e: DraftExercise, equipmentId: string | null | undefined, ctx: BuildContext, before?: number): DraftExercise {
+  const b = buildDraftExercise(e.exerciseId, ctx, null, { equipmentId, before });
+  if (!b) return e;
+  const sets = e.sets.map((s) => (s.completed || s.setType === 'warmup' ? s : { ...s, targetWeightKg: b.suggestion?.weightKg ?? null, targetReps: b.suggestion?.targetReps ?? s.targetReps }));
+  return { ...e, equipmentId: b.equipmentId, equipmentName: b.equipmentName, incrementKg: b.incrementKg, settings: b.settings, previous: b.previous, suggestion: b.suggestion, sets };
+}
+
+/** Refreshes every exercise's previous-performance snapshot (older drafts, gym changes, edits). */
+export function withPrevious(d: WorkoutDraft, opts: { before?: number } = {}): WorkoutDraft {
+  return {
+    ...d,
+    exercises: d.exercises.map((e) => {
+      const equipment = usableEquipment(e.equipmentId, d.gymId);
+      return { ...e, equipmentName: equipment?.name ?? null, previous: previousSnapshot(previousPerformance(e.exerciseId, d.gymId, opts.before ?? d.startedAt, equipment?.id ?? null)) };
+    }),
   };
 }
 

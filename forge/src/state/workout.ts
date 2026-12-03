@@ -1,23 +1,27 @@
 /**
- * Active workout store. The draft is written to the kv table on every change, so a crash,
- * force-quit or phone restart never loses a workout in progress. Every mutation pushes the
- * previous draft onto an undo stack.
+ * Active workout store. The draft is written to the kv table on every change (and, on web,
+ * mirrored synchronously to localStorage), so a crash, force-quit, tab close or phone restart
+ * never loses a workout in progress. Every mutation pushes the previous draft onto an undo stack.
  */
 import { create } from 'zustand';
 
 import { recommendRest } from '@/core/training/rest';
 import type { SetType } from '@/core/types';
-import { emptyDraft, isMidSuperset, newSet, nextSupersetGroup, type DraftExercise, type DraftSet, type WorkoutDraft } from '@/core/workout';
-import { hasDb } from '@/db/driver';
-import { kvDelete, kvGet, kvSet } from '@/db/helpers';
+import { emptyDraft, hasSides, hasValues, isMidSuperset, newSet, nextSupersetGroup, setDefaults, setFamily, setOrdinal, sideSummary, type DraftExercise, type DraftSet, type WorkoutDraft } from '@/core/workout';
+import { db, hasDb } from '@/db/driver';
+import { kvDelete, kvSet, parseJson } from '@/db/helpers';
 import { replaceSession, saveWorkout, sessionToDraft, type SaveResult } from '@/db/repos/sessions';
 import { getActiveGoal, getPreferences } from '@/db/repos/settings';
-import { buildDraftExercise, currentBuildContext, draftFromTemplate } from '@/features/workout/build';
+import { buildDraftExercise, currentBuildContext, draftFromTemplate, withEquipment, withPrevious } from '@/features/workout/build';
 import { haptic } from '@/services/haptics';
+import { unlockRestAudio } from '@/services/restAlert';
 
+import { mirrorRead, mirrorWrite } from './mirror';
 import { useRestTimer } from './timer';
 
 const KEY = 'active_workout';
+const META_KEY = 'active_workout_meta';
+export const DRAFT_MIRROR_KEY = 'forge.active_workout.v1';
 const UNDO_LIMIT = 40;
 
 export interface ActiveMeta {
@@ -26,6 +30,17 @@ export interface ActiveMeta {
   /** Last action description for the undo toast. */
   lastAction: string | null;
 }
+
+/** What the web mirror holds: the draft (or null after finish/discard) and how it ended. */
+interface MirrorDoc {
+  draft: WorkoutDraft | null;
+  mode: ActiveMeta['mode'];
+  /** Set when the draft was cleared: which draft, and whether it was saved or thrown away. */
+  ended?: { id: string; how: 'finished' | 'discarded' } | null;
+}
+
+/** How to treat sets already logged when replacing an exercise. */
+export type ReplaceMode = 'keep' | 'move';
 
 interface WorkoutStore {
   draft: WorkoutDraft | null;
@@ -46,26 +61,68 @@ interface WorkoutStore {
   removeExercise: (exId: string) => void;
   moveExercise: (exId: string, dir: -1 | 1) => void;
   reorderExercises: (ids: string[]) => void;
-  replaceExercise: (exId: string, newExerciseId: string) => void;
+  /**
+   * Swap an exercise for another. With completed sets, `keep` leaves them on the original
+   * exercise and continues with the new one for the remaining sets; `move` re-labels them as
+   * the new exercise (the wrong exercise was picked).
+   */
+  replaceExercise: (exId: string, newExerciseId: string, mode?: ReplaceMode) => void;
   updateExercise: (exId: string, patch: Partial<Omit<DraftExercise, 'id' | 'sets'>>) => void;
+  /** Choose the machine/equipment used for an exercise (null = none): previous numbers and setup follow it. */
+  setEquipment: (exId: string, equipmentId: string | null) => void;
+  /** Log left and right separately for this exercise. */
+  setSplitSides: (exId: string, on: boolean) => void;
   linkSuperset: (exId: string) => void;
   unlinkSuperset: (exId: string) => void;
 
   addSet: (exId: string, setType?: SetType) => string | null;
   setExerciseSets: (exId: string, sets: DraftSet[], label: string) => void;
   removeSet: (exId: string, setId: string) => void;
+  /** Removes the last unticked set (logged sets are never removed this way). */
+  removeLastSet: (exId: string) => boolean;
   duplicateSet: (exId: string, setId: string) => void;
   updateSet: (exId: string, setId: string, patch: Partial<DraftSet>) => void;
+  /** Tick a set (filling empty fields from setDefaults and starting rest), or untick it (cancelling the rest it started). */
   completeSet: (exId: string, setId: string, opts?: { noTimer?: boolean }) => boolean;
+  /** Quick effort logging: reps in reserve, or failure (RIR 0 + failure set). */
+  setEffort: (exId: string, setId: string, effort: number | 'failure' | null) => void;
   completeAllFilled: () => number;
 
   finish: (opts?: { keepIncomplete?: boolean; endedAt?: number }) => SaveResult | null;
 }
 
-function persist(d: WorkoutDraft | null) {
-  if (!hasDb()) return;
-  if (d) kvSet(KEY, d);
-  else kvDelete(KEY);
+function persist(d: WorkoutDraft | null, mode: ActiveMeta['mode'], ended?: MirrorDoc['ended']) {
+  const at = Date.now();
+  if (hasDb()) {
+    if (d) kvSet(KEY, d);
+    else kvDelete(KEY);
+  }
+  mirrorWrite<MirrorDoc>(DRAFT_MIRROR_KEY, { draft: d, mode, ended: d ? null : (ended ?? null) }, at);
+}
+
+/**
+ * Picks the draft to restore at start-up from the database copy and the web mirror. The newer
+ * one wins, except that a database draft is never dropped because of a mirror "cleared" entry
+ * unless we know it was saved (its session exists) or deliberately discarded — losing a
+ * workout is worse than offering one back.
+ */
+export function chooseDraft(
+  fromDb: { savedAt: number; draft: WorkoutDraft | null; mode: ActiveMeta['mode'] } | null,
+  mirror: { savedAt: number; value: MirrorDoc } | null,
+  sessionExists: (id: string) => boolean,
+): { draft: WorkoutDraft | null; mode: ActiveMeta['mode']; source: 'db' | 'mirror' | 'none' } {
+  const dbDraft = fromDb?.draft ?? null;
+  const m = mirror?.value ?? null;
+  const mirrorNewer = !!mirror && (!fromDb || mirror.savedAt > fromDb.savedAt);
+  if (mirrorNewer && m?.draft) return { draft: m.draft, mode: m.mode ?? 'live', source: 'mirror' };
+  if (mirrorNewer && m && !m.draft && dbDraft) {
+    const same = m.ended?.id === dbDraft.id;
+    if (same && m.ended?.how === 'discarded') return { draft: null, mode: 'live', source: 'mirror' };
+    if (fromDb?.mode !== 'edit' && sessionExists(dbDraft.id)) return { draft: null, mode: 'live', source: 'mirror' };
+    if (fromDb?.mode === 'edit' && same) return { draft: null, mode: 'live', source: 'mirror' };
+  }
+  if (dbDraft && fromDb?.mode !== 'edit' && sessionExists(dbDraft.id)) return { draft: null, mode: 'live', source: 'db' };
+  return dbDraft ? { draft: dbDraft, mode: fromDb?.mode ?? 'live', source: 'db' } : { draft: null, mode: 'live', source: 'none' };
 }
 
 const mapEx = (d: WorkoutDraft, exId: string, fn: (e: DraftExercise) => DraftExercise): WorkoutDraft => ({ ...d, exercises: d.exercises.map((e) => (e.id === exId ? fn(e) : e)) });
@@ -82,6 +139,39 @@ function normaliseSupersets(d: WorkoutDraft): WorkoutDraft {
   return { ...d, exercises: ex };
 }
 
+/** Values a tick records: what was typed, else the defaults shown as placeholders. */
+export function filledSet(ex: DraftExercise, index: number): DraftSet {
+  const s = ex.sets[index];
+  const def = setDefaults(ex, index);
+  const out: DraftSet = {
+    ...s,
+    weightKg: s.weightKg ?? def.weightKg,
+    reps: s.reps ?? def.reps,
+    durationSec: s.durationSec ?? (ex.metric === 'duration' || ex.metric === 'weight_duration' || ex.metric === 'distance_duration' ? def.durationSec : null),
+    distanceM: s.distanceM ?? (ex.metric === 'distance_duration' || ex.metric === 'weight_distance' ? def.distanceM : null),
+  };
+  if (ex.splitSides && (ex.metric === 'weight_reps' || ex.metric === 'reps_only')) {
+    // One side typed → the other side did the same unless told otherwise.
+    const l = s.leftReps ?? s.rightReps ?? out.reps;
+    const r = s.rightReps ?? s.leftReps ?? out.reps;
+    out.leftReps = l;
+    out.rightReps = r;
+    out.reps = sideSummary(out)?.reps ?? out.reps;
+  }
+  return out;
+}
+
+/** Whether a set has what its metric needs to be ticked. */
+export function canComplete(ex: DraftExercise, s: DraftSet): boolean {
+  const needsWeight = ex.metric === 'weight_reps' || ex.metric === 'weight_duration' || ex.metric === 'weight_distance';
+  const needsReps = ex.metric === 'weight_reps' || ex.metric === 'reps_only';
+  const weightOptional = ex.loadType === 'bodyweight_added' || ex.loadType === 'none' || ex.loadType === 'assisted';
+  if (needsReps && s.reps == null && !hasSides(s)) return false;
+  if (needsWeight && s.weightKg == null && !weightOptional) return false;
+  if ((ex.metric === 'duration' || ex.metric === 'weight_duration' || ex.metric === 'distance_duration') && s.durationSec == null && s.distanceM == null) return false;
+  return true;
+}
+
 export const useWorkout = create<WorkoutStore>((set, get) => {
   /** Apply a mutation with undo + persistence. */
   const commit = (label: string, fn: (d: WorkoutDraft) => WorkoutDraft | null, key?: string) => {
@@ -95,13 +185,19 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
     // Typing into one field coalesces into a single undo step.
     const undoStack = key && top?.key === key && t - top.at < 4000 ? [...st.slice(0, -1), { ...top, at: t }] : [...st, { draft: cur, label, at: t, key }].slice(-UNDO_LIMIT);
     set({ draft: next, undoStack, meta: { ...get().meta, lastAction: label } });
-    persist(next);
+    persist(next, get().meta.mode);
   };
 
   const begin = (d: WorkoutDraft, mode: ActiveMeta['mode'] = 'live') => {
     set({ draft: d, undoStack: [], meta: { mode, lastAction: null } });
-    persist(d);
-    if (hasDb()) kvSet('active_workout_meta', { mode });
+    persist(d, mode);
+    if (hasDb()) kvSet(META_KEY, { mode });
+  };
+
+  /** Cancels the rest timer if it was started by one of these sets (after untick / undo). */
+  const cancelTimerFor = (setIds: Set<string>) => {
+    const t = useRestTimer.getState().timer;
+    if (t?.setId && setIds.has(t.setId)) useRestTimer.getState().skip();
   };
 
   return {
@@ -110,9 +206,22 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
     undoStack: [],
 
     hydrate: () => {
-      const d = kvGet<WorkoutDraft | null>(KEY, null);
-      const m = kvGet<{ mode: ActiveMeta['mode'] }>('active_workout_meta', { mode: 'live' });
-      set({ draft: d, meta: { mode: m.mode, lastAction: null }, undoStack: [] });
+      const row = hasDb() ? db().get<{ value: string; updated_at: number }>('SELECT value, updated_at FROM kv WHERE key = ?', [KEY]) : undefined;
+      const metaRow = hasDb() ? db().get<{ value: string }>('SELECT value FROM kv WHERE key = ?', [META_KEY]) : undefined;
+      const dbMode = parseJson<{ mode: ActiveMeta['mode'] }>(metaRow?.value, { mode: 'live' }).mode;
+      const fromDb = row ? { savedAt: row.updated_at, draft: parseJson<WorkoutDraft | null>(row.value, null), mode: dbMode } : null;
+      const mirror = mirrorRead<MirrorDoc>(DRAFT_MIRROR_KEY);
+      const exists = (id: string) => (hasDb() ? !!db().get('SELECT id FROM workout_sessions WHERE id = ? AND deleted_at IS NULL', [id]) : false);
+      const pick = chooseDraft(fromDb, mirror, exists);
+      let d = pick.draft;
+      // Drafts saved by older versions have no previous-performance snapshot.
+      if (d && hasDb() && d.exercises.some((e) => e.previous === undefined)) d = withPrevious(d);
+      set({ draft: d, meta: { mode: pick.mode, lastAction: null }, undoStack: [] });
+      // Bring both copies in line with what was restored.
+      if (pick.source === 'mirror' || d !== pick.draft || (pick.source === 'db' && !d && row)) {
+        persist(d, pick.mode, mirror?.value.ended);
+        if (hasDb()) kvSet(META_KEY, { mode: pick.mode });
+      } else if (d) mirrorWrite<MirrorDoc>(DRAFT_MIRROR_KEY, { draft: d, mode: pick.mode }, row?.updated_at ?? Date.now());
     },
 
     startEmpty: (name) => {
@@ -141,7 +250,12 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
       d.exercises = src.exercises.map((e) => {
         const b = buildDraftExercise(e.exerciseId, ctx);
         if (!b) return e;
-        return { ...b, supersetGroup: e.supersetGroup, sets: e.sets.map((s, i) => ({ ...newSet({ setType: s.setType, side: s.side }), targetWeightKg: b.sets[i]?.targetWeightKg ?? s.weightKg, targetReps: b.sets[i]?.targetReps ?? s.reps })) };
+        return {
+          ...b,
+          supersetGroup: e.supersetGroup,
+          splitSides: b.splitSides || e.splitSides,
+          sets: e.sets.map((s, i) => ({ ...newSet({ setType: s.setType, side: s.side }), targetWeightKg: b.sets[i]?.targetWeightKg ?? s.weightKg, targetReps: b.sets[i]?.targetReps ?? s.reps })),
+        };
       });
       begin(d);
       return true;
@@ -150,15 +264,16 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
     startEdit: (sessionId) => {
       const d = sessionToDraft(sessionId, 'edit');
       if (!d) return false;
-      begin(d, 'edit');
+      begin(withPrevious(d, { before: d.startedAt }), 'edit');
       return true;
     },
 
     startDraft: (d, mode = 'live') => begin(d, mode),
 
     discard: () => {
+      const id = get().draft?.id;
       set({ draft: null, undoStack: [], meta: { mode: 'live', lastAction: null } });
-      persist(null);
+      persist(null, 'live', id ? { id, how: 'discarded' } : null);
       useRestTimer.getState().skip();
     },
 
@@ -166,16 +281,39 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
       const st = get().undoStack;
       const last = st[st.length - 1];
       if (!last) return null;
+      const cur = get().draft;
       set({ draft: last.draft, undoStack: st.slice(0, -1) });
-      persist(last.draft);
+      persist(last.draft, get().meta.mode);
+      // Undoing a completion also stops the rest it started.
+      if (cur) {
+        const undone = new Set<string>();
+        const was = new Map(last.draft.exercises.flatMap((e) => e.sets.map((s) => [s.id, s.completed] as const)));
+        for (const e of cur.exercises) for (const s of e.sets) if (s.completed && !was.get(s.id)) undone.add(s.id);
+        cancelTimerFor(undone);
+      }
       haptic('light');
       return last.label;
     },
 
-    update: (patch) => commit('Edit workout', (d) => ({ ...d, ...patch }), `workout:${Object.keys(patch).sort().join(',')}`),
+    update: (patch) => {
+      const gymChanged = patch.gymId !== undefined && patch.gymId !== get().draft?.gymId;
+      commit(
+        'Edit workout',
+        (d) => {
+          let next = { ...d, ...patch };
+          if (gymChanged && hasDb()) {
+            // Machines and previous numbers are per gym: re-pick them for exercises not started yet.
+            const ctx = { ...currentBuildContext(), gymId: next.gymId };
+            next = withPrevious({ ...next, exercises: next.exercises.map((e) => (e.sets.some((s) => s.completed) ? e : withEquipment(e, undefined, ctx))) });
+          }
+          return next;
+        },
+        gymChanged ? undefined : `workout:${Object.keys(patch).sort().join(',')}`,
+      );
+    },
 
     addExercises: (ids, opts = {}) => {
-      const ctx = currentBuildContext();
+      const ctx = currentBuildContext({ gymId: get().draft?.gymId ?? currentBuildContext().gymId });
       const built = ids.map((id) => buildDraftExercise(id, ctx)).filter((e): e is DraftExercise => !!e);
       if (!built.length) return [];
       commit(built.length > 1 ? `Add ${built.length} exercises` : `Add ${built[0].name}`, (d) => {
@@ -209,20 +347,60 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
         return normaliseSupersets({ ...d, exercises: ex });
       }),
 
-    replaceExercise: (exId, newExerciseId) => {
-      const b = buildDraftExercise(newExerciseId, currentBuildContext());
+    replaceExercise: (exId, newExerciseId, mode = 'keep') => {
+      const d0 = get().draft;
+      const ctx = currentBuildContext({ gymId: d0?.gymId ?? null });
+      const b = buildDraftExercise(newExerciseId, ctx);
       if (!b) return;
-      commit(`Replace with ${b.name}`, (d) =>
-        mapEx(d, exId, (old) => {
-          // Keep logged sets' structure; completed sets of the old exercise are kept only if
-          // nothing was completed (replacing mid-way discards nothing silently: the UI warns).
-          const sets = old.sets.map((s, i) => newSet({ setType: s.setType, targetReps: b.sets[i]?.targetReps ?? null, targetWeightKg: b.sets[i]?.targetWeightKg ?? null }));
-          return { ...b, id: old.id, supersetGroup: old.supersetGroup, sets: sets.length ? sets : b.sets };
-        }),
-      );
+      commit(`Replace with ${b.name}`, (d) => {
+        const i = d.exercises.findIndex((e) => e.id === exId);
+        const old = d.exercises[i];
+        if (!old) return null;
+        const done = old.sets.filter((s) => s.completed);
+        // Planned structure for the new exercise: the old one's unticked sets (types kept),
+        // targets from the new exercise's own history/progression.
+        const plan = (sets: DraftSet[]) => {
+          const out = sets.map((s, k) => newSet({ setType: s.setType, side: s.side, targetReps: b.sets[k]?.targetReps ?? null, targetWeightKg: b.sets[k]?.targetWeightKg ?? null }));
+          return out.length ? out : b.sets;
+        };
+        if (!done.length) {
+          const exercises = [...d.exercises];
+          exercises[i] = { ...b, id: old.id, supersetGroup: old.supersetGroup, sets: plan(old.sets) };
+          return { ...d, exercises, focusExerciseId: old.id };
+        }
+        if (mode === 'move') {
+          // Same sets, other exercise: logged values move over as they are.
+          const exercises = [...d.exercises];
+          exercises[i] = { ...b, id: old.id, supersetGroup: old.supersetGroup, loadType: old.loadType, sets: old.sets };
+          return { ...d, exercises, focusExerciseId: old.id };
+        }
+        // keep: the original keeps what was done; the replacement takes the remaining sets.
+        const rest = old.sets.filter((s) => !s.completed);
+        const kept: DraftExercise = { ...old, sets: done };
+        const fresh: DraftExercise = { ...b, supersetGroup: old.supersetGroup, sets: plan(rest.length ? rest : [newSet()]) };
+        const exercises = [...d.exercises];
+        exercises.splice(i, 1, kept, fresh);
+        return normaliseSupersets({ ...d, exercises, focusExerciseId: fresh.id });
+      });
     },
 
     updateExercise: (exId, patch) => commit('Edit exercise', (d) => mapEx(d, exId, (e) => ({ ...e, ...patch })), `${exId}:${Object.keys(patch).sort().join(',')}`),
+
+    setEquipment: (exId, equipmentId) =>
+      commit(equipmentId ? 'Choose machine' : 'Clear machine', (d) => {
+        const ctx = { ...currentBuildContext(), gymId: d.gymId };
+        return mapEx(d, exId, (e) => withEquipment(e, equipmentId, ctx, get().meta.mode === 'edit' ? d.startedAt : undefined));
+      }),
+
+    setSplitSides: (exId, on) =>
+      commit(on ? 'Log sides separately' : 'Log sides together', (d) =>
+        mapEx(d, exId, (e) => ({
+          ...e,
+          splitSides: on,
+          // Turning it off folds unticked per-side entries back into one number.
+          sets: on ? e.sets : e.sets.map((s) => (s.completed || !hasSides(s) ? s : { ...s, reps: sideSummary(s)?.reps ?? s.reps, leftReps: null, rightReps: null, leftWeightKg: null, rightWeightKg: null })),
+        })),
+      ),
 
     linkSuperset: (exId) =>
       commit('Superset', (d) => {
@@ -240,7 +418,7 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
       let id: string | null = null;
       commit('Add set', (d) =>
         mapEx(d, exId, (e) => {
-          const same = [...e.sets].reverse().find((s) => s.setType === setType) ?? e.sets[e.sets.length - 1];
+          const same = [...e.sets].reverse().find((s) => s.setType === setType) ?? (setFamily(setType) === 'work' ? [...e.sets].reverse().find((s) => setFamily(s.setType) === 'work') : undefined);
           const s = newSet({
             setType,
             side: same?.side ?? 'both',
@@ -263,7 +441,18 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
 
     setExerciseSets: (exId, sets, label) => commit(label, (d) => mapEx(d, exId, (e) => ({ ...e, sets }))),
 
-    removeSet: (exId, setId) => commit('Delete set', (d) => mapEx(d, exId, (e) => ({ ...e, sets: e.sets.filter((s) => s.id !== setId) }))),
+    removeSet: (exId, setId) => {
+      cancelTimerFor(new Set([setId]));
+      commit('Delete set', (d) => mapEx(d, exId, (e) => ({ ...e, sets: e.sets.filter((s) => s.id !== setId) })));
+    },
+
+    removeLastSet: (exId) => {
+      const e = get().draft?.exercises.find((x) => x.id === exId);
+      const last = e ? [...e.sets].reverse().find((s) => !s.completed) : undefined;
+      if (!e || !last) return false;
+      commit('Remove set', (d) => mapEx(d, exId, (x) => ({ ...x, sets: x.sets.filter((s) => s.id !== last.id) })));
+      return true;
+    },
 
     duplicateSet: (exId, setId) =>
       commit('Duplicate set', (d) =>
@@ -277,38 +466,43 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
         }),
       ),
 
-    updateSet: (exId, setId, patch) =>
-      commit(
-        'Edit set',
-        (d) => mapEx(d, exId, (e) => ({ ...e, sets: e.sets.map((s) => (s.id === setId ? { ...s, ...patch } : s)) })),
-        `${setId}:${Object.keys(patch).sort().join(',')}`,
-      ),
+    updateSet: (exId, setId, patch) => commit('Edit set', (d) => mapEx(d, exId, (e) => ({ ...e, sets: e.sets.map((s) => (s.id === setId ? { ...s, ...patch } : s)) })), `${setId}:${Object.keys(patch).sort().join(',')}`),
 
     completeSet: (exId, setId, opts = {}) => {
       const d = get().draft;
       if (!d) return false;
       const exIndex = d.exercises.findIndex((e) => e.id === exId);
       const ex = d.exercises[exIndex];
-      const s = ex?.sets.find((x) => x.id === setId);
+      const setIndex = ex?.sets.findIndex((x) => x.id === setId) ?? -1;
+      const s = ex?.sets[setIndex];
       if (!ex || !s) return false;
 
       if (s.completed) {
-        commit('Uncheck set', (dd) => mapEx(dd, exId, (e) => ({ ...e, sets: e.sets.map((x) => (x.id === setId ? { ...x, completed: false, completedAt: null } : x)) })));
+        // One-tap undo of an accidental tick: untick, forget the rest it recorded on the
+        // previous set, and stop the rest timer it started.
+        const at = s.completedAt;
+        commit('Uncheck set', (dd) => {
+          let next = mapEx(dd, exId, (e) => ({ ...e, sets: e.sets.map((x) => (x.id === setId ? { ...x, completed: false, completedAt: null } : x)) }));
+          if (at) {
+            let prev: { exId: string; set: DraftSet } | null = null;
+            for (const e of next.exercises) for (const x of e.sets) if (x.completed && x.completedAt && x.completedAt < at && (!prev || x.completedAt > prev.set.completedAt!)) prev = { exId: e.id, set: x };
+            if (prev && prev.set.restSec === Math.round((at - prev.set.completedAt!) / 1000))
+              next = mapEx(next, prev.exId, (e) => ({ ...e, sets: e.sets.map((x) => (x.id === prev!.set.id ? { ...x, restSec: null } : x)) }));
+          }
+          return next;
+        });
+        cancelTimerFor(new Set([setId]));
+        haptic('light');
         return false;
       }
 
-      // Fill empty inputs from targets (what the placeholder showed).
-      const filled: DraftSet = {
-        ...s,
-        weightKg: s.weightKg ?? s.targetWeightKg,
-        reps: s.reps ?? s.targetReps,
-      };
-      const needsWeight = ex.metric === 'weight_reps' || ex.metric === 'weight_duration' || ex.metric === 'weight_distance';
-      const needsReps = ex.metric === 'weight_reps' || ex.metric === 'reps_only';
-      if ((needsReps && filled.reps == null) || (needsWeight && filled.weightKg == null && ex.loadType !== 'bodyweight_added' && ex.loadType !== 'none') || (ex.metric === 'duration' && filled.durationSec == null)) {
+      // Fill empty inputs from what the placeholders showed (target → today → previous).
+      const filled = filledSet(ex, setIndex);
+      if (!canComplete(ex, filled)) {
         haptic('warning');
         return false;
       }
+      unlockRestAudio(); // Tap = user gesture: lets the end-of-rest beep play on mobile browsers.
       const t = Date.now();
       // Record rest taken after the previously completed set (any exercise).
       let prevDone: { exId: string; setId: string; at: number } | null = null;
@@ -327,25 +521,32 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
       if (!opts.noTimer && hasDb()) {
         const prefs = getPreferences();
         if (prefs.auto_rest_timer) {
-          const rec = recommendRest({
-            setType: filled.setType,
-            mechanic: ex.mechanic,
-            repMax: ex.repMax,
-            category: ex.category,
-            rir: filled.rir,
-            rpe: filled.rpe,
-            goal: getActiveGoal()?.type ?? null,
-            customSec: filled.setType === 'warmup' ? ex.warmupRestSec : ex.customRest ? ex.restSec : null,
-            defaultSec: prefs.default_rest_sec,
-            warmupSec: ex.warmupRestSec ?? prefs.warmup_rest_sec,
-            midSuperset: isMidSuperset(d, exIndex),
-            strategy: prefs.rest_strategy,
-          });
+          const rec = restFor(ex, filled, isMidSuperset(d, exIndex));
           const nextUp = nextSetLabel(get().draft!, exId, setId);
           useRestTimer.getState().start(rec.seconds, { label: ex.name, exerciseLogId: exId, setId, reason: nextUp ?? rec.reason });
         }
       }
       return true;
+    },
+
+    setEffort: (exId, setId, effort) => {
+      const d = get().draft;
+      const ex = d?.exercises.find((e) => e.id === exId);
+      const s = ex?.sets.find((x) => x.id === setId);
+      if (!d || !ex || !s) return;
+      const failure = effort === 'failure';
+      const rir = failure ? 0 : effort;
+      const setType: SetType = failure ? (s.setType === 'warmup' ? s.setType : 'failure') : s.setType === 'failure' ? 'normal' : s.setType;
+      commit('Log effort', (dd) => mapEx(dd, exId, (e) => ({ ...e, sets: e.sets.map((x) => (x.id === setId ? { ...x, rir, rpe: null, setType } : x)) })));
+      haptic('selection');
+      // A harder set than planned earns a little more rest (smart rest only).
+      const timer = useRestTimer.getState().timer;
+      if (s.completed && timer?.setId === setId && timer.pausedRemainingMs == null && Date.now() < timer.endsAt && hasDb() && getPreferences().rest_strategy === 'smart') {
+        const exIndex = d.exercises.findIndex((e) => e.id === exId);
+        const before = restFor(ex, s, isMidSuperset(d, exIndex)).seconds;
+        const after = restFor(ex, { ...s, rir, rpe: null, setType }, isMidSuperset(d, exIndex)).seconds;
+        if (after !== before) useRestTimer.getState().adjust(after - before);
+      }
     },
 
     completeAllFilled: () => {
@@ -354,10 +555,10 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
         ...d,
         exercises: d.exercises.map((e) => ({
           ...e,
-          sets: e.sets.map((s) => {
-            if (s.completed || (s.reps == null && s.weightKg == null && s.durationSec == null)) return s;
+          sets: e.sets.map((s, i) => {
+            if (s.completed || !hasValues(s)) return s;
             n++;
-            return { ...s, completed: true, completedAt: Date.now() };
+            return { ...filledSet(e, i), completed: true, completedAt: Date.now() };
           }),
         })),
       }));
@@ -377,12 +578,30 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
       }
       const res = get().meta.mode === 'edit' ? replaceSession(doc, endedAt) : saveWorkout(doc, { endedAt, keepIncomplete: opts.keepIncomplete });
       set({ draft: null, undoStack: [], meta: { mode: 'live', lastAction: null } });
-      persist(null);
+      persist(null, 'live', { id: d.id, how: 'finished' });
       useRestTimer.getState().skip();
       return res;
     },
   };
 });
+
+function restFor(ex: DraftExercise, s: DraftSet, midSuperset: boolean) {
+  const prefs = getPreferences();
+  return recommendRest({
+    setType: s.setType,
+    mechanic: ex.mechanic,
+    repMax: ex.repMax,
+    category: ex.category,
+    rir: s.rir,
+    rpe: s.rpe,
+    goal: getActiveGoal()?.type ?? null,
+    customSec: s.setType === 'warmup' ? ex.warmupRestSec : ex.customRest ? ex.restSec : null,
+    defaultSec: prefs.default_rest_sec,
+    warmupSec: ex.warmupRestSec ?? prefs.warmup_rest_sec,
+    midSuperset,
+    strategy: prefs.rest_strategy,
+  });
+}
 
 /** "Next: Incline Press · Set 3" for the rest timer subtitle. */
 function nextSetLabel(d: WorkoutDraft, exId: string, setId: string): string | null {
@@ -393,7 +612,10 @@ function nextSetLabel(d: WorkoutDraft, exId: string, setId: string): string | nu
   const order: DraftExercise[] = group != null ? [...d.exercises.slice(i + 1).filter((e) => e.supersetGroup === group), ...d.exercises.filter((e) => e.supersetGroup === group)] : [ex, ...d.exercises.slice(i + 1)];
   for (const e of order) {
     const k = e.sets.findIndex((s) => !s.completed && s.id !== setId);
-    if (k >= 0) return `Next: ${e.name} · Set ${k + 1}`;
+    if (k >= 0) {
+      const o = setOrdinal(e, k);
+      return `Next: ${e.name} · ${o.warmup ? 'Warm-up' : 'Set'} ${o.n}`;
+    }
   }
   return null;
 }
