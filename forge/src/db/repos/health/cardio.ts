@@ -1,6 +1,7 @@
 /** Cardio sessions (manual + imported). Calories are estimates unless provided. */
 import { cardioKcalEstimate, speedKmh } from '@/core/health/cardio';
 import { dedupeIntervals } from '@/core/health/dedupe';
+import { isDeviceSource } from '@/core/health/source';
 import { dayKey, type DayKey } from '@/core/dates';
 
 import { db } from '../../driver';
@@ -86,14 +87,17 @@ function row(i: CardioInput) {
   };
 }
 
-/** Creates (no id) or updates a manual session. Imported sessions only accept RPE/notes edits. */
-export function saveCardio(i: CardioInput, id?: string): string {
+/**
+ * Creates (no id) or updates a session. Sessions imported from a device only accept RPE/notes
+ * edits; manual, assistant and file entries are fully editable (their source is kept).
+ */
+export function saveCardio(i: CardioInput, id?: string, opts: { source?: 'manual' | 'assistant' } = {}): string {
   const err = validateCardio(i);
   if (err) throw new Error(err);
-  if (!id) return insert('cardio_sessions', { ...row(i), source: 'manual' });
+  if (!id) return insert('cardio_sessions', { ...row(i), source: opts.source ?? 'manual' });
   const cur = getCardio(id);
   if (!cur) throw new Error('Session not found.');
-  if (cur.source !== 'manual') update('cardio_sessions', id, { rpe: i.rpe ?? null, notes: i.notes?.trim() || null });
+  if (isDeviceSource(cur.source)) update('cardio_sessions', id, { rpe: i.rpe ?? null, notes: i.notes?.trim() || null });
   else update('cardio_sessions', id, row(i));
   return id;
 }

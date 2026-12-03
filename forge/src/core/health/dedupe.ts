@@ -4,8 +4,13 @@
  *    value for that metric and day. Never sum across sources.
  *  - Interval samples (workouts, sleep): drop a sample if it overlaps ≥ 50 % with a sample from a
  *    higher-priority source.
+ * Ranking (see ./source): assistant entries rank with manual ones; sources missing from the
+ * user's list are appended in the default order, so a file import never outranks a device unless
+ * the user moves it up.
  */
-export type HealthSource = 'manual' | 'apple_health' | 'health_connect' | string;
+import { sourceRank } from './source';
+
+export type HealthSource = 'manual' | 'assistant' | 'file' | 'apple_health' | 'health_connect' | string;
 
 export interface DailyRow {
   date: string;
@@ -14,10 +19,7 @@ export interface DailyRow {
 }
 
 export function pickDaily<T extends DailyRow>(rows: T[], metric: keyof T & string, priority: HealthSource[]): Map<string, { value: number; source: HealthSource }> {
-  const rank = (s: HealthSource) => {
-    const i = priority.indexOf(s);
-    return i === -1 ? priority.length : i;
-  };
+  const rank = (s: HealthSource) => sourceRank(s, priority);
   const out = new Map<string, { value: number; source: HealthSource }>();
   for (const r of rows) {
     const v = r[metric];
@@ -42,10 +44,7 @@ export function overlapFraction(a: IntervalSample, b: IntervalSample): number {
 }
 
 export function dedupeIntervals<T extends IntervalSample>(samples: T[], priority: HealthSource[], threshold = 0.5): T[] {
-  const rank = (s: HealthSource) => {
-    const i = priority.indexOf(s);
-    return i === -1 ? priority.length : i;
-  };
+  const rank = (s: HealthSource) => sourceRank(s, priority);
   const sorted = [...samples].sort((a, b) => rank(a.source) - rank(b.source) || a.start - b.start);
   const kept: T[] = [];
   for (const s of sorted) {

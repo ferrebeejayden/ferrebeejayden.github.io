@@ -57,6 +57,24 @@ export function adherence(s: Schedule, values: Map<DayKey, number>, from: DayKey
   return { done, scheduled, pct: scheduled ? done / scheduled : null };
 }
 
+/**
+ * Dose-level adherence for schedules with several doses a day: doses taken (capped at the
+ * target per day) ÷ doses due, over scheduled days in [from, to]. Today only counts the doses
+ * already taken, so an open day never lowers the figure. Extra doses never push it above 100%.
+ */
+export function doseAdherence(s: Schedule, values: Map<DayKey, number>, from: DayKey, to: DayKey, today: DayKey): { taken: number; due: number; pct: number | null } {
+  const target = Math.max(1, s.target);
+  let taken = 0;
+  let due = 0;
+  for (let d = from; d <= to && d <= today; d = addDays(d, 1)) {
+    if (!isScheduled(s, d)) continue;
+    const v = Math.min(target, values.get(d) ?? 0);
+    taken += v;
+    due += d === today ? v : target;
+  }
+  return { taken, due, pct: due ? taken / due : null };
+}
+
 /** "Every day", "Weekdays", "Mon, Wed, Fri". */
 export function scheduleLabel(days: number[], short: readonly string[]): string {
   const d = [...new Set(days)].sort();

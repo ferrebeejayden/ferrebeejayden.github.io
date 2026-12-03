@@ -8,7 +8,7 @@
  *    a manual entry are skipped, and overlapping sleep/cardio is resolved by source priority when read.
  * Nothing here talks to a network; data stays on the device.
  */
-import { sleepDateFor } from '@/core/health/sleep';
+import { looksLikeNap, sleepDateFor } from '@/core/health/sleep';
 import { speedKmh } from '@/core/health/cardio';
 import { addDays, dayKey, startOfDayMs, type DayKey } from '@/core/dates';
 import { batch, emit } from '@/db/bus';
@@ -70,10 +70,13 @@ function tally(c: SyncCounts, o: ImportOutcome | UpsertOutcome | 'skipped') {
   else c.skipped++;
 }
 
-/** A weigh-in / body-fat reading that matches a manual entry within 10 minutes is an echo. */
+/**
+ * A weigh-in / body-fat reading that matches one entered in Forge (by hand, with the assistant or
+ * from a file) within 10 minutes is an echo of it, not a new reading.
+ */
 function echoesManual(kind: 'weight' | 'body_fat', at: number, value: number): boolean {
   const tol = kind === 'weight' ? 0.05 : 0.2;
-  return !!db().get(`SELECT 1 FROM body_measurements WHERE ${ALIVE} AND source = 'manual' AND kind = ? AND ABS(measured_at - ?) <= 600000 AND ABS(value - ?) <= ? LIMIT 1`, [kind, at, value, tol]);
+  return !!db().get(`SELECT 1 FROM body_measurements WHERE ${ALIVE} AND source IN ('manual', 'assistant', 'file') AND kind = ? AND ABS(measured_at - ?) <= 600000 AND ABS(value - ?) <= ? LIMIT 1`, [kind, at, value, tol]);
 }
 
 function alreadyImported(source: string, sourceId: string): boolean {
@@ -154,6 +157,7 @@ async function run(p: HealthProvider, opts: { days?: number; nowMs?: number; sco
             rem_min: s.remMin ?? null,
             light_min: s.lightMin ?? null,
             awake_min: s.awakeMin ?? null,
+            is_nap: looksLikeNap(s.start, s.end) ? 1 : 0,
           }),
         );
       }

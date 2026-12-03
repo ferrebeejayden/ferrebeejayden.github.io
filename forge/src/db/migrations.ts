@@ -780,11 +780,30 @@ export interface Migration {
   up: (db: Db) => void;
 }
 
+/**
+ * v7 (health): every hydration entry records where it came from (manual, assistant, file…), like
+ * the other health tables, and sleep records can be marked as naps so they don't count as a
+ * night. Weigh-ins the assistant logged before this version were stored as "manual" with a
+ * fixed note; they are relabelled so their source shows correctly. Additive only.
+ */
+const V7_HEALTH = `
+ALTER TABLE hydration_logs ADD COLUMN source TEXT NOT NULL DEFAULT 'manual';
+ALTER TABLE hydration_logs ADD COLUMN source_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_hydration_source ON hydration_logs(source, source_id);
+ALTER TABLE sleep_records ADD COLUMN is_nap INTEGER NOT NULL DEFAULT 0;
+UPDATE body_measurements SET source = 'assistant' WHERE source = 'manual' AND notes = 'Logged via assistant';
+`;
+
 export const MIGRATIONS: Migration[] = [
   {
     version: 1,
     name: 'initial schema',
     up: (db) => db.exec(V1),
+  },
+  {
+    version: 7,
+    name: 'health: hydration source, naps',
+    up: (db) => db.exec(V7_HEALTH),
   },
 ];
 

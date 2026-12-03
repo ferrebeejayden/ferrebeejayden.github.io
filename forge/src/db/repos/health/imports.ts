@@ -32,6 +32,5 @@ export function removeImported(table: ImportTable, source: string, sourceIds: st
   return n;
 }
 
-/** Source label for display. */
-export const SOURCE_LABELS: Record<string, string> = { manual: 'Manual', apple_health: 'Apple Health', health_connect: 'Health Connect', app: 'Forge' };
-export const sourceLabel = (s: string) => SOURCE_LABELS[s] ?? s;
+/** Source labels for display (manual, assistant, file, Apple Health, Health Connect). */
+export { isDeviceSource, normalizePriority, SOURCE_LABELS, sourceDescription, sourceLabel, sourcesSummary } from '@/core/health/source';

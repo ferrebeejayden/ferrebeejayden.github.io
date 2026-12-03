@@ -42,8 +42,29 @@ export interface SleepNight {
   date: DayKey;
   bedAt: number | null;
   wakeAt: number | null;
+  /** Main (non-nap) sleep filed under this wake date. */
   durationMin: number;
   quality?: number | null;
+  /** Naps on this date (not included in durationMin). */
+  napMin?: number;
+  naps?: number;
+  /** Sources of the records that make up the night (e.g. ['manual']). */
+  sources?: string[];
+}
+
+/** Longest a nap can be before it is treated as main sleep. */
+export const MAX_NAP_MIN = 4 * 60;
+
+/**
+ * Heuristic for imported sessions, which carry no "nap" flag: shorter than 4 hours, starting
+ * between 09:00 and 19:00 local time and over by 21:00. Manual entries use the user's choice.
+ */
+export function looksLikeNap(start: number, end: number): boolean {
+  const dur = (end - start) / MIN;
+  if (!(dur > 0) || dur >= MAX_NAP_MIN) return false;
+  const s = minutesOfDay(start);
+  const sameDay = dayKey(start) === dayKey(end);
+  return sameDay && s >= 9 * 60 && s < 19 * 60 && minutesOfDay(end) <= 21 * 60;
 }
 
 export interface SleepStats {
