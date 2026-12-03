@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { ScrollView } from 'react-native';
 
-import { formatGrams, formatKcal, gramsFor, quantityLabel, scaleNutrients, unitOptions, type Serving } from '@/core/nutrition/servings';
+import { formatGrams, formatKcal, gramsFor, isBasicUnit, quantityLabel, scaleNutrients, unitOptions, type Serving } from '@/core/nutrition/servings';
 import type { Nutrients } from '@/core/types';
 import { trimNumber } from '@/core/units';
 import { NumberField, Sheet } from '@/ui/inputs';
@@ -18,7 +18,27 @@ export interface AmountValue {
   grams: number;
 }
 
-export function AmountSheet({ visible, title, servings, per100, initial, onSave, onRemove, onClose, liquid }: { visible: boolean; title: string; servings: readonly Serving[]; per100: Nutrients; initial: { quantity: number; unit: string }; onSave: (v: AmountValue) => void; onRemove?: () => void; onClose: () => void; liquid?: boolean }) {
+export function AmountSheet({
+  visible,
+  title,
+  servings,
+  per100,
+  initial,
+  onSave,
+  onRemove,
+  onClose,
+  liquid,
+}: {
+  visible: boolean;
+  title: string;
+  servings: readonly Serving[];
+  per100: Nutrients;
+  initial: { quantity: number; unit: string };
+  onSave: (v: AmountValue) => void;
+  onRemove?: () => void;
+  onClose: () => void;
+  liquid?: boolean;
+}) {
   return (
     <Sheet visible={visible} onClose={onClose} title={title}>
       {visible && <AmountEditor servings={servings} per100={per100} initial={initial} onSave={onSave} onRemove={onRemove} liquid={liquid} />}
@@ -26,7 +46,21 @@ export function AmountSheet({ visible, title, servings, per100, initial, onSave,
   );
 }
 
-function AmountEditor({ servings, per100, initial, onSave, onRemove, liquid }: { servings: readonly Serving[]; per100: Nutrients; initial: { quantity: number; unit: string }; onSave: (v: AmountValue) => void; onRemove?: () => void; liquid?: boolean }) {
+function AmountEditor({
+  servings,
+  per100,
+  initial,
+  onSave,
+  onRemove,
+  liquid,
+}: {
+  servings: readonly Serving[];
+  per100: Nutrients;
+  initial: { quantity: number; unit: string };
+  onSave: (v: AmountValue) => void;
+  onRemove?: () => void;
+  liquid?: boolean;
+}) {
   const options = unitOptions(servings, { liquid });
   const [quantity, setQuantity] = useState<number | null>(initial.quantity);
   const [unit, setUnit] = useState(options.some((o) => o.unit === initial.unit) ? initial.unit : 'g');
@@ -37,19 +71,21 @@ function AmountEditor({ servings, per100, initial, onSave, onRemove, liquid }: {
 
   return (
     <Stack gap={space.md}>
-      <NumberField label="Amount" value={quantity} onChangeValue={setQuantity} decimals={2} autoFocus selectTextOnFocus suffix={opt.unit === 'g' || opt.unit === 'ml' || opt.unit === 'oz' ? opt.unit : undefined} />
+      <NumberField label="Amount" value={quantity} onChangeValue={setQuantity} decimals={2} autoFocus selectTextOnFocus suffix={isBasicUnit(opt.unit) ? opt.unit : undefined} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }} keyboardShouldPersistTaps="handled">
         {options.map((o) => (
           <Chip
             key={o.unit}
-            label={o.unit === 'g' || o.unit === 'oz' || o.unit === 'ml' ? o.label : `${o.label} · ${trimNumber(o.grams, 0)} g`}
+            label={isBasicUnit(o.unit) ? o.label : `${o.label} · ${trimNumber(o.grams, o.grams < 10 ? 1 : 0)} g`}
             selected={o.unit === opt.unit}
             accessibilityLabel={`Unit ${o.label}`}
             onPress={() => {
               if (o.unit === opt.unit) return;
               if (grams > 0) {
                 const next = grams / o.grams;
-                setQuantity(o.unit === 'g' || o.unit === 'ml' ? Math.max(1, Math.round(next)) : Math.max(0.25, Math.round(next * 4) / 4));
+                setQuantity(
+                  o.unit === 'g' || o.unit === 'ml' ? Math.max(1, Math.round(next)) : o.unit === 'oz' || o.unit === 'fl oz' ? Math.max(0.1, Math.round(next * 10) / 10) : Math.max(0.25, Math.round(next * 4) / 4),
+                );
               }
               setUnit(o.unit);
             }}

@@ -3,7 +3,7 @@
  * grocery list generated from a plan (plus manual items).
  */
 import { addDays, type DayKey } from '@/core/dates';
-import { checkableDiets, dietConflicts, dishConflicts } from '@/core/nutrition/diet';
+import { checkableDiets, dietConflicts, dishFindings, foodFindings as findingsOf, groupsFromTags, type DietFinding, type DietPrefs } from '@/core/nutrition/diet';
 import { aggregateGrocery, groceryQuantityLabel, grocerySection, planGroceryLines, type FoodLike, type RecipeLike } from '@/core/nutrition/grocery';
 import { describeGrams, multiplyNutrients, quantityLabel, scaleNutrients, sumNutrients } from '@/core/nutrition/servings';
 import { EMPTY_NUTRIENTS, type Nutrients } from '@/core/types';
@@ -371,23 +371,39 @@ export function clearGrocery(): void {
 
 // ───────────────────────── Dietary fit ─────────────────────────
 
-/** Diets from the user's profile that a food likely breaks (heuristic; the UI says to check labels). */
-export function foodDietConflicts(f: Pick<Food, 'name' | 'category' | 'per100'>, diets: string[]): string[] {
-  return dietConflicts({ name: f.name, category: f.category, carbs: f.per100.carbs }, diets);
+const shortName = (n: string) => (n.length <= 40 ? n : n.split(',').slice(0, 2).join(','));
+const dietFood = (f: Pick<Food, 'name' | 'category' | 'per100' | 'facts'>) => ({ name: f.name, category: f.category, carbs: f.per100.carbs, facts: f.facts });
+
+/** Diets from the user's profile that a food may break (any evidence; the UI says which). */
+export function foodDietConflicts(f: Pick<Food, 'name' | 'category' | 'per100'> & { facts?: Food['facts'] }, diets: string[]): string[] {
+  return dietConflicts(dietFood({ ...f, facts: f.facts ?? null }), diets);
+}
+
+/** What a food's data (verified) and name (guess) say about the user's diets and allergies. */
+export function foodFindings(f: Pick<Food, 'name' | 'category' | 'per100' | 'facts' | 'recipeId'>, prefs: DietPrefs): DietFinding[] {
+  if (f.recipeId) return recipeFindings(f.recipeId, prefs);
+  return findingsOf(dietFood(f), prefs);
+}
+
+/** A recipe: its ingredients' data and names, plus the user's tags on the recipe. */
+export function recipeFindings(recipeId: string, prefs: DietPrefs, recipe: Recipe | null = getRecipe(recipeId)): DietFinding[] {
+  if (!recipe) return [];
+  const parts = recipe.ingredients.map((x) => {
+    const f = x.foodId ? getFood(x.foodId, { includeDeleted: true }) : null;
+    return { name: f?.name ?? x.name, label: shortName(f?.name ?? x.name), category: f?.category ?? null, facts: f?.facts ?? null };
+  });
+  return dishFindings(parts, prefs, { name: recipe.name, tags: groupsFromTags(recipe.tags), carbsPer100: recipe.nutrition.per100g.carbs });
+}
+
+export function planItemFindings(it: Pick<PlanItem, 'foodId' | 'recipeId' | 'name' | 'grams' | 'nutrients'>, prefs: DietPrefs): DietFinding[] {
+  if (it.recipeId) return recipeFindings(it.recipeId, prefs);
+  const f = it.foodId ? getFood(it.foodId, { includeDeleted: true }) : null;
+  return f ? findingsOf(dietFood(f), prefs) : findingsOf({ name: it.name }, prefs);
 }
 
 export function planItemDietConflicts(it: Pick<PlanItem, 'foodId' | 'recipeId' | 'name' | 'grams' | 'nutrients'>, diets: string[]): string[] {
-  if (!checkableDiets(diets).length) return [];
-  if (it.recipeId) {
-    const r = getRecipe(it.recipeId);
-    if (!r) return [];
-    const parts = r.ingredients.map((x) => {
-      const f = x.foodId ? getFood(x.foodId, { includeDeleted: true }) : null;
-      return { name: f?.name ?? x.name, category: f?.category ?? null };
-    });
-    const carbs = it.grams ? (it.nutrients.carbs / it.grams) * 100 : null;
-    return dishConflicts([...parts, { name: r.name, carbs }], diets);
-  }
-  const f = it.foodId ? getFood(it.foodId, { includeDeleted: true }) : null;
-  return f ? foodDietConflicts(f, diets) : dietConflicts({ name: it.name }, diets);
+  const d = checkableDiets(diets);
+  if (!d.length) return [];
+  const f = planItemFindings(it, { diets: d });
+  return d.filter((x) => f.some((y) => y.concerns.includes(x)));
 }

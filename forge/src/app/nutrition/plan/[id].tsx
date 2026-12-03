@@ -4,7 +4,7 @@ import { ScrollView, View } from 'react-native';
 
 import { addDays, formatDay, relativeDay, startOfWeek, today, WEEKDAY_SHORT, type DayKey } from '@/core/dates';
 import { checkableDiets, conflictLabel } from '@/core/nutrition/diet';
-import { describeGrams, formatKcal } from '@/core/nutrition/servings';
+import { describeGrams, formatKcal, isLiquidFood } from '@/core/nutrition/servings';
 import { EMPTY_NUTRIENTS } from '@/core/types';
 import {
   addPlanFood,
@@ -54,7 +54,7 @@ function itemAmount(it: PlanItem) {
   }
   const f = it.foodId ? getFood(it.foodId, { includeDeleted: true }) : null;
   const d = describeGrams(it.grams ?? 100, f?.servings ?? []);
-  return { servings: f?.servings ?? [], per100: f?.per100 ?? { ...EMPTY_NUTRIENTS }, initial: { quantity: d.quantity, unit: d.unit }, servingGrams: 0, liquid: f?.category === 'beverages' };
+  return { servings: f?.servings ?? [], per100: f?.per100 ?? { ...EMPTY_NUTRIENTS }, initial: { quantity: d.quantity, unit: d.unit }, servingGrams: 0, liquid: f ? isLiquidFood(f) : false };
 }
 
 export default function PlanEditorScreen() {

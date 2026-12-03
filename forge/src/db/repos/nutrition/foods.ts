@@ -6,6 +6,7 @@
 import { barcodeVariants, cleanBarcode } from '@/core/nutrition/foodApis';
 import { searchFoods } from '@/core/nutrition/foodSearch';
 import type { Serving } from '@/core/nutrition/servings';
+import type { FoodFacts } from '@/core/nutrition/diet';
 import type { Nutrients, ReferenceFood } from '@/core/types';
 import { POPULAR_FOOD_IDS } from '@/data/foods';
 
@@ -153,6 +154,8 @@ export interface FoodInput {
   per100: Nutrients;
   source?: Extract<FoodSource, 'custom' | 'off' | 'fdc'>;
   sourceRef?: string | null;
+  /** Verified diet/allergen facts; undefined keeps what is stored, null clears. */
+  facts?: FoodFacts | null;
 }
 
 /**
@@ -169,6 +172,8 @@ export function saveFood(i: FoodInput): string {
     category: i.category ?? null,
     state: i.state ?? null,
     servings_json: json(cleanServings(i.servings)),
+    // undefined keeps the stored facts on edit; null clears them.
+    ...(i.facts !== undefined ? { diet_json: i.facts ? json(i.facts) : null } : {}),
     ...nutrientColumns(i.per100),
   };
   return batch(() => {

@@ -45,6 +45,7 @@ const fdcAsFood = (f: FdcFood): Food => ({
   lastUsedAt: null,
   deleted: false,
   isReference: false,
+  facts: f.facts,
 });
 
 export default function FoodSearchScreen() {

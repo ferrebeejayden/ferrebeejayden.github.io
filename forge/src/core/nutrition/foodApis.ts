@@ -9,6 +9,7 @@
  * numbers may arrive as strings, fields may be missing, units vary.
  */
 import { EMPTY_NUTRIENTS, type Nutrients } from '../types';
+import { factsFromOffProduct, type FoodFacts } from './diet';
 import type { Serving } from './servings';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -65,6 +66,11 @@ export const OFF_FIELDS = [
   'serving_size',
   'serving_quantity',
   'serving_quantity_unit',
+  'ingredients_text',
+  'ingredients_text_en',
+  'allergens_tags',
+  'traces_tags',
+  'ingredients_analysis_tags',
 ] as const;
 
 export function offProductUrl(code: string): string {
@@ -81,6 +87,8 @@ export interface ParsedProduct {
   missing: (keyof Nutrients)[];
   /** False when calories are unknown — the user must fill them in before saving. */
   hasEnergy: boolean;
+  /** Allergen tags, ingredient list and analysis from the product, when published. */
+  facts: FoodFacts | null;
 }
 
 export type OffResult = { status: 'found'; product: ParsedProduct } | { status: 'not_found' } | { status: 'invalid' };
@@ -140,6 +148,7 @@ export function parseOffResponse(raw: unknown, code: string): OffResult {
       serving: parseServing(p.serving_size, p.serving_quantity, p.serving_quantity_unit),
       missing,
       hasEnergy: kcal != null,
+      facts: factsFromOffProduct(p),
     },
   };
 }
@@ -185,6 +194,8 @@ export interface FdcFood {
   barcode: string | null;
   per100: Nutrients;
   serving: Serving | null;
+  /** The label's ingredient list (branded foods), as verified facts. */
+  facts: FoodFacts | null;
 }
 
 /** nutrientId (new) / nutrientNumber (legacy) → field. Values in search results are per 100 g. */
@@ -242,7 +253,7 @@ export function parseFdcSearch(raw: unknown): FdcFood[] {
     const household = str(f.householdServingFullText);
     const serving =
       servingSize != null && servingSize > 0 && ['g', 'grm', 'ml', 'mlt'].includes(servingUnit)
-        ? { label: household ? (/^\d/.test(household) ? household : `1 ${household}`) : `1 serving (${round(servingSize, 1)} g)`, grams: round(servingSize, 1), default: true }
+        ? { label: household ? (/^\d/.test(household) ? household : `1 ${household}`) : `1 serving (${round(servingSize, 1)} ${servingUnit.startsWith('m') ? 'ml' : 'g'})`, grams: round(servingSize, 1), default: true }
         : null;
     out.push({
       fdcId,
@@ -252,6 +263,7 @@ export function parseFdcSearch(raw: unknown): FdcFood[] {
       barcode: str(f.gtinUpc),
       per100: Object.fromEntries(Object.entries(per100).map(([k, v]) => [k, round(v)])) as unknown as Nutrients,
       serving,
+      facts: str(f.ingredients) ? { source: 'fdc', contains: [], ingredients: str(f.ingredients)!.slice(0, 4000) } : null,
     });
   }
   return out;

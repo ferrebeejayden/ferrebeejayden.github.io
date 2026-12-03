@@ -786,6 +786,13 @@ export const MIGRATIONS: Migration[] = [
     name: 'initial schema',
     up: (db) => db.exec(V1),
   },
+  {
+    // Nutrition: verified diet/allergen facts per food (Open Food Facts allergen tags,
+    // ingredient list and analysis, or tags the user set). JSON, NULL = unknown.
+    version: 6,
+    name: 'food diet facts',
+    up: (db) => db.exec(`ALTER TABLE foods ADD COLUMN diet_json TEXT;`),
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
