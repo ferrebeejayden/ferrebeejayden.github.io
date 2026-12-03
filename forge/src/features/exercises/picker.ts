@@ -30,3 +30,17 @@ export function resolvePick(r: PickResult) {
 }
 
 export const hasPendingPick = () => !!pending;
+
+let created: string | null = null;
+
+/** Called by the exercise editor when it was opened from the picker ("New") and saved. */
+export function notifyExerciseCreated(id: string) {
+  created = id;
+}
+
+/** The exercise created from the picker since the last call, if any (read once). */
+export function takeCreatedExercise(): string | null {
+  const id = created;
+  created = null;
+  return id;
+}

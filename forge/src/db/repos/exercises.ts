@@ -17,7 +17,7 @@ import { POPULAR_EXERCISE_IDS } from '@/data/exercises/popular';
 
 import { batch, emit, tableVersion } from '../bus';
 import { db } from '../driver';
-import { ALIVE, json, kvGet, kvSet, now, parseJson, update, upsert } from '../helpers';
+import { ALIVE, json, kvGet, kvSet, now, parseJson, remove, removeWhere, update, upsert } from '../helpers';
 import { buildSearchDoc, buildVocabulary, matchQuery, prepareQuery, type SearchDoc, type Vocabulary } from './exerciseSearch';
 
 export interface Exercise {
@@ -222,9 +222,47 @@ export function validateExerciseInput(i: ExerciseInput): string | null {
   return null;
 }
 
+/** The editable fields of an exercise, e.g. to prefill the editor, duplicate or share it. */
+export function exerciseToInput(e: Exercise): ExerciseInput {
+  return {
+    name: e.name,
+    aliases: [...e.aliases],
+    primary: [...e.primary],
+    secondary: [...e.secondary],
+    equipment: e.equipment,
+    category: e.category,
+    pattern: e.pattern,
+    mechanic: e.mechanic,
+    level: e.level,
+    metric: e.metric,
+    loadType: e.loadType,
+    unilateral: e.unilateral,
+    instructions: [...e.instructions],
+    cues: [...e.cues],
+    mistakes: [...e.mistakes],
+    repMin: e.repMin,
+    repMax: e.repMax,
+    restSec: e.restSec,
+    alternatives: [...e.alternatives],
+  };
+}
+
+const BUILTIN_EDIT_ERROR = 'Built-in exercises cannot be edited. Change your preferences or duplicate it instead.';
+
+function isBuiltinId(id: string): boolean {
+  return !!getExerciseDef(id) || !!db().get<{ is_builtin: number }>('SELECT is_builtin FROM exercises WHERE id = ? AND is_builtin = 1', [id]);
+}
+
+/**
+ * Creates (no `id`) or edits (with `id`) a custom exercise. Editing only changes the exercise row:
+ * logged history keeps its own snapshot (exercise_logs.exercise_name, load_type, metric) and PRs
+ * stay attached by id, so renaming or changing muscles never rewrites the past.
+ * Throws for invalid input or a built-in id (built-ins only take preferences, see setExercisePrefs).
+ */
 export function saveCustomExercise(i: ExerciseInput, id?: string): string {
   const err = validateExerciseInput(i);
   if (err) throw new Error(err);
+  if (id && isBuiltinId(id)) throw new Error(BUILTIN_EDIT_ERROR);
   const eid = id ?? `custom-${uuid()}`;
   const e = {
     name: i.name.trim(),
@@ -270,9 +308,84 @@ export function saveCustomExercise(i: ExerciseInput, id?: string): string {
   return eid;
 }
 
-/** Custom exercises are archived (not deleted) so history keeps resolving. */
+/**
+ * Archives or restores a custom exercise. Archived exercises are hidden from search and pickers
+ * but keep resolving everywhere else (history, charts, PRs, templates, analytics).
+ */
 export function archiveExercise(id: string, archived = true): void {
+  if (isBuiltinId(id)) throw new Error('Built-in exercises cannot be archived.');
   update('exercises', id, { archived: archived ? 1 : 0 });
+}
+
+/** A free name based on `base` ("X copy", "X copy 2", ...), compared case-insensitively. */
+function uniqueCustomName(base: string): string {
+  const taken = new Set(
+    db()
+      .all<{ name: string }>(`SELECT name FROM exercises WHERE ${ALIVE}`)
+      .map((r) => r.name.toLowerCase()),
+  );
+  const stem = base.trim().slice(0, 72);
+  if (!taken.has(stem.toLowerCase())) return stem;
+  for (let n = 2; ; n++) if (!taken.has(`${stem} ${n}`.toLowerCase())) return `${stem} ${n}`;
+}
+
+/**
+ * Copies any exercise (built-in or custom) into a new custom exercise and returns its id.
+ * Uses the user's preferences for reps/rest/load type, drops aliases (so search stays
+ * unambiguous) and lists the source first among the copy's alternatives.
+ */
+export function duplicateExercise(id: string, overrides: Partial<ExerciseInput> = {}): string {
+  const e = getEffectiveExercise(id);
+  if (!e) throw new Error('Exercise not found');
+  const input: ExerciseInput = { ...exerciseToInput(e), aliases: [], alternatives: [id, ...e.alternatives.filter((x) => x !== id)].slice(0, 12), name: uniqueCustomName(`${e.name} copy`), ...overrides };
+  return saveCustomExercise(input);
+}
+
+export interface ExerciseUsage {
+  /** Logged exercise entries (one per session the exercise appears in). */
+  logs: number;
+  sets: number;
+  /** Template entries that use it. */
+  templates: number;
+  records: number;
+  /** Part of the workout in progress. */
+  inActiveWorkout: boolean;
+  inUse: boolean;
+}
+
+/** Where an exercise is referenced. Anything here means it must be kept (archive instead of delete). */
+export function exerciseUsage(id: string): ExerciseUsage {
+  const count = (sql: string) => db().get<{ n: number }>(sql, [id])?.n ?? 0;
+  const logs = count(`SELECT COUNT(*) n FROM exercise_logs WHERE exercise_id = ? AND ${ALIVE}`);
+  const sets = count(`SELECT COUNT(*) n FROM sets WHERE exercise_id = ? AND ${ALIVE}`);
+  const templates = count(`SELECT COUNT(*) n FROM template_exercises WHERE exercise_id = ? AND ${ALIVE}`);
+  const records = count(`SELECT COUNT(*) n FROM personal_records WHERE exercise_id = ? AND ${ALIVE}`);
+  const inActiveWorkout = !!db().get(`SELECT 1 FROM kv WHERE key = 'active_workout' AND value LIKE ?`, [`%${JSON.stringify(id)}%`]);
+  return { logs, sets, templates, records, inActiveWorkout, inUse: logs + sets + templates + records > 0 || inActiveWorkout };
+}
+
+/**
+ * "Delete" for custom exercises. Archives when the exercise is used anywhere (history, PRs,
+ * templates, the workout in progress) so nothing that points at it breaks; otherwise deletes it
+ * with the app's sync-safe soft delete, together with its favourite, preferences and saved
+ * machine settings. Returns what happened. Throws for built-in exercises.
+ */
+export function deleteCustomExercise(id: string): 'deleted' | 'archived' {
+  if (isBuiltinId(id)) throw new Error('Built-in exercises cannot be deleted.');
+  if (!getExercise(id)) throw new Error('Exercise not found');
+  if (exerciseUsage(id).inUse) {
+    archiveExercise(id, true);
+    return 'archived';
+  }
+  db().tx(() => {
+    remove('exercises', id, { emit: false });
+    removeWhere('exercise_favorites', 'id = ?', [id], { emit: false });
+    removeWhere('exercise_prefs', 'id = ?', [id], { emit: false });
+    removeWhere('equipment_settings', 'exercise_id = ?', [id], { emit: false });
+    db().run('DELETE FROM exercise_muscles WHERE exercise_id = ?', [id]);
+  });
+  batch(() => emit(['exercises', 'exercise_favorites', 'exercise_prefs', 'equipment_settings']));
+  return 'deleted';
 }
 
 export function isFavorite(id: string): boolean {

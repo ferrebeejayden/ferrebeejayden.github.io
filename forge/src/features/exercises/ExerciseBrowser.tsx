@@ -1,15 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, TextInput, View } from 'react-native';
 
 import { EQUIPMENT, EQUIPMENT_LABELS, MUSCLE_GROUPS, MUSCLE_LABELS, type EquipmentType, type MuscleId } from '@/core/types';
 import { alternativesFor, exerciseIndex, searchExercises, toggleFavorite, type ExerciseFilter, type ExerciseIndexItem } from '@/db/repos/exercises';
 import { useLive } from '@/hooks/useLive';
 import { haptic } from '@/services/haptics';
-import { Segmented, Sheet } from '@/ui/inputs';
+import { Segmented, Sheet, SwitchRow } from '@/ui/inputs';
 import { EmptyState } from '@/ui/layout';
 import { Badge, Button, Chip, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { radius, space } from '@/ui/tokens';
+import { radius, space, touch } from '@/ui/tokens';
+
+/** Filter chips meet the 44 pt minimum touch target. */
+const CHIP = { minHeight: touch.min } as const;
 
 export interface ExerciseBrowserProps {
   /** Selection mode: tap toggles selection instead of opening. */
@@ -30,37 +33,57 @@ const GROUPS = Object.keys(MUSCLE_GROUPS) as (keyof typeof MUSCLE_GROUPS)[];
 export function ExerciseBrowser({ selectable, multi, selected = [], onToggle, onOpen, replacing, header, footerPad = 120, initialMuscle }: ExerciseBrowserProps) {
   const { c } = useTheme();
   const [query, setQuery] = useState('');
-  const [group, setGroup] = useState<keyof typeof MUSCLE_GROUPS | null>(() => (initialMuscle ? ((Object.keys(MUSCLE_GROUPS) as (keyof typeof MUSCLE_GROUPS)[]).find((g) => (MUSCLE_GROUPS[g] as readonly MuscleId[]).includes(initialMuscle)) ?? null) : null));
+  const [group, setGroup] = useState<keyof typeof MUSCLE_GROUPS | null>(() =>
+    initialMuscle ? ((Object.keys(MUSCLE_GROUPS) as (keyof typeof MUSCLE_GROUPS)[]).find((g) => (MUSCLE_GROUPS[g] as readonly MuscleId[]).includes(initialMuscle)) ?? null) : null,
+  );
   const [muscle, setMuscle] = useState<MuscleId | null>(initialMuscle ?? null);
   const [equipment, setEquipment] = useState<EquipmentType[]>([]);
   const [scope, setScope] = useState<'all' | 'favorites' | 'custom'>('all');
   const [sort, setSort] = useState<NonNullable<ExerciseFilter['sort']>>('relevance');
   const [filters, setFilters] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const list = useRef<FlatList<ExerciseIndexItem>>(null);
+  // The text field updates immediately; ranking runs on the deferred value so typing never waits for the list.
+  const search = useDeferredValue(query.trim());
 
-  const index = useLive(exerciseIndex, [], ['exercises', 'exercise_favorites', 'exercise_logs']);
+  const index = useLive(() => exerciseIndex({ includeArchived: showArchived }), [showArchived], ['exercises', 'exercise_favorites', 'exercise_logs']);
   const results = useMemo(
     () =>
       searchExercises(
         {
-          query,
+          query: search,
           muscles: muscle ? [muscle] : group ? [...MUSCLE_GROUPS[group]] : undefined,
           equipment: equipment.length ? equipment : undefined,
           favoritesOnly: scope === 'favorites',
           customOnly: scope === 'custom',
-          sort: query ? 'relevance' : sort === 'relevance' ? 'frequent' : sort,
+          includeArchived: showArchived,
+          sort: search ? 'relevance' : sort === 'relevance' ? 'frequent' : sort,
         },
         index,
       ),
-    [index, query, group, muscle, equipment, scope, sort],
+    [index, search, group, muscle, equipment, scope, sort, showArchived],
   );
-  const alternatives = useMemo(() => (replacing && !query ? alternativesFor(replacing, 8).map((e) => e.id) : []), [replacing, query]);
+  // New results start at the top instead of wherever the previous list was scrolled to.
+  useEffect(() => {
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [search, group, muscle, equipment, scope, sort, showArchived]);
+  const alternatives = useMemo(() => (replacing && !search ? alternativesFor(replacing, 8).map((e) => e.id) : []), [replacing, search]);
   const altItems = useMemo(() => {
     const m = new Map(index.map((i) => [i.id, i]));
     return alternatives.map((id) => m.get(id)).filter((x): x is ExerciseIndexItem => !!x);
   }, [alternatives, index]);
-  const recent = useMemo(() => (!query && !group && !muscle && !equipment.length && scope === 'all' ? index.filter((i) => i.lastUsed).sort((a, b) => (b.lastUsed ?? 0) - (a.lastUsed ?? 0)).slice(0, 6) : []), [index, query, group, muscle, equipment, scope]);
+  const recent = useMemo(
+    () =>
+      !search && !group && !muscle && !equipment.length && scope === 'all' && !showArchived
+        ? index
+            .filter((i) => i.lastUsed && !i.archived)
+            .sort((a, b) => (b.lastUsed ?? 0) - (a.lastUsed ?? 0))
+            .slice(0, 6)
+        : [],
+    [index, search, group, muscle, equipment, scope, showArchived],
+  );
 
-  const activeFilters = equipment.length + (scope !== 'all' ? 1 : 0) + (sort !== 'relevance' ? 1 : 0);
+  const activeFilters = equipment.length + (scope !== 'all' ? 1 : 0) + (sort !== 'relevance' ? 1 : 0) + (showArchived ? 1 : 0);
 
   const renderItem = ({ item }: { item: ExerciseIndexItem }) => {
     const sel = selected.includes(item.id);
@@ -70,37 +93,55 @@ export function ExerciseBrowser({ selectable, multi, selected = [], onToggle, on
         onLongPress={() => onOpen?.(item.id)}
         accessibilityRole={selectable ? 'checkbox' : 'button'}
         accessibilityState={selectable ? { checked: sel } : undefined}
-        accessibilityLabel={`${item.name}, ${EQUIPMENT_LABELS[item.equipment]}, ${item.primary.map((m) => MUSCLE_LABELS[m]).join(', ')}`}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm + 2, paddingHorizontal: space.sm, borderRadius: radius.md, backgroundColor: sel ? c.accentDim : pressed ? c.surface2 : 'transparent' })}
+        accessibilityLabel={`${item.name}, ${EQUIPMENT_LABELS[item.equipment]}, ${item.primary.map((m) => MUSCLE_LABELS[m]).join(', ')}${item.archived ? ', archived' : ''}`}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.md,
+          minHeight: touch.large,
+          paddingVertical: space.sm,
+          paddingLeft: space.sm,
+          borderRadius: radius.md,
+          backgroundColor: sel ? c.accentDim : pressed ? c.surface2 : 'transparent',
+          opacity: item.archived ? 0.7 : 1,
+        })}
       >
         <View style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
           <Text variant="smallStrong" tone="muted">
-            {item.name.replace(/[^A-Za-z ]/g, '').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()}
+            {item.name
+              .replace(/[^A-Za-z ]/g, '')
+              .split(' ')
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((w) => w[0])
+              .join('')
+              .toUpperCase()}
           </Text>
         </View>
         <View style={{ flex: 1 }}>
-          <Text variant="bodyStrong" numberOfLines={1}>
+          {/* Two lines so "Movement (Equipment)" names are not cut off on phones. */}
+          <Text variant="bodyStrong" numberOfLines={2}>
             {item.name}
           </Text>
           <Text variant="caption" tone="muted" numberOfLines={1}>
             {item.primary.map((m) => MUSCLE_LABELS[m]).join(', ')} · {EQUIPMENT_LABELS[item.equipment]}
             {!item.isBuiltin ? ' · Custom' : ''}
+            {item.archived ? ' · Archived' : ''}
             {item.uses ? ` · ${item.uses}×` : ''}
           </Text>
         </View>
         <Pressable
-          hitSlop={8}
           onPress={() => {
             haptic('selection');
             toggleFavorite(item.id);
           }}
           accessibilityRole="button"
           accessibilityLabel={item.favorite ? `Unfavourite ${item.name}` : `Favourite ${item.name}`}
-          style={{ padding: 6 }}
+          style={({ pressed }) => ({ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center', borderRadius: touch.min / 2, opacity: pressed ? 0.6 : 1 })}
         >
-          <Icon name={item.favorite ? 'star' : 'star-outline'} size={18} color={item.favorite ? c.accent : c.textFaint} />
+          <Icon name={item.favorite ? 'star' : 'star-outline'} size={20} color={item.favorite ? c.accent : c.textFaint} />
         </Pressable>
-        {selectable && <Icon name={sel ? 'checkmark-circle' : multi ? 'ellipse-outline' : 'add-circle-outline'} size={24} color={sel ? c.accent : c.textFaint} />}
+        {selectable && <Icon name={sel ? 'checkmark-circle' : multi ? 'ellipse-outline' : 'add-circle-outline'} size={24} color={sel ? c.accent : c.textFaint} style={{ marginRight: space.sm }} />}
       </Pressable>
     );
   };
@@ -111,14 +152,33 @@ export function ExerciseBrowser({ selectable, multi, selected = [], onToggle, on
       <Row gap={space.sm}>
         <Row gap={space.xs} style={{ flex: 1, height: 44, borderRadius: radius.lg, backgroundColor: c.surface2, paddingHorizontal: space.md }}>
           <Icon name="search" size={18} color={c.textMuted} />
-          <TextInput value={query} onChangeText={setQuery} placeholder={`Search ${index.length} exercises`} placeholderTextColor={c.textFaint} style={{ flex: 1, color: c.text, fontSize: 16 }} autoCorrect={false} returnKeyType="search" accessibilityLabel="Search exercises" />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={`Search ${index.length} exercises`}
+            placeholderTextColor={c.textFaint}
+            style={{ flex: 1, color: c.text, fontSize: 16 }}
+            autoCorrect={false}
+            returnKeyType="search"
+            accessibilityLabel="Search exercises"
+          />
           {!!query && (
-            <Pressable onPress={() => setQuery('')} accessibilityLabel="Clear search" hitSlop={8}>
+            <Pressable
+              onPress={() => setQuery('')}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              style={{ width: touch.min, height: touch.min, marginRight: -space.md, alignItems: 'center', justifyContent: 'center' }}
+            >
               <Icon name="close-circle" size={18} color={c.textFaint} />
             </Pressable>
           )}
         </Row>
-        <Pressable onPress={() => setFilters(true)} accessibilityRole="button" accessibilityLabel={`Filters${activeFilters ? `, ${activeFilters} active` : ''}`} style={{ width: 44, height: 44, borderRadius: radius.lg, backgroundColor: activeFilters ? c.accentDim : c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+        <Pressable
+          onPress={() => setFilters(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Filters${activeFilters ? `, ${activeFilters} active` : ''}`}
+          style={{ width: 44, height: 44, borderRadius: radius.lg, backgroundColor: activeFilters ? c.accentDim : c.surface2, alignItems: 'center', justifyContent: 'center' }}
+        >
           <Icon name="options-outline" size={20} color={activeFilters ? c.accent : c.text} />
         </Pressable>
       </Row>
@@ -128,12 +188,12 @@ export function ExerciseBrowser({ selectable, multi, selected = [], onToggle, on
         data={[null, ...GROUPS]}
         keyExtractor={(g) => g ?? 'all'}
         contentContainerStyle={{ gap: space.xs }}
-        renderItem={({ item: g }) => <Chip label={g ?? 'All'} selected={group === g && !muscle} onPress={() => (setGroup(g), setMuscle(null))} />}
+        renderItem={({ item: g }) => <Chip label={g ?? 'All'} selected={group === g && !muscle} onPress={() => (setGroup(g), setMuscle(null))} style={CHIP} />}
       />
       {group && (
         <Row gap={space.xs} wrap>
           {MUSCLE_GROUPS[group].map((m) => (
-            <Chip key={m} label={MUSCLE_LABELS[m]} selected={muscle === m} onPress={() => setMuscle(muscle === m ? null : m)} />
+            <Chip key={m} label={MUSCLE_LABELS[m]} selected={muscle === m} onPress={() => setMuscle(muscle === m ? null : m)} style={CHIP} />
           ))}
         </Row>
       )}
@@ -158,7 +218,7 @@ export function ExerciseBrowser({ selectable, multi, selected = [], onToggle, on
         </Stack>
       )}
       <Text variant="overline" tone="muted">
-        {query || group || equipment.length || scope !== 'all' ? `${results.length} results` : 'All exercises'}
+        {search || group || equipment.length || scope !== 'all' || showArchived ? `${results.length} ${results.length === 1 ? 'result' : 'results'}` : 'All exercises'}
       </Text>
     </Stack>
   );
@@ -166,6 +226,7 @@ export function ExerciseBrowser({ selectable, multi, selected = [], onToggle, on
   return (
     <>
       <FlatList
+        ref={list}
         data={results}
         keyExtractor={(i) => i.id}
         renderItem={renderItem}
@@ -179,21 +240,39 @@ export function ExerciseBrowser({ selectable, multi, selected = [], onToggle, on
       />
       <Sheet visible={filters} onClose={() => setFilters(false)} title="Filter exercises">
         <Stack gap={space.md}>
-          <Segmented options={[{ value: 'all', label: 'All' }, { value: 'favorites', label: 'Favourites' }, { value: 'custom', label: 'My exercises' }]} value={scope} onChange={setScope} />
+          <Segmented
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'favorites', label: 'Favourites' },
+              { value: 'custom', label: 'My exercises' },
+            ]}
+            value={scope}
+            onChange={setScope}
+          />
           <Stack gap={space.xs}>
             <Text variant="smallStrong">Sort</Text>
-            <Segmented size="sm" options={[{ value: 'relevance', label: 'Most used' }, { value: 'recent', label: 'Recent' }, { value: 'name', label: 'A–Z' }]} value={sort} onChange={setSort} />
+            <Segmented
+              size="sm"
+              options={[
+                { value: 'relevance', label: 'Most used' },
+                { value: 'recent', label: 'Recent' },
+                { value: 'name', label: 'A–Z' },
+              ]}
+              value={sort}
+              onChange={setSort}
+            />
           </Stack>
           <Stack gap={space.xs}>
             <Text variant="smallStrong">Equipment</Text>
             <Row gap={space.xs} wrap>
               {EQUIPMENT.map((e) => (
-                <Chip key={e} label={EQUIPMENT_LABELS[e]} selected={equipment.includes(e)} onPress={() => setEquipment(equipment.includes(e) ? equipment.filter((x) => x !== e) : [...equipment, e])} />
+                <Chip key={e} label={EQUIPMENT_LABELS[e]} selected={equipment.includes(e)} onPress={() => setEquipment(equipment.includes(e) ? equipment.filter((x) => x !== e) : [...equipment, e])} style={CHIP} />
               ))}
             </Row>
           </Stack>
+          <SwitchRow label="Show archived exercises" hint="Archived custom exercises stay in your history but are hidden here." value={showArchived} onChange={setShowArchived} icon="archive-outline" />
           <Row gap={space.sm}>
-            <Button title="Reset" variant="secondary" onPress={() => (setEquipment([]), setScope('all'), setSort('relevance'))} style={{ flex: 1 }} />
+            <Button title="Reset" variant="secondary" onPress={() => (setEquipment([]), setScope('all'), setSort('relevance'), setShowArchived(false))} style={{ flex: 1 }} />
             <Button title="Done" onPress={() => setFilters(false)} style={{ flex: 1 }} />
           </Row>
         </Stack>
