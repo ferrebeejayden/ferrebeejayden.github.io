@@ -44,6 +44,7 @@ export default function Profile() {
         { icon: 'person-circle-outline', title: 'Profile & goal', href: '/settings/goals', value: goal ? FITNESS_GOAL_LABELS[goal.type] : undefined },
         { icon: 'business-outline', title: 'Gyms & equipment', href: '/gyms' },
         { icon: 'calendar-outline', title: 'Programs', href: '/training' },
+        { icon: 'people-outline', title: 'Friends', href: '/social' },
       ],
     },
     {

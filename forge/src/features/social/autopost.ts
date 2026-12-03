@@ -20,9 +20,12 @@ const SINCE_KEY = 'social.autopost.since';
 const POSTED_KEY = 'social.posted';
 const MAX_POSTED = 3000;
 
+const REFRESH_MS = 12 * 3600_000;
+
 interface CachedSettings {
   userId: string;
   settings: SocialSettings;
+  checkedAt?: number;
 }
 
 export const cachedSettings = (userId: string | null): SocialSettings => {
@@ -41,7 +44,7 @@ export function rememberSettings(userId: string, s: SocialSettings, at = Date.no
     prs: autoP ? (prev.share_prs && prev.auto_share_prs && since.prs != null ? since.prs : at) : null,
   };
   kvSet(SINCE_KEY, next);
-  kvSet(SETTINGS_KEY, { userId, settings: s });
+  kvSet(SETTINGS_KEY, { userId, settings: s, checkedAt: Date.now() } satisfies CachedSettings);
 }
 
 export function forgetSocialCache(): void {
@@ -79,14 +82,24 @@ export function runAutoPost(): Promise<AutoPostResult> {
 
 async function autoPost(): Promise<AutoPostResult> {
   if (!hasDb()) return { posted: 0, failed: 0, skipped: 'no database' };
-  const since = kvGet<{ workouts: number | null; prs: number | null }>(SINCE_KEY, { workouts: null, prs: null });
-  if (since.workouts == null && since.prs == null) return { posted: 0, failed: 0, skipped: 'off' };
+  const cache = kvGet<CachedSettings | null>(SETTINGS_KEY, null);
+  if (!cache) return { posted: 0, failed: 0, skipped: 'off' };
   const api = socialApi();
   const acct = await api.account();
-  if (!acct.signedIn) return { posted: 0, failed: 0, skipped: 'signed out' };
+  if (!acct.signedIn || acct.userId !== cache.userId) return { posted: 0, failed: 0, skipped: 'signed out' };
+  // Pick up switches changed on another device now and then.
+  if (Date.now() - (cache.checkedAt ?? 0) > REFRESH_MS) {
+    const r = await api.getSettings();
+    if (r.ok) rememberSettings(acct.userId, r.data);
+  }
+  const since = kvGet<{ workouts: number | null; prs: number | null }>(SINCE_KEY, { workouts: null, prs: null });
+  if (since.workouts == null && since.prs == null) return { posted: 0, failed: 0, skipped: 'off' };
   const s = cachedSettings(acct.userId);
   const from = Math.min(since.workouts ?? Infinity, since.prs ?? Infinity);
-  const sessions = db().all<{ id: string; ended_at: number }>('SELECT id, ended_at FROM workout_sessions WHERE deleted_at IS NULL AND ended_at IS NOT NULL AND ended_at >= ? ORDER BY ended_at LIMIT 50', [from]);
+  // The 50 most recent eligible workouts, oldest first (older ones were handled on earlier runs).
+  const sessions = db()
+    .all<{ id: string; ended_at: number }>('SELECT id, ended_at FROM workout_sessions WHERE deleted_at IS NULL AND ended_at IS NOT NULL AND ended_at >= ? ORDER BY ended_at DESC LIMIT 50', [from])
+    .reverse();
   let posted = 0;
   let failed = 0;
   const send = async (kind: 'workout' | 'pr', p: Parameters<typeof api.post>[0] | null, sourceId: string) => {
@@ -112,9 +125,8 @@ async function autoPost(): Promise<AutoPostResult> {
 export function startSocialAutoPost(onForeground: (cb: () => void) => () => void): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
   const kick = (delay: number) => {
-    if (!hasDb()) return;
-    const since = kvGet<{ workouts: number | null; prs: number | null }>(SINCE_KEY, { workouts: null, prs: null });
-    if (since.workouts == null && since.prs == null) return;
+    // Nothing to do on devices where Friends was never opened (no network calls for them).
+    if (!hasDb() || !kvGet<CachedSettings | null>(SETTINGS_KEY, null)) return;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => void runAutoPost(), delay);
   };

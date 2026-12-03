@@ -1,0 +1,346 @@
+/** Building blocks shared by the Friends screens (src/app/social/*, src/app/invite/[code]). */
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+
+import { formatDay } from '@/core/dates';
+import { displayWeight, type WeightUnit } from '@/core/units';
+import { EmailSignIn } from '@/features/account/EmailSignIn';
+import { Card, Chip, IconButton, Row, Stack, Text, Button } from '@/ui/primitives';
+import { EmptyState } from '@/ui/layout';
+import { TextField, toast } from '@/ui/inputs';
+import { useTheme } from '@/ui/theme';
+import { radius, space } from '@/ui/tokens';
+
+import { socialApi } from './api';
+import { rememberSettings } from './autopost';
+import { AVATAR_COLORS, type Account, type AvatarColor, type FeedItem, type ProfileInput, type PublicProfile, type Result } from './types';
+
+export const AVATAR_HEX: Record<AvatarColor, string> = { lime: '#C6F36B', blue: '#7AA7FF', violet: '#B59BFF', pink: '#FF7EB6', orange: '#FFB45C', teal: '#5EE6C8', red: '#FF8A80', yellow: '#FFD966' };
+
+export const initialsOf = (p: Pick<PublicProfile, 'avatar_initials' | 'display_name'>) =>
+  (
+    p.avatar_initials ||
+    p.display_name
+      .split(/\s+/)
+      .map((w) => w[0])
+      .filter(Boolean)
+      .slice(0, 2)
+      .join('')
+  ).toUpperCase() || '?';
+
+export function Avatar({ profile, size = 40 }: { profile: Pick<PublicProfile, 'avatar_color' | 'avatar_initials' | 'display_name'> | null; size?: number }) {
+  const bg = profile ? (AVATAR_HEX[profile.avatar_color] ?? AVATAR_HEX.lime) : '#555';
+  return (
+    <View accessible={false} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
+      <Text variant={size >= 56 ? 'h2' : 'smallStrong'} color="#0B0C0E">
+        {profile ? initialsOf(profile) : '?'}
+      </Text>
+    </View>
+  );
+}
+
+/** Loads a Result-returning call; `reload` re-runs it. Keeps the last good data while reloading. */
+export function useResult<T>(fn: () => Promise<Result<T>>, deps: unknown[]): { data: T | undefined; error: string | null; loading: boolean; reload: () => Promise<void> } {
+  const [data, setData] = useState<T | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const alive = useRef(true);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const run = useCallback(fn, deps);
+  const reload = useCallback(async () => {
+    setLoading(true);
+    const r = await run();
+    if (!alive.current) return;
+    setLoading(false);
+    if (r.ok) {
+      setData(r.data);
+      setError(null);
+    } else setError(r.error);
+  }, [run]);
+  useEffect(() => {
+    alive.current = true;
+    void reload();
+    return () => {
+      alive.current = false;
+    };
+  }, [reload]);
+  return { data, error, loading, reload };
+}
+
+export function ErrorCard({ error, onRetry }: { error: string; onRetry?: () => void }) {
+  return (
+    <Card>
+      <Stack gap={space.sm}>
+        <Text variant="small" tone="warning">
+          {error}
+        </Text>
+        {onRetry && <Button title="Try again" variant="secondary" size="sm" onPress={onRetry} />}
+      </Stack>
+    </Card>
+  );
+}
+
+const HANDLE = /^[a-z0-9_]{3,20}$/;
+
+export function ProfileForm({ initial, submitLabel, onSaved }: { initial?: PublicProfile | null; submitLabel: string; onSaved: (p: PublicProfile) => void }) {
+  const { c } = useTheme();
+  const [handle, setHandle] = useState(initial?.handle ?? '');
+  const [name, setName] = useState(initial?.display_name ?? '');
+  const [color, setColor] = useState<AvatarColor>(initial?.avatar_color ?? 'lime');
+  const [initials, setInitials] = useState(initial?.avatar_initials ?? '');
+  const [busy, setBusy] = useState(false);
+  const validHandle = HANDLE.test(handle);
+  const validName = name.trim().length >= 1 && name.trim().length <= 40;
+  const preview: ProfileInput = { handle, display_name: name.trim() || 'You', avatar_color: color, avatar_initials: initials.trim() || null };
+  return (
+    <Stack gap={space.md}>
+      <Row gap={space.md}>
+        <Avatar profile={preview} size={56} />
+        <Stack gap={2} style={{ flex: 1 }}>
+          <Text variant="bodyStrong" numberOfLines={1}>
+            {preview.display_name}
+          </Text>
+          <Text variant="small" tone="muted">
+            @{handle || 'handle'}
+          </Text>
+        </Stack>
+      </Row>
+      <TextField
+        label="Handle"
+        value={handle}
+        onChangeText={(v: string) =>
+          setHandle(
+            v
+              .toLowerCase()
+              .replace(/[^a-z0-9_]/g, '')
+              .slice(0, 20),
+          )
+        }
+        autoCapitalize="none"
+        autoCorrect={false}
+        hint="3–20 letters, numbers or _. Friends see it; nobody can search for it."
+        error={handle && !validHandle ? 'Use at least 3 characters' : undefined}
+      />
+      <TextField label="Display name" value={name} onChangeText={setName} maxLength={40} hint="Your first name or a nickname is plenty." />
+      <Stack gap={space.xs}>
+        <Text variant="smallStrong" tone="muted">
+          Avatar colour
+        </Text>
+        <Row gap={space.sm} wrap>
+          {AVATAR_COLORS.map((k) => (
+            <IconButton
+              key={k}
+              name={color === k ? 'checkmark' : 'ellipse'}
+              label={`${k}${color === k ? ', selected' : ''}`}
+              color={color === k ? '#0B0C0E' : AVATAR_HEX[k]}
+              bg={color === k ? AVATAR_HEX[k] : c.surface2}
+              onPress={() => setColor(k)}
+            />
+          ))}
+        </Row>
+      </Stack>
+      <TextField
+        label="Initials (optional)"
+        value={initials}
+        onChangeText={(v: string) => setInitials(v.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2))}
+        autoCapitalize="characters"
+        hint="Shown in your avatar instead of a photo."
+      />
+      <Button
+        title={submitLabel}
+        disabled={!validHandle || !validName || busy}
+        loading={busy}
+        onPress={async () => {
+          setBusy(true);
+          const r = await socialApi().saveProfile({ handle, display_name: name.trim(), avatar_color: color, avatar_initials: initials.trim() || null });
+          setBusy(false);
+          if (!r.ok) return toast(r.error);
+          onSaved(r.data);
+        }}
+      />
+      <Text variant="caption" tone="faint">
+        A Friends profile shares nothing by itself. You choose what friends see in Friends settings; everything starts off.
+      </Text>
+    </Stack>
+  );
+}
+
+/**
+ * Shows sign-in or profile creation until the person has a Friends profile, then renders children.
+ * Signing in here does not turn on cloud sync.
+ */
+export function SocialGate({ children, intro }: { children: (me: PublicProfile, account: Account, refresh: () => void) => ReactNode; intro?: ReactNode }) {
+  const { c } = useTheme();
+  const [state, setState] = useState<{ account: Account; profile: PublicProfile | null; error: string | null } | undefined>(undefined);
+  const refresh = useCallback(async () => {
+    const api = socialApi();
+    const account = await api.account();
+    if (!account.signedIn) return setState({ account, profile: null, error: null });
+    const p = await api.myProfile();
+    if (p.ok && p.data && account.userId) {
+      const s = await api.getSettings();
+      if (s.ok) rememberSettings(account.userId, s.data);
+    }
+    setState({ account, profile: p.ok ? p.data : null, error: p.ok ? null : p.error });
+  }, []);
+  useEffect(() => void refresh(), [refresh]);
+
+  if (!state) return <ActivityIndicator color={c.accent} style={{ marginTop: space.xxl }} />;
+  if (!state.account.configured)
+    return (
+      <Stack gap={space.md}>
+        {intro}
+        <EmptyState icon="people-outline" title="Friends needs the optional Forge server" message="This build has no server configured. Everything else in Forge works without one." />
+      </Stack>
+    );
+  if (!state.account.signedIn)
+    return (
+      <Stack gap={space.md}>
+        {intro}
+        <Card>
+          <Stack gap={space.md}>
+            <Text variant="h3">Sign in to use Friends</Text>
+            <Text variant="small" tone="muted">
+              Friends needs a free Forge account so people you invite can find you. Your training log stays on this device; signing in does not turn on cloud sync.
+            </Text>
+            <EmailSignIn onSignedIn={() => void refresh()} note="We email you a 6-digit code. No password." />
+          </Stack>
+        </Card>
+      </Stack>
+    );
+  if (state.error) return <ErrorCard error={state.error} onRetry={() => void refresh()} />;
+  if (!state.profile)
+    return (
+      <Stack gap={space.md}>
+        {intro}
+        <Card>
+          <Stack gap={space.md}>
+            <Text variant="h3">Create your Friends profile</Text>
+            <ProfileForm submitLabel="Create profile" onSaved={() => void refresh()} />
+          </Stack>
+        </Card>
+      </Stack>
+    );
+  return <>{children(state.profile, state.account, () => void refresh())}</>;
+}
+
+const PR_LABEL: Record<string, string> = {
+  weight: 'Heaviest weight',
+  e1rm: 'Best est. 1RM',
+  reps_at_weight: 'Most reps at weight',
+  set_volume: 'Best set volume',
+  session_volume: 'Best session volume',
+  reps: 'Most reps',
+  duration: 'Longest duration',
+  distance: 'Longest distance',
+};
+
+export function prLine(p: { pr_kind: string; pr_value: number; pr_weight_kg: number | null; pr_reps: number | null }, u: WeightUnit): string {
+  const w = (kg: number) => `${displayWeight(kg, u, 1)} ${u}`;
+  switch (p.pr_kind) {
+    case 'weight':
+      return `${w(p.pr_value)}${p.pr_reps ? ` × ${p.pr_reps}` : ''}`;
+    case 'e1rm':
+      return `${w(p.pr_value)} est. 1RM`;
+    case 'reps_at_weight':
+      return `${p.pr_reps ?? p.pr_value} reps at ${p.pr_weight_kg != null ? w(p.pr_weight_kg) : 'body weight'}`;
+    case 'set_volume':
+    case 'session_volume':
+      return w(p.pr_value);
+    case 'reps':
+      return `${p.pr_value} reps`;
+    case 'duration':
+      return `${Math.round(p.pr_value / 60)} min`;
+    case 'distance':
+      return `${(p.pr_value / 1000).toFixed(2)} km`;
+  }
+  return String(p.pr_value);
+}
+
+export const prLabel = (kind: string) => PR_LABEL[kind] ?? 'Personal record';
+
+const dur = (sec: number) => {
+  const m = Math.round(sec / 60);
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+};
+
+export function PostCard({ item, unit, onKudos, onMenu }: { item: FeedItem; unit: WeightUnit; onKudos?: () => void; onMenu?: () => void }) {
+  const { c } = useTheme();
+  const p = item.post;
+  const who = item.mine ? 'You' : (item.author?.display_name ?? 'A friend');
+  return (
+    <Card>
+      <Stack gap={space.sm}>
+        <Row gap={space.md}>
+          <Avatar profile={item.author} size={36} />
+          <Stack gap={0} style={{ flex: 1 }}>
+            <Text variant="smallStrong" numberOfLines={1}>
+              {who}
+              <Text variant="small" tone="muted">
+                {p.kind === 'workout' ? ' finished a workout' : ' set a PR'}
+              </Text>
+            </Text>
+            <Text variant="caption" tone="faint">
+              {formatDay(p.performed_on, 'short')}
+            </Text>
+          </Stack>
+          {onMenu && <IconButton name="ellipsis-horizontal" label="Post options" onPress={onMenu} />}
+        </Row>
+        <Text variant="bodyStrong">{p.title}</Text>
+        {p.kind === 'workout' ? (
+          <>
+            <Text variant="small" tone="muted">
+              {dur(p.duration_sec)} · {p.exercise_count} exercises · {p.set_count} sets{p.volume_kg > 0 ? ` · ${displayWeight(p.volume_kg, unit, 0)} ${unit} lifted` : ''}
+            </Text>
+            {p.exercises.slice(0, 6).map((e, i) => (
+              <Text key={i} variant="small" numberOfLines={1}>
+                {e.sets} × {e.name}
+                <Text variant="small" tone="faint">
+                  {e.reps ? `  ${e.reps} reps` : ''}
+                </Text>
+              </Text>
+            ))}
+            {p.exercises.length > 6 && (
+              <Text variant="caption" tone="faint">
+                +{p.exercises.length - 6} more
+              </Text>
+            )}
+          </>
+        ) : (
+          <Row gap={space.sm}>
+            <View style={{ paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accentDim }}>
+              <Text variant="caption" tone="accent">
+                {prLabel(p.pr_kind)}
+              </Text>
+            </View>
+            <Text variant="small">{prLine(p, unit)}</Text>
+          </Row>
+        )}
+        {onKudos && (
+          <Row>
+            <Chip
+              icon={item.kudosByMe ? 'flame' : 'flame-outline'}
+              label={item.kudos ? `Kudos · ${item.kudos}` : 'Kudos'}
+              selected={item.kudosByMe}
+              onPress={onKudos}
+              accessibilityLabel={item.kudosByMe ? `Remove kudos, ${item.kudos} total` : `Give kudos, ${item.kudos} so far`}
+            />
+          </Row>
+        )}
+      </Stack>
+    </Card>
+  );
+}
+
+export const METRIC_LABEL = { workouts: 'Most workouts', sets: 'Most sets', volume: 'Most volume' } as const;
+
+/** Today as YYYY-MM-DD in local time, plus `days`. */
+export function isoDay(days = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export const INVITE_BASE = (process.env.EXPO_PUBLIC_INVITE_BASE_URL ?? 'https://ferrebeejayden.github.io/forge/invite/').replace(/\/?$/, '/');
+export const inviteLink = (code: string) => `${INVITE_BASE}${code}`;
+export const prettyCode = (code: string) => code.replace(/(.{4})(?=.)/g, '$1-');
