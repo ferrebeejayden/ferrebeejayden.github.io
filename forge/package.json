@@ -71,7 +71,8 @@
     "typecheck": "node scripts/typed-routes.cjs && tsc --noEmit && tsc -p supabase/functions/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build:web": "expo export --platform web"
+    "build:web": "expo export --platform web",
+    "test:db": "node supabase/tests/run.mjs"
   },
   "private": true
 }
