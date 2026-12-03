@@ -5,6 +5,7 @@ import { formatClock, formatDay, formatDuration } from '@/core/dates';
 import { fromKg } from '@/core/units';
 import { deleteSession, getSession } from '@/db/repos/sessions';
 import { templateFromSession } from '@/db/repos/templates';
+import { SessionComparison } from '@/features/analytics/SessionComparison';
 import { sessionText } from '@/features/workout/format';
 import { SessionView } from '@/features/workout/SessionView';
 import { useLive } from '@/hooks/useLive';
@@ -42,6 +43,7 @@ export default function SessionDetailScreen() {
       </Row>
       {s.notes ? <Text tone="muted">{s.notes}</Text> : null}
       <SessionView detail={d} />
+      <SessionComparison sessionId={id} />
       <Group>
         <ListRow icon="repeat" title="Repeat this workout" subtitle="Same exercises with targets from your latest numbers" onPress={() => !busy() && useWorkout.getState().startRepeat(id) && router.push('/workout')} />
         <ListRow icon="create-outline" title="Edit workout" subtitle="Fix weights, reps or exercises" onPress={() => !busy() && useWorkout.getState().startEdit(id) && router.push('/workout')} />

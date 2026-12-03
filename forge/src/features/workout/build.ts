@@ -80,6 +80,7 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
       plannedSets: working,
       readiness: ctx.readiness ?? null,
       deload: ctx.deload,
+      loadType,
     });
     if (s.action !== 'none') suggestion = { weightKg: s.weightKg, targetReps: s.targetReps, reason: s.reason, action: s.action };
   }

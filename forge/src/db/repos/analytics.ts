@@ -15,11 +15,13 @@
  *  - est. 1RM: Epley on reps + RIR (RIR capped at 5); no estimate above 15 reps to failure.
  */
 import { addDays, startOfWeek, type DayKey } from '@/core/dates';
+import { compareLogs, compareSessions, machineKey, type LogStats, type MetricDelta, type SessionTotalsLike } from '@/core/training/compare';
 import { E1RM_MAX_REPS, E1RM_MAX_RIR, E1RM_RELIABLE_MAX_REPS } from '@/core/training/e1rm';
 import type { EquipmentType, LoadType, MuscleId, SetType, Side, TrackingMetric } from '@/core/types';
 
 import { db, type Param } from '../driver';
 import { ALIVE } from '../helpers';
+import type { PrRow } from './sessions';
 import { getPreferences } from './settings';
 
 // ───────────── Filters ─────────────
@@ -90,7 +92,7 @@ const barWeight = () => {
  * multiplier (`mult`), working/hard flags and set weight (`setw`, ½ for one-sided sets).
  * `extraSessionWhere` narrows the sessions CTE (e.g. "contains exercise X").
  */
-function setRowsSql(f: AnalyticsFilters, extra: { sessionWhere?: Sql; setWhere?: Sql } = {}): Sql {
+function setRowsSql(f: AnalyticsFilters, extra: { sessionWhere?: Sql; setWhere?: Sql; lean?: boolean } = {}): Sql {
   const sw = sessionWhere(f);
   const ew = exerciseWhere(f);
   const bar = barWeight();
@@ -98,7 +100,7 @@ function setRowsSql(f: AnalyticsFilters, extra: { sessionWhere?: Sql; setWhere?:
   const base = `COALESCE(q.base_weight_kg, CASE WHEN e.equipment = 'barbell' THEN ${bar} ELSE 0 END)`;
   const sql = `
 WITH ss AS MATERIALIZED (
-  SELECT s.id, s.date, s.started_at, s.duration_sec, s.gym_id, s.program_id, s.template_id, ${BW('s')} AS bw
+  SELECT s.id, s.date, s.started_at, s.duration_sec, s.gym_id, s.program_id, s.template_id, ${extra.lean ? 'NULL' : BW('s')} AS bw
   FROM workout_sessions s WHERE ${sw.sql} ${extra.sessionWhere ? `AND ${extra.sessionWhere.sql}` : ''}
 ),
 sx AS (
@@ -107,7 +109,10 @@ sx AS (
     l.load_type, l.metric, l.equipment_id, l.rep_min, l.rep_max,
     ss.date, ss.started_at, ss.gym_id, ss.program_id, ss.template_id, ss.bw,
     e.equipment, e.family, e.category, e.mechanic, COALESCE(e.unilateral, 0) AS unilateral,
-    CASE WHEN l.load_type = 'per_side' THEN ${base} ELSE NULL END AS base,
+    ${
+      extra.lean
+        ? 'NULL AS base, NULL AS load,'
+        : `CASE WHEN l.load_type = 'per_side' THEN ${base} ELSE NULL END AS base,
     CASE l.load_type
       WHEN 'total' THEN x.weight_kg
       WHEN 'stack' THEN x.weight_kg
@@ -116,7 +121,8 @@ sx AS (
       WHEN 'bodyweight_added' THEN ss.bw + COALESCE(x.weight_kg, 0)
       WHEN 'assisted' THEN CASE WHEN ss.bw IS NULL THEN NULL ELSE MAX(0, ss.bw - COALESCE(x.weight_kg, 0)) END
       WHEN 'none' THEN ss.bw
-    END AS load,
+    END AS load,`
+    }
     CASE WHEN COALESCE(e.unilateral, 0) = 1 AND COALESCE(x.side, 'both') NOT IN ('left','right') THEN 2 ELSE 1 END AS mult,
     CASE WHEN x.side IN ('left','right') THEN 0.5 ELSE 1 END AS setw,
     CASE WHEN x.set_type != 'warmup' THEN 1 ELSE 0 END AS working,
@@ -128,7 +134,7 @@ sx AS (
   JOIN sets x ON x.session_id = ss.id AND x.deleted_at IS NULL AND x.completed = 1
   JOIN exercise_logs l ON l.id = x.exercise_log_id AND l.deleted_at IS NULL
   LEFT JOIN exercises e ON e.id = l.exercise_id
-  LEFT JOIN equipment q ON q.id = l.equipment_id
+  ${extra.lean ? '' : 'LEFT JOIN equipment q ON q.id = l.equipment_id'}
   WHERE 1 = 1 ${ew.sql} ${extra.setWhere ? `AND ${extra.setWhere.sql}` : ''}
 ),
 sv AS (
@@ -180,12 +186,28 @@ export function rangeTotals(f: AnalyticsFilters): RangeTotals {
   return { workouts: t?.n ?? 0, seconds: t?.sec ?? 0, volumeKg: r?.volume ?? 0, sets: r?.sets ?? 0, hardSets: r?.hard ?? 0, reps: r?.reps ?? 0, bodyweightMissingSets: r?.bwm ?? 0 };
 }
 
-/** Working-set volume per session (kg) with full load context. */
-export function sessionVolumes(sessionIds: string[]): Map<string, number> {
+export interface SessionStats {
+  volumeKg: number;
+  sets: number;
+  hardSets: number;
+  reps: number;
+}
+
+/** Working-set totals per session with full load context. */
+export function sessionStats(sessionIds: string[]): Map<string, SessionStats> {
   if (!sessionIds.length) return new Map();
   const s = setRowsSql({}, { sessionWhere: { sql: `s.id IN (${sessionIds.map(() => '?').join(',')})`, params: sessionIds } });
-  const rows = db().all<{ session_id: string; v: number }>(`${s.sql} SELECT session_id, SUM(vol) AS v FROM sv GROUP BY session_id`, s.params);
-  return new Map(rows.map((r) => [r.session_id, r.v ?? 0]));
+  const rows = db().all<{ session_id: string; v: number | null; n: number | null; h: number | null; r: number | null }>(
+    `${s.sql} SELECT session_id, SUM(vol) AS v, SUM(CASE WHEN working = 1 THEN setw ELSE 0 END) AS n, SUM(CASE WHEN hard = 1 THEN setw ELSE 0 END) AS h,
+       SUM(CASE WHEN working = 1 THEN COALESCE(reps, 0) ELSE 0 END) AS r FROM sv GROUP BY session_id`,
+    s.params,
+  );
+  return new Map(rows.map((r) => [r.session_id, { volumeKg: r.v ?? 0, sets: r.n ?? 0, hardSets: r.h ?? 0, reps: r.r ?? 0 }]));
+}
+
+/** Working-set volume per session (kg) with full load context. */
+export function sessionVolumes(sessionIds: string[]): Map<string, number> {
+  return new Map([...sessionStats(sessionIds)].map(([id, s]) => [id, s.volumeKg]));
 }
 
 export interface WeekPoint {
@@ -196,6 +218,8 @@ export interface WeekPoint {
   volumeKg: number;
   sets: number;
   hardSets: number;
+  reps: number;
+  bodyweightMissingSets: number;
 }
 
 /** SQL for the first day of the week containing `col` (weekStart: 0 = Monday … 6 = Sunday). */
@@ -204,8 +228,9 @@ const weekStartSql = (col: string, weekStart: number) => `date(${col}, '-' || ((
 /** Weekly totals for every week from the week of `from` to the week of `to` (gaps filled with 0). */
 export function weeklySeries(f: AnalyticsFilters & { from: DayKey; to: DayKey }, weekStart = 0): WeekPoint[] {
   const s = setRowsSql(f);
-  const rows = db().all<{ wk: string; volume: number; sets: number; hard: number }>(
-    `${s.sql} SELECT ${weekStartSql('date', weekStart)} AS wk, SUM(vol) AS volume, SUM(CASE WHEN working = 1 THEN setw ELSE 0 END) AS sets, SUM(CASE WHEN hard = 1 THEN setw ELSE 0 END) AS hard FROM sv GROUP BY wk`,
+  const rows = db().all<{ wk: string; volume: number; sets: number; hard: number; reps: number; bwm: number }>(
+    `${s.sql} SELECT ${weekStartSql('date', weekStart)} AS wk, SUM(vol) AS volume, SUM(CASE WHEN working = 1 THEN setw ELSE 0 END) AS sets, SUM(CASE WHEN hard = 1 THEN setw ELSE 0 END) AS hard,
+       SUM(CASE WHEN working = 1 THEN COALESCE(reps, 0) ELSE 0 END) AS reps, SUM(bw_missing) AS bwm FROM sv GROUP BY wk`,
     s.params,
   );
   const ses = sessionsSql(f);
@@ -213,16 +238,31 @@ export function weeklySeries(f: AnalyticsFilters & { from: DayKey; to: DayKey },
   const byWeek = new Map<string, WeekPoint>();
   const first = startOfWeek(f.from, weekStart);
   const last = startOfWeek(f.to, weekStart);
-  for (let w = first; w <= last; w = addDays(w, 7)) byWeek.set(w, { week: w, workouts: 0, seconds: 0, volumeKg: 0, sets: 0, hardSets: 0 });
+  for (let w = first; w <= last; w = addDays(w, 7)) byWeek.set(w, { week: w, workouts: 0, seconds: 0, volumeKg: 0, sets: 0, hardSets: 0, reps: 0, bodyweightMissingSets: 0 });
   for (const r of rows) {
     const p = byWeek.get(r.wk);
-    if (p) Object.assign(p, { volumeKg: r.volume ?? 0, sets: r.sets ?? 0, hardSets: r.hard ?? 0 });
+    if (p) Object.assign(p, { volumeKg: r.volume ?? 0, sets: r.sets ?? 0, hardSets: r.hard ?? 0, reps: r.reps ?? 0, bodyweightMissingSets: r.bwm ?? 0 });
   }
   for (const r of srows) {
     const p = byWeek.get(r.wk);
     if (p) Object.assign(p, { workouts: r.n, seconds: r.sec ?? 0 });
   }
   return [...byWeek.values()];
+}
+
+/** Range totals from a weekly series of the same filters (saves a second pass over the sets). */
+export function totalsFromWeeks(weeks: WeekPoint[]): RangeTotals {
+  const t: RangeTotals = { workouts: 0, seconds: 0, volumeKg: 0, sets: 0, hardSets: 0, reps: 0, bodyweightMissingSets: 0 };
+  for (const w of weeks) {
+    t.workouts += w.workouts;
+    t.seconds += w.seconds;
+    t.volumeKg += w.volumeKg;
+    t.sets += w.sets;
+    t.hardSets += w.hardSets;
+    t.reps += w.reps;
+    t.bodyweightMissingSets += w.bodyweightMissingSets;
+  }
+  return t;
 }
 
 // ───────────── Muscles ─────────────
@@ -237,10 +277,12 @@ export interface MuscleVolume {
 
 /** Hard sets per muscle, direct (primary mover) and secondary kept separate. */
 export function muscleVolume(f: AnalyticsFilters): Map<MuscleId, MuscleVolume> {
-  const s = setRowsSql(f);
+  const s = setRowsSql(f, { lean: true });
+  // Sum per exercise first, then fan out to muscles (avoids joining every set to 3–4 muscle rows).
   const rows = db().all<{ muscle: MuscleId; direct: number; secondary: number }>(
-    `${s.sql} SELECT m.muscle, SUM(CASE WHEN m.role = 'primary' THEN sv.setw ELSE 0 END) AS direct, SUM(CASE WHEN m.role != 'primary' THEN sv.setw ELSE 0 END) AS secondary
-     FROM sv JOIN exercise_muscles m ON m.exercise_id = sv.exercise_id WHERE sv.hard = 1 GROUP BY m.muscle`,
+    `${s.sql}, per_ex AS (SELECT exercise_id, SUM(setw) AS h FROM sv WHERE hard = 1 GROUP BY exercise_id)
+     SELECT m.muscle, SUM(CASE WHEN m.role = 'primary' THEN t.h ELSE 0 END) AS direct, SUM(CASE WHEN m.role != 'primary' THEN t.h ELSE 0 END) AS secondary
+     FROM per_ex t JOIN exercise_muscles m ON m.exercise_id = t.exercise_id GROUP BY m.muscle`,
     s.params,
   );
   return new Map(rows.map((r) => [r.muscle, { muscle: r.muscle, direct: r.direct ?? 0, secondary: r.secondary ?? 0 }]));
@@ -252,10 +294,17 @@ export const effectiveSets = (m: Pick<MuscleVolume, 'direct' | 'secondary'> | un
 
 /** Last time each muscle was trained as a primary mover (epoch ms), honouring filters. */
 export function muscleLastTrained(f: AnalyticsFilters = {}): Map<MuscleId, number> {
-  const s = setRowsSql(f);
+  // Per exercise first (thousands of logs, not tens of thousands of sets), then fan out to muscles.
+  const sw = sessionWhere(f);
+  const ew = exerciseWhere(f);
   const rows = db().all<{ muscle: MuscleId; last: number }>(
-    `${s.sql} SELECT m.muscle, MAX(sv.started_at) AS last FROM sv JOIN exercise_muscles m ON m.exercise_id = sv.exercise_id AND m.role = 'primary' WHERE sv.working = 1 GROUP BY m.muscle`,
-    s.params,
+    `SELECT m.muscle, MAX(t.last) AS last FROM (
+       SELECT l.exercise_id, MAX(s.started_at) AS last FROM exercise_logs l JOIN workout_sessions s ON s.id = l.session_id LEFT JOIN exercises e ON e.id = l.exercise_id
+       WHERE ${sw.sql} AND l.${ALIVE} ${ew.sql}
+         AND EXISTS (SELECT 1 FROM sets x WHERE x.exercise_log_id = l.id AND x.completed = 1 AND x.set_type != 'warmup' AND x.${ALIVE})
+       GROUP BY l.exercise_id
+     ) t JOIN exercise_muscles m ON m.exercise_id = t.exercise_id AND m.role = 'primary' GROUP BY m.muscle`,
+    [...sw.params, ...ew.params],
   );
   return new Map(rows.map((r) => [r.muscle, r.last]));
 }
@@ -375,15 +424,36 @@ export interface TrainedExercise {
 
 /** Exercises with completed working sets matching the filters, most sessions first. */
 export function trainedExercises(f: AnalyticsFilters, limit = 50): TrainedExercise[] {
-  const s = setRowsSql(f);
+  // Log level (one row per exercise per session) — no per-set maths needed for counts.
+  const sw = sessionWhere(f);
+  const ew = exerciseWhere(f);
   return db().all<TrainedExercise>(
-    `${s.sql} SELECT sv.exercise_id AS exerciseId, COALESCE(e2.name, MAX(sv.exercise_name)) AS name, MAX(sv.family) AS family, MAX(sv.equipment) AS equipment,
-       COALESCE(MAX(e2.metric), MAX(sv.metric)) AS metric, MAX(sv.mechanic) AS mechanic, MAX(sv.category) AS category,
-       COUNT(DISTINCT sv.session_id) AS sessions, MAX(sv.started_at) AS lastAt
-     FROM sv LEFT JOIN exercises e2 ON e2.id = sv.exercise_id WHERE sv.working = 1
-     GROUP BY sv.exercise_id ORDER BY sessions DESC, lastAt DESC LIMIT ?`,
-    [...s.params, limit],
+    `SELECT l.exercise_id AS exerciseId, COALESCE(MAX(e.name), MAX(l.exercise_name)) AS name, MAX(e.family) AS family, MAX(e.equipment) AS equipment,
+       COALESCE(MAX(e.metric), MAX(l.metric)) AS metric, MAX(e.mechanic) AS mechanic, MAX(e.category) AS category,
+       COUNT(DISTINCT l.session_id) AS sessions, MAX(s.started_at) AS lastAt
+     FROM exercise_logs l JOIN workout_sessions s ON s.id = l.session_id LEFT JOIN exercises e ON e.id = l.exercise_id
+     WHERE ${sw.sql} AND l.${ALIVE} ${ew.sql}
+       AND EXISTS (SELECT 1 FROM sets x WHERE x.exercise_log_id = l.id AND x.completed = 1 AND x.set_type != 'warmup' AND x.${ALIVE})
+     GROUP BY l.exercise_id ORDER BY sessions DESC, lastAt DESC LIMIT ?`,
+    [...sw.params, ...ew.params, limit],
   );
+}
+
+/** Equipment types of exercises logged at a gym (evidence of what the gym has). */
+export function equipmentUsedAtGym(gymId: string): EquipmentType[] {
+  return db()
+    .all<{ eq: EquipmentType }>(
+      `SELECT DISTINCT e.equipment AS eq FROM exercise_logs l JOIN workout_sessions s ON s.id = l.session_id AND s.${ALIVE} JOIN exercises e ON e.id = l.exercise_id
+       WHERE l.${ALIVE} AND s.gym_id = ? AND e.equipment IS NOT NULL`,
+      [gymId],
+    )
+    .map((r) => r.eq);
+}
+
+/** Day of the first workout matching the (non-date) filters, or null. */
+export function firstSessionDay(f: AnalyticsFilters = {}): DayKey | null {
+  const s = sessionsSql({ ...f, from: null, to: null, fromMs: null, toMs: null });
+  return db().get<{ d: DayKey | null }>(`SELECT MIN(q.date) AS d FROM (${s.sql}) q`, s.params)?.d ?? null;
 }
 
 // ───────────── Filter options ─────────────
@@ -439,18 +509,7 @@ export function filterOptions(): FilterOptions {
 
 // ───────────── Personal records ─────────────
 
-export interface FilteredPr {
-  id: string;
-  exercise_id: string;
-  session_id: string;
-  kind: string;
-  value: number;
-  weight_kg: number | null;
-  reps: number | null;
-  load_type: LoadType | null;
-  achieved_at: number;
-  exercise_name: string;
-}
+export type FilteredPr = PrRow & { exercise_name: string };
 
 /** PRs whose session and exercise match the filters, newest first. */
 export function filteredPrs(f: AnalyticsFilters, limit = 500): FilteredPr[] {
@@ -567,4 +626,187 @@ export function averageRest(exerciseIds: string[], from: DayKey): Map<string, { 
     [from, ...exerciseIds],
   );
   return new Map(rows.map((r) => [r.exercise_id, { avgSec: r.avg, samples: r.n }]));
+}
+
+// ───────────── Session comparison ─────────────
+
+export interface ComparisonRef {
+  sessionId: string;
+  date: DayKey;
+  name: string;
+  stats: LogStats;
+  deltas: MetricDelta[];
+  equipmentName: string | null;
+  gymName: string | null;
+}
+
+export interface ExerciseComparison {
+  exerciseId: string;
+  name: string;
+  current: LogStats;
+  equipmentName: string | null;
+  gymName: string | null;
+  /** Previous time this exercise was done (any machine). null → first time. */
+  previous: ComparisonRef | null;
+  /** True when the previous time was on a different machine (or a machine at another gym). */
+  machineChanged: boolean;
+  /** When the machine changed: the last time on *this* machine (null → first time on it). */
+  sameMachine: ComparisonRef | null;
+}
+
+export interface SessionComparison {
+  sessionId: string;
+  template: {
+    templateId: string;
+    name: string;
+    previous: { sessionId: string; date: DayKey; name: string } | null;
+    current: SessionTotalsLike;
+    prior: SessionTotalsLike | null;
+    deltas: MetricDelta[];
+  } | null;
+  exercises: ExerciseComparison[];
+}
+
+const statsOf = (p: ExercisePoint): LogStats => ({
+  topWeightKg: p.topWeightKg,
+  topReps: p.topReps,
+  topSide: p.topSide,
+  topLoadKg: p.topLoadKg,
+  bestE1rm: p.bestE1rm,
+  e1rmLowConfidence: p.e1rmLowConfidence,
+  reps: p.reps,
+  volumeKg: p.volumeKg,
+  sets: p.sets,
+  loadType: p.loadType,
+});
+
+interface EarlierLog {
+  session_id: string;
+  exercise_id: string;
+  equipment_id: string | null;
+  gym_id: string | null;
+  load_type: LoadType;
+  started_at: number;
+  date: DayKey;
+  name: string;
+}
+
+/**
+ * This session vs the previous session of the same template, and each exercise vs the last time
+ * it was done (plus the last time on the same machine when the machine changed).
+ */
+export function sessionComparison(sessionId: string, historyDepth = 30): SessionComparison | null {
+  const s = db().get<{ id: string; name: string; date: DayKey; started_at: number; template_id: string | null; duration_sec: number | null }>(
+    `SELECT id, name, date, started_at, template_id, duration_sec FROM workout_sessions WHERE id = ? AND ${ALIVE}`,
+    [sessionId],
+  );
+  if (!s) return null;
+  const current = pointRows({}, null, { sessionWhere: { sql: 's.id = ?', params: [sessionId] } });
+  const exIds = [...new Set(current.map((r) => r.exercise_id))];
+  const meta = new Map(
+    db()
+      .all<{ id: string; name: string; equipment: EquipmentType | null; pos: number }>(
+        `SELECT l.exercise_id AS id, COALESCE(e.name, MAX(l.exercise_name)) AS name, e.equipment, MIN(l.position) AS pos FROM exercise_logs l LEFT JOIN exercises e ON e.id = l.exercise_id
+         WHERE l.session_id = ? AND l.${ALIVE} GROUP BY l.exercise_id`,
+        [sessionId],
+      )
+      .map((r) => [r.id, r]),
+  );
+  const eqNames = new Map(
+    db()
+      .all<{ id: string; name: string }>('SELECT id, name FROM equipment')
+      .map((r) => [r.id, r.name]),
+  );
+  const gymNames = new Map(
+    db()
+      .all<{ id: string; name: string }>('SELECT id, name FROM gyms')
+      .map((r) => [r.id, r.name]),
+  );
+
+  // Earlier logs of these exercises (newest first, capped per exercise) — metadata only, so cheap.
+  const earlier = exIds.length
+    ? db().all<EarlierLog>(
+        `SELECT * FROM (
+           SELECT l.session_id, l.exercise_id, MAX(l.equipment_id) AS equipment_id, s.gym_id, MIN(l.load_type) AS load_type, s.started_at, s.date, s.name,
+             ROW_NUMBER() OVER (PARTITION BY l.exercise_id ORDER BY s.started_at DESC) AS rn
+           FROM exercise_logs l JOIN workout_sessions s ON s.id = l.session_id AND s.${ALIVE}
+           WHERE l.${ALIVE} AND l.exercise_id IN (${exIds.map(() => '?').join(',')}) AND s.started_at < ? AND s.id != ?
+             AND EXISTS (SELECT 1 FROM sets x WHERE x.exercise_log_id = l.id AND x.completed = 1 AND x.set_type != 'warmup' AND x.${ALIVE})
+           GROUP BY l.session_id, l.exercise_id
+         ) WHERE rn <= ? ORDER BY started_at DESC`,
+        [...exIds, s.started_at, sessionId, historyDepth],
+      )
+    : [];
+  const keyOf = (r: { equipment_id: string | null; gym_id: string | null; load_type: LoadType }, exId: string) =>
+    machineKey({ equipmentId: r.equipment_id, gymId: r.gym_id, loadType: r.load_type, equipment: meta.get(exId)?.equipment ?? null });
+
+  const picks = new Map<string, { prev: EarlierLog | null; same: EarlierLog | null; changed: boolean }>();
+  const wanted = new Set<string>();
+  for (const cur of current) {
+    const list = earlier.filter((r) => r.exercise_id === cur.exercise_id);
+    const prev = list[0] ?? null;
+    const curKey = keyOf(cur, cur.exercise_id);
+    const changed = !!prev && curKey != null && keyOf(prev, cur.exercise_id) !== curKey;
+    const same = changed ? (list.find((r) => keyOf(r, cur.exercise_id) === curKey) ?? null) : null;
+    picks.set(cur.exercise_id, { prev, same, changed });
+    for (const r of [prev, same]) if (r) wanted.add(r.session_id);
+  }
+  const prevPoints = new Map<string, PointRow>();
+  if (wanted.size) {
+    const ids = [...wanted];
+    for (const r of pointRows({}, exIds, { sessionWhere: { sql: `s.id IN (${ids.map(() => '?').join(',')})`, params: ids } })) prevPoints.set(`${r.session_id}|${r.exercise_id}`, r);
+  }
+  const ref = (r: EarlierLog | null, cur: LogStats): ComparisonRef | null => {
+    const p = r ? prevPoints.get(`${r.session_id}|${r.exercise_id}`) : undefined;
+    if (!r || !p) return null;
+    const stats = statsOf(toPoint(p));
+    return {
+      sessionId: r.session_id,
+      date: r.date,
+      name: r.name,
+      stats,
+      deltas: compareLogs(cur, stats),
+      equipmentName: r.equipment_id ? (eqNames.get(r.equipment_id) ?? null) : null,
+      gymName: r.gym_id ? (gymNames.get(r.gym_id) ?? null) : null,
+    };
+  };
+  const exercises: ExerciseComparison[] = current
+    .slice()
+    .sort((a, b) => (meta.get(a.exercise_id)?.pos ?? 0) - (meta.get(b.exercise_id)?.pos ?? 0))
+    .map((r) => {
+      const stats = statsOf(toPoint(r));
+      const pick = picks.get(r.exercise_id)!;
+      return {
+        exerciseId: r.exercise_id,
+        name: meta.get(r.exercise_id)?.name ?? r.exercise_id,
+        current: stats,
+        equipmentName: r.equipment_id ? (eqNames.get(r.equipment_id) ?? null) : null,
+        gymName: r.gym_id ? (gymNames.get(r.gym_id) ?? null) : null,
+        previous: ref(pick.prev, stats),
+        machineChanged: pick.changed,
+        sameMachine: ref(pick.same, stats),
+      };
+    });
+
+  let template: SessionComparison['template'] = null;
+  if (s.template_id) {
+    const t = db().get<{ name: string }>('SELECT name FROM workout_templates WHERE id = ?', [s.template_id]);
+    const prev = db().get<{ id: string; date: DayKey; name: string; duration_sec: number | null }>(
+      `SELECT id, date, name, duration_sec FROM workout_sessions WHERE template_id = ? AND ${ALIVE} AND started_at < ? AND id != ? ORDER BY started_at DESC LIMIT 1`,
+      [s.template_id, s.started_at, sessionId],
+    );
+    const st = sessionStats(prev ? [sessionId, prev.id] : [sessionId]);
+    const zero: SessionStats = { volumeKg: 0, sets: 0, hardSets: 0, reps: 0 };
+    const cur: SessionTotalsLike = { ...(st.get(sessionId) ?? zero), durationSec: s.duration_sec };
+    const prior: SessionTotalsLike | null = prev ? { ...(st.get(prev.id) ?? zero), durationSec: prev.duration_sec } : null;
+    template = {
+      templateId: s.template_id,
+      name: t?.name ?? s.name,
+      previous: prev ? { sessionId: prev.id, date: prev.date, name: prev.name } : null,
+      current: cur,
+      prior,
+      deltas: compareSessions(cur, prior),
+    };
+  }
+  return { sessionId, template, exercises };
 }

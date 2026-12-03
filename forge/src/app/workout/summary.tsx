@@ -7,6 +7,7 @@ import { PR_LABELS } from '@/core/training/prs';
 import { fromKg, trimNumber } from '@/core/units';
 import { getSession, updateSessionMeta } from '@/db/repos/sessions';
 import { templateFromSession } from '@/db/repos/templates';
+import { SessionComparison } from '@/features/analytics/SessionComparison';
 import { SessionView } from '@/features/workout/SessionView';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -30,7 +31,19 @@ export default function WorkoutSummary() {
 
   const share = () =>
     Share.share({
-      message: [`${s.name} — ${formatDuration(s.duration_sec ?? 0)}`, ...d.logs.map((l) => `${l.exercise_name}: ${l.sets.filter((x) => x.set_type !== 'warmup').map((x) => (x.weight_kg != null ? `${trimNumber(fromKg(x.weight_kg, u), 1)}×${x.reps ?? ''}` : `${x.reps ?? ''}`)).join(', ')}`), d.prs.length ? `🏆 ${d.prs.length} PR${d.prs.length > 1 ? 's' : ''}` : ''].filter(Boolean).join('\n'),
+      message: [
+        `${s.name} — ${formatDuration(s.duration_sec ?? 0)}`,
+        ...d.logs.map(
+          (l) =>
+            `${l.exercise_name}: ${l.sets
+              .filter((x) => x.set_type !== 'warmup')
+              .map((x) => (x.weight_kg != null ? `${trimNumber(fromKg(x.weight_kg, u), 1)}×${x.reps ?? ''}` : `${x.reps ?? ''}`))
+              .join(', ')}`,
+        ),
+        d.prs.length ? `🏆 ${d.prs.length} PR${d.prs.length > 1 ? 's' : ''}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
     }).catch(() => {});
 
   return (
@@ -67,7 +80,8 @@ export default function WorkoutSummary() {
           <Stack gap={4} style={{ marginTop: space.sm }}>
             {d.prs.slice(0, 8).map((p) => (
               <Text key={p.id} variant="small">
-                {d.logs.find((l) => l.exercise_id === p.exercise_id)?.exercise_name} · {PR_LABELS[p.kind]}: {p.kind === 'reps' || p.kind === 'reps_at_weight' ? `${p.reps} reps` : `${trimNumber(fromKg(p.value, u), 1)} ${u}`}
+                {d.logs.find((l) => l.exercise_id === p.exercise_id)?.exercise_name} · {PR_LABELS[p.kind]}:{' '}
+                {p.kind === 'reps' || p.kind === 'reps_at_weight' ? `${p.reps} reps` : `${trimNumber(fromKg(p.value, u), 1)} ${u}`}
               </Text>
             ))}
           </Stack>
@@ -82,6 +96,7 @@ export default function WorkoutSummary() {
         </Row>
       </Stack>
       <TextField label="Notes" value={notes} onChangeText={setNotes} multiline placeholder="Energy, sleep, anything notable" />
+      <SessionComparison sessionId={id} />
       <SessionView detail={d} />
       {!s.template_id && (
         <Button

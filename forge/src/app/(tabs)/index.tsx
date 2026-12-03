@@ -14,6 +14,7 @@ import { dailyTotals, dayTotals } from '@/db/repos/nutrition';
 import { calendarRange, listScheduled } from '@/db/repos/programs';
 import { allWorkoutDates, listPrs, totalsForRange } from '@/db/repos/sessions';
 import type { WidgetId } from '@/db/repos/settings';
+import { CoachWidget } from '@/features/coach/CoachWidget';
 import { HabitRow } from '@/features/health/HabitParts';
 import { ReadinessCard } from '@/features/health/ReadinessCard';
 import { addWater } from '@/features/health/WaterQuickAdd';
@@ -70,6 +71,8 @@ export default function Home() {
         return <WeekSummary date={t} />;
       case 'insight':
         return <InsightWidget />;
+      case 'coach':
+        return <CoachWidget />;
       default:
         return null;
     }
