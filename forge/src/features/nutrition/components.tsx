@@ -129,7 +129,13 @@ export function DaySummary({ totals, target, dayType, onPressTarget }: { totals:
           </Ring>
           <Stack gap={space.md} style={{ flex: 1 }}>
             <SummaryStat label="Eaten" value={formatKcal(totals.kcal)} />
-            <Pressable onPress={onPressTarget} disabled={!onPressTarget} accessibilityRole={onPressTarget ? 'button' : undefined} accessibilityLabel={target ? `Target ${formatKcal(target.kcal)} kcal. Edit targets` : 'Set targets'} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Pressable
+              onPress={onPressTarget}
+              disabled={!onPressTarget}
+              accessibilityRole={onPressTarget ? 'button' : undefined}
+              accessibilityLabel={target ? `Target ${formatKcal(target.kcal)} kcal. Edit targets` : 'Set targets'}
+              style={{ minHeight: 44, justifyContent: 'center' }}
+            >
               <SummaryStat label={dayType ? `Target · ${dayType === 'training' ? 'training day' : 'rest day'}` : 'Target'} value={target ? formatKcal(target.kcal) : 'Set'} accent={!target} />
             </Pressable>
           </Stack>
@@ -212,7 +218,23 @@ export function EntryRow({ entry, onPress, onLongPress }: { entry: FoodEntry; on
   );
 }
 
-export function MealCard({ name, entries, totals, onAdd, onMore, onEntryPress, onEntryLongPress }: { name: string; entries: FoodEntry[]; totals: Pick<Nutrients, 'kcal' | 'protein' | 'carbs' | 'fat'>; onAdd: () => void; onMore: () => void; onEntryPress: (e: FoodEntry) => void; onEntryLongPress: (e: FoodEntry) => void }) {
+export function MealCard({
+  name,
+  entries,
+  totals,
+  onAdd,
+  onMore,
+  onEntryPress,
+  onEntryLongPress,
+}: {
+  name: string;
+  entries: FoodEntry[];
+  totals: Pick<Nutrients, 'kcal' | 'protein' | 'carbs' | 'fat'>;
+  onAdd: () => void;
+  onMore: () => void;
+  onEntryPress: (e: FoodEntry) => void;
+  onEntryLongPress: (e: FoodEntry) => void;
+}) {
   const { c } = useTheme();
   return (
     <Card padded={false} style={{ overflow: 'hidden' }}>
@@ -262,7 +284,21 @@ export function portionOf(food: Pick<Food, 'servings' | 'per100'>): { quantity: 
   return { ...p, grams, n: scaleNutrients(food.per100, grams) };
 }
 
-export function FoodRow({ food, onPress, onQuickLog, quickLogLabel }: { food: Food; onPress: () => void; onQuickLog?: () => void; quickLogLabel?: string }) {
+export function FoodRow({
+  food,
+  onPress,
+  onQuickLog,
+  quickLogLabel,
+  note,
+  noteTone,
+}: {
+  food: Food;
+  onPress: () => void;
+  onQuickLog?: () => void;
+  quickLogLabel?: string;
+  /** Extra line, e.g. a diet or allergy finding. */ note?: string;
+  noteTone?: 'warning' | 'muted';
+}) {
   const { c } = useTheme();
   const p = portionOf(food);
   // The quick-log button is a sibling of the row's pressable (no nested buttons on web).
@@ -270,9 +306,20 @@ export function FoodRow({ food, onPress, onQuickLog, quickLogLabel }: { food: Fo
     <Row gap={0} style={{ minHeight: 60 }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${food.name}${food.brand ? `, ${food.brand}` : ''}. ${quantityLabel(p.quantity, p.unit)}, ${formatKcal(p.n.kcal)} kcal`}
+        accessibilityLabel={`${food.name}${food.brand ? `, ${food.brand}` : ''}. ${quantityLabel(p.quantity, p.unit)}, ${formatKcal(p.n.kcal)} kcal${note ? `. ${note}` : ''}`}
         onPress={onPress}
-        style={({ pressed }) => ({ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 60, paddingVertical: space.sm, paddingLeft: space.lg, paddingRight: onQuickLog ? space.xs : space.lg, backgroundColor: pressed ? c.surface2 : 'transparent' })}
+        style={({ pressed }) => ({
+          flex: 1,
+          alignSelf: 'stretch',
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.sm,
+          minHeight: 60,
+          paddingVertical: space.sm,
+          paddingLeft: space.lg,
+          paddingRight: onQuickLog ? space.xs : space.lg,
+          backgroundColor: pressed ? c.surface2 : 'transparent',
+        })}
       >
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="body" numberOfLines={2}>
@@ -285,6 +332,11 @@ export function FoodRow({ food, onPress, onQuickLog, quickLogLabel }: { food: Fo
               {quantityLabel(p.quantity, p.unit)} · {formatKcal(p.n.kcal)} kcal · {macroLine(p.n)}
             </Text>
           </Row>
+          {note ? (
+            <Text variant="caption" color={noteTone === 'muted' ? c.textMuted : c.warning} numberOfLines={2}>
+              {note}
+            </Text>
+          ) : null}
         </View>
         <SourceBadge food={food} />
       </Pressable>
@@ -297,7 +349,23 @@ export function FoodRow({ food, onPress, onQuickLog, quickLogLabel }: { food: Fo
  * List row with a tappable main area and separate trailing action buttons. Use instead of
  * ListRow + `right` buttons, which nests buttons (invalid on web).
  */
-export function ActionRow({ title, subtitle, icon, iconColor, onPress, accessibilityLabel, actions }: { title: string; subtitle?: string; icon?: IconName; iconColor?: string; onPress: () => void; accessibilityLabel?: string; actions: ReactNode }) {
+export function ActionRow({
+  title,
+  subtitle,
+  icon,
+  iconColor,
+  onPress,
+  accessibilityLabel,
+  actions,
+}: {
+  title: string;
+  subtitle?: string;
+  icon?: IconName;
+  iconColor?: string;
+  onPress: () => void;
+  accessibilityLabel?: string;
+  actions: ReactNode;
+}) {
   const { c } = useTheme();
   return (
     <Row gap={0} style={{ minHeight: 56 }}>
@@ -305,7 +373,18 @@ export function ActionRow({ title, subtitle, icon, iconColor, onPress, accessibi
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? title}
         onPress={onPress}
-        style={({ pressed }) => ({ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingVertical: space.sm, paddingLeft: space.lg, paddingRight: space.xs, backgroundColor: pressed ? c.surface2 : 'transparent' })}
+        style={({ pressed }) => ({
+          flex: 1,
+          alignSelf: 'stretch',
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.md,
+          minHeight: 56,
+          paddingVertical: space.sm,
+          paddingLeft: space.lg,
+          paddingRight: space.xs,
+          backgroundColor: pressed ? c.surface2 : 'transparent',
+        })}
       >
         {icon && (
           <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: c.surface3, alignItems: 'center', justifyContent: 'center' }}>
@@ -363,7 +442,10 @@ export function NutrientPanel({ n, caption }: { n: Nutrients; caption?: string }
             </Row>
           </View>
         </Row>
-        <View style={{ flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: c.surface3 }} accessibilityLabel={`Energy from protein ${Math.round(split.protein * 100)}%, carbs ${Math.round(split.carbs * 100)}%, fat ${Math.round(split.fat * 100)}%`}>
+        <View
+          style={{ flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: c.surface3 }}
+          accessibilityLabel={`Energy from protein ${Math.round(split.protein * 100)}%, carbs ${Math.round(split.carbs * 100)}%, fat ${Math.round(split.fat * 100)}%`}
+        >
           {tiles.map((t) => (t.pct > 0 ? <View key={t.key} style={{ flex: t.pct, backgroundColor: t.color }} /> : null))}
         </View>
         <Row gap={space.sm}>
