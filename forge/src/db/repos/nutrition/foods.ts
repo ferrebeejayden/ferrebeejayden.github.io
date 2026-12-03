@@ -10,7 +10,7 @@ import type { FoodFacts } from '@/core/nutrition/diet';
 import type { Nutrients, ReferenceFood } from '@/core/types';
 import { POPULAR_FOOD_IDS } from '@/data/foods';
 
-import { batch, emit } from '../../bus';
+import { batch, emit, tableVersion } from '../../bus';
 import { db } from '../../driver';
 import { ALIVE, insert, json, placeholders, remove, update } from '../../helpers';
 import { cleanServings, ensureFood, foodRow, mapFood, nutrientColumns, onReferenceSourceChange, referenceFood, referenceFoods, refToFood, type Food, type FoodRow, type FoodSource } from './common';
@@ -27,17 +27,29 @@ export const FOOD_TABS: { value: FoodTab; label: string }[] = [
 
 const USER_SOURCES: FoodSource[] = ['custom', 'off', 'fdc', 'recipe'];
 
+/** The columns search needs; full rows are only read for the results shown. */
+interface LightRow {
+  id: string;
+  name: string;
+  brand: string | null;
+  source: FoodSource;
+  favorite: number;
+  last_used_at: number | null;
+  updated_at: number;
+}
+
 interface Candidate {
   id: string;
   /** Search text: name plus brand as a trailing segment. */
   name: string;
-  row?: FoodRow;
+  light?: LightRow;
   ref?: ReferenceFood;
 }
 
 let refCandidates: Candidate[] | null = null;
 onReferenceSourceChange(() => {
   refCandidates = null;
+  storedIndexCache = null;
 });
 
 function referenceCandidates(): Candidate[] {
@@ -45,11 +57,78 @@ function referenceCandidates(): Candidate[] {
   return refCandidates;
 }
 
-const rowCandidate = (r: FoodRow): Candidate => ({ id: r.id, name: r.brand ? `${r.name}, ${r.brand}` : r.name, row: r });
-
-const toFood = (c: Candidate): Food => (c.row ? mapFood(c.row) : refToFood(c.ref!));
-
 const POPULAR = POPULAR_FOOD_IDS;
+const RECENT_POOL = 300;
+
+/**
+ * Search pools built once per change to `foods` instead of on every keystroke: stored
+ * candidates are reused while their row is unchanged, so their prepared search tokens
+ * (cached per object in foodSearch) survive between keystrokes.
+ */
+interface StoredIndex {
+  key: string;
+  db: object;
+  refs: Candidate[];
+  stored: Candidate[];
+  all: Candidate[];
+  recent: Candidate[];
+  favorites: Candidate[];
+  mine: Candidate[];
+  boostIds: Set<string>;
+  recentIds: string[];
+}
+let storedIndexCache: StoredIndex | null = null;
+
+function storedIndex(): StoredIndex {
+  // The table version covers every app write (they all emit); the aggregate also catches
+  // writes that bypassed the bus.
+  const sig = db().get<{ n: number; u: number | null; d: number | null }>('SELECT COUNT(*) AS n, MAX(updated_at) AS u, MAX(deleted_at) AS d FROM foods');
+  const key = `${tableVersion('foods')}|${sig?.n ?? 0}|${sig?.u ?? 0}|${sig?.d ?? 0}`;
+  const refs = referenceCandidates();
+  const prev = storedIndexCache;
+  if (prev && prev.key === key && prev.refs === refs && prev.db === db()) return prev;
+  const old = new Map(prev && prev.db === db() ? prev.stored.map((c) => [c.id, c]) : []);
+  const stored = db()
+    .all<LightRow>(`SELECT id, name, brand, source, favorite, last_used_at, updated_at FROM foods WHERE ${ALIVE}`)
+    .map((r): Candidate => {
+      const name = r.brand ? `${r.name}, ${r.brand}` : r.name;
+      const o = old.get(r.id);
+      return o && o.name === name && o.light!.updated_at === r.updated_at ? o : { id: r.id, name, light: r };
+    });
+  // Stored rows (incl. materialised USDA foods, same id) replace their reference entry.
+  const ids = new Set(stored.map((c) => c.id));
+  const all = stored.slice();
+  for (const c of refs) if (!ids.has(c.id)) all.push(c);
+  const recent = stored
+    .filter((c) => c.light!.last_used_at != null)
+    .sort((a, b) => b.light!.last_used_at! - a.light!.last_used_at!)
+    .slice(0, RECENT_POOL);
+  const favorites = stored.filter((c) => c.light!.favorite);
+  const mine = stored.filter((c) => USER_SOURCES.includes(c.light!.source));
+  storedIndexCache = { key, db: db(), refs, stored, all, recent, favorites, mine, boostIds: new Set([...favorites.map((c) => c.id), ...POPULAR]), recentIds: recent.map((c) => c.id) };
+  return storedIndexCache;
+}
+
+/** Full foods for ranked candidates (one query for the stored ones). */
+function toFoods(list: readonly Candidate[]): Food[] {
+  const ids = list.filter((c) => c.light).map((c) => c.id);
+  const full = new Map(
+    ids.length
+      ? db()
+          .all<FoodRow>(`SELECT * FROM foods WHERE id IN (${placeholders(ids.length)})`, ids)
+          .map((r) => [r.id, r])
+      : [],
+  );
+  const out: Food[] = [];
+  for (const c of list) {
+    if (c.ref) out.push(refToFood(c.ref));
+    else {
+      const r = full.get(c.id);
+      if (r) out.push(mapFood(r));
+    }
+  }
+  return out;
+}
 
 function rows(where: string, params: (string | number)[] = [], order = 'name COLLATE NOCASE', limit = 2000): FoodRow[] {
   return db().all<FoodRow>(`SELECT * FROM foods WHERE ${ALIVE} AND ${where} ORDER BY ${order} LIMIT ${limit}`, params);
@@ -64,17 +143,17 @@ const userWhere = `source IN (${USER_SOURCES.map((s) => `'${s}'`).join(',')})`;
  */
 export function searchFoodHits(query: string, tab: FoodTab = 'all', limit = 50): Food[] {
   const q = query.trim();
-  const recentRows = rows('last_used_at IS NOT NULL', [], 'last_used_at DESC', 300);
   if (!q) {
+    const recentRows = tab === 'recent' || tab === 'all' ? rows('last_used_at IS NOT NULL', [], 'last_used_at DESC', tab === 'all' ? 10 : limit) : [];
     switch (tab) {
       case 'recent':
-        return recentRows.slice(0, limit).map(mapFood);
+        return recentRows.map(mapFood);
       case 'favorites':
-        return rows('favorite = 1').slice(0, limit).map(mapFood);
+        return rows('favorite = 1', [], 'name COLLATE NOCASE', limit).map(mapFood);
       case 'mine':
-        return rows(userWhere, [], 'COALESCE(last_used_at, updated_at) DESC').slice(0, limit).map(mapFood);
+        return rows(userWhere, [], 'COALESCE(last_used_at, updated_at) DESC', limit).map(mapFood);
       case 'all': {
-        const out: Food[] = recentRows.slice(0, 10).map(mapFood);
+        const out: Food[] = recentRows.map(mapFood);
         const seen = new Set(out.map((f) => f.id));
         const stored = new Map(POPULAR.length ? rows(`id IN (${placeholders(POPULAR.length)})`, POPULAR).map((r) => [r.id, r]) : []);
         for (const id of POPULAR) {
@@ -90,30 +169,9 @@ export function searchFoodHits(query: string, tab: FoodTab = 'all', limit = 50):
       }
     }
   }
-  let pool: Candidate[];
-  switch (tab) {
-    case 'recent':
-      pool = recentRows.map(rowCandidate);
-      break;
-    case 'favorites':
-      pool = rows('favorite = 1').map(rowCandidate);
-      break;
-    case 'mine':
-      pool = rows(userWhere).map(rowCandidate);
-      break;
-    case 'all': {
-      const stored = db().all<FoodRow>(`SELECT * FROM foods WHERE ${ALIVE}`);
-      // Stored rows (incl. materialised USDA foods, same id) replace their reference entry.
-      const ids = new Set(stored.map((r) => r.id));
-      pool = stored.map(rowCandidate);
-      for (const c of referenceCandidates()) if (!ids.has(c.id)) pool.push(c);
-      break;
-    }
-  }
-  const favorites = pool.filter((c) => c.row?.favorite).map((c) => c.id);
-  const boostIds = new Set([...favorites, ...POPULAR]);
-  const recentIds = recentRows.map((r) => r.id);
-  return searchFoods(pool, q, { limit, boostIds, recentIds }).map(toFood);
+  const ix = storedIndex();
+  const pool = tab === 'recent' ? ix.recent : tab === 'favorites' ? ix.favorites : tab === 'mine' ? ix.mine : ix.all;
+  return toFoods(searchFoods(pool, q, { limit, boostIds: ix.boostIds, recentIds: ix.recentIds }));
 }
 
 /** Most recently logged foods, newest first. */

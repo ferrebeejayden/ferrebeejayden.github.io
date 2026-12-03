@@ -251,11 +251,7 @@ const NUMERIC = /^[0-9]+$/;
  * recent foods themselves). Deterministic for equal scores (shorter name, then
  * alphabetical, then id).
  */
-export function searchFoods<T extends { id: string; name: string }>(
-  items: readonly T[],
-  query: string,
-  opts: FoodSearchOptions = {},
-): T[] {
+export function searchFoods<T extends { id: string; name: string }>(items: readonly T[], query: string, opts: FoodSearchOptions = {}): T[] {
   const limit = opts.limit ?? DEFAULT_LIMIT;
   const words = queryTokens(query);
   if (!words.length || limit <= 0) return [];
@@ -301,18 +297,15 @@ export function searchFoods<T extends { id: string; name: string }>(
     }
     if (recent) {
       const r = recent.get(item.id);
-      if (r !== undefined) score += 100 - (50 * r) / recentSpan;
+      // Recently logged foods first: above popular staples (≤ 300) at equal text relevance.
+      if (r !== undefined) score += 400 - (150 * r) / recentSpan;
     }
     score -= item.name.length * 0.5;
     scored.push({ item, score });
   }
 
   scored.sort(
-    (a, b) =>
-      b.score - a.score ||
-      a.item.name.length - b.item.name.length ||
-      (a.item.name < b.item.name ? -1 : a.item.name > b.item.name ? 1 : 0) ||
-      (a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0),
+    (a, b) => b.score - a.score || a.item.name.length - b.item.name.length || (a.item.name < b.item.name ? -1 : a.item.name > b.item.name ? 1 : 0) || (a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0),
   );
   const n = Math.min(limit, scored.length);
   const out: T[] = new Array(n);
