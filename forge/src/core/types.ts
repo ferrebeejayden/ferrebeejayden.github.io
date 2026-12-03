@@ -243,6 +243,12 @@ export interface ExerciseDef {
   alternatives: string[];
   /** Base-movement family slug shared by equipment variants, e.g. 'incline-press'. */
   family: string;
+  /**
+   * Set on a built-in that turned out to duplicate another entry. The entry is kept (logged
+   * sets, templates and PRs may reference its id) but hidden from search and pickers, and
+   * history/PRs for it are shown together with the canonical exercise.
+   */
+  canonicalId?: string;
 }
 
 export const SET_TYPES = ['warmup', 'normal', 'failure', 'drop', 'amrap', 'rest_pause', 'myo'] as const;

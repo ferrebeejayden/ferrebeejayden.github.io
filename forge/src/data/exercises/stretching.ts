@@ -6,11 +6,7 @@ const STRETCH_CUES = ['Breathe slowly and relax into the stretch', 'Aim for a mi
 
 const STRETCH_MISTAKES = ['Bouncing in the stretch', 'Pushing into sharp or painful positions', 'Holding the breath'];
 
-const HOLD_STEPS = (position: string, finish = 'Hold for the planned time, then ease out slowly and switch sides.') => [
-  position,
-  'Breathe slowly and let the muscle relax a little more on each breath out.',
-  finish,
-];
+const HOLD_STEPS = (position: string, finish = 'Hold for the planned time, then ease out slowly and switch sides.') => [position, 'Breathe slowly and let the muscle relax a little more on each breath out.', finish];
 
 export const STRETCHING: FamilySpec[] = [
   family({
@@ -33,7 +29,7 @@ export const STRETCHING: FamilySpec[] = [
       v('seated', 'Seated Hamstring Stretch', 'bodyweight', 'Sit on the floor with one leg straight and the other foot against your inner thigh.', {
         aliases: ['Seated single-leg hamstring stretch', 'Half butterfly'],
       }),
-      v('lying-strap', 'Lying Hamstring Stretch with Strap', 'band', 'Lie on your back and loop a strap, towel or light band around one foot, holding the ends with both hands.', {
+      v('lying-strap', 'Lying Hamstring Stretch (Strap)', 'band', 'Lie on your back and loop a strap, towel or light band around one foot, holding the ends with both hands.', {
         aliases: ['Supine hamstring stretch', 'Strap hamstring stretch'],
         steps: HOLD_STEPS('Raise the straight leg toward the ceiling until you feel a stretch, keeping your other leg relaxed on the floor.'),
       }),

@@ -10,26 +10,11 @@ const CLEAN_CUES = [
   'Meet the bar with your elbows high and forward',
 ];
 
-const CLEAN_MISTAKES = [
-  'Pulling early with the arms',
-  'Letting the bar swing away from the body',
-  'Catching the bar with low elbows',
-  'Adding load before the technique is consistent',
-];
+const CLEAN_MISTAKES = ['Pulling early with the arms', 'Letting the bar swing away from the body', 'Catching the bar with low elbows', 'Adding load before the technique is consistent'];
 
-const SNATCH_CUES = [
-  'Keep the bar close and brush your hips',
-  'Punch up into the bar as you drop under it',
-  'Lock your arms firmly overhead',
-  'Keep your eyes forward',
-];
+const SNATCH_CUES = ['Keep the bar close and brush your hips', 'Punch up into the bar as you drop under it', 'Lock your arms firmly overhead', 'Keep your eyes forward'];
 
-const SNATCH_MISTAKES = [
-  'Bending the arms early in the pull',
-  'Letting the bar loop forward',
-  'Catching with soft elbows',
-  'Training heavy snatches without coaching or a safe dumping area',
-];
+const SNATCH_MISTAKES = ['Bending the arms early in the pull', 'Letting the bar loop forward', 'Catching with soft elbows', 'Training heavy snatches without coaching or a safe dumping area'];
 
 export const OLYMPIC: FamilySpec[] = [
   family({
@@ -51,10 +36,10 @@ export const OLYMPIC: FamilySpec[] = [
     mistakes: CLEAN_MISTAKES,
     related: ['clean-and-jerk', 'clean-pull', 'front-squat', 'snatch'],
     variants: [
-      v('', 'Squat Clean', 'barbell', 'Stand with the bar over your mid-foot, feet hip-width apart, and grip it just outside your legs with a hook grip.', {
+      v('', 'Squat Clean (Barbell)', 'barbell', 'Stand with the bar over your mid-foot, feet hip-width apart, and grip it just outside your legs with a hook grip.', {
         aliases: ['Clean', 'Full clean'],
       }),
-      v('power', 'Power Clean', 'barbell', 'Stand with the bar over your mid-foot, feet hip-width apart, and grip it just outside your legs with a hook grip.', {
+      v('power', 'Power Clean (Barbell)', 'barbell', 'Stand with the bar over your mid-foot, feet hip-width apart, and grip it just outside your legs with a hook grip.', {
         aliases: ['Barbell power clean'],
         level: 'intermediate',
         repRange: [2, 5],
@@ -64,7 +49,7 @@ export const OLYMPIC: FamilySpec[] = [
           'Pull yourself under the bar and catch it on the front of your shoulders in a partial squat, above parallel, then stand tall.',
         ],
       }),
-      v('hang', 'Hang Clean', 'barbell', 'Deadlift the bar to standing, then lower it to just above your knees by pushing your hips back.', {
+      v('hang', 'Hang Clean (Barbell)', 'barbell', 'Deadlift the bar to standing, then lower it to just above your knees by pushing your hips back.', {
         aliases: ['Barbell hang clean', 'Clean from the hang'],
         steps: [
           'Hold the hang position with your shoulders slightly in front of the bar.',
@@ -72,7 +57,7 @@ export const OLYMPIC: FamilySpec[] = [
           'Pull under and catch the bar in a full front squat, then stand up.',
         ],
       }),
-      v('hang-power', 'Hang Power Clean', 'barbell', 'Deadlift the bar to standing, then lower it to just above your knees by pushing your hips back.', {
+      v('hang-power', 'Hang Power Clean (Barbell)', 'barbell', 'Deadlift the bar to standing, then lower it to just above your knees by pushing your hips back.', {
         level: 'intermediate',
         repRange: [2, 5],
         aliases: ['HPC'],
@@ -82,7 +67,7 @@ export const OLYMPIC: FamilySpec[] = [
           'Pull under and catch the bar in a partial squat, above parallel, then stand tall.',
         ],
       }),
-      v('high-hang', 'High-Hang Power Clean', 'barbell', 'Deadlift the bar to standing, then slide it down to the top of your thighs by hinging slightly.', {
+      v('high-hang', 'High-Hang Power Clean (Barbell)', 'barbell', 'Deadlift the bar to standing, then slide it down to the top of your thighs by hinging slightly.', {
         level: 'intermediate',
         repRange: [2, 5],
         aliases: ['Pockets clean'],
@@ -92,7 +77,7 @@ export const OLYMPIC: FamilySpec[] = [
           'Pull under and catch it in a partial squat, then stand tall.',
         ],
       }),
-      v('muscle', 'Muscle Clean', 'barbell', 'Stand with the bar over your mid-foot and grip it just outside your legs.', {
+      v('muscle', 'Muscle Clean (Barbell)', 'barbell', 'Stand with the bar over your mid-foot and grip it just outside your legs.', {
         aliases: ['Barbell muscle clean'],
         level: 'intermediate',
         repRange: [3, 5],
@@ -102,10 +87,10 @@ export const OLYMPIC: FamilySpec[] = [
           'Lower the bar and reset for the next rep.',
         ],
       }),
-      v('block', 'Block Clean', 'barbell', 'Set the bar on blocks so it starts at or just above knee height, and grip it with a hook grip.', {
+      v('block', 'Block Clean (Barbell)', 'barbell', 'Set the bar on blocks so it starts at or just above knee height, and grip it with a hook grip.', {
         aliases: ['Clean from blocks'],
       }),
-      v('dumbbell-power', 'Dumbbell Power Clean', 'dumbbell', 'Stand with a dumbbell in each hand hanging at your sides or just outside your knees.', {
+      v('dumbbell-power', 'Power Clean (Dumbbell)', 'dumbbell', 'Stand with a dumbbell in each hand hanging at your sides or just outside your knees.', {
         level: 'intermediate',
         repRange: [3, 6],
         restSec: 90,
@@ -115,7 +100,7 @@ export const OLYMPIC: FamilySpec[] = [
           'Drop slightly under them and catch them on your shoulders, then stand tall.',
         ],
       }),
-      v('dumbbell-hang', 'Dumbbell Hang Clean', 'dumbbell', 'Stand tall with a dumbbell in each hand at your thighs.', {
+      v('dumbbell-hang', 'Hang Clean (Dumbbell)', 'dumbbell', 'Stand tall with a dumbbell in each hand at your thighs.', {
         level: 'intermediate',
         repRange: [3, 6],
         restSec: 90,
@@ -125,7 +110,7 @@ export const OLYMPIC: FamilySpec[] = [
           'Drop into a squat as you catch them on your shoulders, then stand tall.',
         ],
       }),
-      v('kettlebell', 'Kettlebell Clean', 'kettlebell', 'Stand with a kettlebell on the floor between your feet and grip the handle with one hand.', {
+      v('kettlebell', 'Clean (Kettlebell)', 'kettlebell', 'Stand with a kettlebell on the floor between your feet and grip the handle with one hand.', {
         level: 'intermediate',
         unilateral: true,
         repRange: [5, 10],
@@ -160,10 +145,10 @@ export const OLYMPIC: FamilySpec[] = [
     mistakes: SNATCH_MISTAKES,
     related: ['clean', 'snatch-balance', 'overhead-squat', 'high-pull'],
     variants: [
-      v('', 'Squat Snatch', 'barbell', 'Stand with the bar over your mid-foot and grip it wide, so the bar sits in your hip crease when standing, using a hook grip.', {
+      v('', 'Squat Snatch (Barbell)', 'barbell', 'Stand with the bar over your mid-foot and grip it wide, so the bar sits in your hip crease when standing, using a hook grip.', {
         aliases: ['Snatch', 'Full snatch'],
       }),
-      v('power', 'Power Snatch', 'barbell', 'Stand with the bar over your mid-foot and take a wide snatch grip with a hook grip.', {
+      v('power', 'Power Snatch (Barbell)', 'barbell', 'Stand with the bar over your mid-foot and take a wide snatch grip with a hook grip.', {
         aliases: ['Barbell power snatch'],
         steps: [
           'Brace and lift the bar by pushing through the floor, keeping it close to your shins.',
@@ -171,7 +156,7 @@ export const OLYMPIC: FamilySpec[] = [
           'Pull under and catch the bar overhead with locked arms in a partial squat, then stand tall.',
         ],
       }),
-      v('hang', 'Hang Snatch', 'barbell', 'Deadlift the bar to standing with a snatch grip, then lower it to just above your knees.', {
+      v('hang', 'Hang Snatch (Barbell)', 'barbell', 'Deadlift the bar to standing with a snatch grip, then lower it to just above your knees.', {
         aliases: ['Barbell hang snatch', 'Snatch from the hang'],
         steps: [
           'Hold the hang position with your shoulders slightly in front of the bar.',
@@ -179,7 +164,7 @@ export const OLYMPIC: FamilySpec[] = [
           'Pull under and catch it overhead in a full squat, then stand up.',
         ],
       }),
-      v('hang-power', 'Hang Power Snatch', 'barbell', 'Deadlift the bar to standing with a snatch grip, then lower it to just above your knees.', {
+      v('hang-power', 'Hang Power Snatch (Barbell)', 'barbell', 'Deadlift the bar to standing with a snatch grip, then lower it to just above your knees.', {
         aliases: ['HPS'],
         steps: [
           'Hold the hang position with your shoulders slightly in front of the bar.',
@@ -187,7 +172,7 @@ export const OLYMPIC: FamilySpec[] = [
           'Pull under and catch it overhead in a partial squat, then stand tall.',
         ],
       }),
-      v('muscle', 'Muscle Snatch', 'barbell', 'Stand with the bar over your mid-foot and take a wide snatch grip.', {
+      v('muscle', 'Muscle Snatch (Barbell)', 'barbell', 'Stand with the bar over your mid-foot and take a wide snatch grip.', {
         aliases: ['Barbell muscle snatch'],
         level: 'intermediate',
         repRange: [3, 5],
@@ -197,7 +182,7 @@ export const OLYMPIC: FamilySpec[] = [
           'Lower the bar under control and reset.',
         ],
       }),
-      v('dumbbell', 'Dumbbell Snatch', 'dumbbell', 'Stand with a dumbbell on the floor between your feet and grip it with one hand.', {
+      v('dumbbell', 'Snatch (Dumbbell)', 'dumbbell', 'Stand with a dumbbell on the floor between your feet and grip it with one hand.', {
         level: 'intermediate',
         unilateral: true,
         repRange: [3, 8],
@@ -209,7 +194,7 @@ export const OLYMPIC: FamilySpec[] = [
           'Punch it overhead to a locked arm as you drop slightly under it, then stand tall.',
         ],
       }),
-      v('kettlebell', 'Kettlebell Snatch', 'kettlebell', 'Stand with a kettlebell on the floor in front of you and grip the handle with one hand.', {
+      v('kettlebell', 'Snatch (Kettlebell)', 'kettlebell', 'Stand with a kettlebell on the floor in front of you and grip the handle with one hand.', {
         level: 'intermediate',
         unilateral: true,
         repRange: [5, 10],
@@ -245,10 +230,10 @@ export const OLYMPIC: FamilySpec[] = [
     mistakes: ['Dipping with the knees caving forward', 'Pressing out a soft lockout', ...CLEAN_MISTAKES.slice(0, 2)],
     related: ['clean', 'jerk', 'push-press'],
     variants: [
-      v('', 'Clean and Jerk', 'barbell', 'Stand with the bar over your mid-foot and grip it just outside your legs with a hook grip.', {
+      v('', 'Clean and Jerk (Barbell)', 'barbell', 'Stand with the bar over your mid-foot and grip it just outside your legs with a hook grip.', {
         aliases: ['Clean & jerk'],
       }),
-      v('power', 'Power Clean and Jerk', 'barbell', 'Stand with the bar over your mid-foot and grip it just outside your legs with a hook grip.', {
+      v('power', 'Power Clean and Jerk (Barbell)', 'barbell', 'Stand with the bar over your mid-foot and grip it just outside your legs with a hook grip.', {
         aliases: ['Power clean and push jerk', 'Power C&J'],
         level: 'intermediate',
         steps: [
@@ -257,15 +242,11 @@ export const OLYMPIC: FamilySpec[] = [
           'Push or split under the bar to lock it out overhead, then stand still.',
         ],
       }),
-      v('dumbbell', 'Dumbbell Clean and Jerk', 'dumbbell', 'Stand with a dumbbell in each hand or one dumbbell in one hand outside your knees.', {
+      v('dumbbell', 'Clean and Jerk (Dumbbell)', 'dumbbell', 'Stand with a dumbbell in each hand or one dumbbell in one hand outside your knees.', {
         level: 'intermediate',
         repRange: [3, 6],
         restSec: 90,
-        steps: [
-          'Clean the dumbbells to your shoulders with a quick hip drive.',
-          'Dip and drive them overhead, moving your feet under them.',
-          'Stand tall with locked arms, then lower the dumbbells under control.',
-        ],
+        steps: ['Clean the dumbbells to your shoulders with a quick hip drive.', 'Dip and drive them overhead, moving your feet under them.', 'Stand tall with locked arms, then lower the dumbbells under control.'],
       }),
     ],
   }),
@@ -324,15 +305,15 @@ export const OLYMPIC: FamilySpec[] = [
     mistakes: ['Dipping forward onto the toes', 'Pressing before the legs finish driving', 'Leaning back at lockout'],
     related: ['shoulder-press', 'jerk', 'thruster'],
     variants: [
-      v('barbell', 'Barbell Push Press', 'barbell', 'Take the bar from a rack onto the front of your shoulders with a grip just outside shoulder width.', {
+      v('barbell', 'Push Press (Barbell)', 'barbell', 'Take the bar from a rack onto the front of your shoulders with a grip just outside shoulder width.', {
         aliases: ['Push press'],
       }),
-      v('dumbbell', 'Dumbbell Push Press', 'dumbbell', 'Hold a dumbbell at each shoulder with your palms facing in or forward.', {
+      v('dumbbell', 'Push Press (Dumbbell)', 'dumbbell', 'Hold a dumbbell at each shoulder with your palms facing in or forward.', {
         repRange: [5, 8],
         restSec: 120,
         aliases: ['DB push press'],
       }),
-      v('kettlebell', 'Kettlebell Push Press', 'kettlebell', 'Clean a kettlebell to the rack position at one shoulder.', {
+      v('kettlebell', 'Push Press (Kettlebell)', 'kettlebell', 'Clean a kettlebell to the rack position at one shoulder.', {
         unilateral: true,
         repRange: [5, 8],
         restSec: 120,
@@ -388,19 +369,19 @@ export const OLYMPIC: FamilySpec[] = [
     mistakes: ['Turning it into an arm-only upright row', 'Letting the weight drift forward'],
     related: ['clean-pull', 'upright-row', 'kettlebell-swing'],
     variants: [
-      v('clean', 'Clean High Pull', 'barbell', 'Hold a barbell with a clean-width grip and stand tall.', {
+      v('clean', 'Clean High Pull (Barbell)', 'barbell', 'Hold a barbell with a clean-width grip and stand tall.', {
         aliases: ['Barbell high pull'],
       }),
-      v('snatch', 'Snatch-Grip High Pull', 'barbell', 'Hold a barbell with a wide snatch grip and stand tall.', {
+      v('snatch', 'Snatch-Grip High Pull (Barbell)', 'barbell', 'Hold a barbell with a wide snatch grip and stand tall.', {
         aliases: ['Snatch high pull'],
       }),
-      v('kettlebell', 'Kettlebell High Pull', 'kettlebell', 'Stand with a kettlebell between your feet and grip the handle with both hands.', {
+      v('kettlebell', 'High Pull (Kettlebell)', 'kettlebell', 'Stand with a kettlebell between your feet and grip the handle with both hands.', {
         loadType: 'total',
         repRange: [6, 10],
         restSec: 90,
         aliases: ['KB high pull', 'Sumo high pull'],
       }),
-      v('dumbbell', 'Dumbbell High Pull', 'dumbbell', 'Hold a dumbbell in each hand in front of your thighs.', {
+      v('dumbbell', 'High Pull (Dumbbell)', 'dumbbell', 'Hold a dumbbell in each hand in front of your thighs.', {
         repRange: [6, 10],
         restSec: 90,
       }),
@@ -417,11 +398,7 @@ export const OLYMPIC: FamilySpec[] = [
     level: 'advanced',
     repRange: [2, 5],
     restSec: OLY_REST,
-    steps: [
-      'Dip slightly and drive the bar up off your shoulders.',
-      'Pull yourself down under it quickly into a full overhead squat, locking your arms.',
-      'Stabilize at the bottom, then stand up with the bar overhead.',
-    ],
+    steps: ['Dip slightly and drive the bar up off your shoulders.', 'Pull yourself down under it quickly into a full overhead squat, locking your arms.', 'Stabilize at the bottom, then stand up with the bar overhead.'],
     cues: ['Move your feet fast into the landing', 'Punch up hard against the bar', 'Keep your chest up at the bottom'],
     mistakes: ['Catching with soft elbows', 'Landing with the heels up'],
     related: ['overhead-squat', 'snatch'],
@@ -452,10 +429,10 @@ export const OLYMPIC: FamilySpec[] = [
     mistakes: ['Letting the weight drift forward', 'Bending the elbows', 'Going deeper than your mobility allows'],
     related: ['snatch-balance', 'front-squat', 'snatch'],
     variants: [
-      v('barbell', 'Barbell Overhead Squat', 'barbell', 'Press or jerk the bar overhead with a wide snatch grip and set your feet about shoulder-width apart.', {
+      v('barbell', 'Overhead Squat (Barbell)', 'barbell', 'Press or jerk the bar overhead with a wide snatch grip and set your feet about shoulder-width apart.', {
         aliases: ['Overhead squat'],
       }),
-      v('dumbbell-single-arm', 'Single-Arm Dumbbell Overhead Squat', 'dumbbell', 'Press one dumbbell overhead and lock your arm, with your feet about shoulder-width apart.', {
+      v('dumbbell-single-arm', 'Single-Arm Overhead Squat (Dumbbell)', 'dumbbell', 'Press one dumbbell overhead and lock your arm, with your feet about shoulder-width apart.', {
         unilateral: true,
         repRange: [5, 8],
         restSec: 90,
@@ -482,13 +459,13 @@ export const OLYMPIC: FamilySpec[] = [
     mistakes: ['Pressing before you stand up', 'Letting the chest drop in the squat'],
     related: ['front-squat', 'push-press'],
     variants: [
-      v('barbell', 'Barbell Thruster', 'barbell', 'Take the bar from a rack onto the front of your shoulders with a clean grip.', {
+      v('barbell', 'Thruster (Barbell)', 'barbell', 'Take the bar from a rack onto the front of your shoulders with a clean grip.', {
         aliases: ['Thruster'],
       }),
-      v('dumbbell', 'Dumbbell Thruster', 'dumbbell', 'Hold a dumbbell at each shoulder.', {
+      v('dumbbell', 'Thruster (Dumbbell)', 'dumbbell', 'Hold a dumbbell at each shoulder.', {
         aliases: ['DB thruster'],
       }),
-      v('kettlebell', 'Kettlebell Thruster', 'kettlebell', 'Clean two kettlebells to the rack position at your shoulders.', {
+      v('kettlebell', 'Thruster (Kettlebell)', 'kettlebell', 'Clean two kettlebells to the rack position at your shoulders.', {
         aliases: ['KB thruster'],
       }),
     ],

@@ -25,7 +25,7 @@ export const CORE: FamilySpec[] = [
       v('', 'Crunch', 'bodyweight', 'Lie on your back with your knees bent, feet flat and fingertips lightly behind your ears or arms crossed on your chest.', {
         aliases: ['Floor crunch', 'Abdominal crunch'],
       }),
-      v('weighted', 'Weighted Crunch', 'other', 'Lie on your back with your knees bent and hold a plate or dumbbell on your chest.', {
+      v('weighted', 'Crunch (Weighted)', 'other', 'Lie on your back with your knees bent and hold a plate or dumbbell on your chest.', {
         metric: 'weight_reps',
         repRange: [10, 15],
         aliases: ['Plate crunch'],
@@ -34,7 +34,7 @@ export const CORE: FamilySpec[] = [
         level: 'intermediate',
         aliases: ['Decline bench crunch'],
       }),
-      v('cable', 'Kneeling Cable Crunch', 'cable', 'Attach a rope to a high pulley, kneel facing the stack and hold the rope ends beside your head.', {
+      v('cable', 'Kneeling Crunch (Cable)', 'cable', 'Attach a rope to a high pulley, kneel facing the stack and hold the rope ends beside your head.', {
         ...ISOLATION,
         restSec: 60,
         aliases: ['Cable crunch', 'Rope crunch'],
@@ -45,36 +45,28 @@ export const CORE: FamilySpec[] = [
         ],
         cues: ['Do not sit back onto your heels'],
       }),
-      v('selectorized', 'Selectorized Machine Crunch', 'machine_selectorized', 'Adjust the seat of the ab crunch machine so the pads or handles sit at chest or shoulder height and set the pin.', {
+      v('selectorized', 'Crunch (Machine)', 'machine_selectorized', 'Adjust the seat of the ab crunch machine so the pads or handles sit at chest or shoulder height and set the pin.', {
         ...ISOLATION,
         restSec: 60,
         aliases: ['Ab crunch machine', 'Machine crunch'],
       }),
-      v('stability-ball', 'Stability Ball Crunch', 'other', 'Sit on a stability ball and walk your feet forward until your lower back is supported by the ball.', {
+      v('stability-ball', 'Crunch (Stability Ball)', 'other', 'Sit on a stability ball and walk your feet forward until your lower back is supported by the ball.', {
         metric: 'reps_only',
         aliases: ['Swiss ball crunch', 'Exercise ball crunch'],
       }),
-      v('band', 'Band Crunch', 'band', 'Anchor a resistance band high behind you, kneel facing away from it and hold the ends beside your head.'),
+      v('band', 'Crunch (Band)', 'band', 'Anchor a resistance band high behind you, kneel facing away from it and hold the ends beside your head.'),
       v('cross-body', 'Cross-Body Crunch', 'bodyweight', 'Lie on your back with your knees bent and your fingertips behind your ears.', {
         aliases: ['Cross crunch', 'Elbow-to-knee crunch'],
         primary: ['abs', 'obliques'],
         secondary: [],
         unilateral: true,
-        steps: [
-          'Curl your upper body up and rotate so one elbow travels toward the opposite knee.',
-          'Lower slowly back to the start.',
-          'Alternate sides each rep or finish one side first.',
-        ],
+        steps: ['Curl your upper body up and rotate so one elbow travels toward the opposite knee.', 'Lower slowly back to the start.', 'Alternate sides each rep or finish one side first.'],
       }),
       v('bicycle', 'Bicycle Crunch', 'bodyweight', 'Lie on your back with your hands lightly behind your head and your knees lifted over your hips.', {
         primary: ['abs', 'obliques'],
         secondary: ['hip_flexors'],
         aliases: ['Bicycle'],
-        steps: [
-          'Lift your shoulder blades off the floor and keep them up.',
-          'Extend one leg as you rotate your opposite elbow toward the bent knee.',
-          'Switch sides in a slow, controlled pedaling motion.',
-        ],
+        steps: ['Lift your shoulder blades off the floor and keep them up.', 'Extend one leg as you rotate your opposite elbow toward the bent knee.', 'Switch sides in a slow, controlled pedaling motion.'],
       }),
     ],
   }),
@@ -89,11 +81,7 @@ export const CORE: FamilySpec[] = [
     repRange: [10, 20],
     restSec: CORE_REST,
     aliases: ['Situp'],
-    steps: [
-      'Brace and tuck your chin slightly.',
-      'Curl up one vertebra at a time until your torso is upright.',
-      'Lower back down slowly with the same rolling motion.',
-    ],
+    steps: ['Brace and tuck your chin slightly.', 'Curl up one vertebra at a time until your torso is upright.', 'Lower back down slowly with the same rolling motion.'],
     cues: ['Lead with your chest, not your head', 'Exhale on the way up', 'Lower slowly'],
     mistakes: ['Yanking on the neck', 'Throwing the arms forward for momentum', 'Dropping back to the floor'],
     related: ['crunch', 'leg-raise'],
@@ -102,7 +90,7 @@ export const CORE: FamilySpec[] = [
       v('decline', 'Decline Sit-Up', 'bodyweight', 'Lie on a decline bench with your feet hooked under the pads and arms crossed on your chest.', {
         level: 'intermediate',
       }),
-      v('weighted', 'Weighted Sit-Up', 'other', 'Lie on your back with your knees bent, feet anchored, and hold a plate against your chest.', {
+      v('weighted', 'Sit-Up (Weighted)', 'other', 'Lie on your back with your knees bent, feet anchored, and hold a plate against your chest.', {
         level: 'intermediate',
         metric: 'weight_reps',
         repRange: [8, 15],
@@ -110,11 +98,7 @@ export const CORE: FamilySpec[] = [
       v('v-up', 'V-Up', 'bodyweight', 'Lie flat on your back with your legs straight and arms extended overhead.', {
         level: 'intermediate',
         aliases: ['Jackknife sit-up', 'Jackknife'],
-        steps: [
-          'Brace and lift your arms and legs at the same time.',
-          'Reach your hands toward your feet so your body forms a V.',
-          'Lower slowly to the start without letting your lower back arch.',
-        ],
+        steps: ['Brace and lift your arms and legs at the same time.', 'Reach your hands toward your feet so your body forms a V.', 'Lower slowly to the start without letting your lower back arch.'],
       }),
       v('butterfly', 'Butterfly Sit-Up', 'bodyweight', 'Sit on a mat with the soles of your feet together and knees out, and lie back with your arms overhead.', {
         aliases: ['Butterfly situp'],
@@ -147,11 +131,7 @@ export const CORE: FamilySpec[] = [
       v('reverse-crunch', 'Reverse Crunch', 'bodyweight', 'Lie on your back with your knees bent over your hips and arms by your sides.', {
         aliases: ['Lying knee tuck', 'Floor reverse crunch'],
         level: 'beginner',
-        steps: [
-          'Press your arms into the floor and brace.',
-          'Curl your hips off the floor, bringing your knees toward your chest.',
-          'Lower your hips slowly back down.',
-        ],
+        steps: ['Press your arms into the floor and brace.', 'Curl your hips off the floor, bringing your knees toward your chest.', 'Lower your hips slowly back down.'],
       }),
       v('hanging-knee', 'Hanging Knee Raise', 'bodyweight', 'Hang from a pull-up bar with an overhand grip and your shoulders gently engaged.', {
         aliases: ['Hanging knee tuck'],
@@ -164,11 +144,7 @@ export const CORE: FamilySpec[] = [
         level: 'advanced',
         secondary: ['hip_flexors', 'lats', 'forearms'],
         aliases: ['T2B', 'Toes to bar'],
-        steps: [
-          'Engage your lats by pressing the bar slightly toward your hips.',
-          'Raise your legs until your toes touch the bar.',
-          'Lower your legs under control to a still hang.',
-        ],
+        steps: ['Engage your lats by pressing the bar slightly toward your hips.', 'Raise your legs until your toes touch the bar.', 'Lower your legs under control to a still hang.'],
       }),
       v('captains-chair-knee', "Captain's Chair Knee Raise", 'other', "Stand in the captain's chair with your forearms on the pads, back against the rest and legs hanging.", {
         level: 'beginner',
@@ -183,13 +159,9 @@ export const CORE: FamilySpec[] = [
         aliases: ['Hanging oblique raise', 'Twisting hanging knee raise'],
         primary: ['obliques', 'abs'],
         secondary: ['hip_flexors'],
-        steps: [
-          'Brace and keep your upper body still.',
-          'Raise your knees up and toward one side by curling your pelvis.',
-          'Lower slowly and alternate sides.',
-        ],
+        steps: ['Brace and keep your upper body still.', 'Raise your knees up and toward one side by curling your pelvis.', 'Lower slowly and alternate sides.'],
       }),
-      v('weighted-hanging-knee', 'Weighted Hanging Knee Raise', 'bodyweight', 'Hang from a pull-up bar and hold a light dumbbell between your feet or wear ankle weights.', {
+      v('weighted-hanging-knee', 'Hanging Knee Raise (Weighted)', 'bodyweight', 'Hang from a pull-up bar and hold a light dumbbell between your feet or wear ankle weights.', {
         level: 'advanced',
         metric: 'weight_reps',
         loadType: 'bodyweight_added',
@@ -252,14 +224,14 @@ export const CORE: FamilySpec[] = [
         aliases: ['Standing rollout', 'Standing ab roller'],
         level: 'advanced',
       }),
-      v('barbell', 'Barbell Rollout', 'barbell', 'Load a barbell with round plates and kneel behind it holding the bar with an overhand grip.', {
+      v('barbell', 'Rollout (Barbell)', 'barbell', 'Load a barbell with round plates and kneel behind it holding the bar with an overhand grip.', {
         aliases: ['Barbell ab rollout'],
       }),
-      v('stability-ball', 'Stability Ball Rollout', 'other', 'Kneel in front of a stability ball and rest your forearms on it.', {
+      v('stability-ball', 'Rollout (Stability Ball)', 'other', 'Kneel in front of a stability ball and rest your forearms on it.', {
         level: 'beginner',
         aliases: ['Swiss ball rollout'],
       }),
-      v('suspension', 'Suspension Trainer Fallout', 'suspension', 'Hold the handles of a suspension trainer with straight arms and lean forward from your feet or knees.', {
+      v('suspension', 'Fallout (Suspension)', 'suspension', 'Hold the handles of a suspension trainer with straight arms and lean forward from your feet or knees.', {
         aliases: ['TRX fallout', 'Ring fallout'],
       }),
     ],
@@ -296,7 +268,7 @@ export const CORE: FamilySpec[] = [
         aliases: ['Hardstyle plank'],
         cues: ['Pull your elbows toward your toes and squeeze everything hard'],
       }),
-      v('weighted', 'Weighted Plank', 'other', 'Set up in a forearm plank and have a partner place a plate on your upper back.', {
+      v('weighted', 'Plank (Weighted)', 'other', 'Set up in a forearm plank and have a partner place a plate on your upper back.', {
         level: 'intermediate',
         metric: 'weight_duration',
       }),
@@ -305,11 +277,7 @@ export const CORE: FamilySpec[] = [
         metric: 'reps_only',
         pattern: 'core_anti_rotation',
         repRange: [10, 20],
-        steps: [
-          'Brace so your hips stay level.',
-          'Lift one hand and tap the opposite shoulder.',
-          'Place it back down and alternate sides without rocking.',
-        ],
+        steps: ['Brace so your hips stay level.', 'Lift one hand and tap the opposite shoulder.', 'Place it back down and alternate sides without rocking.'],
       }),
       v('up-down', 'Plank Up-Down', 'bodyweight', 'Set up in a forearm plank with your feet hip-width apart.', {
         level: 'intermediate',
@@ -317,33 +285,21 @@ export const CORE: FamilySpec[] = [
         repRange: [8, 16],
         secondary: ['triceps', 'front_delts', 'obliques'],
         aliases: ['Commando plank', 'Walking plank'],
-        steps: [
-          'Press up onto one hand, then the other, into a high plank.',
-          'Lower back down onto one forearm, then the other.',
-          'Alternate the leading arm each rep while keeping your hips level.',
-        ],
+        steps: ['Press up onto one hand, then the other, into a high plank.', 'Lower back down onto one forearm, then the other.', 'Alternate the leading arm each rep while keeping your hips level.'],
       }),
       v('body-saw', 'Body Saw', 'other', 'Set up in a forearm plank with your feet on sliders or a towel on a smooth floor.', {
         aliases: ['Plank body saw', 'Forearm plank saw'],
         level: 'advanced',
         metric: 'reps_only',
         repRange: [8, 12],
-        steps: [
-          'Brace hard in a straight line.',
-          'Push your body back a few inches by moving at the shoulders.',
-          'Pull back to the start without letting your hips sag.',
-        ],
+        steps: ['Brace hard in a straight line.', 'Push your body back a few inches by moving at the shoulders.', 'Pull back to the start without letting your hips sag.'],
       }),
       v('stir-the-pot', 'Stir-the-Pot', 'other', 'Set up in a forearm plank with your forearms on a stability ball.', {
         aliases: ['Stability ball stir the pot', 'Plank stir the pot'],
         level: 'advanced',
         metric: 'reps_only',
         repRange: [6, 10],
-        steps: [
-          'Brace so your body stays in a straight line.',
-          'Make small circles with your forearms to move the ball.',
-          'Complete the planned circles in one direction, then reverse.',
-        ],
+        steps: ['Brace so your body stays in a straight line.', 'Make small circles with your forearms to move the ball.', 'Complete the planned circles in one direction, then reverse.'],
       }),
     ],
   }),
@@ -359,11 +315,7 @@ export const CORE: FamilySpec[] = [
     unilateral: true,
     ...HOLD,
     restSec: CORE_REST,
-    steps: [
-      'Lift your hips so your body forms a straight line from head to feet.',
-      'Push the floor away with your supporting arm and keep your hips stacked.',
-      'Hold for the planned time, then switch sides.',
-    ],
+    steps: ['Lift your hips so your body forms a straight line from head to feet.', 'Push the floor away with your supporting arm and keep your hips stacked.', 'Hold for the planned time, then switch sides.'],
     cues: ['Keep your hips high', 'Stack your shoulder over your elbow', 'Breathe steadily'],
     mistakes: ['Letting the hips sag', 'Rolling forward or back', 'Shrugging into the supporting shoulder'],
     related: ['plank', 'copenhagen-plank', 'suitcase-carry'],
@@ -378,11 +330,7 @@ export const CORE: FamilySpec[] = [
         aliases: ['Side plank dip', 'Hip dip'],
         metric: 'reps_only',
         repRange: [10, 15],
-        steps: [
-          'Lower your hip a few inches toward the floor.',
-          'Lift it back up past the start by squeezing your obliques.',
-          'Finish the reps, then switch sides.',
-        ],
+        steps: ['Lower your hip a few inches toward the floor.', 'Lift it back up past the start by squeezing your obliques.', 'Finish the reps, then switch sides.'],
       }),
       v('reach-through', 'Side Plank Reach-Through', 'bodyweight', 'Set up in a side plank on your forearm with your top arm reaching to the ceiling.', {
         aliases: ['Side plank thread the needle', 'Side plank rotation'],
@@ -390,21 +338,13 @@ export const CORE: FamilySpec[] = [
         metric: 'reps_only',
         pattern: 'core_rotation',
         repRange: [8, 12],
-        steps: [
-          'Keep your hips high and stacked.',
-          'Reach your top arm under your body, rotating your torso toward the floor.',
-          'Rotate back open and reach to the ceiling again.',
-        ],
+        steps: ['Keep your hips high and stacked.', 'Reach your top arm under your body, rotating your torso toward the floor.', 'Rotate back open and reach to the ceiling again.'],
       }),
       v('star', 'Star Side Plank', 'bodyweight', 'Set up in a straight-arm side plank with your hand under your shoulder.', {
         aliases: ['Star plank', 'Side star plank'],
         level: 'advanced',
         secondary: ['abs', 'abductors', 'side_delts', 'glutes'],
-        steps: [
-          'Lift your top arm and top leg so your body forms a star.',
-          'Keep your hips high and your body in one plane.',
-          'Hold, then switch sides.',
-        ],
+        steps: ['Lift your top arm and top leg so your body forms a star.', 'Keep your hips high and your body in one plane.', 'Hold, then switch sides.'],
       }),
     ],
   }),
@@ -419,11 +359,7 @@ export const CORE: FamilySpec[] = [
     metric: 'duration',
     ...HOLD,
     restSec: CORE_REST,
-    steps: [
-      'Press your lower back into the floor and lift your shoulders and legs off it.',
-      'Reach your arms and legs long while keeping your lower back down.',
-      'Hold for the planned time with steady breathing.',
-    ],
+    steps: ['Press your lower back into the floor and lift your shoulders and legs off it.', 'Reach your arms and legs long while keeping your lower back down.', 'Hold for the planned time with steady breathing.'],
     cues: ['Lower back stays glued to the floor', 'Point your toes', 'Bend the knees or bring the arms in to make it easier'],
     mistakes: ['Letting the lower back arch off the floor', 'Holding the breath'],
     related: ['plank', 'dead-bug', 'l-sit'],
@@ -440,11 +376,7 @@ export const CORE: FamilySpec[] = [
         metric: 'reps_only',
         repRange: [10, 20],
         aliases: ['Hollow rock'],
-        steps: [
-          'Keep the hollow shape fixed.',
-          'Rock back and forth from your upper back to your hips.',
-          'Keep the rocks small and controlled.',
-        ],
+        steps: ['Keep the hollow shape fixed.', 'Rock back and forth from your upper back to your hips.', 'Keep the rocks small and controlled.'],
       }),
     ],
   }),
@@ -469,23 +401,19 @@ export const CORE: FamilySpec[] = [
     mistakes: ['Letting the torso rotate toward the anchor', 'Standing too close so there is no tension'],
     related: ['woodchopper', 'side-plank', 'bird-dog'],
     variants: [
-      v('cable', 'Cable Pallof Press', 'cable', 'Set a pulley at chest height, stand side-on to it and step away until the cable is taut.', {
+      v('cable', 'Pallof Press (Cable)', 'cable', 'Set a pulley at chest height, stand side-on to it and step away until the cable is taut.', {
         aliases: ['Pallof press'],
       }),
-      v('band', 'Band Pallof Press', 'band', 'Anchor a resistance band at chest height, stand side-on to it and step away until there is tension.'),
-      v('half-kneeling', 'Half-Kneeling Cable Pallof Press', 'cable', 'Set a pulley at chest height and kneel side-on to it on the knee closest to the stack.', {
+      v('band', 'Pallof Press (Band)', 'band', 'Anchor a resistance band at chest height, stand side-on to it and step away until there is tension.'),
+      v('half-kneeling', 'Half-Kneeling Pallof Press (Cable)', 'cable', 'Set a pulley at chest height and kneel side-on to it on the knee closest to the stack.', {
         secondary: ['glutes', 'hip_flexors'],
       }),
-      v('hold', 'Cable Pallof Hold', 'cable', 'Set a pulley at chest height, stand side-on to it and press the handle straight out in front of your chest.', {
+      v('hold', 'Pallof Hold (Cable)', 'cable', 'Set a pulley at chest height, stand side-on to it and press the handle straight out in front of your chest.', {
         metric: 'weight_duration',
         ...HOLD,
         restSec: CORE_REST,
         aliases: ['Pallof iso hold'],
-        steps: [
-          'Brace and keep your arms straight in front of your chest.',
-          'Resist the pull without letting your torso rotate.',
-          'Hold for the planned time, then switch sides.',
-        ],
+        steps: ['Brace and keep your arms straight in front of your chest.', 'Resist the pull without letting your torso rotate.', 'Hold for the planned time, then switch sides.'],
       }),
     ],
   }),
@@ -510,23 +438,19 @@ export const CORE: FamilySpec[] = [
     mistakes: ['Pulling with the arms only', 'Twisting the lower back without turning the hips'],
     related: ['pallof-press', 'russian-twist', 'landmine-rotation'],
     variants: [
-      v('cable', 'Cable Woodchopper', 'cable', 'Set a pulley at the highest position and stand side-on to it holding the handle above your shoulder.', {
+      v('cable', 'Woodchopper (Cable)', 'cable', 'Set a pulley at the highest position and stand side-on to it holding the handle above your shoulder.', {
         aliases: ['High-to-low cable chop', 'Cable wood chop'],
       }),
-      v('cable-low-to-high', 'Low-to-High Cable Woodchopper', 'cable', 'Set a pulley at the lowest position and stand side-on to it holding the handle near your hip.', {
+      v('cable-low-to-high', 'Low-to-High Woodchopper (Cable)', 'cable', 'Set a pulley at the lowest position and stand side-on to it holding the handle near your hip.', {
         aliases: ['Cable lift', 'Low-to-high chop'],
       }),
-      v('cable-horizontal', 'Horizontal Cable Woodchopper', 'cable', 'Set a pulley at chest height and stand side-on to it with your arms straight out holding the handle.', {
+      v('cable-horizontal', 'Horizontal Woodchopper (Cable)', 'cable', 'Set a pulley at chest height and stand side-on to it with your arms straight out holding the handle.', {
         aliases: ['Cable torso rotation', 'Cable twist'],
       }),
-      v('band', 'Band Woodchopper', 'band', 'Anchor a resistance band high beside you and hold the end with both hands above your shoulder.'),
-      v('medicine-ball', 'Medicine Ball Woodchopper', 'medicine_ball', 'Stand tall holding a medicine ball above one shoulder with both hands.', {
+      v('band', 'Woodchopper (Band)', 'band', 'Anchor a resistance band high beside you and hold the end with both hands above your shoulder.'),
+      v('medicine-ball', 'Woodchopper (Medicine Ball)', 'medicine_ball', 'Stand tall holding a medicine ball above one shoulder with both hands.', {
         unilateral: false,
-        steps: [
-          'Brace and keep your arms long.',
-          'Chop the ball down diagonally to the outside of the opposite knee, rotating your hips.',
-          'Return along the same path and alternate sides or finish one side first.',
-        ],
+        steps: ['Brace and keep your arms long.', 'Chop the ball down diagonally to the outside of the opposite knee, rotating your hips.', 'Return along the same path and alternate sides or finish one side first.'],
       }),
     ],
   }),
@@ -552,8 +476,8 @@ export const CORE: FamilySpec[] = [
       v('', 'Russian Twist', 'bodyweight', 'Sit on a mat with your knees bent and hands clasped in front of your chest.', {
         aliases: ['Bodyweight Russian twist', 'Russian twists'],
       }),
-      v('dumbbell', 'Dumbbell Russian Twist', 'dumbbell', 'Sit on a mat with your knees bent, holding one dumbbell by the ends in front of your chest.'),
-      v('medicine-ball', 'Medicine Ball Russian Twist', 'medicine_ball', 'Sit on a mat with your knees bent, holding a medicine ball in front of your chest.'),
+      v('dumbbell', 'Russian Twist (Dumbbell)', 'dumbbell', 'Sit on a mat with your knees bent, holding one dumbbell by the ends in front of your chest.'),
+      v('medicine-ball', 'Russian Twist (Medicine Ball)', 'medicine_ball', 'Sit on a mat with your knees bent, holding a medicine ball in front of your chest.'),
     ],
   }),
 
@@ -565,16 +489,12 @@ export const CORE: FamilySpec[] = [
     mechanic: 'compound',
     repRange: [8, 12],
     restSec: 60,
-    steps: [
-      'Hold the bar above your head with straight arms and brace.',
-      'Rotate your hips and torso to lower the end of the bar in an arc toward one hip.',
-      'Bring it back over your head and down to the other side.',
-    ],
+    steps: ['Hold the bar above your head with straight arms and brace.', 'Rotate your hips and torso to lower the end of the bar in an arc toward one hip.', 'Bring it back over your head and down to the other side.'],
     cues: ['Pivot your feet as you rotate', 'Keep your arms long', 'Use a light load'],
     mistakes: ['Bending the arms', 'Twisting from the lower back only'],
     related: ['woodchopper', 'russian-twist'],
     variants: [
-      v('', 'Landmine Rotation', 'landmine', 'Load the free end of a landmine bar lightly and stand facing it, holding the end with both hands at arm\'s length.', {
+      v('', 'Landmine Rotation', 'landmine', "Load the free end of a landmine bar lightly and stand facing it, holding the end with both hands at arm's length.", {
         aliases: ['Landmine 180', 'Landmine rainbow'],
       }),
     ],
@@ -599,10 +519,10 @@ export const CORE: FamilySpec[] = [
     mistakes: ['Twisting or leaning forward', 'Using momentum'],
     related: ['suitcase-carry', 'side-plank'],
     variants: [
-      v('dumbbell', 'Dumbbell Side Bend', 'dumbbell', 'Stand with your feet hip-width apart, holding a dumbbell in one hand.', {
+      v('dumbbell', 'Side Bend (Dumbbell)', 'dumbbell', 'Stand with your feet hip-width apart, holding a dumbbell in one hand.', {
         aliases: ['DB side bend'],
       }),
-      v('cable', 'Cable Side Bend', 'cable', 'Set a pulley low, stand side-on to it and hold the handle in your near hand.'),
+      v('cable', 'Side Bend (Cable)', 'cable', 'Set a pulley low, stand side-on to it and hold the handle in your near hand.'),
       v('45-degree', '45-Degree Side Bend', 'bodyweight', 'Lie on your side on a 45-degree back extension bench with your hip on the pad and feet locked in.', {
         level: 'intermediate',
         aliases: ['Roman chair side bend'],
@@ -620,11 +540,7 @@ export const CORE: FamilySpec[] = [
     metric: 'duration',
     ...HOLD,
     restSec: CORE_REST,
-    steps: [
-      'Press your lower back into the floor and lift your legs a few inches off it.',
-      'Move your legs in small, quick alternating motions.',
-      'Keep going for the planned time with your lower back down.',
-    ],
+    steps: ['Press your lower back into the floor and lift your legs a few inches off it.', 'Move your legs in small, quick alternating motions.', 'Keep going for the planned time with your lower back down.'],
     cues: ['Keep your lower back flat', 'Small, controlled movements', 'Breathe steadily'],
     mistakes: ['Letting the lower back arch', 'Kicking too high and losing tension'],
     related: ['hollow-body', 'leg-raise', 'dead-bug'],
@@ -652,11 +568,7 @@ export const CORE: FamilySpec[] = [
     level: 'beginner',
     repRange: [16, 30],
     restSec: CORE_REST,
-    steps: [
-      'Lift your shoulder blades slightly off the floor.',
-      'Reach one hand down toward the same-side heel by bending sideways.',
-      'Alternate sides in a smooth rhythm.',
-    ],
+    steps: ['Lift your shoulder blades slightly off the floor.', 'Reach one hand down toward the same-side heel by bending sideways.', 'Alternate sides in a smooth rhythm.'],
     cues: ['Keep your shoulders up the whole set', 'Move from your waist', 'Exhale as you reach'],
     mistakes: ['Pulling the neck forward', 'Rushing through tiny movements'],
     related: ['crunch', 'side-bend'],
@@ -691,11 +603,7 @@ export const CORE: FamilySpec[] = [
       }),
       v('eccentric', 'Eccentric Dragon Flag', 'bodyweight', 'Lie on a flat bench, grip it behind your head and swing up so your body points to the ceiling.', {
         aliases: ['Dragon flag negative'],
-        steps: [
-          'Lock your body straight from shoulders to toes.',
-          'Lower your body as slowly as possible toward the bench.',
-          'Bend your knees to return to the top and repeat.',
-        ],
+        steps: ['Lock your body straight from shoulders to toes.', 'Lower your body as slowly as possible toward the bench.', 'Bend your knees to return to the top and repeat.'],
       }),
       v('tuck', 'Tuck Dragon Flag', 'bodyweight', 'Lie on a flat bench, grip it behind your head and pull your knees toward your chest.', {
         aliases: ['Bent-knee dragon flag', 'Tucked dragon flag'],
@@ -713,11 +621,7 @@ export const CORE: FamilySpec[] = [
     level: 'beginner',
     repRange: [10, 15],
     restSec: CORE_REST,
-    steps: [
-      'Squeeze your glutes and gently lift your arms, chest and legs a few inches off the floor.',
-      'Keep your neck long and look at the floor.',
-      'Lower slowly back to the mat.',
-    ],
+    steps: ['Squeeze your glutes and gently lift your arms, chest and legs a few inches off the floor.', 'Keep your neck long and look at the floor.', 'Lower slowly back to the mat.'],
     cues: ['Lift only a few inches', 'Keep your neck neutral', 'Reach long through your fingers and toes'],
     mistakes: ['Cranking the head and neck back', 'Arching as high as possible'],
     related: ['back-extension', 'bird-dog'],
@@ -754,10 +658,86 @@ export const CORE: FamilySpec[] = [
     mistakes: ['Letting the loaded arm drift', 'Rushing between positions'],
     related: ['overhead-carry', 'side-plank', 'shoulder-press'],
     variants: [
-      v('kettlebell', 'Kettlebell Turkish Get-Up', 'kettlebell', 'Lie on your back holding a kettlebell in one hand at your chest, same-side knee bent and foot flat.', {
+      v('kettlebell', 'Turkish Get-Up (Kettlebell)', 'kettlebell', 'Lie on your back holding a kettlebell in one hand at your chest, same-side knee bent and foot flat.', {
         aliases: ['KB get-up'],
       }),
-      v('dumbbell', 'Dumbbell Turkish Get-Up', 'dumbbell', 'Lie on your back holding a dumbbell in one hand at your chest, same-side knee bent and foot flat.'),
+      v('dumbbell', 'Turkish Get-Up (Dumbbell)', 'dumbbell', 'Lie on your back holding a dumbbell in one hand at your chest, same-side knee bent and foot flat.'),
+    ],
+  }),
+
+  family({
+    family: 'torso-rotation',
+    primary: ['obliques'],
+    secondary: ['abs'],
+    pattern: 'core_rotation',
+    mechanic: 'isolation',
+    level: 'beginner',
+    unilateral: true,
+    ...ISOLATION,
+    aliases: ['Rotary torso', 'Torso twist machine'],
+    steps: [
+      'Brace your midsection and keep your hips and knees still against the pads.',
+      'Rotate your torso to the working side in a smooth arc, leading with your ribs rather than your arms.',
+      'Return slowly to the start, finish the set, then reset the machine for the other side.',
+    ],
+    cues: ['Move slowly; this is not a momentum exercise', 'Keep your chest tall', 'Breathe out as you turn'],
+    mistakes: ['Using the arms to pull the handles around', 'Letting the weight stack slam between reps'],
+    related: ['woodchopper', 'pallof-press', 'russian-twist'],
+    variants: [
+      v('selectorized', 'Torso Rotation (Machine)', 'machine_selectorized', 'Sit or kneel in the rotary torso machine, set the start angle for the side you are training, lock your legs in and set the pin.', {
+        aliases: ['Rotary torso machine', 'Oblique machine'],
+      }),
+    ],
+  }),
+
+  family({
+    family: 'windmill',
+    primary: ['obliques'],
+    secondary: ['glutes', 'hamstrings', 'front_delts', 'abs'],
+    pattern: 'core_lateral',
+    mechanic: 'compound',
+    level: 'advanced',
+    unilateral: true,
+    repRange: [5, 8],
+    restSec: 60,
+    steps: [
+      'Turn your feet about 45 degrees away from the loaded arm and keep that arm locked out overhead.',
+      'Push your hip out toward the loaded side and hinge sideways, sliding your free hand down the inside of your front leg.',
+      'Go as low as you can with a straight loaded arm, then drive your hips back under you to stand tall.',
+    ],
+    cues: ['Keep your eyes on the weight', 'Hinge at the hip rather than bending the spine', 'Keep the loaded arm vertical'],
+    mistakes: ['Bending the loaded elbow', 'Rounding forward instead of hinging sideways'],
+    related: ['turkish-get-up', 'side-plank', 'suitcase-carry'],
+    variants: [
+      v('kettlebell', 'Windmill (Kettlebell)', 'kettlebell', 'Press or clean a kettlebell overhead with one arm and stand with your feet a little wider than your hips.', {
+        aliases: ['KB windmill', 'Overhead windmill'],
+      }),
+      v('dumbbell', 'Windmill (Dumbbell)', 'dumbbell', 'Press a dumbbell overhead with one arm and stand with your feet a little wider than your hips.'),
+    ],
+  }),
+
+  family({
+    family: 'jefferson-curl',
+    primary: ['hamstrings', 'lower_back'],
+    secondary: ['glutes', 'upper_back'],
+    pattern: 'hinge',
+    mechanic: 'compound',
+    level: 'advanced',
+    repRange: [6, 10],
+    restSec: 90,
+    steps: [
+      'Tuck your chin and roll down one vertebra at a time, letting the weight hang close to your shins.',
+      'Go as low as you can control, keeping your knees straight but not locked.',
+      'Roll back up slowly from the lower back first, stacking one vertebra at a time until you stand tall.',
+    ],
+    cues: ['Start very light; this trains loaded spinal flexion on purpose', 'Move slowly in both directions', 'Stop well short of pain'],
+    mistakes: ['Using a load you cannot control at the bottom', 'Bouncing at the bottom', 'Hinging at the hips instead of rolling through the spine'],
+    related: ['romanian-deadlift', 'good-morning', 'back-extension'],
+    variants: [
+      v('', 'Jefferson Curl', 'dumbbell', 'Stand on a box or plyo step holding one light dumbbell or kettlebell with both hands in front of your thighs.', {
+        loadType: 'total',
+        aliases: ['Jefferson curl (dumbbell)', 'Weighted spinal roll-down'],
+      }),
     ],
   }),
 ];

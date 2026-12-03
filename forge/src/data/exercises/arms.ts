@@ -1,16 +1,8 @@
 import { family, HIGH_REP, ISOLATION, v, type FamilySpec } from './builder';
 
-const CURL_CUES = [
-  'Keep your elbows pinned near your sides',
-  'Squeeze your biceps at the top',
-  'Lower the weight slower than you lift it',
-];
+const CURL_CUES = ['Keep your elbows pinned near your sides', 'Squeeze your biceps at the top', 'Lower the weight slower than you lift it'];
 
-const CURL_MISTAKES = [
-  'Swinging the torso to lift the weight',
-  'Letting the elbows drift forward',
-  'Cutting the lowering phase short',
-];
+const CURL_MISTAKES = ['Swinging the torso to lift the weight', 'Letting the elbows drift forward', 'Cutting the lowering phase short'];
 
 const CURL_STEPS = [
   'Stand tall with your arms straight and your elbows close to your sides.',
@@ -18,17 +10,9 @@ const CURL_STEPS = [
   'Lower it slowly until your arms are straight again.',
 ];
 
-const TRICEPS_CUES = [
-  'Keep your upper arms still',
-  'Fully straighten your elbows at the end of each rep',
-  'Control the weight on the way back',
-];
+const TRICEPS_CUES = ['Keep your upper arms still', 'Fully straighten your elbows at the end of each rep', 'Control the weight on the way back'];
 
-const TRICEPS_MISTAKES = [
-  'Moving the shoulders to help the weight up',
-  'Letting the elbows flare wide',
-  'Using a partial range of motion',
-];
+const TRICEPS_MISTAKES = ['Moving the shoulders to help the weight up', 'Letting the elbows flare wide', 'Using a partial range of motion'];
 
 export const ARMS: FamilySpec[] = [
   // --------------------------------------------------------------------- biceps
@@ -46,58 +30,46 @@ export const ARMS: FamilySpec[] = [
     mistakes: CURL_MISTAKES,
     related: ['hammer-curl', 'preacher-curl', 'incline-curl', 'chin-up'],
     variants: [
-      v('barbell', 'Barbell Curl', 'barbell', 'Hold a barbell with an underhand grip about shoulder-width apart, arms hanging in front of your thighs.', {
+      v('barbell', 'Biceps Curl (Barbell)', 'barbell', 'Hold a barbell with an underhand grip about shoulder-width apart, arms hanging in front of your thighs.', {
         repRange: [8, 12],
         aliases: ['BB curl', 'Standing barbell curl'],
       }),
-      v('ez-bar', 'EZ-Bar Curl', 'ez_bar', 'Hold an EZ bar on the angled grips with your palms facing forward, arms hanging in front of your thighs.', {
+      v('ez-bar', 'Biceps Curl (EZ Bar)', 'ez_bar', 'Hold an EZ bar on the angled grips with your palms facing forward, arms hanging in front of your thighs.', {
         repRange: [8, 12],
         aliases: ['EZ curl', 'Curl bar curl'],
       }),
-      v('dumbbell', 'Dumbbell Curl', 'dumbbell', 'Stand holding a dumbbell in each hand at your sides with your palms facing forward.', {
+      v('dumbbell', 'Biceps Curl (Dumbbell)', 'dumbbell', 'Stand holding a dumbbell in each hand at your sides with your palms facing forward.', {
         aliases: ['DB curl', 'Standing dumbbell curl'],
       }),
-      v('dumbbell-alternating', 'Alternating Dumbbell Curl', 'dumbbell', 'Stand holding a dumbbell in each hand at your sides with your palms facing in.', {
+      v('dumbbell-alternating', 'Alternating Biceps Curl (Dumbbell)', 'dumbbell', 'Stand holding a dumbbell in each hand at your sides with your palms facing in.', {
         unilateral: true,
         aliases: ['Alternate DB curl'],
-        steps: [
-          'Curl one dumbbell up while turning your palm to face your shoulder.',
-          'Lower it slowly until your arm is straight.',
-          'Repeat with the other arm, alternating each rep.',
-        ],
+        steps: ['Curl one dumbbell up while turning your palm to face your shoulder.', 'Lower it slowly until your arm is straight.', 'Repeat with the other arm, alternating each rep.'],
       }),
-      v('dumbbell-seated', 'Seated Dumbbell Curl', 'dumbbell', 'Sit on the end of a bench with your back tall and a dumbbell in each hand at your sides.', {
+      v('dumbbell-seated', 'Seated Biceps Curl (Dumbbell)', 'dumbbell', 'Sit on the end of a bench with your back tall and a dumbbell in each hand at your sides.', {
         aliases: ['Seated DB curl'],
       }),
-      v('cable', 'Cable Curl', 'cable', 'Attach a straight or EZ bar to a low pulley and hold it underhand about shoulder-width apart.', {
+      v('cable', 'Biceps Curl (Cable)', 'cable', 'Attach a straight or EZ bar to a low pulley and hold it underhand about shoulder-width apart.', {
         aliases: ['Straight-bar cable curl'],
       }),
-      v('cable-single-arm', 'Single-Arm Cable Curl', 'cable', 'Attach a single handle to a low pulley and hold it in one hand with your palm facing forward.', {
+      v('cable-single-arm', 'Single-Arm Biceps Curl (Cable)', 'cable', 'Attach a single handle to a low pulley and hold it in one hand with your palm facing forward.', {
         unilateral: true,
         aliases: ['One-arm cable curl'],
       }),
-      v('kettlebell', 'Kettlebell Curl', 'kettlebell', 'Hold a kettlebell by the horns or a kettlebell in each hand by the handle, arms hanging in front of you.', {
+      v('kettlebell', 'Biceps Curl (Kettlebell)', 'kettlebell', 'Hold a kettlebell by the horns or a kettlebell in each hand by the handle, arms hanging in front of you.', {
         aliases: ['KB curl'],
       }),
-      v('band', 'Band Curl', 'band', 'Stand on the middle of a resistance band and hold an end in each hand with your palms facing forward.', {
+      v('band', 'Biceps Curl (Band)', 'band', 'Stand on the middle of a resistance band and hold an end in each hand with your palms facing forward.', {
         ...HIGH_REP,
         aliases: ['Resistance band curl'],
       }),
-      v('selectorized', 'Selectorized Machine Curl', 'machine_selectorized', 'Adjust the seat so your upper arms rest flat on the pad with your elbows lined up with the machine pivot, then set the pin.', {
+      v('selectorized', 'Biceps Curl (Machine)', 'machine_selectorized', 'Adjust the seat so your upper arms rest flat on the pad with your elbows lined up with the machine pivot, then set the pin.', {
         aliases: ['Machine curl', 'Biceps curl machine'],
-        steps: [
-          'Grip the handles with your arms extended and your chest against the pad.',
-          'Curl the handles up until your biceps are fully contracted.',
-          'Lower slowly until your arms are nearly straight.',
-        ],
+        steps: ['Grip the handles with your arms extended and your chest against the pad.', 'Curl the handles up until your biceps are fully contracted.', 'Lower slowly until your arms are nearly straight.'],
       }),
-      v('mts', 'MTS Biceps Curl', 'mts', 'Adjust the seat so your upper arms rest flat on the pad with your elbows lined up with the machine pivot, then set your working load.', {
+      v('mts', 'Biceps Curl (MTS)', 'mts', 'Adjust the seat so your upper arms rest flat on the pad with your elbows lined up with the machine pivot, then set your working load.', {
         aliases: ['MTS curl'],
-        steps: [
-          'Grip the handles with your arms extended and your chest against the pad.',
-          'Curl the handles up until your biceps are fully contracted.',
-          'Lower slowly until your arms are nearly straight.',
-        ],
+        steps: ['Grip the handles with your arms extended and your chest against the pad.', 'Curl the handles up until your biceps are fully contracted.', 'Lower slowly until your arms are nearly straight.'],
       }),
     ],
   }),
@@ -110,31 +82,23 @@ export const ARMS: FamilySpec[] = [
     mechanic: 'isolation',
     level: 'beginner',
     ...ISOLATION,
-    steps: [
-      'Stand tall with your palms facing each other and elbows close to your sides.',
-      'Curl the weight up while keeping your palms facing in.',
-      'Lower slowly until your arms are straight.',
-    ],
+    steps: ['Stand tall with your palms facing each other and elbows close to your sides.', 'Curl the weight up while keeping your palms facing in.', 'Lower slowly until your arms are straight.'],
     cues: ['Keep your thumbs pointing up', ...CURL_CUES.slice(0, 2)],
     mistakes: CURL_MISTAKES,
     related: ['biceps-curl', 'reverse-curl', 'preacher-curl'],
     variants: [
-      v('dumbbell', 'Dumbbell Hammer Curl', 'dumbbell', 'Hold a dumbbell in each hand at your sides with your palms facing your thighs.', {
+      v('dumbbell', 'Hammer Curl (Dumbbell)', 'dumbbell', 'Hold a dumbbell in each hand at your sides with your palms facing your thighs.', {
         aliases: ['Hammer curl', 'Neutral-grip curl'],
       }),
-      v('cross-body', 'Cross-Body Hammer Curl', 'dumbbell', 'Hold a dumbbell in each hand at your sides with your palms facing your thighs.', {
+      v('cross-body', 'Cross-Body Hammer Curl (Dumbbell)', 'dumbbell', 'Hold a dumbbell in each hand at your sides with your palms facing your thighs.', {
         unilateral: true,
         aliases: ['Pinwheel curl'],
-        steps: [
-          'Curl one dumbbell up and across your body toward the opposite shoulder, palm facing in.',
-          'Lower it slowly back to your side.',
-          'Alternate arms each rep.',
-        ],
+        steps: ['Curl one dumbbell up and across your body toward the opposite shoulder, palm facing in.', 'Lower it slowly back to your side.', 'Alternate arms each rep.'],
       }),
-      v('cable-rope', 'Cable Rope Hammer Curl', 'cable', 'Attach a rope to a low pulley and hold one end in each hand with your palms facing each other.', {
+      v('cable-rope', 'Rope Hammer Curl (Cable)', 'cable', 'Attach a rope to a low pulley and hold one end in each hand with your palms facing each other.', {
         aliases: ['Rope hammer curl'],
       }),
-      v('band', 'Band Hammer Curl', 'band', 'Stand on the middle of a resistance band and hold an end in each hand with your palms facing in.', {
+      v('band', 'Hammer Curl (Band)', 'band', 'Stand on the middle of a resistance band and hold an end in each hand with your palms facing in.', {
         ...HIGH_REP,
       }),
     ],
@@ -147,23 +111,19 @@ export const ARMS: FamilySpec[] = [
     pattern: 'elbow_flexion',
     mechanic: 'isolation',
     ...ISOLATION,
-    steps: [
-      'Let your arms hang straight down behind your torso so you feel a stretch in your biceps.',
-      'Curl the weight up without letting your elbows move forward.',
-      'Lower slowly back to the full stretch.',
-    ],
+    steps: ['Let your arms hang straight down behind your torso so you feel a stretch in your biceps.', 'Curl the weight up without letting your elbows move forward.', 'Lower slowly back to the full stretch.'],
     cues: ['Keep your head and back on the bench', 'Start each rep from a full stretch', 'Squeeze at the top'],
     mistakes: ['Bringing the elbows forward to shorten the movement', 'Using a weight too heavy to control in the stretch'],
     related: ['biceps-curl', 'bayesian-curl', 'preacher-curl'],
     variants: [
-      v('dumbbell', 'Incline Dumbbell Curl', 'dumbbell', 'Set a bench to about 45 to 60 degrees and lie back holding a dumbbell in each hand with your palms facing forward.', {
+      v('dumbbell', 'Incline Curl (Dumbbell)', 'dumbbell', 'Set a bench to about 45 to 60 degrees and lie back holding a dumbbell in each hand with your palms facing forward.', {
         aliases: ['Incline curl', 'Incline DB curl'],
       }),
-      v('dumbbell-hammer', 'Incline Dumbbell Hammer Curl', 'dumbbell', 'Set a bench to about 45 to 60 degrees and lie back holding a dumbbell in each hand with your palms facing in.', {
+      v('dumbbell-hammer', 'Incline Hammer Curl (Dumbbell)', 'dumbbell', 'Set a bench to about 45 to 60 degrees and lie back holding a dumbbell in each hand with your palms facing in.', {
         primary: ['biceps', 'forearms'],
         secondary: [],
       }),
-      v('cable', 'Incline Cable Curl', 'cable', 'Place an incline bench in front of two low pulleys, facing away from them, and lie back holding a handle in each hand.', {
+      v('cable', 'Incline Curl (Cable)', 'cable', 'Place an incline bench in front of two low pulleys, facing away from them, and lie back holding a handle in each hand.', {
         aliases: ['Incline bench cable curl'],
       }),
     ],
@@ -187,17 +147,26 @@ export const ARMS: FamilySpec[] = [
     mistakes: ['Lifting the elbows off the pad', 'Letting the weight drop into a locked-out bottom position', 'Leaning back to finish the rep'],
     related: ['biceps-curl', 'spider-curl', 'concentration-curl'],
     variants: [
-      v('ez-bar', 'EZ-Bar Preacher Curl', 'ez_bar', 'Sit at a preacher bench with the pad set so your armpits rest near its top, and hold an EZ bar on the angled grips.', {
+      v('ez-bar', 'Preacher Curl (EZ Bar)', 'ez_bar', 'Sit at a preacher bench with the pad set so your armpits rest near its top, and hold an EZ bar on the angled grips.', {
         aliases: ['EZ preacher curl'],
       }),
-      v('barbell', 'Barbell Preacher Curl', 'barbell', 'Sit at a preacher bench with the pad set so your armpits rest near its top, and hold a straight bar underhand.'),
-      v('dumbbell', 'Single-Arm Dumbbell Preacher Curl', 'dumbbell', 'Sit or stand at a preacher bench and rest one arm on the pad holding a dumbbell with your palm facing up.', {
+      v('barbell', 'Preacher Curl (Barbell)', 'barbell', 'Sit at a preacher bench with the pad set so your armpits rest near its top, and hold a straight bar underhand.'),
+      v('dumbbell', 'Single-Arm Preacher Curl (Dumbbell)', 'dumbbell', 'Sit or stand at a preacher bench and rest one arm on the pad holding a dumbbell with your palm facing up.', {
         unilateral: true,
         aliases: ['Dumbbell preacher curl'],
       }),
-      v('cable', 'Cable Preacher Curl', 'cable', 'Place a preacher bench in front of a low pulley with a straight or EZ bar attached and rest your arms on the pad.'),
-      v('plate-loaded', 'Plate-Loaded Preacher Curl', 'machine_plate', 'Adjust the seat so your upper arms rest flat on the pad with your elbows lined up with the machine pivot, then load the same plates on each side.', {
-        aliases: ['Preacher curl machine'],
+      v('cable', 'Preacher Curl (Cable)', 'cable', 'Place a preacher bench in front of a low pulley with a straight or EZ bar attached and rest your arms on the pad.'),
+      v(
+        'plate-loaded',
+        'Preacher Curl (Plate-Loaded)',
+        'machine_plate',
+        'Adjust the seat so your upper arms rest flat on the pad with your elbows lined up with the machine pivot, then load the same plates on each side.',
+        {
+          aliases: ['Plate-loaded biceps machine'],
+        },
+      ),
+      v('selectorized', 'Preacher Curl (Machine)', 'machine_selectorized', 'Adjust the seat so your upper arms rest flat on the pad with your elbows lined up with the machine pivot, then set the pin.', {
+        aliases: ['Biceps curl machine preacher', 'Selectorized preacher curl'],
       }),
     ],
   }),
@@ -209,19 +178,15 @@ export const ARMS: FamilySpec[] = [
     pattern: 'elbow_flexion',
     mechanic: 'isolation',
     ...ISOLATION,
-    steps: [
-      'Let your arms hang straight down toward the floor in front of the bench.',
-      'Curl the weight up as high as you can without moving your upper arms.',
-      'Lower slowly until your arms are straight.',
-    ],
+    steps: ['Let your arms hang straight down toward the floor in front of the bench.', 'Curl the weight up as high as you can without moving your upper arms.', 'Lower slowly until your arms are straight.'],
     cues: ['Keep your upper arms vertical', 'Squeeze hard at the top', 'Keep your chest on the pad'],
     mistakes: ['Swinging the arms forward', 'Lifting the chest off the bench'],
     related: ['preacher-curl', 'concentration-curl', 'biceps-curl'],
     variants: [
-      v('dumbbell', 'Dumbbell Spider Curl', 'dumbbell', 'Lie face down on a bench set to about 45 degrees with a dumbbell in each hand hanging below you.', {
+      v('dumbbell', 'Spider Curl (Dumbbell)', 'dumbbell', 'Lie face down on a bench set to about 45 degrees with a dumbbell in each hand hanging below you.', {
         aliases: ['Spider curl', 'Prone incline curl'],
       }),
-      v('ez-bar', 'EZ-Bar Spider Curl', 'ez_bar', 'Lie face down on a bench set to about 45 degrees, or kneel against the vertical side of a preacher bench, holding an EZ bar below you.'),
+      v('ez-bar', 'Spider Curl (EZ Bar)', 'ez_bar', 'Lie face down on a bench set to about 45 degrees, or kneel against the vertical side of a preacher bench, holding an EZ bar below you.'),
     ],
   }),
 
@@ -234,19 +199,15 @@ export const ARMS: FamilySpec[] = [
     level: 'beginner',
     unilateral: true,
     ...ISOLATION,
-    steps: [
-      'Let your working arm hang straight down with your upper arm braced.',
-      'Curl the weight toward your shoulder without moving your upper arm.',
-      'Lower slowly to full extension.',
-    ],
+    steps: ['Let your working arm hang straight down with your upper arm braced.', 'Curl the weight toward your shoulder without moving your upper arm.', 'Lower slowly to full extension.'],
     cues: ['Keep your upper arm still', 'Turn your little finger slightly up at the top', 'Move slowly'],
     mistakes: ['Using the shoulder to lift the weight', 'Rushing the lowering'],
     related: ['preacher-curl', 'spider-curl', 'biceps-curl'],
     variants: [
-      v('dumbbell', 'Dumbbell Concentration Curl', 'dumbbell', 'Sit on the end of a bench with your legs apart and brace the back of your working arm against your inner thigh, holding a dumbbell.', {
+      v('dumbbell', 'Concentration Curl (Dumbbell)', 'dumbbell', 'Sit on the end of a bench with your legs apart and brace the back of your working arm against your inner thigh, holding a dumbbell.', {
         aliases: ['Concentration curl', 'Seated concentration curl'],
       }),
-      v('cable', 'Cable Concentration Curl', 'cable', 'Sit or kneel beside a low pulley with a single handle and brace your working arm against your inner thigh.'),
+      v('cable', 'Concentration Curl (Cable)', 'cable', 'Sit or kneel beside a low pulley with a single handle and brace your working arm against your inner thigh.'),
     ],
   }),
 
@@ -268,10 +229,10 @@ export const ARMS: FamilySpec[] = [
     mistakes: ['Letting the elbow swing forward', 'Rotating the torso toward the cable'],
     related: ['incline-curl', 'biceps-curl', 'high-cable-curl'],
     variants: [
-      v('cable', 'Bayesian Cable Curl', 'cable', 'Set a pulley low, attach a single handle and stand facing away from the stack in a split stance, holding the handle behind you.', {
+      v('cable', 'Bayesian Curl (Cable)', 'cable', 'Set a pulley low, attach a single handle and stand facing away from the stack in a split stance, holding the handle behind you.', {
         aliases: ['Bayesian curl'],
       }),
-      v('band', 'Bayesian Band Curl', 'band', 'Anchor a resistance band low behind you and step forward into a split stance holding the handle in one hand.'),
+      v('band', 'Bayesian Curl (Band)', 'band', 'Anchor a resistance band low behind you and step forward into a split stance holding the handle in one hand.'),
     ],
   }),
 
@@ -292,10 +253,10 @@ export const ARMS: FamilySpec[] = [
     mistakes: ['Dropping the elbows as you curl', 'Leaning toward one side'],
     related: ['bayesian-curl', 'biceps-curl'],
     variants: [
-      v('cable', 'High Cable Curl', 'cable', 'Set two pulleys at about shoulder height, stand between them and hold a handle in each hand.', {
+      v('cable', 'High Curl (Cable)', 'cable', 'Set two pulleys at about shoulder height, stand between them and hold a handle in each hand.', {
         aliases: ['Double biceps cable curl'],
       }),
-      v('cable-single-arm', 'Single-Arm High Cable Curl', 'cable', 'Set a pulley at about shoulder height, stand side-on to it and hold the handle in your near hand.', {
+      v('cable-single-arm', 'Single-Arm High Curl (Cable)', 'cable', 'Set a pulley at about shoulder height, stand side-on to it and hold the handle in your near hand.', {
         unilateral: true,
       }),
     ],
@@ -308,19 +269,15 @@ export const ARMS: FamilySpec[] = [
     pattern: 'elbow_flexion',
     mechanic: 'isolation',
     ...ISOLATION,
-    steps: [
-      'Keep the bar in contact with your body throughout the rep.',
-      'Curl the bar up your torso by pulling your elbows back behind you.',
-      'Lower it along the same path until your arms are straight.',
-    ],
+    steps: ['Keep the bar in contact with your body throughout the rep.', 'Curl the bar up your torso by pulling your elbows back behind you.', 'Lower it along the same path until your arms are straight.'],
     cues: ['Drag the bar up your body', 'Let the elbows travel back', 'Keep your shoulders down'],
     mistakes: ['Letting the bar move away from the body', 'Shrugging the shoulders'],
     related: ['biceps-curl', 'preacher-curl'],
     variants: [
-      v('barbell', 'Barbell Drag Curl', 'barbell', 'Hold a barbell underhand about shoulder-width apart, resting against your thighs.', {
+      v('barbell', 'Drag Curl (Barbell)', 'barbell', 'Hold a barbell underhand about shoulder-width apart, resting against your thighs.', {
         aliases: ['Drag curl'],
       }),
-      v('ez-bar', 'EZ-Bar Drag Curl', 'ez_bar', 'Hold an EZ bar on the angled grips, resting against your thighs.'),
+      v('ez-bar', 'Drag Curl (EZ Bar)', 'ez_bar', 'Hold an EZ bar on the angled grips, resting against your thighs.'),
     ],
   }),
 
@@ -333,21 +290,17 @@ export const ARMS: FamilySpec[] = [
     level: 'beginner',
     ...ISOLATION,
     aliases: ['Overhand curl'],
-    steps: [
-      'Hold the weight with an overhand grip, arms straight and elbows close to your sides.',
-      'Curl the weight up while keeping your wrists straight.',
-      'Lower it slowly to full extension.',
-    ],
+    steps: ['Hold the weight with an overhand grip, arms straight and elbows close to your sides.', 'Curl the weight up while keeping your wrists straight.', 'Lower it slowly to full extension.'],
     cues: ['Keep your wrists in line with your forearms', 'Use a lighter weight than for regular curls', 'Control the lowering'],
     mistakes: ['Letting the wrists bend back', 'Swinging the weight'],
     related: ['hammer-curl', 'biceps-curl', 'reverse-wrist-curl'],
     variants: [
-      v('barbell', 'Barbell Reverse Curl', 'barbell', 'Hold a barbell with an overhand grip about shoulder-width apart, arms hanging in front of your thighs.'),
-      v('ez-bar', 'EZ-Bar Reverse Curl', 'ez_bar', 'Hold an EZ bar on the angled grips with an overhand grip.', {
+      v('barbell', 'Reverse Curl (Barbell)', 'barbell', 'Hold a barbell with an overhand grip about shoulder-width apart, arms hanging in front of your thighs.'),
+      v('ez-bar', 'Reverse Curl (EZ Bar)', 'ez_bar', 'Hold an EZ bar on the angled grips with an overhand grip.', {
         aliases: ['Reverse EZ curl'],
       }),
-      v('dumbbell', 'Dumbbell Reverse Curl', 'dumbbell', 'Hold a dumbbell in each hand at your sides with your palms facing behind you.'),
-      v('cable', 'Cable Reverse Curl', 'cable', 'Attach a straight bar to a low pulley and hold it with an overhand grip.'),
+      v('dumbbell', 'Reverse Curl (Dumbbell)', 'dumbbell', 'Hold a dumbbell in each hand at your sides with your palms facing behind you.'),
+      v('cable', 'Reverse Curl (Cable)', 'cable', 'Attach a straight bar to a low pulley and hold it with an overhand grip.'),
     ],
   }),
 
@@ -358,16 +311,12 @@ export const ARMS: FamilySpec[] = [
     pattern: 'elbow_flexion',
     mechanic: 'isolation',
     ...ISOLATION,
-    steps: [
-      'Curl the dumbbells up with your palms facing up.',
-      'At the top, rotate your palms to face down.',
-      'Lower slowly with the overhand grip, then rotate back to palms up at the bottom.',
-    ],
+    steps: ['Curl the dumbbells up with your palms facing up.', 'At the top, rotate your palms to face down.', 'Lower slowly with the overhand grip, then rotate back to palms up at the bottom.'],
     cues: ['Lower slowly on the overhand part', 'Keep your elbows at your sides', 'Rotate only at the top and bottom'],
     mistakes: ['Rushing the lowering', 'Using a weight too heavy to lower overhand'],
     related: ['reverse-curl', 'biceps-curl', 'hammer-curl'],
     variants: [
-      v('dumbbell', 'Dumbbell Zottman Curl', 'dumbbell', 'Stand holding a dumbbell in each hand at your sides with your palms facing forward.', {
+      v('dumbbell', 'Zottman Curl (Dumbbell)', 'dumbbell', 'Stand holding a dumbbell in each hand at your sides with your palms facing forward.', {
         aliases: ['Zottman curl'],
       }),
     ],
@@ -392,24 +341,24 @@ export const ARMS: FamilySpec[] = [
     mistakes: ['Leaning over the handle to push with bodyweight', ...TRICEPS_MISTAKES.slice(0, 2)],
     related: ['overhead-triceps-extension', 'skull-crusher', 'triceps-kickback'],
     variants: [
-      v('rope', 'Cable Rope Pushdown', 'cable', 'Attach a rope to a high pulley and hold one end in each hand.', {
+      v('rope', 'Rope Pushdown (Cable)', 'cable', 'Attach a rope to a high pulley and hold one end in each hand.', {
         aliases: ['Rope pushdown', 'Triceps rope pushdown'],
         cues: ['Spread the rope ends apart at the bottom'],
       }),
-      v('bar', 'Straight-Bar Pushdown', 'cable', 'Attach a short straight bar to a high pulley and grip it overhand about shoulder-width apart.', {
+      v('bar', 'Straight-Bar Pushdown (Cable)', 'cable', 'Attach a short straight bar to a high pulley and grip it overhand about shoulder-width apart.', {
         aliases: ['Cable pushdown', 'Bar pushdown'],
       }),
-      v('v-bar', 'V-Bar Pushdown', 'cable', 'Attach a V-bar to a high pulley and grip it with your thumbs on top.', {
+      v('v-bar', 'V-Bar Pushdown (Cable)', 'cable', 'Attach a V-bar to a high pulley and grip it with your thumbs on top.', {
         aliases: ['V-handle pushdown'],
       }),
-      v('single-arm', 'Single-Arm Cable Pushdown', 'cable', 'Attach a single handle to a high pulley and hold it in one hand.', {
+      v('single-arm', 'Single-Arm Pushdown (Cable)', 'cable', 'Attach a single handle to a high pulley and hold it in one hand.', {
         unilateral: true,
         aliases: ['One-arm pushdown'],
       }),
-      v('reverse-grip', 'Reverse-Grip Cable Pushdown', 'cable', 'Attach a straight bar to a high pulley and grip it underhand about shoulder-width apart.', {
+      v('reverse-grip', 'Reverse-Grip Pushdown (Cable)', 'cable', 'Attach a straight bar to a high pulley and grip it underhand about shoulder-width apart.', {
         aliases: ['Underhand pushdown'],
       }),
-      v('band', 'Band Triceps Pushdown', 'band', 'Anchor a resistance band high on a rack or door and hold it with both hands, elbows at your sides.', {
+      v('band', 'Triceps Pushdown (Band)', 'band', 'Anchor a resistance band high on a rack or door and hold it with both hands, elbows at your sides.', {
         ...HIGH_REP,
       }),
     ],
@@ -432,22 +381,37 @@ export const ARMS: FamilySpec[] = [
     mistakes: ['Letting the elbows flare far apart', 'Arching the lower back', 'Cutting the stretch short'],
     related: ['triceps-pushdown', 'skull-crusher', 'triceps-extension-machine'],
     variants: [
-      v('cable', 'Overhead Cable Triceps Extension', 'cable', 'Attach a rope to a low or mid pulley, face away from the stack in a split stance and hold the rope behind your head.', {
+      v('cable', 'Overhead Triceps Extension (Cable)', 'cable', 'Attach a rope to a low or mid pulley, face away from the stack in a split stance and hold the rope behind your head.', {
         aliases: ['Overhead rope extension', 'Cable overhead extension'],
       }),
-      v('cable-single-arm', 'Single-Arm Overhead Cable Extension', 'cable', 'Attach a single handle to a low pulley, face away from the stack and hold it behind your head with one hand.', {
+      v('cable-single-arm', 'Single-Arm Overhead Extension (Cable)', 'cable', 'Attach a single handle to a low pulley, face away from the stack and hold it behind your head with one hand.', {
         unilateral: true,
       }),
-      v('dumbbell', 'Dumbbell Overhead Triceps Extension', 'dumbbell', 'Sit on an upright bench and hold one dumbbell overhead with both hands cupped under the top plate.', {
+      v(
+        'cable-cross-body',
+        'Cross-Body Triceps Extension (Cable)',
+        'cable',
+        'Set both pulleys at shoulder height with no handles (or cuffs), stand between them and take the left cable in your right hand and the right cable in your left, arms crossed in front of your chest.',
+        {
+          aliases: ['Cable cross triceps extension', 'Crossover triceps extension', 'Cross-cable triceps extension'],
+          steps: [
+            'Keep your upper arms still and pointing out to the sides at shoulder height.',
+            'Extend your elbows to sweep your hands out and back until your arms are straight in a T.',
+            'Bend your elbows slowly to return your hands across your chest.',
+          ],
+          cues: ['Lead with your knuckles', 'Keep your shoulders down and back'],
+        },
+      ),
+      v('dumbbell', 'Overhead Triceps Extension (Dumbbell)', 'dumbbell', 'Sit on an upright bench and hold one dumbbell overhead with both hands cupped under the top plate.', {
         aliases: ['Seated dumbbell extension', 'DB overhead extension'],
       }),
-      v('dumbbell-single-arm', 'Single-Arm Dumbbell Overhead Extension', 'dumbbell', 'Sit or stand tall holding one dumbbell overhead with your arm straight.', {
+      v('dumbbell-single-arm', 'Single-Arm Overhead Extension (Dumbbell)', 'dumbbell', 'Sit or stand tall holding one dumbbell overhead with your arm straight.', {
         unilateral: true,
       }),
-      v('ez-bar', 'Seated EZ-Bar Overhead Extension', 'ez_bar', 'Sit on an upright bench and hold an EZ bar overhead on the narrow angled grips.', {
+      v('ez-bar', 'Seated Overhead Extension (EZ Bar)', 'ez_bar', 'Sit on an upright bench and hold an EZ bar overhead on the narrow angled grips.', {
         aliases: ['EZ-bar French press'],
       }),
-      v('band', 'Band Overhead Triceps Extension', 'band', 'Stand on one end of a resistance band and hold the other end behind your head with both hands.', {
+      v('band', 'Overhead Triceps Extension (Band)', 'band', 'Stand on one end of a resistance band and hold the other end behind your head with both hands.', {
         ...HIGH_REP,
       }),
     ],
@@ -470,14 +434,14 @@ export const ARMS: FamilySpec[] = [
     mistakes: ['Letting the elbows flare wide', 'Moving the upper arms like a pullover', 'Lowering too fast near the face'],
     related: ['overhead-triceps-extension', 'jm-press', 'triceps-pushdown', 'close-grip-bench-press'],
     variants: [
-      v('ez-bar', 'EZ-Bar Skull Crusher', 'ez_bar', 'Lie on a flat bench and hold an EZ bar on the narrow angled grips over your shoulders.', {
+      v('ez-bar', 'Skull Crusher (EZ Bar)', 'ez_bar', 'Lie on a flat bench and hold an EZ bar on the narrow angled grips over your shoulders.', {
         aliases: ['EZ skull crusher'],
       }),
-      v('barbell', 'Barbell Skull Crusher', 'barbell', 'Lie on a flat bench and hold a barbell with a shoulder-width overhand grip over your shoulders.'),
-      v('dumbbell', 'Dumbbell Skull Crusher', 'dumbbell', 'Lie on a flat bench holding a dumbbell in each hand over your shoulders with palms facing in.', {
+      v('barbell', 'Skull Crusher (Barbell)', 'barbell', 'Lie on a flat bench and hold a barbell with a shoulder-width overhand grip over your shoulders.'),
+      v('dumbbell', 'Skull Crusher (Dumbbell)', 'dumbbell', 'Lie on a flat bench holding a dumbbell in each hand over your shoulders with palms facing in.', {
         aliases: ['Dumbbell lying triceps extension'],
       }),
-      v('cable', 'Lying Cable Triceps Extension', 'cable', 'Place a flat bench in front of a low pulley with a bar or rope attached and lie with your head toward the stack.', {
+      v('cable', 'Lying Triceps Extension (Cable)', 'cable', 'Place a flat bench in front of a low pulley with a bar or rope attached and lie with your head toward the stack.', {
         aliases: ['Cable skull crusher'],
       }),
     ],
@@ -501,10 +465,10 @@ export const ARMS: FamilySpec[] = [
     mistakes: ['Turning it into a regular close-grip bench press', 'Using a load you cannot control near the face'],
     related: ['close-grip-bench-press', 'skull-crusher'],
     variants: [
-      v('barbell', 'Barbell JM Press', 'barbell', 'Lie on a flat bench inside a rack and unrack the bar with a grip just inside shoulder width, using safeties or a spotter.', {
+      v('barbell', 'JM Press (Barbell)', 'barbell', 'Lie on a flat bench inside a rack and unrack the bar with a grip just inside shoulder width, using safeties or a spotter.', {
         aliases: ['JM press'],
       }),
-      v('smith', 'Smith Machine JM Press', 'smith_machine', 'Place a flat bench under the Smith machine so the bar lowers toward your upper chest, then grip it just inside shoulder width.', {
+      v('smith', 'JM Press (Smith Machine)', 'smith_machine', 'Place a flat bench under the Smith machine so the bar lowers toward your upper chest, then grip it just inside shoulder width.', {
         aliases: ['Smith JM press'],
       }),
     ],
@@ -528,13 +492,13 @@ export const ARMS: FamilySpec[] = [
     mistakes: ['Swinging the weight up', 'Letting the upper arm drop as you tire'],
     related: ['triceps-pushdown', 'overhead-triceps-extension'],
     variants: [
-      v('dumbbell', 'Dumbbell Triceps Kickback', 'dumbbell', 'Place one hand and knee on a bench and hold a dumbbell in your other hand.', {
+      v('dumbbell', 'Triceps Kickback (Dumbbell)', 'dumbbell', 'Place one hand and knee on a bench and hold a dumbbell in your other hand.', {
         aliases: ['Kickback', 'DB kickback'],
       }),
-      v('cable', 'Cable Triceps Kickback', 'cable', 'Set a pulley low, attach a single handle or no handle and hinge forward holding the cable.', {
+      v('cable', 'Triceps Kickback (Cable)', 'cable', 'Set a pulley low, attach a single handle or no handle and hinge forward holding the cable.', {
         aliases: ['Cable tricep kickback', 'Single-arm cable kickback'],
       }),
-      v('band', 'Band Triceps Kickback', 'band', 'Anchor a resistance band low in front of you, hold it in one hand and hinge forward.'),
+      v('band', 'Triceps Kickback (Band)', 'band', 'Anchor a resistance band low in front of you, hold it in one hand and hinge forward.'),
     ],
   }),
 
@@ -555,11 +519,11 @@ export const ARMS: FamilySpec[] = [
     mistakes: ['Lifting the elbows off the pad', 'Letting the weight stack crash between reps'],
     related: ['triceps-pushdown', 'dip', 'overhead-triceps-extension'],
     variants: [
-      v('selectorized', 'Selectorized Machine Triceps Extension', 'machine_selectorized', 'Adjust the seat so your elbows line up with the machine pivot and your upper arms rest on the pad, then set the pin.', {
+      v('selectorized', 'Triceps Extension (Machine)', 'machine_selectorized', 'Adjust the seat so your elbows line up with the machine pivot and your upper arms rest on the pad, then set the pin.', {
         aliases: ['Triceps extension machine', 'Machine triceps extension'],
       }),
-      v('plate-loaded', 'Plate-Loaded Triceps Extension', 'machine_plate', 'Adjust the seat so your elbows line up with the machine pivot and your upper arms rest on the pad, then load the same plates on each side.'),
-      v('mts', 'MTS Triceps Extension', 'mts', 'Adjust the seat so your elbows line up with the machine pivot and your upper arms rest on the pad, then set your working load.'),
+      v('plate-loaded', 'Triceps Extension (Plate-Loaded)', 'machine_plate', 'Adjust the seat so your elbows line up with the machine pivot and your upper arms rest on the pad, then load the same plates on each side.'),
+      v('mts', 'Triceps Extension (MTS)', 'mts', 'Adjust the seat so your elbows line up with the machine pivot and your upper arms rest on the pad, then set your working load.'),
     ],
   }),
 
@@ -589,7 +553,7 @@ export const ARMS: FamilySpec[] = [
         aliases: ['Elevated bench dip', 'Feet-up bench dip'],
         level: 'intermediate',
       }),
-      v('weighted', 'Weighted Bench Dip', 'bodyweight', 'Set up for a feet-elevated bench dip and have a partner place a plate on your thighs.', {
+      v('weighted', 'Bench Dip (Weighted)', 'bodyweight', 'Set up for a feet-elevated bench dip and have a partner place a plate on your thighs.', {
         aliases: ['Loaded bench dip'],
         level: 'intermediate',
         category: 'strength',
@@ -617,7 +581,7 @@ export const ARMS: FamilySpec[] = [
     mistakes: ['Using a weight that pulls the elbows down too fast', 'Pressing with the chest instead of the elbows'],
     related: ['skull-crusher', 'close-grip-bench-press'],
     variants: [
-      v('dumbbell', 'Dumbbell Tate Press', 'dumbbell', 'Lie on a flat bench holding a dumbbell in each hand over your chest.', {
+      v('dumbbell', 'Tate Press (Dumbbell)', 'dumbbell', 'Lie on a flat bench holding a dumbbell in each hand over your chest.', {
         aliases: ['Tate press', 'Elbows-out extension'],
       }),
     ],
@@ -641,17 +605,13 @@ export const ARMS: FamilySpec[] = [
     mistakes: ['Lifting the forearms off the support', 'Using a load too heavy for a full range'],
     related: ['reverse-wrist-curl', 'wrist-roller', 'reverse-curl'],
     variants: [
-      v('barbell', 'Barbell Wrist Curl', 'barbell', 'Sit on a bench holding a barbell underhand with your forearms resting on your thighs.'),
-      v('dumbbell', 'Dumbbell Wrist Curl', 'dumbbell', 'Sit on a bench holding a dumbbell in each hand with your forearms resting on your thighs, palms up.', {
+      v('barbell', 'Wrist Curl (Barbell)', 'barbell', 'Sit on a bench holding a barbell underhand with your forearms resting on your thighs.'),
+      v('dumbbell', 'Wrist Curl (Dumbbell)', 'dumbbell', 'Sit on a bench holding a dumbbell in each hand with your forearms resting on your thighs, palms up.', {
         aliases: ['DB wrist curl'],
       }),
-      v('cable', 'Cable Wrist Curl', 'cable', 'Kneel or sit in front of a low pulley with a straight bar and rest your forearms on a bench, palms up.'),
-      v('barbell-behind-back', 'Behind-the-Back Barbell Wrist Curl', 'barbell', 'Stand holding a barbell behind your thighs with an overhand grip, arms straight.', {
-        steps: [
-          'Let the bar roll down toward your fingertips under control.',
-          'Curl the bar back into your palms and flex your wrists up behind you.',
-          'Lower slowly and repeat.',
-        ],
+      v('cable', 'Wrist Curl (Cable)', 'cable', 'Kneel or sit in front of a low pulley with a straight bar and rest your forearms on a bench, palms up.'),
+      v('barbell-behind-back', 'Behind-the-Back Wrist Curl (Barbell)', 'barbell', 'Stand holding a barbell behind your thighs with an overhand grip, arms straight.', {
+        steps: ['Let the bar roll down toward your fingertips under control.', 'Curl the bar back into your palms and flex your wrists up behind you.', 'Lower slowly and repeat.'],
       }),
     ],
   }),
@@ -674,9 +634,9 @@ export const ARMS: FamilySpec[] = [
     mistakes: ['Lifting the forearms off the support', 'Rushing the reps'],
     related: ['wrist-curl', 'reverse-curl', 'wrist-roller'],
     variants: [
-      v('barbell', 'Barbell Reverse Wrist Curl', 'barbell', 'Sit on a bench holding a barbell overhand with your forearms resting on your thighs.'),
-      v('dumbbell', 'Dumbbell Reverse Wrist Curl', 'dumbbell', 'Sit on a bench holding a dumbbell in each hand with your forearms resting on your thighs, palms down.'),
-      v('cable', 'Cable Reverse Wrist Curl', 'cable', 'Kneel or sit in front of a low pulley with a straight bar and rest your forearms on a bench, palms down.'),
+      v('barbell', 'Reverse Wrist Curl (Barbell)', 'barbell', 'Sit on a bench holding a barbell overhand with your forearms resting on your thighs.'),
+      v('dumbbell', 'Reverse Wrist Curl (Dumbbell)', 'dumbbell', 'Sit on a bench holding a dumbbell in each hand with your forearms resting on your thighs, palms down.'),
+      v('cable', 'Reverse Wrist Curl (Cable)', 'cable', 'Kneel or sit in front of a low pulley with a straight bar and rest your forearms on a bench, palms down.'),
     ],
   }),
 
@@ -721,13 +681,13 @@ export const ARMS: FamilySpec[] = [
     mistakes: ['Shrugging the shoulders', 'Dropping the weight onto your feet'],
     related: ['farmers-carry', 'dead-hang', 'wrist-roller'],
     variants: [
-      v('plate-pinch', 'Plate Pinch Hold', 'other', 'Pinch two smooth plates together with the smooth sides facing out, one set in each hand.', {
+      v('plate-pinch', 'Pinch Hold (Plate)', 'other', 'Pinch two smooth plates together with the smooth sides facing out, one set in each hand.', {
         aliases: ['Plate pinch', 'Pinch grip hold'],
       }),
-      v('barbell', 'Barbell Static Hold', 'barbell', 'Set a loaded barbell in a rack at mid-thigh height and grip it overhand or with straps off.', {
+      v('barbell', 'Static Hold (Barbell)', 'barbell', 'Set a loaded barbell in a rack at mid-thigh height and grip it overhand or with straps off.', {
         aliases: ['Bar hold', 'Grip hold'],
       }),
-      v('dumbbell', 'Dumbbell Static Hold', 'dumbbell', 'Pick up a heavy dumbbell in each hand with a neutral grip.', {
+      v('dumbbell', 'Static Hold (Dumbbell)', 'dumbbell', 'Pick up a heavy dumbbell in each hand with a neutral grip.', {
         aliases: ['DB hold'],
       }),
     ],
@@ -743,11 +703,7 @@ export const ARMS: FamilySpec[] = [
     metric: 'reps_only',
     unilateral: true,
     ...HIGH_REP,
-    steps: [
-      'Hold the gripper deep in your palm with your fingers around the lower handle.',
-      'Squeeze the handles together until they touch or as far as you can.',
-      'Release slowly and repeat.',
-    ],
+    steps: ['Hold the gripper deep in your palm with your fingers around the lower handle.', 'Squeeze the handles together until they touch or as far as you can.', 'Release slowly and repeat.'],
     cues: ['Squeeze fully each rep', 'Release under control', 'Keep your wrist straight'],
     mistakes: ['Using only partial squeezes', 'Training grip to exhaustion every day'],
     related: ['grip-hold', 'wrist-curl'],
@@ -767,19 +723,15 @@ export const ARMS: FamilySpec[] = [
     mechanic: 'isolation',
     level: 'beginner',
     ...HIGH_REP,
-    steps: [
-      'Start with your chin slightly lifted and your neck relaxed.',
-      'Tuck your chin and bring it toward your chest slowly.',
-      'Return slowly to the start without throwing your head back.',
-    ],
+    steps: ['Start with your chin slightly lifted and your neck relaxed.', 'Tuck your chin and bring it toward your chest slowly.', 'Return slowly to the start without throwing your head back.'],
     cues: ['Move slowly in both directions', 'Use very light resistance at first', 'Keep your shoulders still'],
     mistakes: ['Jerking the head', 'Using too much load too soon'],
     related: ['neck-extension', 'neck-lateral-flexion'],
     variants: [
-      v('plate', 'Lying Plate Neck Flexion', 'other', 'Lie on your back on a bench with your head off the end and hold a light plate on your forehead over a folded towel.', {
+      v('plate', 'Lying Neck Flexion (Plate)', 'other', 'Lie on your back on a bench with your head off the end and hold a light plate on your forehead over a folded towel.', {
         aliases: ['Weighted neck curl'],
       }),
-      v('band', 'Band Neck Flexion', 'band', 'Anchor a light resistance band behind you at head height and loop it around your forehead, stepping forward until there is tension.'),
+      v('band', 'Neck Flexion (Band)', 'band', 'Anchor a light resistance band behind you at head height and loop it around your forehead, stepping forward until there is tension.'),
       v('bodyweight', 'Supine Neck Flexion', 'bodyweight', 'Lie on your back on the floor or a bench with your head supported and arms at your sides.', {
         aliases: ['Neck curl'],
       }),
@@ -794,23 +746,19 @@ export const ARMS: FamilySpec[] = [
     mechanic: 'isolation',
     level: 'beginner',
     ...HIGH_REP,
-    steps: [
-      'Start with your chin slightly tucked toward your chest.',
-      'Lift your head back until it is in line with your spine or slightly beyond.',
-      'Lower slowly to the start.',
-    ],
+    steps: ['Start with your chin slightly tucked toward your chest.', 'Lift your head back until it is in line with your spine or slightly beyond.', 'Lower slowly to the start.'],
     cues: ['Move slowly', 'Keep the range comfortable', 'Keep your shoulders relaxed'],
     mistakes: ['Cranking the head far back', 'Using momentum'],
     related: ['neck-flexion', 'neck-lateral-flexion', 'shrug'],
     variants: [
-      v('plate', 'Lying Plate Neck Extension', 'other', 'Lie face down on a bench with your head off the end and hold a light plate on the back of your head over a folded towel.', {
+      v('plate', 'Lying Neck Extension (Plate)', 'other', 'Lie face down on a bench with your head off the end and hold a light plate on the back of your head over a folded towel.', {
         aliases: ['Weighted neck extension'],
       }),
-      v('harness', 'Neck Harness Extension', 'other', 'Put on a neck harness with a light plate attached, place your hands on your knees and hinge forward slightly.', {
+      v('harness', 'Neck Extension (Harness)', 'other', 'Put on a neck harness with a light plate attached, place your hands on your knees and hinge forward slightly.', {
         level: 'intermediate',
         aliases: ['Neck harness'],
       }),
-      v('band', 'Band Neck Extension', 'band', 'Anchor a light resistance band in front of you at head height and loop it around the back of your head, stepping back until there is tension.'),
+      v('band', 'Neck Extension (Band)', 'band', 'Anchor a light resistance band in front of you at head height and loop it around the back of your head, stepping back until there is tension.'),
     ],
   }),
 
@@ -823,19 +771,15 @@ export const ARMS: FamilySpec[] = [
     level: 'beginner',
     unilateral: true,
     ...HIGH_REP,
-    steps: [
-      'Start with your head tilted slightly away from the working side.',
-      'Bring your ear toward your shoulder on the working side without turning your head.',
-      'Return slowly, then switch sides after the set.',
-    ],
+    steps: ['Start with your head tilted slightly away from the working side.', 'Bring your ear toward your shoulder on the working side without turning your head.', 'Return slowly, then switch sides after the set.'],
     cues: ['Keep your nose pointing forward', 'Move slowly', 'Keep your shoulders level'],
     mistakes: ['Shrugging the shoulder up to meet the ear', 'Rotating the head'],
     related: ['neck-flexion', 'neck-extension'],
     variants: [
-      v('plate', 'Lying Plate Neck Side Raise', 'other', 'Lie on your side on a bench with your head off the end and hold a light plate on the side of your head over a folded towel.', {
+      v('plate', 'Lying Neck Side Raise (Plate)', 'other', 'Lie on your side on a bench with your head off the end and hold a light plate on the side of your head over a folded towel.', {
         aliases: ['Weighted lateral neck flexion'],
       }),
-      v('band', 'Band Neck Side Flexion', 'band', 'Anchor a light resistance band at head height beside you and loop it around the side of your head.'),
+      v('band', 'Neck Side Flexion (Band)', 'band', 'Anchor a light resistance band at head height beside you and loop it around the side of your head.'),
     ],
   }),
 

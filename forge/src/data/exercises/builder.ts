@@ -7,17 +7,8 @@
  *
  * Everything here is plain data mapping so it stays cheap to run at app start.
  */
-import type {
-  Difficulty,
-  EquipmentType,
-  ExerciseCategory,
-  ExerciseDef,
-  LoadType,
-  Mechanic,
-  MovementPattern,
-  MuscleId,
-  TrackingMetric,
-} from '@/core/types';
+import type { Difficulty, EquipmentType, ExerciseCategory, ExerciseDef, LoadType, Mechanic, MovementPattern, MuscleId, TrackingMetric } from '@/core/types';
+import { LEGACY_NAMES } from './legacyNames';
 
 export type RepRange = [number, number];
 
@@ -42,6 +33,11 @@ export interface VariantOptions {
   restSec?: number;
   /** Explicit substitutes, listed before the generated ones. */
   alternatives?: string[];
+  /**
+   * Marks this entry as a duplicate of another built-in (by id). It keeps its id so history
+   * still resolves, but it is hidden from search, pickers and alternatives.
+   */
+  canonical?: string;
 }
 
 export interface VariantSpec extends VariantOptions {
@@ -86,13 +82,7 @@ export function family(spec: FamilySpec): FamilySpec {
 }
 
 /** Declare a variant: id suffix, display name, equipment, setup step(s) and overrides. */
-export function v(
-  key: string,
-  name: string,
-  equipment: EquipmentType,
-  setupSteps: string | string[],
-  options: VariantOptions = {},
-): VariantSpec {
+export function v(key: string, name: string, equipment: EquipmentType, setupSteps: string | string[], options: VariantOptions = {}): VariantSpec {
   return {
     ...options,
     key,
@@ -126,15 +116,12 @@ export const HOLD: Prescription = { repRange: [1, 1], restSec: 60 };
 // ---------------------------------------------------------------------------
 
 export const machineSetup = {
-  plate: (target: string) =>
-    `Adjust the seat so the handles line up with ${target}, then load the same plates on each side.`,
+  plate: (target: string) => `Adjust the seat so the handles line up with ${target}, then load the same plates on each side.`,
   mts: (target: string) => `Adjust the seat so the handles line up with ${target}, then set your working load.`,
-  stack: (target: string) =>
-    `Adjust the seat so the handles line up with ${target}, then set the pin to your working weight.`,
+  stack: (target: string) => `Adjust the seat so the handles line up with ${target}, then set the pin to your working weight.`,
 };
 
-export const REHAB_NOTE =
-  'This is a general exercise, not a treatment; stop if it causes sharp pain and follow any guidance from your clinician.';
+export const REHAB_NOTE = 'This is a general exercise, not a treatment; stop if it causes sharp pain and follow any guidance from your clinician.';
 
 // ---------------------------------------------------------------------------
 // Defaults
@@ -312,6 +299,15 @@ const SPELLINGS: [RegExp, string][] = [
   [/\bHip Abduction\b/, 'Abductor'],
 ];
 
+/**
+ * "Bench Press (Barbell)" → "Barbell bench press": the equipment-first order people say out
+ * loud and most other apps use. Null for names without a trailing "(equipment)".
+ */
+export function equipmentFirstName(name: string): string | null {
+  const match = name.match(/^(.+) \(([^()]+)\)$/);
+  return match ? sentenceCase(`${match[2]} ${match[1]}`) : null;
+}
+
 function autoAliases(name: string): string[] {
   const out: string[] = [];
   for (const [pattern, replacement] of ABBREVIATIONS) {
@@ -369,6 +365,8 @@ export function buildLibrary(families: readonly FamilySpec[]): BuildResult {
   const familyRelated = new Map<string, string[]>();
   const explicitAlternatives = new Map<string, string[]>();
   const indexInFamily = new Map<string, number>();
+  /** `${id}\0${normalized alias}` for aliases derived by rule (not written by hand). */
+  const generatedAliases = new Set<string>();
 
   for (const spec of families) {
     if (byFamily.has(spec.family)) problems.push(`Duplicate family "${spec.family}"`);
@@ -381,11 +379,13 @@ export function buildLibrary(families: readonly FamilySpec[]): BuildResult {
       const instructions = [...variant.setup, ...(variant.steps ?? spec.steps)];
       if (category === 'rehab') instructions.push(REHAB_NOTE);
       const name = variant.name;
-      const aliases = uniqueStrings([
-        ...(variant.aliases ?? []),
-        ...(index === 0 ? (spec.aliases ?? []) : []),
-        ...autoAliases(name),
-      ]).filter((alias) => normalizeName(alias) !== normalizeName(name));
+      const legacy = LEGACY_NAMES[id];
+      const spoken = equipmentFirstName(name);
+      const explicit = [...(variant.aliases ?? []), ...(index === 0 ? (spec.aliases ?? []) : []), ...(legacy ? [legacy] : [])];
+      const generated = [...(spoken ? [spoken] : []), ...autoAliases(name), ...(legacy ? autoAliases(legacy) : []), ...(spoken ? autoAliases(spoken) : [])];
+      const explicitKeys = new Set(explicit.map(normalizeName));
+      for (const alias of generated) if (!explicitKeys.has(normalizeName(alias))) generatedAliases.add(`${id}\u0000${normalizeName(alias)}`);
+      const aliases = uniqueStrings([...explicit, ...generated]).filter((alias) => normalizeName(alias) !== normalizeName(name));
 
       const def: ExerciseDef = {
         id,
@@ -408,6 +408,7 @@ export function buildLibrary(families: readonly FamilySpec[]): BuildResult {
         restSec: variant.restSec ?? spec.restSec,
         alternatives: [],
         family: spec.family,
+        ...(variant.canonical ? { canonicalId: variant.canonical } : {}),
       };
       members.push(def);
       exercises.push(def);
@@ -419,6 +420,30 @@ export function buildLibrary(families: readonly FamilySpec[]): BuildResult {
   }
 
   const ids = new Set(exercises.map((e) => e.id));
+  const byId = new Map(exercises.map((e) => [e.id, e]));
+  const hidden = new Set(exercises.filter((e) => e.canonicalId).map((e) => e.id));
+
+  for (const e of exercises) {
+    if (!e.canonicalId) continue;
+    const canonical = byId.get(e.canonicalId);
+    if (!canonical) problems.push(`Exercise "${e.id}" names unknown canonical "${e.canonicalId}"`);
+    else if (canonical.canonicalId) problems.push(`Exercise "${e.id}" names hidden canonical "${e.canonicalId}"`);
+    else if (canonical.metric !== e.metric || canonical.loadType !== e.loadType) problems.push(`Exercise "${e.id}" tracks differently from its canonical "${e.canonicalId}"`);
+  }
+
+  // Rule-made aliases must not point at two exercises or at another exercise's name: drop
+  // any that collide (hand-written aliases are left alone so tests report real clashes).
+  const names = new Map(exercises.map((e) => [normalizeName(e.name), e.id]));
+  const owners = new Map<string, string[]>();
+  for (const e of exercises) for (const alias of e.aliases) owners.set(normalizeName(alias), [...(owners.get(normalizeName(alias)) ?? []), e.id]);
+  for (const e of exercises) {
+    e.aliases = e.aliases.filter((alias) => {
+      const key = normalizeName(alias);
+      if (!generatedAliases.has(`${e.id}\u0000${key}`)) return true;
+      const nameOwner = names.get(key);
+      return (nameOwner === undefined || nameOwner === e.id) && (owners.get(key)?.length ?? 0) <= 1;
+    });
+  }
 
   for (const [familySlug, related] of familyRelated) {
     for (const slug of related) {
@@ -430,9 +455,10 @@ export function buildLibrary(families: readonly FamilySpec[]): BuildResult {
   for (const exercise of exercises) {
     const alternatives: string[] = [];
     const add = (id: string) => {
-      if (id !== exercise.id && !alternatives.includes(id)) alternatives.push(id);
+      if (id !== exercise.id && !hidden.has(id) && !alternatives.includes(id)) alternatives.push(id);
     };
 
+    if (exercise.canonicalId) add(exercise.canonicalId);
     for (const id of explicitAlternatives.get(exercise.id) ?? []) {
       if (ids.has(id)) add(id);
       else problems.push(`Exercise "${exercise.id}" lists unknown alternative "${id}"`);
@@ -452,13 +478,8 @@ export function buildLibrary(families: readonly FamilySpec[]): BuildResult {
     }
 
     // Related families: prefer the same equipment (and sidedness), else the family's main variant.
-    const relatedLists = (familyRelated.get(exercise.family) ?? [])
-      .map((slug) => byFamily.get(slug))
-      .filter((list): list is ExerciseDef[] => !!list && list.length > 0);
-    const pickFrom = (list: ExerciseDef[]): ExerciseDef =>
-      list.find((c) => c.equipment === exercise.equipment && c.unilateral === exercise.unilateral) ??
-      list.find((c) => c.equipment === exercise.equipment) ??
-      list[0];
+    const relatedLists = (familyRelated.get(exercise.family) ?? []).map((slug) => byFamily.get(slug)).filter((list): list is ExerciseDef[] => !!list && list.length > 0);
+    const pickFrom = (list: ExerciseDef[]): ExerciseDef => list.find((c) => c.equipment === exercise.equipment && c.unilateral === exercise.unilateral) ?? list.find((c) => c.equipment === exercise.equipment) ?? list[0];
     for (const list of relatedLists) {
       if (alternatives.length >= MAX_ALTERNATIVES) break;
       add(pickFrom(list).id);

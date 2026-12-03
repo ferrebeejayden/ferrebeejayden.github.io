@@ -25,11 +25,11 @@ export const CALISTHENICS: FamilySpec[] = [
       v('bar', 'Bar Muscle-Up', 'bodyweight', 'Hang from a pull-up bar with an overhand grip about shoulder-width apart, using a false grip if you prefer.', {
         aliases: ['Muscle-up', 'Muscle up'],
       }),
-      v('ring', 'Ring Muscle-Up', 'suspension', 'Hang from gymnastic rings with a false grip, the heel of each palm over the ring.', {
+      v('ring', 'Muscle-Up (Rings)', 'suspension', 'Hang from gymnastic rings with a false grip, the heel of each palm over the ring.', {
         aliases: ['Ring MU'],
         cues: ['Keep the rings close to your body through the transition'],
       }),
-      v('band-assisted', 'Band-Assisted Muscle-Up', 'band', 'Loop a strong resistance band over the bar, place your knees or feet in it and grip the bar overhand.', {
+      v('band-assisted', 'Muscle-Up (Band-Assisted)', 'band', 'Loop a strong resistance band over the bar, place your knees or feet in it and grip the bar overhand.', {
         aliases: ['Assisted muscle-up'],
         level: 'intermediate',
         metric: 'weight_reps',
@@ -40,11 +40,7 @@ export const CALISTHENICS: FamilySpec[] = [
         level: 'intermediate',
         repRange: [2, 5],
         aliases: ['Negative muscle-up'],
-        steps: [
-          'Lower slowly into the bottom of a dip over the bar.',
-          'Lean back and let your elbows come under the bar as you lower into a hang.',
-          'Step back up onto the box to repeat.',
-        ],
+        steps: ['Lower slowly into the bottom of a dip over the bar.', 'Lean back and let your elbows come under the bar as you lower into a hang.', 'Step back up onto the box to repeat.'],
       }),
     ],
   }),
@@ -85,21 +81,13 @@ export const CALISTHENICS: FamilySpec[] = [
         aliases: ['Front lever raises', 'Lever raise'],
         metric: 'reps_only',
         repRange: [3, 8],
-        steps: [
-          'Keep your arms straight and pull the bar toward your hips to raise your body to horizontal.',
-          'Pause briefly at the top.',
-          'Lower slowly back to a hang.',
-        ],
+        steps: ['Keep your arms straight and pull the bar toward your hips to raise your body to horizontal.', 'Pause briefly at the top.', 'Lower slowly back to a hang.'],
       }),
       v('row', 'Front Lever Row', 'bodyweight', 'Get into a tuck or advanced tuck front lever position under the bar.', {
         aliases: ['Front lever pull', 'Lever row'],
         metric: 'reps_only',
         repRange: [3, 8],
-        steps: [
-          'Hold the horizontal body position.',
-          'Pull your chest toward the bar by bending your elbows.',
-          'Lower back to straight arms while keeping the lever position.',
-        ],
+        steps: ['Hold the horizontal body position.', 'Pull your chest toward the bar by bending your elbows.', 'Lower back to straight arms while keeping the lever position.'],
       }),
     ],
   }),
@@ -138,11 +126,7 @@ export const CALISTHENICS: FamilySpec[] = [
         level: 'intermediate',
         primary: ['chest', 'front_delts', 'biceps'],
         secondary: [],
-        steps: [
-          'Lower your legs down behind you until your shoulders are fully extended.',
-          'Relax into the stretch while keeping your grip firm.',
-          'Hold briefly, then tuck back through to come out.',
-        ],
+        steps: ['Lower your legs down behind you until your shoulders are fully extended.', 'Relax into the stretch while keeping your grip firm.', 'Hold briefly, then tuck back through to come out.'],
       }),
     ],
   }),
@@ -169,11 +153,7 @@ export const CALISTHENICS: FamilySpec[] = [
       v('lean', 'Planche Lean', 'bodyweight', 'Set up in a high plank with your hands beside your lower ribs and fingers turned out.', {
         level: 'intermediate',
         aliases: ['Planche lean hold'],
-        steps: [
-          'Lock your arms and push the floor away.',
-          'Lean your shoulders forward past your hands while staying on your toes.',
-          'Hold for the planned time.',
-        ],
+        steps: ['Lock your arms and push the floor away.', 'Lean your shoulders forward past your hands while staying on your toes.', 'Hold for the planned time.'],
       }),
       v('tuck', 'Tuck Planche', 'bodyweight', 'Place your hands on the floor or parallettes shoulder-width apart and tuck your knees to your chest.', {
         aliases: ['Planche tuck', 'Tucked planche'],
@@ -219,20 +199,12 @@ export const CALISTHENICS: FamilySpec[] = [
       v('hanging', 'Hanging L-Sit', 'bodyweight', 'Hang from a pull-up bar with an overhand grip.', {
         aliases: ['L-sit hang', 'Hanging L hold'],
         secondary: ['forearms', 'lats', 'quads'],
-        steps: [
-          'Engage your shoulders by pulling them down from your ears.',
-          'Lift your straight legs to hip height.',
-          'Hold for the planned time, then lower under control.',
-        ],
+        steps: ['Engage your shoulders by pulling them down from your ears.', 'Lift your straight legs to hip height.', 'Hold for the planned time, then lower under control.'],
       }),
       v('v-sit', 'V-Sit', 'bodyweight', 'Place your hands on the floor or parallettes beside your hips.', {
         aliases: ['V-sit hold', 'Vsit'],
         level: 'advanced',
-        steps: [
-          'Press down through straight arms and lift your legs off the floor.',
-          'Raise your legs higher than horizontal so your body forms a V.',
-          'Hold for the planned time, then lower under control.',
-        ],
+        steps: ['Press down through straight arms and lift your legs off the floor.', 'Raise your legs higher than horizontal so your body forms a V.', 'Hold for the planned time, then lower under control.'],
       }),
     ],
   }),
@@ -269,21 +241,13 @@ export const CALISTHENICS: FamilySpec[] = [
         level: 'intermediate',
         metric: 'reps_only',
         repRange: [3, 6],
-        steps: [
-          'Walk your feet up the wall while walking your hands closer to it.',
-          'Stop when your chest is close to the wall or as close as you can control.',
-          'Walk back down the same way to a plank.',
-        ],
+        steps: ['Walk your feet up the wall while walking your hands closer to it.', 'Stop when your chest is close to the wall or as close as you can control.', 'Walk back down the same way to a plank.'],
       }),
       v('crow', 'Crow Pose', 'bodyweight', 'Squat down and place your hands flat on the floor shoulder-width apart, knees resting on the backs of your upper arms.', {
         level: 'beginner',
         secondary: ['triceps', 'abs', 'forearms'],
         aliases: ['Crow', 'Frog stand'],
-        steps: [
-          'Lean forward onto your hands with your elbows bent slightly.',
-          'Lift your feet off the floor and balance on your hands.',
-          'Hold for the planned time, then lower your feet.',
-        ],
+        steps: ['Lean forward onto your hands with your elbows bent slightly.', 'Lift your feet off the floor and balance on your hands.', 'Hold for the planned time, then lower your feet.'],
       }),
     ],
   }),
@@ -298,11 +262,7 @@ export const CALISTHENICS: FamilySpec[] = [
     level: 'advanced',
     metric: 'duration',
     ...SKILL_HOLD,
-    steps: [
-      'Push hard with your bottom arm and pull hard with your top arm.',
-      'Lift your legs off the ground into the position for this progression.',
-      'Hold for the planned time, then lower your legs under control.',
-    ],
+    steps: ['Push hard with your bottom arm and pull hard with your top arm.', 'Lift your legs off the ground into the position for this progression.', 'Hold for the planned time, then lower your legs under control.'],
     cues: ['Lock both arms straight', 'Push and pull at the same time', 'Keep your body in one plane'],
     mistakes: ['Bending the bottom arm', 'Letting the hips sag'],
     related: ['side-plank', 'front-lever'],
@@ -326,11 +286,7 @@ export const CALISTHENICS: FamilySpec[] = [
     level: 'beginner',
     metric: 'duration',
     ...HOLD,
-    steps: [
-      'Hang from the bar with your arms fully straight.',
-      'Keep your body still and breathe steadily.',
-      'Hold for the planned time, then step down rather than dropping.',
-    ],
+    steps: ['Hang from the bar with your arms fully straight.', 'Keep your body still and breathe steadily.', 'Hold for the planned time, then step down rather than dropping.'],
     cues: ['Squeeze the bar hard', 'Keep your legs together and still', 'Use a box to step down'],
     mistakes: ['Dropping from a high bar onto straight legs', 'Swinging'],
     related: ['grip-hold', 'pull-up', 'farmers-carry'],
@@ -349,7 +305,7 @@ export const CALISTHENICS: FamilySpec[] = [
         level: 'advanced',
         unilateral: true,
       }),
-      v('weighted', 'Weighted Dead Hang', 'bodyweight', 'Attach a plate or dumbbell to a dip belt, or wear a weighted vest, and grip the bar overhand.', {
+      v('weighted', 'Dead Hang (Weighted)', 'bodyweight', 'Attach a plate or dumbbell to a dip belt, or wear a weighted vest, and grip the bar overhand.', {
         aliases: ['Loaded hang'],
         level: 'intermediate',
         metric: 'weight_duration',
@@ -367,11 +323,7 @@ export const CALISTHENICS: FamilySpec[] = [
     level: 'beginner',
     metric: 'duration',
     ...HOLD,
-    steps: [
-      'Press up to straight arms and push your shoulders down away from your ears.',
-      'Keep your body still with your legs together.',
-      'Hold for the planned time, then step down.',
-    ],
+    steps: ['Press up to straight arms and push your shoulders down away from your ears.', 'Keep your body still with your legs together.', 'Hold for the planned time, then step down.'],
     cues: ['Lock your elbows', 'Keep your chest proud', 'Breathe steadily'],
     mistakes: ['Shrugging the shoulders up', 'Bending the arms'],
     related: ['dip', 'l-sit', 'planche'],
@@ -379,7 +331,7 @@ export const CALISTHENICS: FamilySpec[] = [
       v('parallel-bar', 'Parallel Bar Support Hold', 'bodyweight', 'Grip parallel bars about shoulder-width apart and jump or step up to straight arms.', {
         aliases: ['Dip support hold', 'Top dip hold'],
       }),
-      v('ring', 'Ring Support Hold', 'suspension', 'Set gymnastic rings at about hip height and press up to straight arms with the rings beside your hips.', {
+      v('ring', 'Support Hold (Rings)', 'suspension', 'Set gymnastic rings at about hip height and press up to straight arms with the rings beside your hips.', {
         level: 'intermediate',
         aliases: ['Ring support'],
         cues: ['Turn the rings out slightly'],
@@ -397,11 +349,7 @@ export const CALISTHENICS: FamilySpec[] = [
     level: 'intermediate',
     repRange: [2, 5],
     restSec: 90,
-    steps: [
-      'Pull your knees up and rotate backward between your arms.',
-      'Lower your legs behind you as far as your shoulders comfortably allow.',
-      'Reverse the movement back through to a hang.',
-    ],
+    steps: ['Pull your knees up and rotate backward between your arms.', 'Lower your legs behind you as far as your shoulders comfortably allow.', 'Reverse the movement back through to a hang.'],
     cues: ['Keep your arms straight', 'Move slowly', 'Only go as deep as is comfortable'],
     mistakes: ['Dropping into the bottom position', 'Letting go of a firm grip'],
     related: ['back-lever', 'front-lever'],
@@ -445,17 +393,13 @@ export const CALISTHENICS: FamilySpec[] = [
         aliases: ['TRX pistol squat'],
         cues: ['Use your arms only as much as you need'],
       }),
-      v('kettlebell', 'Kettlebell Pistol Squat', 'kettlebell', 'Hold a kettlebell by the horns at your chest and stand on one leg.', {
+      v('kettlebell', 'Pistol Squat (Kettlebell)', 'kettlebell', 'Hold a kettlebell by the horns at your chest and stand on one leg.', {
         metric: 'weight_reps',
         aliases: ['Weighted pistol squat'],
       }),
       v('shrimp', 'Shrimp Squat', 'bodyweight', 'Stand on one leg and hold your other foot behind you with the same-side hand.', {
         aliases: ['Shrimp'],
-        steps: [
-          'Lower your back knee toward the floor behind your standing heel.',
-          'Touch the knee down lightly while keeping your chest up.',
-          'Drive through your standing foot to rise back up.',
-        ],
+        steps: ['Lower your back knee toward the floor behind your standing heel.', 'Touch the knee down lightly while keeping your chest up.', 'Drive through your standing foot to rise back up.'],
       }),
     ],
   }),
@@ -470,11 +414,7 @@ export const CALISTHENICS: FamilySpec[] = [
     level: 'beginner',
     metric: 'duration',
     ...HOLD,
-    steps: [
-      'Brace your midsection and keep your back flat.',
-      'Move opposite hand and foot together with small, controlled steps.',
-      'Keep crawling for the planned time or distance, then rest.',
-    ],
+    steps: ['Brace your midsection and keep your back flat.', 'Move opposite hand and foot together with small, controlled steps.', 'Keep crawling for the planned time or distance, then rest.'],
     cues: ['Keep your hips low and level', 'Move slowly', 'Breathe steadily'],
     mistakes: ['Letting the hips rise high', 'Taking big, sloppy steps'],
     related: ['plank', 'bird-dog', 'mountain-climber'],
