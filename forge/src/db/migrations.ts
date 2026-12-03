@@ -786,6 +786,18 @@ export const MIGRATIONS: Migration[] = [
     name: 'initial schema',
     up: (db) => db.exec(V1),
   },
+  {
+    // Analytics: indexes only (additive). Bodyweight-at-session lookups walk weigh-ins by
+    // (kind, date, measured_at) without sorting; previous-session-of-template lookups use
+    // (template_id, started_at).
+    version: 5,
+    name: 'analytics indexes',
+    up: (db) =>
+      db.exec(`
+CREATE INDEX IF NOT EXISTS idx_measurements_kind_date_at ON body_measurements(kind, date, measured_at);
+CREATE INDEX IF NOT EXISTS idx_sessions_template ON workout_sessions(template_id, started_at);
+`),
+  },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

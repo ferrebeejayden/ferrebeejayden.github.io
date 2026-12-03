@@ -1,5 +1,5 @@
 import { e1rm } from './e1rm';
-import { effectiveLoadKg, resolvedRir, type LoadContext } from './load';
+import { effectiveLoadKg, resolvedRir, sideMultiplier, type LoadContext } from './load';
 import type { LoadType, SetType, TrackingMetric } from '../types';
 
 export type PrKind = 'weight' | 'e1rm' | 'reps_at_weight' | 'set_volume' | 'session_volume' | 'reps' | 'duration' | 'distance';
@@ -25,6 +25,11 @@ export interface PrSet {
   durationSec?: number | null;
   distanceM?: number | null;
   completed: boolean;
+  /**
+   * Per-set load context (bodyweight on that day, unilateral side, machine base weight).
+   * Merged over the shared context, so prior sets are judged with their own bodyweight.
+   */
+  ctx?: LoadContext;
 }
 
 export interface PrHit {
@@ -47,6 +52,8 @@ export function detectPrs(current: PrSet[], prior: PrSet[], metric: TrackingMetr
   const cur = current.filter(eligible);
   const old = prior.filter(eligible);
   if (!cur.length || !old.length) return [];
+  const ctxOf = (s: PrSet): LoadContext => (s.ctx ? { ...ctx, ...s.ctx } : ctx);
+  const loadOf = (s: PrSet) => effectiveLoadKg(s.weightKg, loadType, ctxOf(s));
   const hits: PrHit[] = [];
   const best = <T>(arr: T[], f: (x: T) => number) => arr.reduce<{ x: T | null; v: number }>((acc, x) => (f(x) > acc.v ? { x, v: f(x) } : acc), { x: null, v: -Infinity });
 
@@ -63,7 +70,8 @@ export function detectPrs(current: PrSet[], prior: PrSet[], metric: TrackingMetr
       if (bw.x && bwOld.x && bw.v > bwOld.v + 1e-6) {
         hits.push({ kind: 'weight', setId: bw.x.id, value: bw.x.weightKg ?? 0, weightKg: bw.x.weightKg, reps: bw.x.reps, previous: bwOld.x.weightKg });
       }
-      const est = (s: PrSet) => e1rm(effectiveLoadKg(s.weightKg, loadType, ctx) ?? 0, s.reps ?? 0, resolvedRir(s));
+      // Unknown load (e.g. bodyweight movement with no bodyweight on record) never sets a record.
+      const est = (s: PrSet) => e1rm(loadOf(s) ?? 0, s.reps ?? 0, resolvedRir(s));
       const be = best(wCur, est);
       const beOld = best(wOld, est);
       if (be.x && beOld.v > 0 && be.v > beOld.v * 1.0005) {
@@ -81,7 +89,7 @@ export function detectPrs(current: PrSet[], prior: PrSet[], metric: TrackingMetr
         }
       }
       if (repHit) hits.push(repHit);
-      const vol = (s: PrSet) => (effectiveLoadKg(s.weightKg, loadType, ctx) ?? 0) * (s.reps ?? 0);
+      const vol = (s: PrSet) => (loadOf(s) ?? 0) * (s.reps ?? 0) * sideMultiplier(ctxOf(s));
       const bv = best(wCur, vol);
       const bvOld = best(wOld, vol);
       if (bv.x && bvOld.v > 0 && bv.v > bvOld.v + 1e-6) hits.push({ kind: 'set_volume', setId: bv.x.id, value: bv.v, weightKg: bv.x.weightKg, reps: bv.x.reps, previous: bvOld.v });

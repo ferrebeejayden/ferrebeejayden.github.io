@@ -1,36 +1,67 @@
-import type { LoadType, SetType } from '../types';
+import type { LoadType, SetType, Side } from '../types';
 
 export interface LoadContext {
-  /** Lifter's bodyweight; needed for bodyweight_added / assisted / none. */
+  /** Lifter's bodyweight at the time of the set; needed for bodyweight_added / assisted / none. */
   bodyweightKg?: number | null;
-  /** Fixed starting resistance of a plate-loaded machine or bar weight not included in entry. */
+  /**
+   * Fixed starting resistance of the bar / sled / machine that is not part of the entered
+   * number (`equipment.base_weight_kg`, or the bar weight for a plates-per-side barbell).
+   * Only used by `per_side`. It belongs to the whole movement, so one-sided work gets half.
+   */
   baseWeightKg?: number | null;
-  /** Single-arm / single-leg exercise (affects per_dumbbell). */
+  /** Single-arm / single-leg exercise. */
   unilateral?: boolean;
+  /**
+   * Side a set was performed on. On a unilateral exercise 'both' (the default) means the reps
+   * were done on each side; 'left' / 'right' means that side only.
+   */
+  side?: Side | null;
 }
 
+/** True when the set loads one limb (unilateral exercise, or a set logged for one side). */
+export const isOneSided = (ctx: LoadContext = {}) => !!ctx.unilateral || ctx.side === 'left' || ctx.side === 'right';
+
 /**
- * Converts an entered weight to the load actually moved, so different measurement
- * methods can be compared and summed. Returns null when it cannot be determined
- * (e.g. assisted pull-up without a known bodyweight).
+ * How many times a set's work counts in volume: a unilateral set logged for "both" sides was
+ * done once per side (×2); everything else counts once.
+ */
+export const sideMultiplier = (ctx: LoadContext = {}) => (ctx.unilateral && (ctx.side ?? 'both') === 'both' ? 2 : 1);
+
+/**
+ * Converts an entered weight to the load lifted per rep, so different measurement methods can
+ * be compared and summed. One-sided work returns the load on that side (what an est. 1RM for
+ * the movement should use). Returns null when it cannot be determined (e.g. a bodyweight or
+ * assisted movement without a known bodyweight) — callers must not treat that as zero load.
+ *
+ *  total / stack      entered number
+ *  per_side           2 × entered + base (one side: entered + base / 2)
+ *  per_dumbbell       2 × entered (one side / single dumbbell: entered)
+ *  bodyweight_added   bodyweight + entered
+ *  assisted           bodyweight − entered, never below 0
+ *  none               bodyweight
  */
 export function effectiveLoadKg(weightKg: number | null | undefined, loadType: LoadType, ctx: LoadContext = {}): number | null {
   const w = weightKg ?? 0;
   const bw = ctx.bodyweightKg ?? null;
+  const oneSided = isOneSided(ctx);
   switch (loadType) {
     case 'total':
     case 'stack':
       return weightKg == null ? null : w;
-    case 'per_side':
-      return weightKg == null ? null : 2 * w + (ctx.baseWeightKg ?? 0);
+    case 'per_side': {
+      const base = ctx.baseWeightKg ?? 0;
+      return weightKg == null ? null : oneSided ? w + base / 2 : 2 * w + base;
+    }
     case 'per_dumbbell':
-      return weightKg == null ? null : ctx.unilateral ? w : 2 * w;
+      return weightKg == null ? null : oneSided ? w : 2 * w;
     case 'bodyweight_added':
-      return bw == null ? (weightKg == null ? null : w) : bw + w;
+      return bw == null ? null : bw + w;
     case 'assisted':
       return bw == null ? null : Math.max(0, bw - w);
     case 'none':
       return bw;
+    default:
+      return null;
   }
 }
 
@@ -41,6 +72,8 @@ export interface SetLike {
   rir?: number | null;
   rpe?: number | null;
   completed: boolean;
+  /** Side the set was done on (unilateral tracking); defaults to the context's side. */
+  side?: Side | null;
 }
 
 export const isWorkingSet = (s: Pick<SetLike, 'setType'>) => s.setType !== 'warmup';
@@ -57,10 +90,11 @@ export function isHardSet(s: SetLike): boolean {
   return true;
 }
 
+/** Load × reps (× 2 for a unilateral set done on both sides). 0 when the load is unknown. */
 export function setVolumeKg(s: SetLike, loadType: LoadType, ctx: LoadContext = {}): number {
   if (!s.completed || !s.reps) return 0;
   const load = effectiveLoadKg(s.weightKg, loadType, ctx);
-  return load == null ? 0 : load * s.reps;
+  return load == null ? 0 : load * s.reps * sideMultiplier(ctx);
 }
 
 export interface VolumeSummary {
@@ -76,7 +110,7 @@ export function summarizeSets(sets: SetLike[], loadType: LoadType, ctx: LoadCont
   const out: VolumeSummary = { volumeKg: 0, workingVolumeKg: 0, sets: 0, workingSets: 0, hardSets: 0, reps: 0 };
   for (const s of sets) {
     if (!s.completed) continue;
-    const v = setVolumeKg(s, loadType, ctx);
+    const v = setVolumeKg(s, loadType, s.side ? { ...ctx, side: s.side } : ctx);
     out.sets++;
     out.volumeKg += v;
     out.reps += s.reps ?? 0;
