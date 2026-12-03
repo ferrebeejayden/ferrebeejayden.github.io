@@ -15,6 +15,14 @@ select tests.throws($$ select public.ai_usage_hit(tests.id('alice'), -1) $$, 'ai
 select tests.is(public.ai_quota_hit(tests.id('bob'), 5, 100), 'ok', 'ai_quota_hit: ok within both limits');
 select tests.is(public.ai_quota_hit(tests.id('bob'), 5, 4), 'global_limit', 'ai_quota_hit: global daily cap applies across all accounts');
 select tests.is(public.ai_quota_hit(tests.id('ghost'), 0, 100), 'user_limit', 'ai_quota_hit: per-user limit');
+select tests.is(public.ai_quota_hit(tests.id('bob'), 2, 100), 'ok', 'ai_quota_hit: bob''s second request');
+select tests.is(public.ai_quota_hit(tests.id('bob'), 2, 100), 'user_limit', 'ai_quota_hit: bob over his limit');
+select tests.is(public.ai_quota_hit(tests.id('bob'), 2, 100), 'user_limit', 'ai_quota_hit: still over');
+reset role;
+select tests.is((select requests from public.ai_usage where user_id = tests.id('bob')), 2, 'refused requests are not counted (cannot drain the global budget)');
+select tests.is((select count(*) from public.ai_usage where user_id = tests.id('ghost')), 0::bigint, 'a refused first request creates no row');
+select tests.login_service();
+select tests.throws($$ select public.ai_quota_hit(tests.id('bob'), -1, 100) $$, 'ai_quota_hit validates its limits');
 reset role;
 select tests.is((select input_tokens from public.ai_usage where user_id = tests.id('alice')), 100::bigint, 'token counter unchanged by negative values');
 

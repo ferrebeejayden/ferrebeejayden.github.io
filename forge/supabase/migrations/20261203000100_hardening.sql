@@ -64,17 +64,21 @@ begin
   if p_user is null or p_limit is null or p_limit < 0 or p_global_limit is null or p_global_limit < 0 then
     raise exception 'invalid arguments' using errcode = '22023';
   end if;
-  -- Serialise the global check so concurrent requests cannot overshoot it.
+  -- Serialise the checks so concurrent requests cannot overshoot either limit. Refused requests
+  -- are not counted, so someone hammering past their own limit cannot use up everyone's budget.
   perform pg_advisory_xact_lock(hashtext('forge.ai_quota'));
+  select coalesce(max(requests), 0) into n from public.ai_usage where user_id = p_user and day = today;
+  if n >= p_limit then
+    return 'user_limit';
+  end if;
   select coalesce(sum(requests), 0) into total from public.ai_usage where day = today;
   if total >= p_global_limit then
     return 'global_limit';
   end if;
   insert into public.ai_usage (user_id, day, requests)
   values (p_user, today, 1)
-  on conflict (user_id, day) do update set requests = public.ai_usage.requests + 1
-  returning requests into n;
-  return case when n <= p_limit then 'ok' else 'user_limit' end;
+  on conflict (user_id, day) do update set requests = public.ai_usage.requests + 1;
+  return 'ok';
 end;
 $$;
 
