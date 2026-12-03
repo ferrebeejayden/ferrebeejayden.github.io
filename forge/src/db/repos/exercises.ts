@@ -12,10 +12,13 @@ import {
   type MuscleId,
   type TrackingMetric,
 } from '@/core/types';
+import { EXERCISES, getExerciseDef } from '@/data/exercises';
+import { POPULAR_EXERCISE_IDS } from '@/data/exercises/popular';
 
 import { batch, emit, tableVersion } from '../bus';
 import { db } from '../driver';
 import { ALIVE, json, kvGet, kvSet, now, parseJson, update, upsert } from '../helpers';
+import { buildSearchDoc, buildVocabulary, matchQuery, prepareQuery, type SearchDoc, type Vocabulary } from './exerciseSearch';
 
 export interface Exercise {
   id: string;
@@ -88,9 +91,7 @@ function mapExercise(r: ExRow): Exercise {
 }
 
 function searchText(e: Pick<Exercise, 'name' | 'aliases' | 'equipment' | 'primary' | 'secondary' | 'pattern' | 'category'>): string {
-  return [e.name, ...e.aliases, EQUIPMENT_LABELS[e.equipment], ...e.primary.map((m) => MUSCLE_LABELS[m]), ...e.secondary.map((m) => MUSCLE_LABELS[m]), e.pattern.replace(/_/g, ' '), e.category]
-    .join(' ')
-    .toLowerCase();
+  return [e.name, ...e.aliases, EQUIPMENT_LABELS[e.equipment], ...e.primary.map((m) => MUSCLE_LABELS[m]), ...e.secondary.map((m) => MUSCLE_LABELS[m]), e.pattern.replace(/_/g, ' '), e.category].join(' ').toLowerCase();
 }
 
 function writeMuscles(id: string, primary: MuscleId[], secondary: MuscleId[]) {
@@ -294,6 +295,7 @@ export interface ExerciseIndexItem {
   id: string;
   name: string;
   lname: string;
+  /** Lower-cased aliases. */
   aliases: string[];
   search: string;
   equipment: EquipmentType;
@@ -306,41 +308,105 @@ export interface ExerciseIndexItem {
   favorite: boolean;
   uses: number;
   lastUsed: number | null;
+  archived: boolean;
+  /** Pre-processed search data (see exerciseSearch.ts). */
+  doc: SearchDoc;
 }
 
-let cache: { key: string; items: ExerciseIndexItem[] } | null = null;
+const POPULARITY = new Map(POPULAR_EXERCISE_IDS.map((id, i) => [id, 1 - (i / POPULAR_EXERCISE_IDS.length) * 0.5]));
 
-export function exerciseIndex(): ExerciseIndexItem[] {
+/** True for a built-in that duplicates another entry: kept for history, hidden from search and pickers. */
+export function isHiddenBuiltin(id: string): boolean {
+  return !!getExerciseDef(id)?.canonicalId;
+}
+
+/**
+ * Ids whose history belongs together: the exercise itself plus hidden duplicates that resolve to
+ * it (or, for a hidden duplicate, its canonical entry and siblings). History, charts and PRs
+ * for an exercise should query all of them.
+ */
+export function exerciseIdGroup(id: string): string[] {
+  const canonical = getExerciseDef(id)?.canonicalId ?? id;
+  return [canonical, ...EXERCISES.filter((e) => e.canonicalId === canonical).map((e) => e.id)];
+}
+
+let cache: { key: string; all: ExerciseIndexItem[]; visible: ExerciseIndexItem[] } | null = null;
+/** Search docs only depend on an exercise's text and muscles, so they survive usage/favourite changes. */
+const docCache = new Map<string, { sig: string; doc: SearchDoc }>();
+let sharedVocabulary: { key: string; vocab: Vocabulary } | null = null;
+const vocabularies = new WeakMap<readonly ExerciseIndexItem[], Vocabulary>();
+
+function vocabularyFor(items: readonly ExerciseIndexItem[]): Vocabulary {
+  if (cache && (items === cache.all || items === cache.visible)) {
+    // One vocabulary per exercises-table version, shared by the visible and archived views.
+    const key = `${tableVersion('exercises')}:${cache.all.length}`;
+    if (sharedVocabulary?.key !== key) sharedVocabulary = { key, vocab: buildVocabulary(cache.all.map((i) => i.doc)) };
+    return sharedVocabulary.vocab;
+  }
+  let v = vocabularies.get(items);
+  if (!v) vocabularies.set(items, (v = buildVocabulary(items.map((i) => i.doc))));
+  return v;
+}
+
+function searchDocFor(id: string, r: ExRow, source: Parameters<typeof buildSearchDoc>[0], popularity: number): SearchDoc {
+  const sig = `${r.name}\u0000${r.aliases_json}\u0000${r.equipment}\u0000${r.primary_json}\u0000${r.secondary_json}\u0000${r.pattern}\u0000${r.category}\u0000${popularity}`;
+  const hit = docCache.get(id);
+  if (hit && hit.sig === sig) return hit.doc;
+  const doc = buildSearchDoc(source, popularity);
+  docCache.set(id, { sig, doc });
+  return doc;
+}
+
+/**
+ * Searchable exercises, sorted by name and cached until exercises, favourites or logs change.
+ * Archived custom exercises and hidden built-in duplicates are left out unless
+ * `includeArchived` is set (hidden duplicates are never included).
+ */
+export function exerciseIndex(opts: { includeArchived?: boolean } = {}): ExerciseIndexItem[] {
   const key = `${tableVersion('exercises')}:${tableVersion('exercise_favorites')}:${tableVersion('exercise_logs')}`;
-  if (cache && cache.key === key) return cache.items;
-  const usage = new Map<string, { n: number; last: number }>();
-  for (const u of db().all<{ exercise_id: string; n: number; last: number }>(`SELECT exercise_id, COUNT(*) n, MAX(performed_at) last FROM exercise_logs WHERE ${ALIVE} GROUP BY exercise_id`)) usage.set(u.exercise_id, { n: u.n, last: u.last });
-  const favs = new Set(db().all<{ id: string }>(`SELECT id FROM exercise_favorites WHERE ${ALIVE}`).map((r) => r.id));
-  const items = db()
-    .all<ExRow>(`SELECT id, name, aliases_json, search_text, equipment, category, pattern, level, primary_json, secondary_json, is_builtin FROM exercises WHERE archived = 0 AND ${ALIVE}`)
-    .map((r) => {
-      const id = String(r.id);
-      return {
-        id,
-        name: String(r.name),
-        lname: String(r.name).toLowerCase(),
-        aliases: parseJson<string[]>(r.aliases_json, []).map((a) => a.toLowerCase()),
-        search: String(r.search_text),
-        equipment: r.equipment as EquipmentType,
-        category: r.category as ExerciseCategory,
-        pattern: r.pattern as MovementPattern,
-        level: r.level as Difficulty,
-        primary: parseJson<MuscleId[]>(r.primary_json, []),
-        secondary: parseJson<MuscleId[]>(r.secondary_json, []),
-        isBuiltin: !!r.is_builtin,
-        favorite: favs.has(id),
-        uses: usage.get(id)?.n ?? 0,
-        lastUsed: usage.get(id)?.last ?? null,
-      };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
-  cache = { key, items };
-  return items;
+  if (!cache || cache.key !== key) {
+    const usage = new Map<string, { n: number; last: number }>();
+    for (const u of db().all<{ exercise_id: string; n: number; last: number }>(`SELECT exercise_id, COUNT(*) n, MAX(performed_at) last FROM exercise_logs WHERE ${ALIVE} GROUP BY exercise_id`))
+      usage.set(u.exercise_id, { n: u.n, last: u.last });
+    const favs = new Set(
+      db()
+        .all<{ id: string }>(`SELECT id FROM exercise_favorites WHERE ${ALIVE}`)
+        .map((r) => r.id),
+    );
+    const all = db()
+      .all<ExRow>(`SELECT id, name, aliases_json, search_text, equipment, category, pattern, level, primary_json, secondary_json, is_builtin, archived FROM exercises WHERE ${ALIVE}`)
+      .filter((r) => !(r.is_builtin && isHiddenBuiltin(String(r.id))))
+      .map((r): ExerciseIndexItem => {
+        const id = String(r.id);
+        const rawAliases = parseJson<string[]>(r.aliases_json, []);
+        const base = {
+          name: String(r.name),
+          aliases: rawAliases,
+          equipment: r.equipment as EquipmentType,
+          category: r.category as ExerciseCategory,
+          pattern: r.pattern as MovementPattern,
+          primary: parseJson<MuscleId[]>(r.primary_json, []),
+          secondary: parseJson<MuscleId[]>(r.secondary_json, []),
+        };
+        return {
+          ...base,
+          id,
+          lname: base.name.toLowerCase(),
+          aliases: rawAliases.map((a) => a.toLowerCase()),
+          search: String(r.search_text),
+          level: r.level as Difficulty,
+          isBuiltin: !!r.is_builtin,
+          favorite: favs.has(id),
+          uses: usage.get(id)?.n ?? 0,
+          lastUsed: usage.get(id)?.last ?? null,
+          archived: !!r.archived,
+          doc: searchDocFor(id, r, base, r.is_builtin ? (POPULARITY.get(id) ?? 0) : 0),
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+    cache = { key, all, visible: all.filter((i) => !i.archived) };
+  }
+  return opts.includeArchived ? cache.all : cache.visible;
 }
 
 export interface ExerciseFilter {
@@ -352,21 +418,31 @@ export interface ExerciseFilter {
   levels?: Difficulty[];
   favoritesOnly?: boolean;
   customOnly?: boolean;
+  /** Also match archived custom exercises (pass an index built with `includeArchived`). */
+  includeArchived?: boolean;
+  /** Only archived custom exercises (pass an index built with `includeArchived`). */
+  archivedOnly?: boolean;
   sort?: 'relevance' | 'name' | 'frequent' | 'recent';
 }
 
-const tokenize = (q: string) =>
-  q
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((t) => (t.length > 3 && t.endsWith('es') && !t.endsWith('ses') ? t.slice(0, -2) : t.length > 3 && t.endsWith('s') && !t.endsWith('ss') ? t.slice(0, -1) : t));
+const DAY_MS = 86_400_000;
 
-export function searchExercises(f: ExerciseFilter, items = exerciseIndex()): ExerciseIndexItem[] {
-  const toks = tokenize(f.query ?? '');
+/** Personal signals added on top of text relevance: favourites and how often/recently it was logged. */
+function personalBoost(it: ExerciseIndexItem, at: number): number {
+  return Math.min(300, it.uses * 30) + (it.favorite ? 150 : 0) + (it.lastUsed && at - it.lastUsed < 30 * DAY_MS ? 50 : 0);
+}
+
+/**
+ * Filters and ranks exercises. With a query, ranking is: exact name > exact alias > name prefix >
+ * alias prefix > all words in the name > all words in name + aliases > muscle/equipment matches;
+ * then common movements, then the user's own usage and favourites. See exerciseSearch.ts.
+ */
+export function searchExercises(f: ExerciseFilter, items: readonly ExerciseIndexItem[] = exerciseIndex()): ExerciseIndexItem[] {
+  const q = f.query?.trim() ? prepareQuery(f.query, vocabularyFor(items)) : null;
+  const at = now();
   const out: { it: ExerciseIndexItem; score: number }[] = [];
   for (const it of items) {
+    if (f.archivedOnly ? !it.archived : it.archived && !f.includeArchived) continue;
     if (f.favoritesOnly && !it.favorite) continue;
     if (f.customOnly && it.isBuiltin) continue;
     if (f.equipment?.length && !f.equipment.includes(it.equipment)) continue;
@@ -375,24 +451,21 @@ export function searchExercises(f: ExerciseFilter, items = exerciseIndex()): Exe
     if (f.levels?.length && !f.levels.includes(it.level)) continue;
     if (f.muscles?.length && !f.muscles.some((m) => it.primary.includes(m) || it.secondary.includes(m))) continue;
     let score = 0;
-    if (toks.length) {
-      if (!toks.every((t) => it.search.includes(t))) continue;
-      const q = toks.join(' ');
-      if (it.lname === q || it.aliases.includes(q)) score += 1000;
-      else if (it.lname.startsWith(q)) score += 500;
-      else if (it.aliases.some((a) => a.startsWith(q))) score += 350;
-      const words = it.lname.split(/[\s-]+/);
-      score += toks.filter((t) => words.some((w) => w.startsWith(t))).length * 40;
-      score -= it.name.length * 0.5;
-    }
-    if (f.muscles?.length) score += f.muscles.some((m) => it.primary.includes(m)) ? 30 : 0;
-    score += Math.min(60, it.uses * 6) + (it.favorite ? 50 : 0);
+    if (f.query?.trim()) {
+      const s = q ? matchQuery(it.doc, q) : null;
+      if (s == null) continue;
+      score = s;
+    } else score = it.doc.popularity * 400;
+    if (f.muscles?.length && f.muscles.some((m) => it.primary.includes(m))) score += 30;
+    score += personalBoost(it, at);
     out.push({ it, score });
   }
-  const sort = f.sort ?? (toks.length ? 'relevance' : 'name');
-  if (sort === 'relevance') out.sort((a, b) => b.score - a.score || a.it.name.localeCompare(b.it.name));
-  else if (sort === 'frequent') out.sort((a, b) => b.it.uses - a.it.uses || a.it.name.localeCompare(b.it.name));
-  else if (sort === 'recent') out.sort((a, b) => (b.it.lastUsed ?? 0) - (a.it.lastUsed ?? 0) || a.it.name.localeCompare(b.it.name));
+  const sort = f.sort ?? (q ? 'relevance' : 'name');
+  const byName = (a: { it: ExerciseIndexItem }, b: { it: ExerciseIndexItem }) => a.it.name.length - b.it.name.length || a.it.name.localeCompare(b.it.name);
+  if (sort === 'relevance') out.sort((a, b) => b.score - a.score || byName(a, b));
+  else if (sort === 'frequent') out.sort((a, b) => b.it.uses - a.it.uses || b.score - a.score || byName(a, b));
+  else if (sort === 'recent') out.sort((a, b) => (b.it.lastUsed ?? 0) - (a.it.lastUsed ?? 0) || b.score - a.score || byName(a, b));
+  else out.sort((a, b) => a.it.name.localeCompare(b.it.name));
   return out.map((x) => x.it);
 }
 
@@ -412,7 +485,10 @@ export function alternativesFor(id: string, limit = 8): Exercise[] {
       ids.add(r.id);
   }
   const map = getExercises([...ids]);
-  return [...ids].map((x) => map.get(x)).filter((x): x is Exercise => !!x && !x.archived).slice(0, limit);
+  return [...ids]
+    .map((x) => map.get(x))
+    .filter((x): x is Exercise => !!x && !x.archived && !(x.isBuiltin && isHiddenBuiltin(x.id)))
+    .slice(0, limit);
 }
 
 export function invalidateExerciseIndex() {
