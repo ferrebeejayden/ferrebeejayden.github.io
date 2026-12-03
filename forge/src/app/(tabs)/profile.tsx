@@ -43,7 +43,14 @@ export default function Profile() {
       items: [
         { icon: 'person-circle-outline', title: 'Profile & goal', href: '/settings/goals', value: goal ? FITNESS_GOAL_LABELS[goal.type] : undefined },
         { icon: 'business-outline', title: 'Gyms & equipment', href: '/gyms' },
-        { icon: 'calendar-outline', title: 'Programs', href: '/training' },
+      ],
+    },
+    {
+      title: 'Training',
+      items: [
+        { icon: 'time-outline', title: 'Workout history', href: '/history', value: totals.count ? `${totals.count.toLocaleString()}` : undefined },
+        { icon: 'calendar-outline', title: 'Programs & templates', href: '/training' },
+        { icon: 'document-text-outline', title: 'Reports', href: '/progress/report' },
       ],
     },
     {
@@ -67,10 +74,7 @@ export default function Profile() {
     },
     {
       title: 'About',
-      items: [
-        { icon: 'shield-checkmark-outline', title: 'Privacy', href: '/settings/about' },
-        { icon: 'information-circle-outline', title: 'About Forge & data sources', href: '/settings/about' },
-      ],
+      items: [{ icon: 'information-circle-outline', title: 'About, privacy & data sources', href: '/settings/about' }],
     },
   ];
 
@@ -86,15 +90,27 @@ export default function Profile() {
           <Stack gap={2} style={{ flex: 1 }}>
             <Text variant="h2">{profile.display_name || 'Athlete'}</Text>
             <Text variant="small" tone="muted">
-              {[goal ? FITNESS_GOAL_LABELS[goal.type] : null, profile.birth_date ? `${ageFromBirthDate(profile.birth_date)} y` : null, profile.onboarded_at ? `since ${formatDay(dayKey(profile.onboarded_at), 'short')}` : null].filter(Boolean).join(' · ')}
+              {[
+                goal ? FITNESS_GOAL_LABELS[goal.type] : null,
+                profile.birth_date ? `${ageFromBirthDate(profile.birth_date)} y` : null,
+                profile.onboarded_at ? `since ${formatDay(dayKey(profile.onboarded_at), 'short')}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </Text>
           </Stack>
         </Row>
       </Card>
       <Row gap={space.sm}>
-        <StatTile style={{ flex: 1 }} label="Workouts" value={String(totals.count)} onPress={() => router.push('/history')} />
+        <StatTile style={{ flex: 1 }} label="Workouts" value={totals.count.toLocaleString()} onPress={() => router.push('/history')} />
         <StatTile style={{ flex: 1 }} label="Weight" value={weight == null ? '—' : `${trimNumber(fromKg(weight, u), 1)}`} sub={weight == null ? undefined : u} onPress={() => router.push('/body')} />
-        <StatTile style={{ flex: 1 }} label="Target" value={goal?.target_weight_kg ? trimNumber(fromKg(goal.target_weight_kg, u), 1) : '—'} sub={goal?.target_weight_kg ? u : undefined} onPress={() => router.push('/settings/goals')} />
+        <StatTile
+          style={{ flex: 1 }}
+          label="Target"
+          value={goal?.target_weight_kg ? trimNumber(fromKg(goal.target_weight_kg, u), 1) : '—'}
+          sub={goal?.target_weight_kg ? u : undefined}
+          onPress={() => router.push('/settings/goals')}
+        />
       </Row>
       {sections.map((s) => (
         <Stack key={s.title} gap={space.xs}>

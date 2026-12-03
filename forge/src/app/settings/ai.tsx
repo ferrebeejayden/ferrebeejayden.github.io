@@ -7,8 +7,8 @@ import { usePrefs } from '@/hooks/usePrefs';
 import { aiAvailable } from '@/services/ai/client';
 import { useAssistant } from '@/state/assistant';
 import { confirm, Segmented, SwitchRow, toast } from '@/ui/inputs';
-import { Screen, Section } from '@/ui/layout';
-import { Button, Card, Stack, Text } from '@/ui/primitives';
+import { Group, Screen, Section } from '@/ui/layout';
+import { Button, Stack, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
 const CATEGORIES: { key: DataCategory; label: string }[] = [
@@ -30,13 +30,15 @@ export default function AiSettings() {
 
   return (
     <Screen back title="AI assistant">
-      <SwitchRow
-        label="Use the assistant"
-        value={prefs.ai_enabled}
-        onChange={(v) => updatePreferences({ ai_enabled: v })}
-        hint="Off by default. Turning it off stops all requests; your data stays on this device."
-        icon="sparkles-outline"
-      />
+      <Group>
+        <SwitchRow
+          label="Use the assistant"
+          value={prefs.ai_enabled}
+          onChange={(v) => updatePreferences({ ai_enabled: v })}
+          hint="Off by default. Turning it off stops all requests; your data stays on this device."
+          icon="sparkles-outline"
+        />
+      </Group>
       {!aiAvailable() && (
         <Text variant="small" tone="warning">
           This build has no assistant server configured, so the assistant cannot connect.
@@ -58,11 +60,11 @@ export default function AiSettings() {
       </Section>
 
       <Section title="What the assistant can see" hint="Applies to new conversations. Read only: it cannot change anything without your confirmation.">
-        <Card padded={false}>
+        <Group>
           {CATEGORIES.map((cat) => (
             <SwitchRow key={cat.key} label={cat.label} value={!!prefs.ai_permissions[cat.key]} onChange={(v) => setPerm(cat.key, v)} hint={SNAPSHOT_DESCRIPTION[cat.key]} />
           ))}
-        </Card>
+        </Group>
         <Text variant="caption" tone="faint">
           Always sent: {SNAPSHOT_DESCRIPTION.always}
         </Text>

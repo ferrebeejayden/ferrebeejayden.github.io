@@ -34,16 +34,22 @@ export default function About() {
 
       <Section title="Health & safety">
         <Text variant="small" tone="muted">
-          Forge is a fitness and nutrition tracker, not a medical device. Calorie targets, energy expenditure, estimated 1RM, readiness and body-fat figures are estimates. Nothing in the app diagnoses or treats any condition. Talk to a qualified professional before major changes to diet or training, especially if you are pregnant, have a medical condition, an injury or a history of disordered eating.
+          Forge is a fitness and nutrition tracker, not a medical device. Calorie targets, energy expenditure, estimated 1RM, readiness and body-fat figures are estimates. Nothing in the app diagnoses or treats any
+          condition. Talk to a qualified professional before major changes to diet or training, especially if you are pregnant, have a medical condition, an injury or a history of disordered eating.
         </Text>
       </Section>
 
       <Section title="Data sources">
         <Group>
-          <ListRow title="Reference foods" subtitle="TempoLife tempo-food-db (CC BY 4.0), values from USDA FoodData Central SR Legacy (public domain). Modified: subset, unit conversion, de-duplication." onPress={open('https://creativecommons.org/licenses/by/4.0/')} />
-          <ListRow title="Barcode lookups" subtitle="Open Food Facts (ODbL / Database Contents Licence). Community data — check labels." onPress={open('https://world.openfoodfacts.org/terms-of-use')} />
+          <ListRow
+            subtitleLines={0}
+            title="Reference foods"
+            subtitle="TempoLife tempo-food-db (CC BY 4.0), values from USDA FoodData Central SR Legacy (public domain). Modified: subset, unit conversion, de-duplication."
+            onPress={open('https://creativecommons.org/licenses/by/4.0/')}
+          />
+          <ListRow subtitleLines={0} title="Barcode lookups" subtitle="Open Food Facts (ODbL / Database Contents Licence). Community data — check labels." onPress={open('https://world.openfoodfacts.org/terms-of-use')} />
           <ListRow title="Online food search" subtitle="USDA FoodData Central API (public domain)." onPress={open('https://fdc.nal.usda.gov/')} />
-          <ListRow title="Exercise library" subtitle="Written for Forge. Instructions are general guidance, not physiotherapy or medical advice." />
+          <ListRow subtitleLines={0} title="Exercise library" subtitle="Written for Forge. Instructions are general guidance, not physiotherapy or medical advice." />
         </Group>
       </Section>
     </Screen>

@@ -2,7 +2,7 @@
  * Programs (repeating cycles of template days, with optional blocks and deloads) and the
  * calendar of scheduled workouts generated from them or added manually.
  */
-import { addDays, diffDays, today, type DayKey } from '@/core/dates';
+import { addDays, diffDays, startOfWeek, today, type DayKey } from '@/core/dates';
 import { uuid } from '@/core/ids';
 import { dayStatus, type DayStatus, type PlannedDay } from '@/core/training/stats';
 
@@ -76,7 +76,17 @@ export function listPrograms(): (Omit<Program, 'days' | 'blocks'> & { workoutDay
 }
 
 function mapProgram(r: Record<string, unknown>): Omit<Program, 'days' | 'blocks'> {
-  return { id: String(r.id), name: String(r.name), description: (r.description as string) ?? null, goal: (r.goal as string) ?? null, lengthWeeks: Number(r.length_weeks), cycleDays: Number(r.cycle_days), startDate: (r.start_date as string) ?? null, status: r.status as Program['status'], notes: (r.notes as string) ?? null };
+  return {
+    id: String(r.id),
+    name: String(r.name),
+    description: (r.description as string) ?? null,
+    goal: (r.goal as string) ?? null,
+    lengthWeeks: Number(r.length_weeks),
+    cycleDays: Number(r.cycle_days),
+    startDate: (r.start_date as string) ?? null,
+    status: r.status as Program['status'],
+    notes: (r.notes as string) ?? null,
+  };
 }
 
 export function getProgram(id: string): Program | null {
@@ -84,10 +94,30 @@ export function getProgram(id: string): Program | null {
   if (!r) return null;
   const days = db()
     .all<Record<string, unknown>>(`SELECT * FROM program_days WHERE program_id = ? AND ${ALIVE} ORDER BY COALESCE(week, 0), day_index`, [id])
-    .map((d): ProgramDay => ({ id: String(d.id), dayIndex: Number(d.day_index), week: d.week == null ? null : Number(d.week), kind: d.kind as DayKind, templateId: (d.template_id as string) ?? null, label: (d.label as string) ?? null, notes: (d.notes as string) ?? null }));
+    .map(
+      (d): ProgramDay => ({
+        id: String(d.id),
+        dayIndex: Number(d.day_index),
+        week: d.week == null ? null : Number(d.week),
+        kind: d.kind as DayKind,
+        templateId: (d.template_id as string) ?? null,
+        label: (d.label as string) ?? null,
+        notes: (d.notes as string) ?? null,
+      }),
+    );
   const blocks = db()
     .all<Record<string, unknown>>(`SELECT * FROM program_blocks WHERE program_id = ? AND ${ALIVE} ORDER BY start_week`, [id])
-    .map((b): ProgramBlock => ({ id: String(b.id), name: String(b.name), kind: b.kind as ProgramBlock['kind'], startWeek: Number(b.start_week), endWeek: Number(b.end_week), volumeTargets: parseJson(b.volume_targets_json, {}), intensityNote: (b.intensity_note as string) ?? null }));
+    .map(
+      (b): ProgramBlock => ({
+        id: String(b.id),
+        name: String(b.name),
+        kind: b.kind as ProgramBlock['kind'],
+        startWeek: Number(b.start_week),
+        endWeek: Number(b.end_week),
+        volumeTargets: parseJson(b.volume_targets_json, {}),
+        intensityNote: (b.intensity_note as string) ?? null,
+      }),
+    );
   return { ...mapProgram(r), days, blocks };
 }
 
@@ -114,7 +144,12 @@ export function saveProgram(p: Omit<Program, 'id' | 'status' | 'startDate'> & { 
       db().run(`UPDATE program_days SET deleted_at = ?, updated_at = ? WHERE program_id = ? AND ${ALIVE}`, [t, t, id]);
       db().run(`UPDATE program_blocks SET deleted_at = ?, updated_at = ? WHERE program_id = ? AND ${ALIVE}`, [t, t, id]);
       for (const d of p.days) insert('program_days', { program_id: id, day_index: d.dayIndex, week: d.week, kind: d.kind, template_id: d.templateId, label: d.label, notes: d.notes }, { emit: false });
-      for (const b of p.blocks) insert('program_blocks', { program_id: id, name: b.name, kind: b.kind, start_week: b.startWeek, end_week: b.endWeek, volume_targets_json: json(b.volumeTargets), intensity_note: b.intensityNote }, { emit: false });
+      for (const b of p.blocks)
+        insert(
+          'program_blocks',
+          { program_id: id, name: b.name, kind: b.kind, start_week: b.startWeek, end_week: b.endWeek, volume_targets_json: json(b.volumeTargets), intensity_note: b.intensityNote },
+          { emit: false },
+        );
       const prog = getProgram(id)!;
       if (prog.status === 'active' && prog.startDate) regenerate(prog, today());
     }),
@@ -155,19 +190,96 @@ function regenerate(p: Program, from: DayKey) {
     const day = programDayFor(p, week, i % p.cycleDays);
     const kind: DayKind = day?.kind ?? 'rest';
     if (db().get(`SELECT id FROM scheduled_workouts WHERE program_id = ? AND date = ? AND status != 'planned' AND ${ALIVE}`, [p.id, date])) continue;
-    insert('scheduled_workouts', { date, kind, title: day?.label ?? null, template_id: kind === 'workout' ? day?.templateId ?? null : null, program_id: p.id, program_day_id: day?.id ?? null, program_week: week, is_deload: isDeloadWeek(p, week) ? 1 : 0, status: 'planned' }, { emit: false });
+    insert(
+      'scheduled_workouts',
+      {
+        date,
+        kind,
+        title: day?.label ?? null,
+        template_id: kind === 'workout' ? (day?.templateId ?? null) : null,
+        program_id: p.id,
+        program_day_id: day?.id ?? null,
+        program_week: week,
+        is_deload: isDeloadWeek(p, week) ? 1 : 0,
+        status: 'planned',
+      },
+      { emit: false },
+    );
   }
 }
 
-export function startProgram(id: string, startDate: DayKey = today()): void {
+/**
+ * Activates a program with week 1 day 1 on `startDate`. `from` (default: the start) is the first
+ * day to schedule; a weekly program started mid-week starts on the week's first day so Monday's
+ * workout stays on Monday, and only the days from today onward are planned.
+ */
+export function startProgram(id: string, startDate: DayKey = today(), opts: { from?: DayKey } = {}): void {
   batch(() =>
     db().tx(() => {
       for (const other of db().all<{ id: string }>(`SELECT id FROM programs WHERE status = 'active' AND id != ? AND ${ALIVE}`, [id])) pauseProgram(other.id, { emit: false });
       update('programs', id, { status: 'active', start_date: startDate }, { emit: false });
-      regenerate(getProgram(id)!, today() > startDate ? today() : startDate);
+      const from = opts.from && opts.from > startDate ? opts.from : startDate;
+      regenerate(getProgram(id)!, today() > from ? today() : from);
     }),
   );
   emit(TABLES);
+}
+
+/** Start options for a program: weekly cycles start on the first day of a week (per `weekStart`). */
+export function startChoices(p: Pick<Program, 'cycleDays'>, weekStart: number, on: DayKey = today()): { label: 'This week' | 'Next week' | 'In 2 weeks' | null; startDate: DayKey; from: DayKey }[] {
+  if (p.cycleDays === 7) {
+    const w = startOfWeek(on, weekStart);
+    return [
+      { label: 'This week', startDate: w, from: on },
+      { label: 'Next week', startDate: addDays(w, 7), from: addDays(w, 7) },
+      { label: 'In 2 weeks', startDate: addDays(w, 14), from: addDays(w, 14) },
+    ];
+  }
+  return Array.from({ length: 7 }, (_, n) => ({ label: null, startDate: addDays(on, n), from: addDays(on, n) }));
+}
+
+/**
+ * Where a paused program left off: the 0-based program day after the last day that was still
+ * on the calendar when it was paused (completed or past days stay; future plans were cleared).
+ */
+export function pausedIndex(p: Program): number {
+  if (!p.startDate) return 0;
+  const last = db().get<{ date: string; program_week: number | null; program_day_id: string | null }>(
+    `SELECT date, program_week, program_day_id FROM scheduled_workouts WHERE program_id = ? AND ${ALIVE} ORDER BY date DESC LIMIT 1`,
+    [p.id],
+  );
+  if (!last) return 0;
+  const day = last.program_day_id ? p.days.find((d) => d.id === last.program_day_id) : null;
+  // Prefer the stored week/day (robust to shifted schedules); fall back to the date.
+  const idx = day && last.program_week ? (last.program_week - 1) * p.cycleDays + day.dayIndex : diffDays(p.startDate, last.date);
+  return Math.max(0, idx + 1);
+}
+
+/**
+ * Resumes a paused program from where it left off instead of restarting at week 1. Weekly
+ * programs continue the same week on the current calendar week (weekday pattern kept);
+ * other cycles continue with the next program day on `on`.
+ */
+export function resumeProgram(id: string, weekStart: number, on: DayKey = today()): void {
+  const p = getProgram(id);
+  if (!p) return;
+  const idx = pausedIndex(p);
+  if (idx >= p.lengthWeeks * p.cycleDays) return startProgram(id, p.cycleDays === 7 ? startOfWeek(on, weekStart) : on, { from: on });
+  const startDate = p.cycleDays === 7 ? addDays(startOfWeek(on, weekStart), -7 * Math.floor(idx / 7)) : addDays(on, -idx);
+  startProgram(id, startDate, { from: on });
+}
+
+/** Marks a program as finished and clears its remaining planned days. */
+export function completeProgram(id: string): void {
+  const t = now();
+  db().run(`UPDATE scheduled_workouts SET deleted_at = ?, updated_at = ? WHERE program_id = ? AND status = 'planned' AND date >= ? AND ${ALIVE}`, [t, t, id, today()]);
+  update('programs', id, { status: 'completed' }, { emit: false });
+  emit(TABLES);
+}
+
+/** Last day of the program (inclusive), or null before it is started. */
+export function programEnd(p: Pick<Program, 'startDate' | 'lengthWeeks' | 'cycleDays'>): DayKey | null {
+  return p.startDate ? addDays(p.startDate, p.lengthWeeks * p.cycleDays - 1) : null;
 }
 
 export function pauseProgram(id: string, opts: { emit?: boolean } = {}): void {
@@ -220,7 +332,8 @@ export const deleteScheduled = (id: string) => remove('scheduled_workouts', id);
 export function shiftSchedule(programId: string, from: DayKey, n: number): void {
   batch(() =>
     db().tx(() => {
-      for (const r of db().all<{ id: string; date: string }>(`SELECT id, date FROM scheduled_workouts WHERE program_id = ? AND status = 'planned' AND date >= ? AND ${ALIVE}`, [programId, from])) update('scheduled_workouts', r.id, { date: addDays(r.date, n) }, { emit: false });
+      for (const r of db().all<{ id: string; date: string }>(`SELECT id, date FROM scheduled_workouts WHERE program_id = ? AND status = 'planned' AND date >= ? AND ${ALIVE}`, [programId, from]))
+        update('scheduled_workouts', r.id, { date: addDays(r.date, n) }, { emit: false });
     }),
   );
   emit('scheduled_workouts');
@@ -240,8 +353,15 @@ export interface CalendarDay {
 
 /** Status for every day in range, combining logged sessions, cardio and the plan. */
 export function calendarRange(from: DayKey, to: DayKey): CalendarDay[] {
-  const sessions = db().all<{ id: string; name: string; date: string; duration_sec: number | null }>(`SELECT id, name, date, duration_sec FROM workout_sessions WHERE date >= ? AND date <= ? AND ${ALIVE} ORDER BY started_at`, [from, to]);
-  const cardio = new Set(db().all<{ date: string }>(`SELECT DISTINCT date FROM cardio_sessions WHERE date >= ? AND date <= ? AND ${ALIVE}`, [from, to]).map((r) => r.date));
+  const sessions = db().all<{ id: string; name: string; date: string; duration_sec: number | null }>(
+    `SELECT id, name, date, duration_sec FROM workout_sessions WHERE date >= ? AND date <= ? AND ${ALIVE} ORDER BY started_at`,
+    [from, to],
+  );
+  const cardio = new Set(
+    db()
+      .all<{ date: string }>(`SELECT DISTINCT date FROM cardio_sessions WHERE date >= ? AND date <= ? AND ${ALIVE}`, [from, to])
+      .map((r) => r.date),
+  );
   const sched = listScheduled(from, to);
   const t = today();
   const out: CalendarDay[] = [];

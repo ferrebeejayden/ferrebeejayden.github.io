@@ -193,9 +193,11 @@ export interface ListRowProps {
   destructive?: boolean;
   dense?: boolean;
   accessibilityLabel?: string;
+  /** Maximum subtitle lines (0 = no limit). */
+  subtitleLines?: number;
 }
 
-export function ListRow({ title, subtitle, left, icon, iconColor, value, right, onPress, onLongPress, chevron = !!onPress, destructive, dense, accessibilityLabel }: ListRowProps) {
+export function ListRow({ title, subtitle, left, icon, iconColor, value, right, onPress, onLongPress, chevron = !!onPress, destructive, dense, accessibilityLabel, subtitleLines = 2 }: ListRowProps) {
   const { c } = useTheme();
   const content = (
     <Row gap={space.md} style={{ minHeight: dense ? 44 : 56, paddingVertical: dense ? 6 : space.sm, paddingHorizontal: space.lg }}>
@@ -210,7 +212,7 @@ export function ListRow({ title, subtitle, left, icon, iconColor, value, right, 
           {title}
         </Text>
         {subtitle && (
-          <Text variant="small" tone="muted" numberOfLines={2}>
+          <Text variant="small" tone="muted" numberOfLines={subtitleLines}>
             {subtitle}
           </Text>
         )}

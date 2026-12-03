@@ -2,15 +2,17 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { addDays, addMonths, dayKey, daysInMonth, formatDay, formatMinutes, relativeDay, startOfMonth, startOfWeek, today, type DayKey } from '@/core/dates';
+import { addDays, addMonths, dayKey, daysInMonth, formatDay, formatMinutes, relativeDay, startOfMonth, startOfWeek, type DayKey } from '@/core/dates';
 import { weeklyStreaks } from '@/core/training/stats';
 import { activeProgram, calendarRange, deleteScheduled, listPrograms, moveScheduled, programPosition, scheduleWorkout, skipScheduled, type CalendarDay } from '@/db/repos/programs';
-import { allWorkoutDates } from '@/db/repos/sessions';
+import { allWorkoutDates, sessionTotals } from '@/db/repos/sessions';
 import { listFolders, listTemplates, type TemplateSummary } from '@/db/repos/templates';
+import { FolderSheet } from '@/features/training/FolderSheet';
 import { MonthCalendar, STATUS_LABEL } from '@/features/training/MonthCalendar';
 import { TodayWorkoutCard } from '@/features/training/TodayWorkoutCard';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
+import { useToday } from '@/hooks/useToday';
 import { startEmptyFlow, startTemplateFlow } from '@/features/workout/start';
 import { useWorkout } from '@/state/workout';
 import { Sheet, toast } from '@/ui/inputs';
@@ -25,9 +27,10 @@ export default function Training() {
   const { c } = useTheme();
   const prefs = usePrefs();
   const profile = useProfile();
-  const [month, setMonth] = useState(startOfMonth(today()));
+  const t = useToday();
+  const [month, setMonth] = useState(startOfMonth(t));
   const [selected, setSelected] = useState<DayKey | null>(null);
-  const t = today();
+  const [folderSheet, setFolderSheet] = useState(false);
 
   const gridFrom = startOfWeek(month, prefs.week_start);
   const gridTo = addDays(month, daysInMonth(month) + 7);
@@ -42,6 +45,7 @@ export default function Training() {
   ].filter((g) => g.list.length);
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const dates = useLive(allWorkoutDates, [], ['workout_sessions']);
+  const sessionCount = useLive(() => sessionTotals().count, [], ['workout_sessions']);
 
   const weekFrom = startOfWeek(t, prefs.week_start);
   const week = useLive(() => calendarRange(weekFrom, addDays(weekFrom, 6)), [weekFrom], TABLES);
@@ -67,7 +71,7 @@ export default function Training() {
       <Row gap={space.sm}>
         <StatTile label="This week" value={`${weekDone}/${weekPlanned}`} sub="workouts" style={{ flex: 1 }} />
         <StatTile label="Week streak" value={String(streak.current)} sub={`best ${streak.longest}`} style={{ flex: 1 }} accent={streak.current > 0} />
-        <StatTile label="Total" value={String(dates.length)} sub="sessions" style={{ flex: 1 }} />
+        <StatTile label="Total" value={sessionCount.toLocaleString()} sub={sessionCount === 1 ? 'workout' : 'workouts'} style={{ flex: 1 }} onPress={() => router.push('/history')} />
       </Row>
 
       {/* Calendar */}
@@ -111,20 +115,25 @@ export default function Training() {
             {groups.map((g) => (
               <Stack key={g.id ?? 'none'} gap={space.sm}>
                 {g.name && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: !closed[g.id ?? 'none'] }}
-                    onPress={() => setClosed((x) => ({ ...x, [g.id ?? 'none']: !x[g.id ?? 'none'] }))}
-                    style={{ minHeight: 44, justifyContent: 'center' }}
-                  >
-                    <Row gap={space.xs}>
-                      <Icon name={closed[g.id ?? 'none'] ? 'chevron-forward' : 'chevron-down'} size={16} color={c.textMuted} />
-                      <Icon name="folder-outline" size={16} color={c.textMuted} />
-                      <Text variant="smallStrong" tone="muted">
-                        {g.name} · {g.list.length}
-                      </Text>
-                    </Row>
-                  </Pressable>
+                  <Row justify="space-between">
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${g.name}, ${g.list.length} templates`}
+                      accessibilityState={{ expanded: !closed[g.id ?? 'none'] }}
+                      onPress={() => setClosed((x) => ({ ...x, [g.id ?? 'none']: !x[g.id ?? 'none'] }))}
+                      onLongPress={g.id ? () => setFolderSheet(true) : undefined}
+                      style={{ minHeight: 44, justifyContent: 'center', flex: 1 }}
+                    >
+                      <Row gap={space.xs}>
+                        <Icon name={closed[g.id ?? 'none'] ? 'chevron-forward' : 'chevron-down'} size={16} color={c.textMuted} />
+                        <Icon name="folder-outline" size={16} color={c.textMuted} />
+                        <Text variant="smallStrong" tone="muted">
+                          {g.name} · {g.list.length}
+                        </Text>
+                      </Row>
+                    </Pressable>
+                    {g.id && <IconButton name="ellipsis-horizontal" size={18} color={c.textMuted} label={`Manage folders`} onPress={() => setFolderSheet(true)} />}
+                  </Row>
                 )}
                 {!closed[g.id ?? 'none'] && g.list.map((tp) => <TemplateCard key={tp.id} tp={tp} />)}
               </Stack>
@@ -150,14 +159,15 @@ export default function Training() {
       </Section>
 
       <DaySheet day={selected ? (days.get(selected) ?? null) : null} onClose={() => setSelected(null)} templates={templates} />
+      <FolderSheet visible={folderSheet} onClose={() => setFolderSheet(false)} />
     </Screen>
   );
 }
 
 function DaySheet({ day, onClose, templates }: { day: CalendarDay | null; onClose: () => void; templates: { id: string; name: string }[] }) {
   const [adding, setAdding] = useState(false);
+  const t = useToday();
   if (!day) return null;
-  const t = today();
   return (
     <Sheet visible={!!day} onClose={() => (setAdding(false), onClose())} title={`${relativeDay(day.date)} · ${formatDay(day.date, 'short')}`}>
       <Stack gap={space.md}>
@@ -233,6 +243,9 @@ function DaySheet({ day, onClose, templates }: { day: CalendarDay | null; onClos
 }
 
 function TemplateCard({ tp }: { tp: TemplateSummary }) {
+  const rel = tp.last_used_at ? relativeDay(dayKey(tp.last_used_at)) : null;
+  // "today", "3 days ago", or a date as written ("Mon 12 Nov").
+  const lastUsed = rel && (rel === 'Today' || rel === 'Yesterday' || rel.endsWith(' ago')) ? rel.toLowerCase() : rel;
   return (
     <Card level={1} onPress={() => router.push({ pathname: '/templates/[id]', params: { id: tp.id } })}>
       <Row justify="space-between" align="flex-start">
@@ -242,10 +255,10 @@ function TemplateCard({ tp }: { tp: TemplateSummary }) {
             {tp.exercise_names || 'No exercises'}
           </Text>
           <Text variant="caption" tone="faint">
-            {tp.exercise_count} exercises · {tp.set_count} sets{tp.last_used_at ? ` · last ${relativeDay(dayKey(tp.last_used_at)).toLowerCase()}` : ''}
+            {tp.exercise_count} exercise{tp.exercise_count === 1 ? '' : 's'} · {tp.set_count} sets{lastUsed ? ` · Last used ${lastUsed}` : ''}
           </Text>
         </View>
-        <Button title="Start" size="sm" variant="tonal" onPress={() => startTemplateFlow(tp.id)} />
+        <Button title="Start" icon="play" size="sm" variant="tonal" onPress={() => startTemplateFlow(tp.id)} accessibilityLabel={`Start ${tp.name}`} />
       </Row>
     </Card>
   );
