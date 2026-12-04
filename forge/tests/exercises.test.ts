@@ -245,6 +245,14 @@ describe('exercise library: alternatives', () => {
     }).map((e) => e.id);
     expect(bad).toEqual([]);
   });
+
+  it('offers common swaps before technique variants', () => {
+    const alts = (id: string) => getExerciseDef(id)!.alternatives;
+    expect(alts('bench-press-dumbbell').slice(0, 2)).toEqual(['bench-press-barbell', 'bench-press-selectorized']);
+    expect(alts('bench-press-barbell')[0]).toBe('bench-press-dumbbell');
+    expect(alts('bench-press-barbell-paused')[0]).toBe('bench-press-barbell');
+    expect(alts('hip-thrust-selectorized')[0]).toBe('hip-thrust-barbell');
+  });
 });
 
 describe('exercise library: required content', () => {

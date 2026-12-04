@@ -591,11 +591,23 @@ export function alternativesFor(id: string, limit = 8): Exercise[] {
     for (const r of db().all<{ id: string }>(`SELECT id FROM exercises WHERE family = ? AND id != ? AND archived = 0 AND ${ALIVE} LIMIT 12`, [e.family, id])) ids.add(r.id);
   }
   if (ids.size < limit && e.primary[0]) {
-    for (const r of db().all<{ id: string }>(
-      `SELECT e.id FROM exercises e JOIN exercise_muscles m ON m.exercise_id = e.id AND m.role = 'primary' AND m.muscle = ? WHERE e.pattern = ? AND e.id != ? AND e.archived = 0 AND e.${ALIVE} LIMIT 12`,
-      [e.primary[0], e.pattern, id],
-    ))
-      ids.add(r.id);
+    // Same movement pattern and main muscle (common staples first), then, for custom exercises
+    // without a specific pattern, the common staples for that muscle.
+    const sameMuscle = new Set(
+      db()
+        .all<{ id: string }>(`SELECT exercise_id AS id FROM exercise_muscles WHERE role = 'primary' AND muscle = ?`, [e.primary[0]])
+        .map((r) => r.id),
+    );
+    sameMuscle.delete(id);
+    const specific = e.pattern !== 'other';
+    if (specific) for (const p of POPULAR_EXERCISE_IDS) if (sameMuscle.has(p) && getExerciseDef(p)?.pattern === e.pattern) ids.add(p);
+    if (specific)
+      for (const r of db().all<{ id: string }>(
+        `SELECT e.id FROM exercises e JOIN exercise_muscles m ON m.exercise_id = e.id AND m.role = 'primary' AND m.muscle = ? WHERE e.pattern = ? AND e.id != ? AND e.archived = 0 AND e.${ALIVE} LIMIT 12`,
+        [e.primary[0], e.pattern, id],
+      ))
+        ids.add(r.id);
+    for (const p of POPULAR_EXERCISE_IDS) if (sameMuscle.has(p)) ids.add(p);
   }
   const map = getExercises([...ids]);
   return [...ids]

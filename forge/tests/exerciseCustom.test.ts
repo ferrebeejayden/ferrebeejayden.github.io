@@ -6,6 +6,7 @@ import { EXERCISES, EXERCISE_LIBRARY_VERSION } from '@/data/exercises';
 import { db } from '@/db/driver';
 import { kvSet } from '@/db/helpers';
 import {
+  alternativesFor,
   archiveExercise,
   deleteCustomExercise,
   duplicateExercise,
@@ -200,6 +201,22 @@ describe('custom exercises: duplicate', () => {
     expect(copy.name).toBe('Iso Row (Low Handles)');
     expect(copy.cues).toEqual(ISO_ROW.cues);
     expect(copy.alternatives[0]).toBe(id);
+  });
+});
+
+describe('custom exercises: alternatives', () => {
+  it('suggests common staples for the main muscle when the movement pattern is unknown', () => {
+    const id = saveCustomExercise({ name: 'Gym X Row', primary: ['lats'], equipment: 'machine_plate' });
+    const alts = alternativesFor(id, 6).map((e) => e.id);
+    expect(alts).toHaveLength(6);
+    expect(alts).toContain('lat-pulldown-wide-grip');
+    expect(alts).toContain('pull-up');
+  });
+
+  it('keeps archived exercises out of suggestions', () => {
+    const id = saveCustomExercise({ name: 'Gym Y Pulldown', primary: ['lats'], pattern: 'vertical_pull', equipment: 'cable' });
+    archiveExercise(id, true);
+    expect(alternativesFor('lat-pulldown-wide-grip', 8).some((e) => e.id === id)).toBe(false);
   });
 });
 

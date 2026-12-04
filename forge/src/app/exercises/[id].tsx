@@ -129,7 +129,6 @@ export default function ExerciseDetail() {
         ]}
         value={tab}
         onChange={setTab}
-        size="sm"
       />
 
       {tab === 'about' && (
@@ -269,7 +268,6 @@ export default function ExerciseDetail() {
       {tab === 'charts' && (
         <>
           <Segmented
-            size="sm"
             options={[
               { value: 'e1rm', label: 'Est. 1RM' },
               { value: 'top', label: 'Top set' },

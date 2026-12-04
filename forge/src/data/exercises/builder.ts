@@ -9,6 +9,9 @@
  */
 import type { Difficulty, EquipmentType, ExerciseCategory, ExerciseDef, LoadType, Mechanic, MovementPattern, MuscleId, TrackingMetric } from '@/core/types';
 import { LEGACY_NAMES } from './legacyNames';
+import { POPULAR_EXERCISE_IDS } from './popular';
+
+const POPULAR_RANK = new Map(POPULAR_EXERCISE_IDS.map((id, i) => [id, i]));
 
 export type RepRange = [number, number];
 
@@ -464,12 +467,18 @@ export function buildLibrary(families: readonly FamilySpec[]): BuildResult {
       else problems.push(`Exercise "${exercise.id}" lists unknown alternative "${id}"`);
     }
 
-    // Same family, nearest declared neighbours first (variants are declared in a sensible order).
+    // Same family. Alternatives are mostly used to swap an exercise when the equipment is busy,
+    // so common staples come first (most popular first), then the family's main variant, then
+    // the same equipment, then the nearest declared neighbours (variants are declared in a
+    // sensible order).
     const own = indexInFamily.get(exercise.id) ?? 0;
     const siblings = (byFamily.get(exercise.family) ?? [])
       .filter((s) => s.id !== exercise.id)
-      .map((s) => ({ s, d: Math.abs((indexInFamily.get(s.id) ?? 0) - own), i: indexInFamily.get(s.id) ?? 0 }))
-      .sort((a, b) => a.d - b.d || a.i - b.i)
+      .map((s) => {
+        const i = indexInFamily.get(s.id) ?? 0;
+        return { s, i, d: Math.abs(i - own), p: POPULAR_RANK.get(s.id) ?? Number.MAX_SAFE_INTEGER, main: i === 0 ? 0 : 1, eq: s.equipment === exercise.equipment ? 0 : 1 };
+      })
+      .sort((a, b) => a.p - b.p || a.main - b.main || a.eq - b.eq || a.d - b.d || a.i - b.i)
       .map((x) => x.s);
 
     let siblingCursor = 0;

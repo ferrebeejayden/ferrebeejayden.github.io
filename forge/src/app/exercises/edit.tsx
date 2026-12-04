@@ -26,7 +26,10 @@ import { Segmented, Stepper, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { Screen, Section } from '@/ui/layout';
 import { MuscleMap } from '@/ui/MuscleMap';
 import { Button, Card, Chip, Row, Stack, Text } from '@/ui/primitives';
-import { space } from '@/ui/tokens';
+import { space, touch } from '@/ui/tokens';
+
+/** Chips here meet the 44 pt minimum touch target. */
+const CHIP = { minHeight: touch.min } as const;
 
 const METRIC_LABELS: Record<TrackingMetric, string> = {
   weight_reps: 'Weight & reps',
@@ -173,7 +176,6 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
           <TextField label="Also known as (comma separated)" value={texts.aliases} onChangeText={(v) => setTexts((t) => ({ ...t, aliases: v }))} placeholder="e.g. HS row, iso row" />
           <Section title="Muscles" hint="Tap the body or the chips">
             <Segmented
-              size="sm"
               options={[
                 { value: 'primary', label: 'Primary' },
                 { value: 'secondary', label: 'Secondary' },
@@ -192,6 +194,7 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
                     label={`${MUSCLE_LABELS[m]}${f.primary.includes(m) ? ' ●' : (f.secondary ?? []).includes(m) ? ' ○' : ''}`}
                     selected={f.primary.includes(m) || (f.secondary ?? []).includes(m)}
                     onPress={() => toggleMuscle(m)}
+                    style={CHIP}
                   />
                 ))}
               </Row>
@@ -200,13 +203,12 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
           <Section title="Equipment">
             <Row gap={space.xs} wrap>
               {EQUIPMENT.map((e) => (
-                <Chip key={e} label={EQUIPMENT_LABELS[e]} selected={f.equipment === e} onPress={() => set('equipment', e as EquipmentType)} />
+                <Chip key={e} label={EQUIPMENT_LABELS[e]} selected={f.equipment === e} onPress={() => set('equipment', e as EquipmentType)} style={CHIP} />
               ))}
             </Row>
           </Section>
           <Section title="Type">
             <Segmented
-              size="sm"
               options={[
                 { value: 'compound', label: 'Compound' },
                 { value: 'isolation', label: 'Isolation' },
@@ -216,19 +218,19 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
             />
             <Row gap={space.xs} wrap>
               {EXERCISE_CATEGORIES.map((cat) => (
-                <Chip key={cat} label={human(cat)} selected={f.category === cat} onPress={() => set('category', cat as ExerciseCategory)} />
+                <Chip key={cat} label={human(cat)} selected={f.category === cat} onPress={() => set('category', cat as ExerciseCategory)} style={CHIP} />
               ))}
             </Row>
             <Row gap={space.xs} wrap>
               {MOVEMENT_PATTERNS.map((p) => (
-                <Chip key={p} label={human(p)} selected={f.pattern === p} onPress={() => set('pattern', p)} />
+                <Chip key={p} label={human(p)} selected={f.pattern === p} onPress={() => set('pattern', p)} style={CHIP} />
               ))}
             </Row>
           </Section>
           <Section title="Tracking">
             <Row gap={space.xs} wrap>
               {TRACKING_METRICS.map((m) => (
-                <Chip key={m} label={METRIC_LABELS[m]} selected={f.metric === m} onPress={() => set('metric', m)} />
+                <Chip key={m} label={METRIC_LABELS[m]} selected={f.metric === m} onPress={() => set('metric', m)} style={CHIP} />
               ))}
             </Row>
             <SwitchRow label="Unilateral (one side at a time)" value={!!f.unilateral} onChange={(v) => set('unilateral', v)} />
@@ -238,7 +240,7 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
       <Section title="How weight is entered">
         <Row gap={space.xs} wrap>
           {LOAD_TYPES.map((t) => (
-            <Chip key={t} label={LOAD_TYPE_LABELS[t]} selected={f.loadType === t} onPress={() => set('loadType', t as LoadType)} />
+            <Chip key={t} label={LOAD_TYPE_LABELS[t]} selected={f.loadType === t} onPress={() => set('loadType', t as LoadType)} style={CHIP} />
           ))}
         </Row>
         <Text variant="caption" tone="muted">

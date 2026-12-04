@@ -252,7 +252,6 @@ export function ExerciseBrowser({ selectable, multi, selected = [], onToggle, on
           <Stack gap={space.xs}>
             <Text variant="smallStrong">Sort</Text>
             <Segmented
-              size="sm"
               options={[
                 { value: 'relevance', label: 'Most used' },
                 { value: 'recent', label: 'Recent' },
