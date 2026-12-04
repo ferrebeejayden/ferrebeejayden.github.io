@@ -17,6 +17,7 @@ import type { WidgetId } from '@/db/repos/settings';
 import { CoachWidget } from '@/features/coach/CoachWidget';
 import { HabitRow } from '@/features/health/HabitParts';
 import { ReadinessCard } from '@/features/health/ReadinessCard';
+import { withSource } from '@/features/health/ui';
 import { addWater } from '@/features/health/WaterQuickAdd';
 import { useDayTargets } from '@/features/nutrition/hooks';
 import { nutritionNav } from '@/features/nutrition/nav';
@@ -181,7 +182,7 @@ function Tile({ icon, label, value, sub, progress, onPress, action }: { icon: Ic
       </Text>
       {progress != null ? <ProgressBar value={progress} height={4} /> : null}
       {sub ? (
-        <Text variant="caption" tone="faint" numberOfLines={1}>
+        <Text variant="caption" tone="faint" numberOfLines={2}>
           {sub}
         </Text>
       ) : null}
@@ -203,7 +204,7 @@ function QuickStats({ date }: { date: string }) {
           label="Steps"
           value={s.steps == null ? '—' : Math.round(s.steps).toLocaleString()}
           progress={s.steps != null && prefs.step_goal ? s.steps / prefs.step_goal : null}
-          sub={`Goal ${prefs.step_goal.toLocaleString()}`}
+          sub={withSource([s.stepsSource], `Goal ${prefs.step_goal.toLocaleString()}`)}
           onPress={() => router.push('/health')}
         />
         <Tile
@@ -211,7 +212,7 @@ function QuickStats({ date }: { date: string }) {
           label="Sleep"
           value={s.sleepMin == null ? '—' : formatMinutes(s.sleepMin)}
           progress={s.sleepMin != null && prefs.sleep_goal_min ? s.sleepMin / prefs.sleep_goal_min : null}
-          sub={s.sleepMin == null ? 'Log last night' : `Goal ${formatMinutes(prefs.sleep_goal_min)}`}
+          sub={s.sleepMin == null ? 'Log last night' : withSource(s.sleepSources, `Goal ${formatMinutes(prefs.sleep_goal_min)}`)}
           onPress={() => router.push('/health')}
         />
       </Row>
@@ -221,7 +222,7 @@ function QuickStats({ date }: { date: string }) {
           label="Water"
           value={formatFluid(s.waterMl, prefs.unit_fluid)}
           progress={prefs.water_goal_ml ? s.waterMl / prefs.water_goal_ml : null}
-          sub={`Goal ${formatFluid(prefs.water_goal_ml, prefs.unit_fluid)}`}
+          sub={withSource(s.waterSources, `Goal ${formatFluid(prefs.water_goal_ml, prefs.unit_fluid)}`)}
           onPress={() => router.push('/health')}
           action={
             <IconButton
@@ -238,7 +239,7 @@ function QuickStats({ date }: { date: string }) {
           icon="scale-outline"
           label="Weight"
           value={s.weightKg == null ? '—' : `${trimNumber(fromKg(s.weightKg, u), 1)} ${u}`}
-          sub={s.trendKg != null ? `Trend ${trimNumber(fromKg(s.trendKg, u), 1)} ${u} (est.)` : 'Log a weigh-in'}
+          sub={s.weightKg == null ? 'Log a weigh-in' : withSource([s.weightSource], s.trendKg != null ? `Trend ${trimNumber(fromKg(s.trendKg, u), 1)} ${u} (est.)` : 'Latest')}
           onPress={() => router.push('/body')}
         />
       </Row>

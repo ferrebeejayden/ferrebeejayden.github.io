@@ -1,13 +1,17 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 import { addDays, formatMinutes, today, type DayKey } from '@/core/dates';
+import { GAP_TEXT, type ReadinessComponentKey } from '@/core/health/readiness';
+import { sourcesSummary } from '@/core/health/source';
 import { MUSCLE_LABELS, MUSCLES, type MuscleId } from '@/core/types';
 import { deleteCheckin, getCheckin, listCheckins, saveCheckin, type RecoveryCheckin } from '@/db/repos/health';
 import { useMuscleColors } from '@/features/exercises/useMuscleColors';
 import { longDate } from '@/features/health/format';
 import { ReadinessCard, readinessBand, useReadiness } from '@/features/health/ReadinessCard';
-import { DayStepper, Note, RatingRow } from '@/features/health/ui';
+import { HeartSheet } from '@/features/health/HeartSheet';
+import { DayStepper, Note, RatingRow, SourceBadge } from '@/features/health/ui';
 import { useLive } from '@/hooks/useLive';
 import { haptic } from '@/services/haptics';
 import { HBars } from '@/ui/charts';
@@ -17,18 +21,6 @@ import { MuscleMap } from '@/ui/MuscleMap';
 import { Badge, Button, Card, Chip, Row, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space, touch } from '@/ui/tokens';
-
-const COMPONENT_LABELS: Record<string, string> = {
-  sleep: 'Sleep duration',
-  sleep_quality: 'Sleep quality',
-  soreness: 'Soreness',
-  stress: 'Stress',
-  energy: 'Energy',
-  motivation: 'Motivation',
-  hrv: 'HRV vs baseline',
-  rhr: 'Resting HR vs baseline',
-  load: 'Training load',
-};
 
 export default function RecoveryScreen() {
   const t = today();
@@ -168,33 +160,78 @@ function CheckinForm({ date, checkin, onDone }: { date: DayKey; checkin: Recover
   );
 }
 
+/** Fits the bar chart's label column; the full names are in the rows above. */
+const SHORT_LABELS: Record<ReadinessComponentKey, string> = {
+  sleep: 'Sleep',
+  sleep_quality: 'Sleep quality',
+  soreness: 'Soreness',
+  stress: 'Stress',
+  energy: 'Energy',
+  motivation: 'Motivation',
+  hrv: 'HRV',
+  rhr: 'Resting HR',
+  load: 'Training load',
+};
+
 function Breakdown({ date }: { date: DayKey }) {
   const r = useReadiness(date);
+  const [heart, setHeart] = useState(false);
   const s = r.signals;
-  const rows: { title: string; value: string; sub?: string }[] = [];
-  rows.push({ title: 'Last night’s sleep', value: s.sleepMin == null ? 'Not logged' : formatMinutes(s.sleepMin) });
-  if (s.restingHr != null)
-    rows.push({ title: 'Resting heart rate', value: `${Math.round(s.restingHr)} bpm`, sub: s.restingHrBaseline ? `Your 30-day baseline: ${Math.round(s.restingHrBaseline)} bpm` : 'Baseline needs about 5 days of data' });
-  if (s.hrvMs != null) rows.push({ title: 'HRV', value: `${Math.round(s.hrvMs)} ms`, sub: s.hrvBaseline ? `Your 30-day baseline: ${Math.round(s.hrvBaseline)} ms` : 'Baseline needs about 5 days of data' });
-  rows.push({ title: 'Training load', value: `${s.recentHardSets} hard sets`, sub: s.loadRatio != null ? `Last 3 days vs your usual: ×${s.loadRatio.toFixed(2)}` : 'Not enough training history for a comparison yet' });
+  const needed = r.gaps.filter((g) => g === 'checkin' || g === 'sleep' || g === 'sleep_history').map((g) => GAP_TEXT[g].title.charAt(0).toLowerCase() + GAP_TEXT[g].title.slice(1));
+  const sleepSrc = s.sleepSources.length ? s.sleepSources : [];
+  const baselineSub = (v: number | null, days: number, unit: string, from: DayKey | null) =>
+    [
+      from && from !== date ? `${from === addDays(date, -1) ? 'Previous day’s reading' : `Reading from ${longDate(from)}`}` : null,
+      v ? `30-day baseline ${Math.round(v)} ${unit}` : `Baseline needs readings on 5 of the last 30 days (${days} so far)`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
   return (
-    <Section title="What went into it" hint="Each signal is compared with your own recent data.">
+    <Section title="What went into it" hint="Each signal is compared with your own recent data. Tap a row to add or change it.">
       <Group>
-        {rows.map((x) => (
-          <ListRow key={x.title} title={x.title} subtitle={x.sub} value={x.value} />
-        ))}
+        <ListRow
+          title="Last night’s sleep"
+          subtitle={s.sleepMin == null ? 'Not logged' : `${s.sleepNights7} of the last 7 nights logged`}
+          value={s.sleepMin == null ? undefined : formatMinutes(s.sleepMin)}
+          right={sleepSrc.length ? <SourceBadge source={sleepSrc[0]} /> : undefined}
+          onPress={() => router.push('/health/sleep')}
+          accessibilityLabel={`Last night’s sleep, ${s.sleepMin == null ? 'not logged' : `${formatMinutes(s.sleepMin)}, source ${sourcesSummary(sleepSrc).join(' and ')}`}`}
+        />
+        <ListRow
+          title="Resting HR"
+          subtitle={s.restingHr == null ? 'Not logged — optional' : baselineSub(s.restingHrBaseline, s.restingHrDays, 'bpm', s.restingHrDate)}
+          value={s.restingHr == null ? 'Add' : `${Math.round(s.restingHr)} bpm`}
+          right={s.restingHrSource ? <SourceBadge source={s.restingHrSource} /> : undefined}
+          onPress={() => setHeart(true)}
+          accessibilityLabel={`Resting heart rate, ${s.restingHr == null ? 'not logged, add' : `${Math.round(s.restingHr)} bpm, source ${sourcesSummary([s.restingHrSource]).join('')}`}`}
+        />
+        <ListRow
+          title="HRV"
+          subtitle={s.hrvMs == null ? 'Not logged — optional' : baselineSub(s.hrvBaseline, s.hrvDays, 'ms', s.hrvDate)}
+          value={s.hrvMs == null ? 'Add' : `${Math.round(s.hrvMs)} ms`}
+          right={s.hrvSource ? <SourceBadge source={s.hrvSource} /> : undefined}
+          onPress={() => setHeart(true)}
+          accessibilityLabel={`HRV, ${s.hrvMs == null ? 'not logged, add' : `${Math.round(s.hrvMs)} milliseconds, source ${sourcesSummary([s.hrvSource]).join('')}`}`}
+        />
+        <ListRow
+          title="Training load"
+          subtitle={s.loadRatio != null ? `Last 3 days vs your usual: ×${s.loadRatio.toFixed(2)}` : 'Not enough training history for a comparison yet'}
+          value={`${s.recentHardSets} hard sets`}
+        />
       </Group>
       {r.components.length > 0 && (
         <Card style={{ gap: space.sm }}>
           <Text variant="overline" tone="muted">
             Component scores (0–100)
           </Text>
-          <HBars rows={r.components.map((c) => ({ label: COMPONENT_LABELS[c.key] ?? c.key, value: Math.round(c.score * 100) }))} max={100} />
+          <HBars rows={r.components.map((c) => ({ label: SHORT_LABELS[c.key] ?? c.key, value: Math.round(c.score * 100) }))} max={100} />
           <Text variant="caption" tone="faint">
-            Higher is better for every component. Sleep duration carries the most weight.
+            Higher is better for every component. HRV and resting HR are compared with your own baseline; sleep duration carries the most weight.
+            {r.score == null ? ` No overall score yet${needed.length ? ` — add ${needed.join(' or ')}` : ''}.` : ''}
           </Text>
         </Card>
       )}
+      <HeartSheet visible={heart} onClose={() => setHeart(false)} date={date} />
     </Section>
   );
 }

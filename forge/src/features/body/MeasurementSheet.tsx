@@ -3,6 +3,7 @@ import { View } from 'react-native';
 
 import { today, type DayKey } from '@/core/dates';
 import { atMinutes, minutesOfDay } from '@/core/health/sleep';
+import { isDeviceSource } from '@/core/health/source';
 import { fromCm, parseDecimal, toCm, trimNumber, type LengthUnit } from '@/core/units';
 import { CIRCUMFERENCE_KINDS, deleteMeasurement, latestByKind, logMeasurement, MEASUREMENT_LABELS, SIDED_KINDS, updateMeasurement, validateMeasurement, type Measurement, type MeasurementKind } from '@/db/repos/body';
 import { DayStepper, Note, SourceBadge } from '@/features/health/ui';
@@ -104,7 +105,7 @@ function Session({ onClose, initialDate, only }: { onClose: () => void; initialD
 
 function EditOne({ entry, onClose }: { entry: Measurement; onClose: () => void }) {
   const u = usePrefs().unit_length;
-  const imported = entry.source !== 'manual';
+  const imported = isDeviceSource(entry.source);
   const initial = trimNumber(fromCm(entry.value, u), 2);
   const [text, setText] = useState(initial);
   const [side, setSide] = useState<Side>(entry.side);
@@ -140,7 +141,7 @@ function EditOne({ entry, onClose }: { entry: Measurement; onClose: () => void }
         </Row>
       }
     >
-      {imported && <SourceBadge source={entry.source} />}
+      <SourceBadge source={entry.source} />
       {!imported && (
         <>
           <View style={{ gap: 6 }}>

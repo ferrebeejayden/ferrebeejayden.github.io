@@ -54,22 +54,58 @@ export function upsertActivityDay(date: DayKey, source: string, patch: ActivityP
   return out;
 }
 
-/** Manual daily steps (null clears the manual value for that day). */
-export function setManualSteps(date: DayKey, steps: number | null): void {
-  if (steps != null && (!Number.isFinite(steps) || steps < 0 || steps > 200000)) throw new Error('Enter a step count between 0 and 200,000.');
-  if (steps == null) {
-    const row = db().get<ActivityDay>(`SELECT * FROM activity_days WHERE date = ? AND source = 'manual' AND ${ALIVE}`, [date]);
+/** Plausible manual-entry ranges (canonical units) and their messages. */
+export const MANUAL_RANGES: Record<ActivityMetric, { min: number; max: number; decimals: number; message: string }> = {
+  steps: { min: 0, max: 200000, decimals: 0, message: 'Enter a step count between 0 and 200,000.' },
+  distance_m: { min: 0, max: 500000, decimals: 0, message: 'Distance must be under 500 km.' },
+  active_kcal: { min: 0, max: 10000, decimals: 0, message: 'Active energy must be between 0 and 10,000 kcal.' },
+  resting_hr: { min: 25, max: 200, decimals: 0, message: 'Resting heart rate must be between 25 and 200 bpm.' },
+  hrv_ms: { min: 5, max: 300, decimals: 0, message: 'HRV must be between 5 and 300 ms.' },
+  flights: { min: 0, max: 1000, decimals: 0, message: 'Floors must be between 0 and 1,000.' },
+};
+
+/** Returns the first validation error for a manual patch, else null. */
+export function validateManualActivity(patch: ActivityPatch): string | null {
+  for (const [k, v] of Object.entries(patch) as [ActivityMetric, number | null | undefined][]) {
+    if (v == null) continue;
+    const r = MANUAL_RANGES[k];
+    if (!r || !Number.isFinite(v) || v < r.min || v > r.max) return r?.message ?? 'Invalid value.';
+  }
+  return null;
+}
+
+/**
+ * Sets manual values for a day: numbers are saved (rounded), null clears that metric, undefined
+ * leaves it alone. When no manual metric is left the row is soft-deleted.
+ */
+export function setManualActivity(date: DayKey, patch: ActivityPatch): void {
+  const err = validateManualActivity(patch);
+  if (err) throw new Error(err);
+  const rounded = Object.fromEntries(
+    Object.entries(patch)
+      .filter(([k]) => (ACTIVITY_METRICS as readonly string[]).includes(k))
+      .map(([k, v]) => [k, v == null ? v : Number(v.toFixed(MANUAL_RANGES[k as ActivityMetric].decimals))]),
+  ) as ActivityPatch;
+  const row = manualActivity(date);
+  const merged = { ...Object.fromEntries(ACTIVITY_METRICS.map((k) => [k, row?.[k] ?? null])), ...rounded } as Record<ActivityMetric, number | null | undefined>;
+  if (ACTIVITY_METRICS.every((k) => merged[k] == null)) {
     if (!row) return;
-    const others = ACTIVITY_METRICS.some((k) => k !== 'steps' && row[k] != null);
-    if (others) update('activity_days', row.id, { steps: null });
-    else {
-      const t = now();
-      db().run('UPDATE activity_days SET deleted_at = ?, updated_at = ? WHERE id = ?', [t, t, row.id]);
-      emit('activity_days');
-    }
+    const t = now();
+    db().run('UPDATE activity_days SET deleted_at = ?, updated_at = ? WHERE id = ?', [t, t, row.id]);
+    emit('activity_days');
     return;
   }
-  upsertActivityDay(date, 'manual', { steps: Math.round(steps) }, { resurrect: true });
+  upsertActivityDay(date, 'manual', rounded, { resurrect: true });
+}
+
+/** Manual daily steps (null clears the manual value for that day). */
+export function setManualSteps(date: DayKey, steps: number | null): void {
+  setManualActivity(date, { steps });
+}
+
+/** The manual row for a day, if any. */
+export function manualActivity(date: DayKey): ActivityDay | null {
+  return db().get<ActivityDay>(`SELECT * FROM activity_days WHERE date = ? AND source = 'manual' AND ${ALIVE}`, [date]) ?? null;
 }
 
 export function listActivity(from: DayKey, to: DayKey): ActivityDay[] {

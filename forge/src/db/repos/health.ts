@@ -2,19 +2,20 @@
  * Health & body repository entry point. Domain modules live in ./health/*; this file re-exports
  * them and provides the summaries consumed by the Home dashboard and the training engine.
  */
-import { addDays, today, type DayKey } from '@/core/dates';
+import { today, type DayKey } from '@/core/dates';
 import { trendWeight } from '@/core/nutrition/adaptive';
-import type { ReadinessAdvice } from '@/core/health/readiness';
+import type { ReadinessAdvice, ReadinessConfidence } from '@/core/health/readiness';
 import type { MuscleId } from '@/core/types';
 
-import { latestWeightKg, weighIns } from './body';
+import { latestMeasurement, weighIns } from './body';
 import { getPreferences } from './settings';
 import { latestMetric, effectiveMetric } from './health/activity';
-import { waterTotal } from './health/hydration';
+import { listWater, waterTotal } from './health/hydration';
 import { readinessFor } from './health/recovery';
 import { sleepForDate } from './health/sleep';
 
 export * from './health/activity';
+export * from './health/fileImport';
 export * from './health/cardio';
 export * from './health/habits';
 export * from './health/hydration';
@@ -52,20 +53,35 @@ export interface TodaySummary {
   trendKg: number | null;
   /** Effective resting HR for the day, or the day before when today's isn't in yet. */
   restingHr: number | null;
+  /** Where each value came from (see core/health/source), null when there is no value. */
+  stepsSource: string | null;
+  sleepSources: string[];
+  waterSources: string[];
+  weightSource: string | null;
+  restingHrSource: string | null;
 }
 
 export function todaySummary(date: DayKey = today()): TodaySummary {
   const pr = getPreferences().health_priority;
-  const steps = effectiveMetric(date, date, 'steps', pr).get(date)?.value ?? null;
-  const w = weighIns(addDays(date, -120), date);
+  const steps = effectiveMetric(date, date, 'steps', pr).get(date) ?? null;
+  // Full history, like the Weight screen, so the trend (an EMA) shows the same number everywhere.
+  const w = weighIns(undefined, date);
   const trend = w.length ? trendWeight(w, 0.1, date) : [];
+  const night = sleepForDate(date, pr);
+  const weight = latestMeasurement('weight', date);
+  const rhr = latestMetric('resting_hr', date, 1, pr);
   return {
-    steps,
-    sleepMin: sleepForDate(date, pr)?.durationMin ?? null,
+    steps: steps?.value ?? null,
+    sleepMin: night?.durationMin ?? null,
     waterMl: waterTotal(date),
-    weightKg: latestWeightKg(date),
+    weightKg: weight?.value ?? null,
     trendKg: trend.length ? trend[trend.length - 1].trend : null,
-    restingHr: latestMetric('resting_hr', date, 1, pr)?.value ?? null,
+    restingHr: rhr?.value ?? null,
+    stepsSource: steps?.source ?? null,
+    sleepSources: night?.sources ?? [],
+    waterSources: [...new Set(listWater(date).map((l) => l.source))],
+    weightSource: weight?.source ?? null,
+    restingHrSource: rhr?.source ?? null,
   };
 }
 
@@ -79,15 +95,17 @@ export interface TodayReadiness {
   soreMuscles: MuscleId[];
   /** True when today's check-in was completed (otherwise only objective signals were used). */
   fromCheckin: boolean;
+  /** How much of the possible input was available. */
+  confidence: ReadinessConfidence;
 }
 
 /**
- * Today's readiness estimate, or null when there isn't enough to go on (no check-in and fewer
- * than two objective signals). Recomputed on each call so late sleep/HRV imports are reflected.
+ * Today's readiness estimate, or null when there isn't enough to go on (see the rules in
+ * core/health/readiness: a check-in, or several nights of sleep plus another signal).
+ * Recomputed on each call so late sleep/HRV imports are reflected.
  */
 export function todayReadiness(date: DayKey = today()): TodayReadiness | null {
   const r = readinessFor(date);
-  if (r.score == null || !r.advice) return null;
-  if (!r.signals.hasCheckin && r.components.length < 2) return null;
-  return { score: r.score, advice: r.adviceText ?? '', reasons: r.reasons, adviceKey: r.advice, soreMuscles: r.soreMuscles, fromCheckin: r.signals.hasCheckin };
+  if (r.score == null || !r.advice || !r.enough || !r.confidence) return null;
+  return { score: r.score, advice: r.adviceText ?? '', reasons: r.reasons, adviceKey: r.advice, soreMuscles: r.soreMuscles, fromCheckin: r.signals.hasCheckin, confidence: r.confidence };
 }

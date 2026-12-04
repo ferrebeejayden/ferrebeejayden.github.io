@@ -1,9 +1,11 @@
 /** Body measurements (weight, body fat, circumferences) and progress photos. */
 import { dayKey, type DayKey } from '@/core/dates';
+import { sourceRank } from '@/core/health/source';
 import type { WeighIn } from '@/core/nutrition/adaptive';
 
 import { db } from '../driver';
 import { ALIVE, insert, remove, update } from '../helpers';
+import { getPreferences } from './settings';
 
 export const MEASUREMENT_KINDS = ['weight', 'body_fat', 'waist', 'hips', 'chest', 'shoulders', 'neck', 'arm', 'forearm', 'thigh', 'calf', 'glutes'] as const;
 export type MeasurementKind = (typeof MEASUREMENT_KINDS)[number];
@@ -110,14 +112,27 @@ export function latestMeasurement(kind: MeasurementKind, onOrBefore?: DayKey, si
 export const latestWeightKg = (onOrBefore?: DayKey) => latestMeasurement('weight', onOrBefore)?.value ?? null;
 export const latestBodyFat = (onOrBefore?: DayKey) => latestMeasurement('body_fat', onOrBefore)?.value ?? null;
 
-/** One weigh-in per day (the earliest of the day, i.e. the most consistent morning reading). */
-export function weighIns(from?: DayKey, to?: DayKey): WeighIn[] {
-  return db().all<WeighIn>(
-    `SELECT date, value AS kg FROM body_measurements b WHERE kind = 'weight' AND ${ALIVE} AND date >= ? AND date <= ?
-       AND measured_at = (SELECT MIN(measured_at) FROM body_measurements x WHERE x.kind = 'weight' AND x.date = b.date AND x.${ALIVE})
-     GROUP BY date ORDER BY date`,
+/**
+ * The reading used for each day: from the highest-priority source that weighed in that day
+ * (prefs.health_priority — manual first by default, so a typed reading beats a synced duplicate),
+ * and the earliest of that source's readings (the most consistent morning value).
+ */
+export function dailyWeighIns(from?: DayKey, to?: DayKey, priority: readonly string[] = getPreferences().health_priority): (WeighIn & { source: string; at: number })[] {
+  const rows = db().all<{ date: DayKey; kg: number; source: string; at: number }>(
+    `SELECT date, value AS kg, source, measured_at AS at FROM body_measurements WHERE kind = 'weight' AND ${ALIVE} AND date >= ? AND date <= ? ORDER BY date, measured_at`,
     [from ?? '0000-00-00', to ?? '9999-12-31'],
   );
+  const best = new Map<DayKey, (typeof rows)[number]>();
+  for (const r of rows) {
+    const cur = best.get(r.date);
+    if (!cur || sourceRank(r.source, priority) < sourceRank(cur.source, priority)) best.set(r.date, r);
+  }
+  return [...best.values()];
+}
+
+/** One weigh-in per day (see dailyWeighIns), as { date, kg } for the trend maths. */
+export function weighIns(from?: DayKey, to?: DayKey): WeighIn[] {
+  return dailyWeighIns(from, to).map((w) => ({ date: w.date, kg: w.kg }));
 }
 
 export interface LatestMeasurement {

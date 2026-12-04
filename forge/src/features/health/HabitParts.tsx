@@ -11,7 +11,7 @@ import { Button, Chip, Icon, IconButton, Row, Text, type IconName } from '@/ui/p
 import { useTheme } from '@/ui/theme';
 import { radius, space, touch } from '@/ui/tokens';
 
-import { cancelHabitReminder, REMINDER_MESSAGES, syncHabitReminder } from './reminders';
+import { cancelHabitReminder, REMINDER_MESSAGES, REMINDERS_SUPPORTED, syncHabitReminder } from './reminders';
 import { ClockField, WeekdayPicker } from './ui';
 
 export const HABIT_ICONS: IconName[] = [
@@ -174,7 +174,7 @@ function HabitForm({ onClose, habit }: { onClose: () => void; habit: Habit | nul
         <WeekdayPicker value={days} onChange={setDays} letters={WEEKDAY_LETTER} />
       </View>
       <View style={{ marginHorizontal: -space.lg }}>
-        <SwitchRow label="Reminder" value={remind} onChange={setRemind} icon="notifications-outline" />
+        <SwitchRow label="Reminder" hint={REMINDERS_SUPPORTED ? undefined : 'Fires in the iPhone or Android app only'} value={remind} onChange={setRemind} icon="notifications-outline" />
       </View>
       {remind && <ClockField label="Reminder time" minutes={time} onChange={setTime} />}
       {habit && (

@@ -2,7 +2,8 @@
  * Cardio estimates. Calories are population estimates (MET / ACSM equations), always labelled
  * "estimate" in the UI unless the user or a device provided the number.
  */
-import { CARDIO_METS, netMetKcal } from '../nutrition/energy';
+import { CARDIO_METS, KCAL_PER_STEP_PER_KG, netMetKcal } from '../nutrition/energy';
+import { M_PER_MI, type DistanceUnit } from '../units';
 
 export type CardioActivity = keyof typeof CARDIO_METS;
 export const CARDIO_ACTIVITIES = Object.keys(CARDIO_METS) as CardioActivity[];
@@ -55,4 +56,30 @@ export function cardioMet(activity: string, opts: { speedKmh?: number | null; in
 export function cardioKcalEstimate(p: { activity: string; weightKg: number; durationSec: number; distanceM?: number | null; inclinePct?: number | null }): number {
   const met = cardioMet(p.activity, { speedKmh: speedKmh(p.distanceM, p.durationSec), inclinePct: p.inclinePct });
   return Math.round(netMetKcal(met, p.weightKg, p.durationSec / 60));
+}
+
+/**
+ * Pace basis for an activity: rowing per 500 m (the erg standard), swimming per 100 m (100 yd
+ * for imperial users), everything else per km or mile.
+ */
+export function paceBasis(activity: string, u: DistanceUnit): { label: string; metres: number } {
+  if (activity === 'rowing') return { label: '500 m', metres: 500 };
+  if (activity === 'swimming') return u === 'mi' ? { label: '100 yd', metres: 91.44 } : { label: '100 m', metres: 100 };
+  return u === 'km' ? { label: 'km', metres: 1000 } : { label: 'mi', metres: M_PER_MI };
+}
+
+/** Seconds per pace unit (see paceBasis); null when it can't be computed or is implausible (> 1 h). */
+export function paceSeconds(activity: string, distanceM: number | null | undefined, durationSec: number, u: DistanceUnit): number | null {
+  if (!distanceM || distanceM <= 0 || !(durationSec > 0)) return null;
+  const sec = durationSec / (distanceM / paceBasis(activity, u).metres);
+  return Number.isFinite(sec) && sec <= 3600 ? sec : null;
+}
+
+/**
+ * Rough walking energy from a step count (kcal above resting, estimate): steps x 0.00035 kcal
+ * per step per kg. Only shown when no device supplied active energy.
+ */
+export function walkingKcalFromSteps(steps: number | null | undefined, weightKg: number | null | undefined): number | null {
+  if (!steps || steps <= 0 || !weightKg || weightKg <= 0) return null;
+  return Math.round(steps * KCAL_PER_STEP_PER_KG * weightKg);
 }

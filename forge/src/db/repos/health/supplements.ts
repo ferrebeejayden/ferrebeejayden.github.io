@@ -2,7 +2,8 @@
  * Supplements: name, dose and unit exactly as the user enters them, a weekday schedule with
  * optional times, and a log of doses taken. Forge never suggests what or how much to take.
  */
-import { adherence, isScheduled, streak, type StreakResult } from '@/core/health/habits';
+import { atMinutes } from '@/core/health/sleep';
+import { doseAdherence, isScheduled, streak, type StreakResult } from '@/core/health/habits';
 import { addDays, dayKey, type DayKey } from '@/core/dates';
 
 import { emit } from '../../bus';
@@ -92,10 +93,26 @@ export function listSupplements(opts: { includeInactive?: boolean } = {}): Suppl
 /** Records a dose taken (snapshotting the dose as configured, unless one is given). */
 export function logSupplement(supplementId: string, date: DayKey, opts: { at?: number; dose?: number | null } = {}): string {
   const s = getSupplement(supplementId);
-  return insert('supplement_logs', { supplement_id: supplementId, date, taken_at: opts.at ?? Date.now(), dose: opts.dose !== undefined ? opts.dose : (s?.dose ?? null) });
+  // A dose logged for a past day is placed at midday of that day, so taken_at and date agree.
+  const at = opts.at ?? (date === dayKey(Date.now()) ? Date.now() : atMinutes(date, 12 * 60));
+  return insert('supplement_logs', { supplement_id: supplementId, date, taken_at: at, dose: opts.dose !== undefined ? opts.dose : (s?.dose ?? null) });
 }
 
 export const deleteSupplementLog = (id: string) => remove('supplement_logs', id);
+
+export function getSupplementLog(id: string): SupplementLog | null {
+  return db().get<SupplementLog>(`SELECT * FROM supplement_logs WHERE id = ? AND ${ALIVE}`, [id]) ?? null;
+}
+
+/** Edits a logged dose (time taken and/or amount). Moving it to another day re-files it. */
+export function updateSupplementLog(id: string, patch: { at?: number; dose?: number | null }, nowMs = Date.now()): void {
+  if (patch.at != null && patch.at > nowMs + 5 * 60000) throw new Error('That time is in the future.');
+  if (patch.dose != null && !(patch.dose > 0)) throw new Error('Dose must be a positive number (or leave it empty).');
+  const p: Record<string, string | number | null> = {};
+  if (patch.at != null) Object.assign(p, { taken_at: patch.at, date: dayKey(patch.at) });
+  if (patch.dose !== undefined) p.dose = patch.dose;
+  update('supplement_logs', id, p);
+}
 
 export function supplementLogs(date: DayKey): SupplementLog[] {
   return db().all<SupplementLog>(`SELECT * FROM supplement_logs WHERE ${ALIVE} AND date = ? ORDER BY taken_at`, [date]);
@@ -129,12 +146,12 @@ export function supplementsForDay(date: DayKey): SupplementDay[] {
     .sort((a, b) => Number(b.scheduled) - Number(a.scheduled) || a.supplement.position - b.supplement.position);
 }
 
-/** Adherence over the last `days` days (doses taken vs scheduled). */
-export function supplementAdherence(supplementId: string, today: DayKey, days = 30): ReturnType<typeof adherence> | null {
+/** Adherence over the last `days` days: doses taken vs doses scheduled (see doseAdherence). */
+export function supplementAdherence(supplementId: string, today: DayKey, days = 30): ReturnType<typeof doseAdherence> | null {
   const s = getSupplement(supplementId);
   if (!s) return null;
   const from = [addDays(today, -(days - 1)), dayKey(s.created_at)].sort()[1];
-  return adherence({ target: dosesPerDay(s), days: s.days }, counts(s.id, today), from, today, today);
+  return doseAdherence({ target: dosesPerDay(s), days: s.days }, counts(s.id, today), from, today, today);
 }
 
 export function reorderSupplements(ids: string[]): void {

@@ -152,7 +152,7 @@ Each item from the PRD ([docs/01-PRD.md](docs/01-PRD.md)) and its status on this
 |---|---|
 | Weight, body fat (with method), 10 circumference sites | Done |
 | Weekly average, trend, goal progress, projected completion range | Done |
-| Progress photos in the app sandbox, side-by-side comparison, never uploaded | Done (photos are excluded from sync and backups) |
+| Progress photos in the app sandbox, side-by-side comparison, never uploaded | Done (photos are excluded from sync and backups; on web they are Blobs in a separate IndexedDB store, not base64 in the database) |
 
 ## E18–E22 Health
 
@@ -162,6 +162,9 @@ Each item from the PRD ([docs/01-PRD.md](docs/01-PRD.md)) and its status on this
 | Apple Health and Health Connect import and write-back | Device |
 | Duplicate removal by source priority | Done (tested) |
 | Readiness from check-in and objective signals, explained, "not medical advice" | Done |
+| Readiness withheld ("Not enough data yet") until there is enough input; inputs used, sources and confidence shown | Done (tested) |
+| Source label (Manual, Assistant, File import, Apple Health, Health Connect) on health and body values | Done |
+| Manual entry, edit and delete for every metric the web app can't sync; CSV import (offline) | Done (tested) |
 
 ## E23 Supplements & habits
 
@@ -206,6 +209,6 @@ Each item from the PRD ([docs/01-PRD.md](docs/01-PRD.md)) and its status on this
 |---|---|
 | Cold start under 2 s; set completion under 16 ms | Device (not measured on hardware) |
 | Active workout never lost; rest timer drift ≤ 1 s over 10 min | Done by design (durable draft, timestamp timer) · Device to measure |
-| Dynamic Type (80–150% text size), WCAG AA contrast, labelled controls, reduced motion | Done · two controls under 44 pt remain in Health screens |
+| Dynamic Type (80–150% text size), WCAG AA contrast, labelled controls, reduced motion | Done · Health and Body screens and their sheets measure ≥ 44 pt in Chromium phone emulation (see docs/qa/findings-health.md) |
 | No API keys in the client; local-first; explicit health permissions | Done |
 | Unit tests for calculations, parsing, progression, PRs, units, dedupe | Done (399 tests) |

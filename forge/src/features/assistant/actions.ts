@@ -5,7 +5,8 @@
  */
 import { ACTION_TYPES, type ActionType } from '@shared/aiTools';
 
-import { dayKey, diffDays, hmToMinutes, startOfDayMs, today } from '@/core/dates';
+import { dayKey, diffDays, hmToMinutes, today } from '@/core/dates';
+import { nightFromClock } from '@/core/health/sleep';
 import { MIN_KCAL } from '@/core/nutrition/targets';
 import { SET_TYPES, type SetType } from '@/core/types';
 import { fromKg, toKg, toM, toMl, trimNumber, type WeightUnit } from '@/core/units';
@@ -134,7 +135,12 @@ function build(a: A): Omit<ProposedAction, 'key'> {
       if (!amount || amount <= 0) return invalid(type, 'Water', 'Amount is missing.');
       const ml = toMl(amount, u);
       if (ml > 3000) return invalid(type, 'Water', 'More than 3 L at once — log it in parts.');
-      return { type, title: 'Water', detail: `${trimNumber(amount, 1)} ${u}`, apply: () => ({ message: 'Water logged', undo: { table: 'hydration_logs', id: logWater({ amountMl: ml, beverage: 'water' }) } }) };
+      return {
+        type,
+        title: 'Water',
+        detail: `${trimNumber(amount, 1)} ${u}`,
+        apply: () => ({ message: 'Water logged', undo: { table: 'hydration_logs', id: logWater({ amountMl: ml, beverage: 'water', source: 'assistant' }) } }),
+      };
     }
     case 'log_weight': {
       const v = num(a.value);
@@ -145,7 +151,7 @@ function build(a: A): Omit<ProposedAction, 'key'> {
         type,
         title: 'Body weight',
         detail: `${trimNumber(v, 1)} ${unitW}`,
-        apply: () => ({ message: 'Weight logged', undo: { table: 'body_measurements', id: logMeasurement({ kind: 'weight', value: kg, source: 'manual', notes: 'Logged via assistant' }) } }),
+        apply: () => ({ message: 'Weight logged', undo: { table: 'body_measurements', id: logMeasurement({ kind: 'weight', value: kg, source: 'assistant' }) } }),
       };
     }
     case 'log_cardio': {
@@ -160,7 +166,10 @@ function build(a: A): Omit<ProposedAction, 'key'> {
         detail: `${Math.round(minutes)} min${dist ? ` · ${trimNumber(dist, 2)} ${du}` : ''} · calories estimated by the app`,
         apply: () => ({
           message: 'Cardio logged',
-          undo: { table: 'cardio_sessions', id: saveCardio({ activity, startedAt: Date.now() - minutes * 60000, durationSec: Math.round(minutes * 60), distanceM: dist ? toM(dist, du) : null }) },
+          undo: {
+            table: 'cardio_sessions',
+            id: saveCardio({ activity, startedAt: Date.now() - minutes * 60000, durationSec: Math.round(minutes * 60), distanceM: dist ? toM(dist, du) : null }, undefined, { source: 'assistant' }),
+          },
         }),
       };
     }
@@ -170,16 +179,15 @@ function build(a: A): Omit<ProposedAction, 'key'> {
       const date = DATE.test(String(a.date ?? '')) ? String(a.date) : today();
       if (!HM.test(bed) || !HM.test(wake)) return invalid(type, 'Sleep', 'Bedtime and wake time must be HH:MM.');
       if (diffDays(date, today()) < 0 || diffDays(date, today()) > 7) return invalid(type, 'Sleep', 'Only the last 7 nights can be logged here.');
-      const wakeAt = startOfDayMs(date) + hmToMinutes(wake) * 60000;
-      let bedAt = startOfDayMs(date) + hmToMinutes(bed) * 60000;
-      if (bedAt >= wakeAt) bedAt -= 86400000;
+      // Local clock times on the wake date (and the evening before), correct across DST changes.
+      const { bedAt, wakeAt } = nightFromClock(date, hmToMinutes(bed), hmToMinutes(wake));
       const q = num(a.quality);
       const hours = (wakeAt - bedAt) / 3600000;
       return {
         type,
         title: 'Sleep',
         detail: `${bed}–${wake} (${trimNumber(hours, 1)} h)${date !== today() ? ` · ${date}` : ''}`,
-        apply: () => ({ message: 'Sleep logged', undo: { table: 'sleep_records', id: logSleep({ bedAt, wakeAt, quality: q }) } }),
+        apply: () => ({ message: 'Sleep logged', undo: { table: 'sleep_records', id: logSleep({ bedAt, wakeAt, quality: q, source: 'assistant' }) } }),
       };
     }
     case 'create_template': {

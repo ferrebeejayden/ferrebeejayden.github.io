@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, Switch as RNSwitch, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, Switch as RNSwitch, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { haptic } from '@/services/haptics';
@@ -53,7 +53,19 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(
             setFocus(false);
             rest.onBlur?.(e);
           }}
-          style={[{ flex: 1, color: c.text, fontSize: 16 * textScale, paddingVertical: multiline ? 12 : 8, minHeight: multiline ? 88 : undefined, textAlignVertical: multiline ? 'top' : 'center' }, style]}
+          style={[
+            {
+              flex: 1,
+              minWidth: 0,
+              alignSelf: multiline ? undefined : 'stretch',
+              color: c.text,
+              fontSize: 16 * textScale,
+              paddingVertical: multiline ? 12 : 8,
+              minHeight: multiline ? 88 : undefined,
+              textAlignVertical: multiline ? 'top' : 'center',
+            },
+            style,
+          ]}
           {...rest}
         />
         {suffix && (
@@ -138,7 +150,7 @@ export function Segmented<T extends string | number>({
               haptic('selection');
               onChange(o.value);
             }}
-            style={{ flex: 1, minHeight: size === 'sm' ? 32 : 38, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: sel ? c.surface3 : 'transparent', paddingHorizontal: 6 }}
+            style={{ flex: 1, minHeight: size === 'sm' ? 32 : touch.min, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: sel ? c.surface3 : 'transparent', paddingHorizontal: 6 }}
           >
             <Text variant="smallStrong" color={sel ? c.text : c.textMuted} numberOfLines={1}>
               {o.label}
@@ -197,8 +209,20 @@ export function Stepper({
 
 export function SwitchRow({ label, value, onChange, hint, icon }: { label: string; value: boolean; onChange: (v: boolean) => void; hint?: string; icon?: IconName }) {
   const { c } = useTheme();
+  const toggle = (v: boolean) => {
+    haptic('selection');
+    onChange(v);
+  };
+  // The whole row is the control (≥ 44 pt). On web the switch is drawn, not a second focus stop.
   return (
-    <Row gap={space.md} style={{ minHeight: 56, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
+    <Pressable
+      onPress={() => toggle(!value)}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      style={{ minHeight: 56, paddingHorizontal: space.lg, paddingVertical: space.sm, flexDirection: 'row', alignItems: 'center', gap: space.md }}
+    >
       {icon && (
         <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: c.surface3, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={icon} size={18} color={c.accent} />
@@ -212,19 +236,18 @@ export function SwitchRow({ label, value, onChange, hint, icon }: { label: strin
           </Text>
         )}
       </View>
-      <RNSwitch
-        value={value}
-        onValueChange={(v) => {
-          haptic('selection');
-          onChange(v);
-        }}
-        trackColor={{ true: c.accent, false: c.surface3 }}
-        thumbColor={c.mode === 'light' ? '#fff' : value ? c.onAccent : '#ddd'}
-        // react-native-web ignores trackColor.true/thumbColor for the "on" state.
-        {...({ activeTrackColor: c.accent, activeThumbColor: c.mode === 'light' ? '#fff' : c.onAccent } as object)}
-        accessibilityLabel={label}
-      />
-    </Row>
+      {Platform.OS === 'web' ? (
+        <View
+          importantForAccessibility="no-hide-descendants"
+          aria-hidden
+          style={{ width: 44, height: 26, borderRadius: 13, padding: 3, backgroundColor: value ? c.accent : c.surface3, alignItems: value ? 'flex-end' : 'flex-start' }}
+        >
+          <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: c.mode === 'light' || !value ? '#fff' : c.onAccent }} />
+        </View>
+      ) : (
+        <RNSwitch value={value} onValueChange={toggle} trackColor={{ true: c.accent, false: c.surface3 }} thumbColor={c.mode === 'light' ? '#fff' : value ? c.onAccent : '#ddd'} accessibilityLabel={label} />
+      )}
+    </Pressable>
   );
 }
 
@@ -254,7 +277,7 @@ export function Sheet({ visible, onClose, title, children, footer, maxHeight = 0
         {title && (
           <Row justify="space-between" style={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm }}>
             <Text variant="h2">{title}</Text>
-            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
+            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close" style={{ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center', margin: -9 }}>
               <Icon name="close-circle" size={26} color={c.textFaint} />
             </Pressable>
           </Row>
@@ -300,8 +323,12 @@ export function DialogHost() {
     state?.resolve(ok);
     setState(null);
   };
+  // Mounted only while open: react-native-web appends a Modal's portal to <body> when it first
+  // renders, so an always-mounted dialog would sit underneath any Sheet opened later (e.g. "Delete?"
+  // from inside an edit sheet was invisible on web and the button looked dead).
+  if (!state) return null;
   return (
-    <Modal visible={!!state} transparent animationType="fade" onRequestClose={() => close(false)}>
+    <Modal visible transparent animationType="fade" onRequestClose={() => close(false)}>
       <View style={{ flex: 1, backgroundColor: c.overlay, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
         <View style={{ width: '100%', maxWidth: 380, backgroundColor: c.surface, borderRadius: radius.xxl, padding: space.xl, gap: space.md }}>
           <Text variant="h2">{state?.title}</Text>
@@ -370,6 +397,8 @@ export function ToastHost() {
             }}
             hitSlop={10}
             accessibilityRole="button"
+            // hitSlop is ignored on web; a real 44-pt box, pulled back so the toast keeps its size.
+            style={{ minHeight: touch.min, minWidth: touch.min, alignItems: 'center', justifyContent: 'center', marginVertical: -12 }}
           >
             <Text variant="smallStrong" color={c.mode === 'light' ? '#C6F36B' : c.accent}>
               {t.action}

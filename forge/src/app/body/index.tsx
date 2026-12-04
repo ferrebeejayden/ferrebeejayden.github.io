@@ -1,29 +1,28 @@
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { today } from '@/core/dates';
 import { weightSummary } from '@/core/health/weight';
 import { fromCm, fromKg, trimNumber } from '@/core/units';
-import { BODY_FAT_METHOD_LABELS, CIRCUMFERENCE_KINDS, latestByKind, listPhotos, MEASUREMENT_LABELS, weighIns, type BodyFatMethod } from '@/db/repos/body';
+import { BODY_FAT_METHOD_LABELS, CIRCUMFERENCE_KINDS, dailyWeighIns, latestByKind, listPhotos, MEASUREMENT_LABELS, type BodyFatMethod } from '@/db/repos/body';
 import { lengthText, sideLabel } from '@/features/body/MeasurementSheet';
-import { resolvePhotoUri } from '@/features/body/photoStore';
+import { PhotoImage } from '@/features/body/PhotoImage';
+import { migrateLegacyPhotos } from '@/features/body/photoStore';
 import { WeightSheet } from '@/features/body/WeightSheet';
 import { formatDelta, formatKg, shortDate } from '@/features/health/format';
-import { Note } from '@/features/health/ui';
+import { Note, SourceBadge } from '@/features/health/ui';
+import { sourceDescription, sourceLabel } from '@/core/health/source';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { Sparkline } from '@/ui/charts';
 import { EmptyState, Group, ListRow, Screen, Section, StatTile } from '@/ui/layout';
 import { Button, Card, Row, Text } from '@/ui/primitives';
-import { useTheme } from '@/ui/theme';
-import { radius, space } from '@/ui/tokens';
+import { space } from '@/ui/tokens';
 
-const TABLES = ['body_measurements', 'progress_photos'];
+const TABLES = ['body_measurements', 'progress_photos', 'preferences'];
 
 export default function BodyScreen() {
-  const { c } = useTheme();
   const prefs = usePrefs();
   const u = prefs.unit_weight;
   const lu = prefs.unit_length;
@@ -31,8 +30,9 @@ export default function BodyScreen() {
   const [sheet, setSheet] = useState<'weight' | 'body_fat' | null>(null);
   const data = useLive(
     () => {
-      const w = weighIns(undefined, t);
-      return { summary: weightSummary(w, t), latest: latestByKind(), photos: listPhotos().slice(0, 4) };
+      const daily = dailyWeighIns(undefined, t);
+      const w = daily.map((x) => ({ date: x.date, kg: x.kg }));
+      return { summary: weightSummary(w, t), latest: latestByKind(), photos: listPhotos().slice(0, 4), weightSource: daily.length ? daily[daily.length - 1].source : null };
     },
     [t],
     TABLES,
@@ -43,9 +43,17 @@ export default function BodyScreen() {
   const spark = s.points.slice(-30).map((p) => p.trend);
   const d7 = s.avg7Kg != null && s.prevAvg7Kg != null ? s.avg7Kg - s.prevAvg7Kg : null;
 
+  useEffect(() => {
+    void migrateLegacyPhotos();
+  }, []);
+
   return (
     <Screen title="Body" back>
-      <Card onPress={() => router.push('/body/weight')} accessibilityLabel={`Weight ${formatKg(s.latestKg, u)}, trend ${formatKg(s.trendKg, u)}. Open weight details.`} style={{ gap: space.md }}>
+      <Card
+        onPress={() => router.push('/body/weight')}
+        accessibilityLabel={`Weight ${formatKg(s.latestKg, u)}${data.weightSource ? `, ${sourceDescription(data.weightSource)}` : ''}, trend ${formatKg(s.trendKg, u)} (estimate). Open weight details.`}
+        style={{ gap: space.md }}
+      >
         <Row justify="space-between" align="flex-start">
           <View style={{ gap: 2 }}>
             <Text variant="overline" tone="muted">
@@ -54,14 +62,16 @@ export default function BodyScreen() {
             <Text variant="metricLarge">{s.latestKg == null ? '—' : trimNumber(fromKg(s.latestKg, u), 1)}</Text>
             <Text variant="small" tone="muted" tabular>
               {u}
-              {s.trendKg != null ? ` · trend ${formatKg(s.trendKg, u)} (estimate)` : ''}
+              {s.trendKg != null ? ` · trend ${formatKg(s.trendKg, u)} (est.)` : ''}
             </Text>
+            {data.weightSource && <SourceBadge source={data.weightSource} />}
           </View>
           <Sparkline values={spark} width={120} height={48} />
         </Row>
         <Row gap={space.sm}>
-          <StatTile label="7-day average" value={formatKg(s.avg7Kg, u)} sub={d7 == null ? 'vs previous week —' : `${formatDelta(fromKg(d7, u), u)} vs previous week`} />
+          <StatTile subLines={2} label="7-day average" value={formatKg(s.avg7Kg, u)} sub={d7 == null ? 'vs previous week —' : `${formatDelta(fromKg(d7, u), u)} vs previous week`} />
           <StatTile
+            subLines={2}
             label="Rate of change"
             value={s.rateKgPerWeek == null ? '—' : formatDelta(fromKg(s.rateKgPerWeek, u), `${u}/wk`)}
             sub={s.rateKgPerWeek == null ? 'Needs 7+ days of weigh-ins' : 'Trend, last 2 weeks'}
@@ -80,6 +90,7 @@ export default function BodyScreen() {
                   ? [
                       shortDate(bf.latest.date),
                       bf.latest.method ? (BODY_FAT_METHOD_LABELS[bf.latest.method as BodyFatMethod] ?? bf.latest.method) : null,
+                      sourceLabel(bf.latest.source),
                       bf.previous ? `${formatDelta(bf.latest.value - bf.previous.value, '%')} since ${shortDate(bf.previous.date)}` : null,
                     ]
                       .filter(Boolean)
@@ -101,7 +112,9 @@ export default function BodyScreen() {
                 title={`${MEASUREMENT_LABELS[l.kind]}${l.side !== 'both' ? ` · ${sideLabel(l.side)}` : ''}`}
                 subtitle={l.previous ? `${formatDelta(fromCm(l.latest.value - l.previous.value, lu), lu)} since ${shortDate(l.previous.date)}` : shortDate(l.latest.date)}
                 value={lengthText(l.latest.value, lu)}
+                right={<SourceBadge source={l.latest.source} />}
                 onPress={() => router.push({ pathname: '/body/measurements', params: { kind: l.kind } })}
+                accessibilityLabel={`${MEASUREMENT_LABELS[l.kind]}${l.side !== 'both' ? ` ${sideLabel(l.side)}` : ''}, ${lengthText(l.latest.value, lu)}, ${sourceDescription(l.latest.source)}`}
               />
             ))}
           </Group>
@@ -121,13 +134,9 @@ export default function BodyScreen() {
           {data.photos.length ? (
             <Row gap={space.sm}>
               {data.photos.map((p) => (
-                <Image
-                  key={p.id}
-                  source={{ uri: resolvePhotoUri(p.uri) }}
-                  contentFit="cover"
-                  style={{ flex: 1, aspectRatio: 3 / 4, borderRadius: radius.md, backgroundColor: c.surface2 }}
-                  accessibilityIgnoresInvertColors
-                />
+                <View key={p.id} style={{ flex: 1 }}>
+                  <PhotoImage uri={p.uri} />
+                </View>
               ))}
             </Row>
           ) : (
@@ -138,7 +147,13 @@ export default function BodyScreen() {
             </Card>
           )}
         </Pressable>
-        <Note icon="lock-closed-outline">Photos stay on this device. They aren’t added to your camera roll or uploaded anywhere.</Note>
+        <Note icon="lock-closed-outline">Photos stay on this device. They aren’t added to your photo library, uploaded, synced or included in backups.</Note>
+      </Section>
+
+      <Section title="More">
+        <Group>
+          <ListRow title="Import from a file" subtitle="Weight, body fat and tape measurements from a CSV" icon="document-outline" onPress={() => router.push('/health/import')} />
+        </Group>
       </Section>
 
       <WeightSheet visible={!!sheet} kind={sheet ?? 'weight'} onClose={() => setSheet(null)} />

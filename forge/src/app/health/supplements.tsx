@@ -2,12 +2,11 @@ import { useState } from 'react';
 
 import { formatClock, today, WEEKDAY_SHORT, type DayKey } from '@/core/dates';
 import { scheduleLabel } from '@/core/health/habits';
-import { deleteSupplementLog, listSupplements, supplementAdherence, supplementLogs, supplementsForDay, type Supplement } from '@/db/repos/health';
-import { doseText, SupplementRow, SupplementSheet } from '@/features/health/SupplementParts';
+import { listSupplements, supplementAdherence, supplementLogs, supplementsForDay, type Supplement, type SupplementLog } from '@/db/repos/health';
+import { doseText, SupplementLogSheet, SupplementRow, SupplementSheet } from '@/features/health/SupplementParts';
 import { DayStepper, Note } from '@/features/health/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
-import { confirm } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
 import { IconButton, Text } from '@/ui/primitives';
 
@@ -18,6 +17,7 @@ export default function SupplementsScreen() {
   const t = today();
   const [date, setDate] = useState<DayKey>(t);
   const [sheet, setSheet] = useState<{ s: Supplement | null } | null>(null);
+  const [editLog, setEditLog] = useState<SupplementLog | null>(null);
   const items = useLive(() => supplementsForDay(date), [date], TABLES);
   const logs = useLive(() => supplementLogs(date), [date], TABLES);
   const all = useLive(() => listSupplements({ includeInactive: true }), [], TABLES);
@@ -61,11 +61,8 @@ export default function SupplementsScreen() {
                   title={name}
                   subtitle={l.dose != null ? doseText({ dose: l.dose, unit: s?.unit ?? null }) : undefined}
                   value={formatClock(l.taken_at)}
-                  chevron={false}
-                  accessibilityLabel={`${name} at ${formatClock(l.taken_at)}. Double tap to remove.`}
-                  onPress={async () => {
-                    if (await confirm({ title: `Remove this ${name} entry?`, confirm: 'Remove', destructive: true })) deleteSupplementLog(l.id);
-                  }}
+                  accessibilityLabel={`${name} at ${formatClock(l.taken_at)}. Edit or delete`}
+                  onPress={() => setEditLog(l)}
                 />
               );
             })}
@@ -74,7 +71,7 @@ export default function SupplementsScreen() {
       )}
 
       {adherence.size > 0 && (
-        <Section title="Last 30 days">
+        <Section title="Last 30 days" hint="Doses taken ÷ doses due on scheduled days (today counts once taken).">
           <Group>
             {all
               .filter((s) => s.active)
@@ -86,6 +83,7 @@ export default function SupplementsScreen() {
                     title={s.name}
                     subtitle={`${scheduleLabel(s.days, WEEKDAY_SHORT)}${s.times.length > 1 ? ` · ${s.times.length}× a day` : ''}`}
                     value={a?.pct == null ? '—' : `${Math.round(a.pct * 100)}% of doses`}
+                    accessibilityLabel={`${s.name}, ${a?.pct == null ? 'no doses due yet' : `${a.taken} of ${a.due} doses taken, ${Math.round(a.pct * 100)} percent`}`}
                   />
                 );
               })}
@@ -105,6 +103,7 @@ export default function SupplementsScreen() {
 
       <Note>Forge only records the names and doses you enter. It doesn’t recommend supplements or amounts — ask a doctor or pharmacist about what’s right for you.</Note>
       <SupplementSheet visible={!!sheet} supplement={sheet?.s} onClose={() => setSheet(null)} />
+      <SupplementLogSheet log={editLog} supplement={editLog ? (byId.get(editLog.supplement_id) ?? null) : null} onClose={() => setEditLog(null)} />
     </Screen>
   );
 }

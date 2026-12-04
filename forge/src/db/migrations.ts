@@ -780,6 +780,20 @@ export interface Migration {
   up: (db: Db) => void;
 }
 
+/**
+ * v7 (health): every hydration entry records where it came from (manual, assistant, file…), like
+ * the other health tables, and sleep records can be marked as naps so they don't count as a
+ * night. Weigh-ins the assistant logged before this version were stored as "manual" with a
+ * fixed note; they are relabelled so their source shows correctly. Additive only.
+ */
+const V7_HEALTH = `
+ALTER TABLE hydration_logs ADD COLUMN source TEXT NOT NULL DEFAULT 'manual';
+ALTER TABLE hydration_logs ADD COLUMN source_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_hydration_source ON hydration_logs(source, source_id);
+ALTER TABLE sleep_records ADD COLUMN is_nap INTEGER NOT NULL DEFAULT 0;
+UPDATE body_measurements SET source = 'assistant' WHERE source = 'manual' AND notes = 'Logged via assistant';
+`;
+
 export const MIGRATIONS: Migration[] = [
   {
     version: 1,
@@ -798,9 +812,17 @@ CREATE INDEX IF NOT EXISTS idx_measurements_kind_date_at ON body_measurements(ki
 CREATE INDEX IF NOT EXISTS idx_sessions_template ON workout_sessions(template_id, started_at);
 `),
   },
+  {
+    version: 7,
+    name: 'health: hydration source, naps',
+    up: (db) => db.exec(V7_HEALTH),
+  },
 ];
 
-export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
+/** Migrations in ascending version order (the array is kept sorted; this guards against merge slips). */
+const ORDERED = [...MIGRATIONS].sort((a, b) => a.version - b.version);
+
+export const LATEST_VERSION = ORDERED[ORDERED.length - 1].version;
 
 export function currentVersion(db: Db): number {
   const row = db.get<{ user_version: number }>('PRAGMA user_version');
@@ -809,7 +831,7 @@ export function currentVersion(db: Db): number {
 
 export function migrate(db: Db): { from: number; to: number } {
   const from = currentVersion(db);
-  for (const m of MIGRATIONS) {
+  for (const m of ORDERED) {
     if (m.version <= from) continue;
     db.tx(() => {
       m.up(db);

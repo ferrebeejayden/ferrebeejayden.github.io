@@ -1,7 +1,7 @@
 /** Display helpers for health values in the user's units. */
 import { formatDay, formatMinutes, MONTHS_SHORT, parseDay, type DayKey } from '@/core/dates';
-import { PACE_ACTIVITIES } from '@/core/health/cardio';
-import { displayWeight, formatDistance, fromM, trimNumber, type DistanceUnit, type WeightUnit } from '@/core/units';
+import { PACE_ACTIVITIES, paceBasis, paceSeconds } from '@/core/health/cardio';
+import { displayWeight, formatDistance, trimNumber, type DistanceUnit, type WeightUnit } from '@/core/units';
 
 export const formatSteps = (n: number | null | undefined) => (n == null ? '—' : Math.round(n).toLocaleString());
 export const formatSleep = (min: number | null | undefined) => (min == null ? '—' : formatMinutes(min));
@@ -15,14 +15,13 @@ export function formatDelta(v: number | null | undefined, unit: string, decimals
   return `${r > 0 ? '+' : '−'}${trimNumber(Math.abs(r), decimals)} ${unit}`;
 }
 
-/** "5:24 /km" pace from metres and seconds. */
-export function formatPace(distanceM: number | null | undefined, durationSec: number, u: DistanceUnit): string | null {
-  if (!distanceM || !durationSec) return null;
-  const secPer = durationSec / fromM(distanceM, u);
-  if (!Number.isFinite(secPer) || secPer > 3600) return null;
+/** "5:24 /km" pace (rowing "/500 m", swimming "/100 m" or "/100 yd"). */
+export function formatPace(distanceM: number | null | undefined, durationSec: number, u: DistanceUnit, activity = 'running'): string | null {
+  const secPer = paceSeconds(activity, distanceM, durationSec, u);
+  if (secPer == null) return null;
   const m = Math.floor(secPer / 60);
   const s = Math.round(secPer % 60);
-  return `${s === 60 ? m + 1 : m}:${String(s === 60 ? 0 : s).padStart(2, '0')} /${u}`;
+  return `${s === 60 ? m + 1 : m}:${String(s === 60 ? 0 : s).padStart(2, '0')} /${paceBasis(activity, u).label}`;
 }
 
 export function formatSpeed(kmh: number | null | undefined, u: DistanceUnit): string | null {
@@ -32,7 +31,7 @@ export function formatSpeed(kmh: number | null | undefined, u: DistanceUnit): st
 
 /** Pace for running/walking-type activities, speed otherwise. */
 export function paceOrSpeed(activity: string, distanceM: number | null, durationSec: number, kmh: number | null, u: DistanceUnit): string | null {
-  return PACE_ACTIVITIES.has(activity) ? formatPace(distanceM, durationSec, u) : formatSpeed(kmh, u);
+  return PACE_ACTIVITIES.has(activity) ? formatPace(distanceM, durationSec, u, activity) : formatSpeed(kmh, u);
 }
 
 export const formatDist = (m: number | null | undefined, u: DistanceUnit) => (m ? formatDistance(m, u, 2) : null);

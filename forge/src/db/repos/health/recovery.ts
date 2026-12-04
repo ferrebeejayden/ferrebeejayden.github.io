@@ -4,7 +4,7 @@
  * Readiness is a transparent wellness estimate — not a medical assessment.
  */
 import { baseline, loadRatio } from '@/core/health/baseline';
-import { ADVICE_TEXT, readiness, type ReadinessAdvice, type ReadinessInput, type ReadinessResult } from '@/core/health/readiness';
+import { ADVICE_TEXT, readiness, type ReadinessAdvice, type ReadinessContext, type ReadinessInput, type ReadinessResult } from '@/core/health/readiness';
 import { addDays, endOfDayMs, startOfDayMs, type DayKey } from '@/core/dates';
 import { MUSCLE_LABELS, type MuscleId } from '@/core/types';
 
@@ -14,7 +14,7 @@ import { ALIVE, insert, json, now, parseJson, update } from '../../helpers';
 import { totalsForRange } from '../sessions';
 import { getPreferences } from '../settings';
 import { latestMetric, metricValues } from './activity';
-import { sleepForDate } from './sleep';
+import { sleepForDate, sleepNights } from './sleep';
 
 export interface RecoveryCheckin {
   id: string;
@@ -81,10 +81,22 @@ export function deleteCheckin(date: DayKey): void {
 
 export interface ReadinessSignals {
   sleepMin: number | null;
+  /** Sources of last night's sleep records (e.g. ['manual']). */
+  sleepSources: string[];
+  /** Nights with sleep logged in the 7 days ending on the date. */
+  sleepNights7: number;
   restingHr: number | null;
+  /** Day the resting-HR reading is from (today's or yesterday's). */
+  restingHrDate: DayKey | null;
+  restingHrSource: string | null;
   restingHrBaseline: number | null;
+  /** Days with a resting-HR reading in the 30 days before the date (baseline needs 5). */
+  restingHrDays: number;
   hrvMs: number | null;
+  hrvDate: DayKey | null;
+  hrvSource: string | null;
   hrvBaseline: number | null;
+  hrvDays: number;
   recentHardSets: number;
   baselineHardSets: number;
   loadRatio: number | null;
@@ -95,14 +107,17 @@ export interface ReadinessSignals {
 export function readinessInputs(
   date: DayKey,
   checkin: Pick<RecoveryCheckin, 'sleep_quality' | 'soreness' | 'stress' | 'energy' | 'motivation'> | null = getCheckin(date),
-): { input: ReadinessInput; signals: ReadinessSignals } {
+): { input: ReadinessInput; signals: ReadinessSignals; context: ReadinessContext } {
   const prefs = getPreferences();
   const pr = prefs.health_priority;
   const night = sleepForDate(date, pr);
+  const nights7 = sleepNights(addDays(date, -6), date, pr).filter((n) => n.durationMin > 0).length;
   const rhr = latestMetric('resting_hr', date, 1, pr);
   const hrv = latestMetric('hrv_ms', date, 1, pr);
-  const rhrBase = baseline(metricValues('resting_hr', addDays(date, -30), addDays(date, -1), pr));
-  const hrvBase = baseline(metricValues('hrv_ms', addDays(date, -30), addDays(date, -1), pr));
+  const rhrPast = metricValues('resting_hr', addDays(date, -30), addDays(date, -1), pr);
+  const hrvPast = metricValues('hrv_ms', addDays(date, -30), addDays(date, -1), pr);
+  const rhrBase = baseline(rhrPast);
+  const hrvBase = baseline(hrvPast);
   // Previous three full days vs the 28 days before them.
   const recent = totalsForRange(startOfDayMs(addDays(date, -3)), endOfDayMs(addDays(date, -1))).hardSets;
   const base = totalsForRange(startOfDayMs(addDays(date, -31)), endOfDayMs(addDays(date, -4))).hardSets;
@@ -124,15 +139,24 @@ export function readinessInputs(
     },
     signals: {
       sleepMin: night?.durationMin ?? null,
+      sleepSources: night?.sources ?? [],
+      sleepNights7: nights7,
       restingHr: rhr?.value ?? null,
+      restingHrDate: rhr?.date ?? null,
+      restingHrSource: rhr?.source ?? null,
       restingHrBaseline: rhrBase,
+      restingHrDays: rhrPast.length,
       hrvMs: hrv?.value ?? null,
+      hrvDate: hrv?.date ?? null,
+      hrvSource: hrv?.source ?? null,
       hrvBaseline: hrvBase,
+      hrvDays: hrvPast.length,
       recentHardSets: recent,
       baselineHardSets: base,
       loadRatio: ratio,
       hasCheckin: !!checkin,
     },
+    context: { hasCheckin: !!checkin, sleepNights7: nights7 },
   };
 }
 
@@ -143,8 +167,8 @@ export interface ReadinessReport extends ReadinessResult {
 }
 
 function computeReadiness(date: DayKey, checkin: Pick<RecoveryCheckin, 'sleep_quality' | 'soreness' | 'stress' | 'energy' | 'motivation' | 'sore_muscles'> | null): ReadinessReport {
-  const { input, signals } = readinessInputs(date, checkin);
-  const r = readiness(input);
+  const { input, signals, context } = readinessInputs(date, checkin);
+  const r = readiness(input, context);
   const sore = checkin?.sore_muscles ?? [];
   const reasons = [...r.reasons];
   if (sore.length && r.score != null) reasons.push(`Sore: ${sore.map((m) => MUSCLE_LABELS[m].toLowerCase()).join(', ')} — favour other muscle groups or go lighter on them.`);

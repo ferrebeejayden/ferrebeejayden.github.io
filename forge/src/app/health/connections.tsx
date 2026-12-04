@@ -38,6 +38,16 @@ const REQUIREMENTS = {
   ],
 } as const;
 
+const MANUAL_LINKS = [
+  { title: 'Sleep & naps', sub: 'Bedtime, wake time, quality', icon: 'moon-outline', href: '/health/sleep' },
+  { title: 'Steps & active energy', sub: 'Daily totals from any tracker', icon: 'footsteps-outline', href: '/health/activity' },
+  { title: 'Resting heart rate & HRV', sub: 'Under Recovery → What went into it', icon: 'heart-outline', href: '/health/recovery' },
+  { title: 'Weight & body fat', sub: 'Weigh-ins and body-fat readings', icon: 'scale-outline', href: '/body/weight' },
+  { title: 'Measurements', sub: 'Waist, hips, arms and more', icon: 'resize-outline', href: '/body/measurements' },
+  { title: 'Cardio', sub: 'Type, duration, distance, heart rate', icon: 'bicycle-outline', href: '/health/cardio/new' },
+  { title: 'Water & drinks', sub: 'Amount, drink and electrolytes', icon: 'water-outline', href: '/health/water' },
+] as const;
+
 export default function ConnectionsScreen() {
   const p = nativeProvider();
   return (
@@ -46,12 +56,29 @@ export default function ConnectionsScreen() {
         <ProviderCard p={p} />
       ) : (
         <Card style={{ gap: space.sm }}>
-          <Text variant="h3">Not available here</Text>
+          <Text variant="h3">{Platform.OS === 'web' ? 'Not available in the web app' : 'Not available on this device'}</Text>
           <Text variant="small" tone="muted">
-            Apple Health and Health Connect can only be reached from the iPhone or Android app. Everything else in Health works without them — log steps, sleep, weight and cardio by hand.
+            {Platform.OS === 'web'
+              ? 'Browsers can’t read Apple Health or Health Connect. Syncing needs the native Forge app for iPhone or Android (a development or store build — not Expo Go).'
+              : 'Apple Health and Health Connect need the native Forge app on a supported phone (a development or store build — not Expo Go).'}
           </Text>
+          <Text variant="small" tone="muted">
+            Everything else works here without them: enter values by hand, or import a CSV file exported from a scale, tracker or spreadsheet.
+          </Text>
+          <Row gap={space.sm} wrap>
+            <Button title="Import a file" icon="document-outline" style={{ flexGrow: 1 }} onPress={() => router.push('/health/import')} />
+          </Row>
         </Card>
       )}
+
+      <Section title="Add data without a connection" hint="Every entry is labelled Manual or File import, and can be edited or deleted.">
+        <Group>
+          {MANUAL_LINKS.map((l) => (
+            <ListRow key={l.href} title={l.title} subtitle={l.sub} icon={l.icon} onPress={() => router.push(l.href)} />
+          ))}
+          <ListRow title="Import a CSV file" subtitle="Weight, body fat, measurements, steps, energy, heart rate, HRV, sleep" icon="document-outline" onPress={() => router.push('/health/import')} />
+        </Group>
+      </Section>
 
       <Section title="Requirements">
         {(['ios', 'android'] as const).map((os) => (
@@ -78,7 +105,7 @@ export default function ConnectionsScreen() {
         <Note>Re-syncing never duplicates entries, and anything you delete in Forge stays deleted. Entries you made in Forge aren’t imported back as duplicates.</Note>
       </Section>
 
-      <Note icon="lock-closed-outline">Health data is read on this device and stored only in Forge’s local database. It is never uploaded, sold or shared, and Forge works fully offline without any connection.</Note>
+      <Note icon="lock-closed-outline">Health data is stored in Forge’s database on this device. It only leaves the device if you turn on account sync, and it is never sold or shared. Forge works fully offline.</Note>
     </Screen>
   );
 }

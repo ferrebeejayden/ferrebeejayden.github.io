@@ -1,6 +1,8 @@
 /**
  * Idempotent import of device samples keyed by (source, source_id). Re-importing the same sample
  * updates it in place; a row the user deleted stays deleted (it is never resurrected).
+ * `onInsert` fields are only written for new rows, so a user's later choice (e.g. marking a
+ * device record as a nap) survives the next sync.
  */
 import { db, type Param } from '../../driver';
 import { ALIVE, insert, now, placeholders, update } from '../../helpers';
@@ -8,7 +10,7 @@ import { ALIVE, insert, now, placeholders, update } from '../../helpers';
 export type ImportTable = 'body_measurements' | 'sleep_records' | 'cardio_sessions';
 export type ImportOutcome = 'inserted' | 'updated' | 'unchanged' | 'deleted_locally';
 
-export function upsertImported(table: ImportTable, source: string, sourceId: string, row: Record<string, Param>): ImportOutcome {
+export function upsertImported(table: ImportTable, source: string, sourceId: string, row: Record<string, Param>, onInsert: Record<string, Param> = {}): ImportOutcome {
   const existing = db().get<Record<string, Param>>(`SELECT * FROM ${table} WHERE source = ? AND source_id = ? ORDER BY (deleted_at IS NULL) DESC, updated_at DESC LIMIT 1`, [source, sourceId]);
   if (existing) {
     if (existing.deleted_at != null) return 'deleted_locally';
@@ -16,7 +18,7 @@ export function upsertImported(table: ImportTable, source: string, sourceId: str
     update(table, String(existing.id), row, { emit: false });
     return 'updated';
   }
-  insert(table, { ...row, source, source_id: sourceId }, { emit: false });
+  insert(table, { ...onInsert, ...row, source, source_id: sourceId }, { emit: false });
   return 'inserted';
 }
 
@@ -32,6 +34,5 @@ export function removeImported(table: ImportTable, source: string, sourceIds: st
   return n;
 }
 
-/** Source label for display. */
-export const SOURCE_LABELS: Record<string, string> = { manual: 'Manual', apple_health: 'Apple Health', health_connect: 'Health Connect', app: 'Forge' };
-export const sourceLabel = (s: string) => SOURCE_LABELS[s] ?? s;
+/** Source labels for display (manual, assistant, file, Apple Health, Health Connect). */
+export { isDeviceSource, normalizePriority, SOURCE_LABELS, sourceDescription, sourceLabel, sourcesSummary } from '@/core/health/source';
