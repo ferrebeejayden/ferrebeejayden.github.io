@@ -76,7 +76,7 @@ writeFileSync(join(outDir, 'manifest.webmanifest'), JSON.stringify(webManifest(b
 // 3. <head> tags. Check the export really used the base path before going further.
 let html = readFileSync(indexPath, 'utf8');
 if (base && !html.includes(`src="${base}/_expo/`)) throw new Error(`index.html scripts are not under ${base}/ — is experiments.baseUrl applied (app.config.js)?`);
-if (!html.includes('forge-shell')) html = injectHead(html, headTags(base, splash, { buildId }));
+if (!html.includes('forge-shell')) html = injectHead(html, headTags(base, splash, { buildId, supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL }));
 writeFileSync(indexPath, html);
 
 // 4. Build info (fetched network-only by nobody in particular; handy for checking a deploy).

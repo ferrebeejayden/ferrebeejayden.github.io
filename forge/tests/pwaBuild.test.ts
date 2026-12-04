@@ -161,3 +161,28 @@ describe('precache manifest', () => {
     expect([b, a].sort()).toEqual([a, b]);
   });
 });
+
+describe('content security policy', () => {
+  it('allows only the hashed boot script, WebAssembly and the known hosts', async () => {
+    const { contentSecurityPolicy, shellBootScript: boot } = await import('../scripts/pwa/lib.mjs');
+    const { createHash } = await import('node:crypto');
+    const csp = contentSecurityPolicy('/forge');
+    const hash = createHash('sha256').update(boot('/forge')).digest('base64');
+    expect(csp).toContain(`script-src 'self' 'wasm-unsafe-eval' 'sha256-${hash}'`);
+    expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);
+    expect(csp).toContain("connect-src 'self' https://world.openfoodfacts.org https://api.nal.usda.gov;");
+    expect(csp).toContain("object-src 'none'");
+  });
+
+  it('adds the configured Supabase project and ignores anything that is not an https URL', async () => {
+    const { contentSecurityPolicy } = await import('../scripts/pwa/lib.mjs');
+    expect(contentSecurityPolicy('/forge', { supabaseUrl: 'https://abc.supabase.co' })).toContain('https://abc.supabase.co wss://abc.supabase.co');
+    expect(contentSecurityPolicy('/forge', { supabaseUrl: 'http://abc.supabase.co' })).not.toContain('abc.supabase.co');
+    expect(contentSecurityPolicy('/forge', { supabaseUrl: 'not a url' })).not.toContain('not a url');
+  });
+
+  it('is the first tag in the shell head so it covers the boot script', async () => {
+    const { headTags } = await import('../scripts/pwa/lib.mjs');
+    expect(headTags('/forge', [], { buildId: 'b1' }).startsWith('<meta http-equiv="Content-Security-Policy"')).toBe(true);
+  });
+});

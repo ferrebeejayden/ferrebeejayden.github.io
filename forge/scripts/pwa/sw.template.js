@@ -101,6 +101,26 @@ self.addEventListener('message', (event) => {
   if (msg.type === 'GET_VERSION' && event.ports && event.ports[0]) event.ports[0].postMessage({ build: BUILD, files: PRECACHE.length });
 });
 
+// Tapping a notification (e.g. "Rest over") focuses an open Forge window, or opens one, at the
+// in-app path the page put in `data.url` (relative to the app, like '/workout').
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const path = String((event.notification.data && event.notification.data.url) || '/').replace(/^\/+/, '');
+  const target = new URL(path.startsWith('/') || path.includes('//') ? '' : path, SCOPE).href;
+  event.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const mine = wins.find((w) => w.url.startsWith(SCOPE.href));
+      if (mine) {
+        await mine.focus();
+        if (mine.url !== target && 'navigate' in mine) await mine.navigate(target).catch(() => undefined);
+        return;
+      }
+      await self.clients.openWindow(target);
+    })(),
+  );
+});
+
 async function fromCaches(request) {
   const own = await caches.open(CACHE);
   const hit = (await own.match(request, { ignoreSearch: true })) || (await caches.match(request, { ignoreSearch: true }));

@@ -4,14 +4,33 @@
  * end markers with a 2 px surface ring, selective labels, press-and-drag tooltip.
  */
 import { useMemo, useState, type ReactNode } from 'react';
-import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { Row, Text } from './primitives';
 import { useTheme } from './theme';
 import { radius, space } from './tokens';
 
-export function Ring({ value, size = 96, stroke = 10, color, track, children, accessibilityLabel }: { value: number; size?: number; stroke?: number; color?: string; track?: string; children?: ReactNode; accessibilityLabel?: string }) {
+/** SVG text doesn't inherit React Native's font on web (it falls back to the browser serif). */
+const chartFont = Platform.OS === 'web' ? 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' : undefined;
+
+export function Ring({
+  value,
+  size = 96,
+  stroke = 10,
+  color,
+  track,
+  children,
+  accessibilityLabel,
+}: {
+  value: number;
+  size?: number;
+  stroke?: number;
+  color?: string;
+  track?: string;
+  children?: ReactNode;
+  accessibilityLabel?: string;
+}) {
   const { c } = useTheme();
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
@@ -165,7 +184,7 @@ export function LineChart({
           {geom.ticks.map((t) => (
             <G key={t}>
               <Line x1={padL} x2={w - padR} y1={geom.sy(t)} y2={geom.sy(t)} stroke={c.chartGrid} strokeWidth={1} />
-              <SvgText x={padL - 6} y={geom.sy(t) + 4} fontSize={10} fill={c.textFaint} textAnchor="end">
+              <SvgText fontFamily={chartFont} x={padL - 6} y={geom.sy(t) + 4} fontSize={10} fill={c.textFaint} textAnchor="end">
                 {formatY(t)}
               </SvgText>
             </G>
@@ -184,7 +203,7 @@ export function LineChart({
                 <Path d={d} stroke={color} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
                 {si === 0 && <Circle cx={geom.sx(last.x)} cy={geom.sy(last.y)} r={4} fill={color} stroke={c.surface} strokeWidth={2} />}
                 {si === 0 && showEndLabel && (
-                  <SvgText x={geom.sx(last.x) + 8} y={geom.sy(last.y) + 4} fontSize={11} fontWeight="600" fill={c.text}>
+                  <SvgText fontFamily={chartFont} x={geom.sx(last.x) + 8} y={geom.sy(last.y) + 4} fontSize={11} fontWeight="600" fill={c.text}>
                     {formatY(last.y)}
                   </SvgText>
                 )}
@@ -193,10 +212,10 @@ export function LineChart({
           })}
           {formatX && (
             <>
-              <SvgText x={padL} y={height - 6} fontSize={10} fill={c.textFaint}>
+              <SvgText fontFamily={chartFont} x={padL} y={height - 6} fontSize={10} fill={c.textFaint}>
                 {formatX(geom.x0)}
               </SvgText>
-              <SvgText x={w - padR} y={height - 6} fontSize={10} fill={c.textFaint} textAnchor="end">
+              <SvgText fontFamily={chartFont} x={w - padR} y={height - 6} fontSize={10} fill={c.textFaint} textAnchor="end">
                 {formatX(geom.x1)}
               </SvgText>
             </>
@@ -240,7 +259,21 @@ export interface Bar {
 }
 
 /** Vertical columns with labels under each; value on cap for the highlighted/last bar. */
-export function BarChart({ bars, height = 140, formatValue = fmtTick, highlight, goal, style }: { bars: Bar[]; height?: number; formatValue?: (v: number) => string; highlight?: number; goal?: number; style?: StyleProp<ViewStyle> }) {
+export function BarChart({
+  bars,
+  height = 140,
+  formatValue = fmtTick,
+  highlight,
+  goal,
+  style,
+}: {
+  bars: Bar[];
+  height?: number;
+  formatValue?: (v: number) => string;
+  highlight?: number;
+  goal?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
   const { c } = useTheme();
   const [w, setW] = useState(0);
   const [hover, setHover] = useState<number | null>(null);
@@ -276,11 +309,11 @@ export function BarChart({ bars, height = 140, formatValue = fmtTick, highlight,
               <G key={i}>
                 {h > 0 && <Path d={d} fill={b.color ?? c.accent} opacity={i === hi ? 1 : 0.55} />}
                 {i === hi && b.value > 0 && (
-                  <SvgText x={x + bw / 2} y={Math.max(11, y - 4)} fontSize={10} fontWeight="600" fill={c.text} textAnchor="middle">
+                  <SvgText fontFamily={chartFont} x={x + bw / 2} y={Math.max(11, y - 4)} fontSize={10} fontWeight="600" fill={c.text} textAnchor="middle">
                     {formatValue(b.value)}
                   </SvgText>
                 )}
-                <SvgText x={x + bw / 2} y={height - 4} fontSize={10} fill={i === hi ? c.text : c.textFaint} textAnchor="middle">
+                <SvgText fontFamily={chartFont} x={x + bw / 2} y={height - 4} fontSize={10} fill={i === hi ? c.text : c.textFaint} textAnchor="middle">
                   {b.label}
                 </SvgText>
               </G>
@@ -293,7 +326,19 @@ export function BarChart({ bars, height = 140, formatValue = fmtTick, highlight,
 }
 
 /** Horizontal labelled bars (e.g. weekly sets per muscle group). */
-export function HBars({ rows, max, color, formatValue = (v) => String(Math.round(v)), target }: { rows: { label: string; value: number; target?: number }[]; max?: number; color?: string; formatValue?: (v: number) => string; target?: boolean }) {
+export function HBars({
+  rows,
+  max,
+  color,
+  formatValue = (v) => String(Math.round(v)),
+  target,
+}: {
+  rows: { label: string; value: number; target?: number }[];
+  max?: number;
+  color?: string;
+  formatValue?: (v: number) => string;
+  target?: boolean;
+}) {
   const { c } = useTheme();
   const m = max ?? Math.max(1, ...rows.map((r) => Math.max(r.value, r.target ?? 0)));
   return (
@@ -307,7 +352,7 @@ export function HBars({ rows, max, color, formatValue = (v) => String(Math.round
             <View style={{ width: `${Math.min(1, r.value / m) * 100}%`, height: 10, borderRadius: 5, backgroundColor: color ?? c.accent }} />
             {target && r.target != null && <View style={{ position: 'absolute', left: `${Math.min(1, r.target / m) * 100}%`, width: 2, height: 14, backgroundColor: c.text, opacity: 0.6 }} />}
           </View>
-          <Text variant="smallStrong" tabular style={{ width: 36, textAlign: 'right' }}>
+          <Text variant="smallStrong" tabular numberOfLines={1} style={{ minWidth: 36, textAlign: 'right' }}>
             {formatValue(r.value)}
           </Text>
         </Row>

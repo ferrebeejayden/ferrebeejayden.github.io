@@ -107,10 +107,47 @@ export function withRedirect404(html, base) {
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => `${m}\n${tag}`) : tag + html;
 }
 
+/**
+ * Content-Security-Policy for the app shell, as a <meta> tag (GitHub Pages can't send headers).
+ * - Scripts: only the app's own files plus the inline boot script, allowed by its hash.
+ *   'wasm-unsafe-eval' lets the SQLite (sql.js) and barcode decoders compile WebAssembly.
+ * - Network: the app itself, Open Food Facts and USDA (barcode and food search) and, when the
+ *   build is configured with one, the owner's Supabase project (sync, friends, assistant).
+ * - Styles allow inline: react-native-web writes its styles into the page at runtime.
+ * frame-ancestors can't be set from a meta tag; that limit is documented.
+ */
+export function contentSecurityPolicy(base, { supabaseUrl } = {}) {
+  const boot = createHash('sha256').update(shellBootScript(base)).digest('base64');
+  const connect = ["'self'", 'https://world.openfoodfacts.org', 'https://api.nal.usda.gov'];
+  if (supabaseUrl) {
+    try {
+      const u = new URL(supabaseUrl);
+      if (u.protocol === 'https:') connect.push(u.origin, `wss://${u.host}`);
+    } catch {
+      // Not a URL: leave Supabase out; the app then reports sync as not configured.
+    }
+  }
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'wasm-unsafe-eval' 'sha256-${boot}'`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src ${connect.join(' ')}`,
+    "worker-src 'self' blob:",
+    "manifest-src 'self'",
+    "media-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'none'",
+  ].join('; ');
+}
+
 /** <head> additions for the app shell. */
-export function headTags(base, splash, { buildId } = {}) {
+export function headTags(base, splash, { buildId, supabaseUrl } = {}) {
   const s = scopeOf(base);
   const lines = [
+    `<meta http-equiv="Content-Security-Policy" content="${esc(contentSecurityPolicy(base, { supabaseUrl }))}">`,
     `<meta name="description" content="${esc(webManifest(base).description)}">`,
     `<meta name="theme-color" content="${THEME.theme}">`,
     `<meta name="color-scheme" content="dark">`,

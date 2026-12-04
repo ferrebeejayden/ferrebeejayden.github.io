@@ -344,7 +344,8 @@ function WeightWidget({ date, compact }: { date: string; compact?: boolean }) {
   const { c } = useTheme();
   const prefs = usePrefs();
   const u = prefs.unit_weight;
-  const w = useLive(() => weighIns(addDays(date, -60), date), [date], ['body_measurements']);
+  // Full history, like Health and Weight, so the smoothed trend shows the same number everywhere.
+  const w = useLive(() => weighIns(undefined, date), [date], ['body_measurements']);
   const trend = useMemo(() => trendWeight(w, 0.1, date), [w, date]);
   if (w.length < 2) return null;
   const rate = weeklyRate(trend);

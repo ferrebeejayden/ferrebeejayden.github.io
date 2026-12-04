@@ -299,6 +299,9 @@ export function saveWorkout(draft: WorkoutDraft, opts: { endedAt?: number; keepI
     if (draft.templateId) db().run('UPDATE workout_templates SET last_used_at = ?, updated_at = ? WHERE id = ?', [endedAt, t, draft.templateId]);
     if (draft.scheduledId) db().run(`UPDATE scheduled_workouts SET status = 'completed', session_id = ?, updated_at = ? WHERE id = ?`, [draft.id, t, draft.scheduledId]);
     result.prs = computeSessionPrs(draft.id);
+    // Same number History and analytics will show (they fill a missing session bodyweight from
+    // the weigh-ins around that day; the in-memory sum above can't for bodyweight exercises).
+    result.volumeKg = sessionVolumes([draft.id]).get(draft.id) ?? result.volumeKg;
   });
   batch(() => emit(['workout_sessions', 'exercise_logs', 'sets', 'personal_records', 'workout_templates', 'scheduled_workouts', 'equipment_settings']));
   return result;

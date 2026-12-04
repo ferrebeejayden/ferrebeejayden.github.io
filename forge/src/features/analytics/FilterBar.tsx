@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, View, Platform } from 'react-native';
 
 import { addDays, today, type DayKey } from '@/core/dates';
 import { EQUIPMENT_LABELS, type EquipmentType } from '@/core/types';
@@ -113,7 +113,7 @@ function ExerciseSheet({
       key={label + hint}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      {...(Platform.OS === 'web' ? { 'aria-pressed': selected } : { 'aria-selected': selected })}
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',

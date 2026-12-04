@@ -70,7 +70,7 @@ export function HabitRow({ item, date, onEdit }: { item: HabitDay; date: DayKey;
       ) : (
         <Pressable
           accessibilityRole="checkbox"
-          accessibilityState={{ checked: done }}
+          aria-checked={done}
           accessibilityLabel={h.name}
           onPress={toggle}
           style={{

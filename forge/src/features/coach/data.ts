@@ -164,7 +164,7 @@ export function gatherCoachData(t: DayKey = todayKey()): CoachData {
   // Body-weight goal.
   let bodyweight: CoachData['bodyweight'] = null;
   if (goal?.target_weight_kg != null) {
-    const w = weighIns(addDays(t, -180), t);
+    const w = weighIns(undefined, t); // full history: same trend value as the Weight screen
     const points = trendWeight(w, 0.1, t);
     const start = goal.start_weight_kg ?? points[0]?.trend ?? goal.target_weight_kg;
     bodyweight = {

@@ -167,7 +167,7 @@ export const SetRow = memo(function SetRow({ set, label, a11yName, previous, def
       <Pressable
         onPress={onComplete}
         accessibilityRole="checkbox"
-        accessibilityState={{ checked: done }}
+        aria-checked={done}
         accessibilityLabel={done ? `${a11yName} done. Tap to undo` : `Complete ${a11yName}`}
         hitSlop={4}
         style={({ pressed }) => ({

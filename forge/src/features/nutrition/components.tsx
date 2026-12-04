@@ -571,7 +571,7 @@ export function Explanation({ sections, title = 'How this was worked out', initi
   if (!sections.length) return null;
   return (
     <Card>
-      <Pressable onPress={() => setOpen((o) => !o)} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={title} style={{ minHeight: 44, justifyContent: 'center' }}>
+      <Pressable onPress={() => setOpen((o) => !o)} accessibilityRole="button" aria-expanded={open} accessibilityLabel={title} style={{ minHeight: 44, justifyContent: 'center' }}>
         <Row justify="space-between">
           <Row gap={space.sm} style={{ flex: 1 }}>
             <Icon name="calculator-outline" size={18} color={c.accent} />

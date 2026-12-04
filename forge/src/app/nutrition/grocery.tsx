@@ -39,7 +39,7 @@ function GroceryRow({ item, onPrice }: { item: GroceryItem; onPrice: (item: Groc
     <Row gap={0} style={{ minHeight: 52 }}>
       <Pressable
         accessibilityRole="checkbox"
-        accessibilityState={{ checked: item.checked }}
+        aria-checked={item.checked}
         accessibilityLabel={`${item.name}${item.label ? `, ${item.label}` : ''}`}
         onPress={() => {
           haptic('selection');

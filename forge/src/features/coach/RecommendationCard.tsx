@@ -69,7 +69,7 @@ export function RecommendationCard({ r, defaultOpen = false }: { r: Recommendati
             ))}
           </Stack>
         )}
-        <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} hitSlop={8}>
+        <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" aria-expanded={open} hitSlop={8}>
           <Row gap={4}>
             <Text variant="smallStrong" tone="accent">
               {open ? 'Hide reasoning' : `Why? ${r.inputs.length ? `Reasoning & ${r.inputs.length} input${r.inputs.length > 1 ? 's' : ''}` : 'Reasoning'}`}

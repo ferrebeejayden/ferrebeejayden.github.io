@@ -92,7 +92,7 @@ export function ExerciseBrowser({ selectable, multi, selected = [], onToggle, on
         onPress={() => (selectable ? onToggle?.(item.id) : onOpen?.(item.id))}
         onLongPress={() => onOpen?.(item.id)}
         accessibilityRole={selectable ? 'checkbox' : 'button'}
-        accessibilityState={selectable ? { checked: sel } : undefined}
+        aria-checked={selectable ? sel : undefined}
         accessibilityLabel={`${item.name}, ${EQUIPMENT_LABELS[item.equipment]}, ${item.primary.map((m) => MUSCLE_LABELS[m]).join(', ')}${item.archived ? ', archived' : ''}`}
         style={({ pressed }) => ({
           flexDirection: 'row',

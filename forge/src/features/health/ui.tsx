@@ -106,7 +106,7 @@ export function RatingRow({ label, value, onChange, low, high, icon }: { label: 
             <Pressable
               key={n}
               accessibilityRole="radio"
-              accessibilityState={{ checked: sel }}
+              aria-checked={sel}
               accessibilityLabel={`${label} ${n} of 5${n === 1 ? `, ${low}` : n === 5 ? `, ${high}` : ''}`}
               onPress={() => {
                 haptic('selection');
@@ -200,7 +200,7 @@ export function WeekdayPicker({ value, onChange, letters }: { value: number[]; o
           <Pressable
             key={i}
             accessibilityRole="checkbox"
-            accessibilityState={{ checked: sel }}
+            aria-checked={sel}
             accessibilityLabel={names[i]}
             onPress={() => {
               haptic('selection');

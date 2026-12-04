@@ -282,6 +282,12 @@ export function EmptyState({ icon = 'sparkles-outline', title, message, action, 
 }
 
 /** Small stat tile (label / value / sub). */
+/** react-native-web ignores adjustsFontSizeToFit, so long values ("1:02:33") would be cut off in narrow tiles. */
+function webMetricFit(value: string) {
+  if (Platform.OS !== 'web' || value.length <= 5) return undefined;
+  return value.length <= 7 ? { fontSize: 22, lineHeight: 28 } : { fontSize: 18, lineHeight: 24 };
+}
+
 export function StatTile({
   label,
   value,
@@ -306,7 +312,7 @@ export function StatTile({
       <Text variant="small" tone="muted" numberOfLines={1}>
         {label}
       </Text>
-      <Text variant="metric" color={accent ? c.accent : c.text} numberOfLines={1} adjustsFontSizeToFit>
+      <Text variant="metric" color={accent ? c.accent : c.text} numberOfLines={1} adjustsFontSizeToFit style={webMetricFit(value)}>
         {value}
       </Text>
       {sub && (

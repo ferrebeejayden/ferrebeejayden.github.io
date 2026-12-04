@@ -1,4 +1,4 @@
-import { Pressable, View } from 'react-native';
+import { Pressable, View, Platform } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 
 import { formatDuration } from '@/core/dates';
@@ -97,7 +97,7 @@ export function RestTimerPanel() {
                 key={String(e.value)}
                 onPress={() => useWorkout.getState().setEffort(lastSet.exId, lastSet.setId, on ? null : e.value)}
                 accessibilityRole="button"
-                accessibilityState={{ selected: on }}
+                {...(Platform.OS === 'web' ? { 'aria-pressed': on } : { 'aria-selected': on })}
                 accessibilityLabel={`Last set: ${e.a11y}`}
                 style={({ pressed }) => ({
                   flex: 1,
