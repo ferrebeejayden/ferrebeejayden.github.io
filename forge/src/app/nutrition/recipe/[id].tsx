@@ -2,18 +2,20 @@ import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { checkableAllergies, checkableDiets, dishFindings, GROUP_LABELS, groupsFromTags, TAGGABLE_GROUPS, tagsWithGroups, type IngredientGroup } from '@/core/nutrition/diet';
 import { recipeNutrition } from '@/core/nutrition/recipe';
 import { formatGrams, formatKcal, isLiquidFood, quantityLabel, scaleNutrients, type Serving } from '@/core/nutrition/servings';
 import type { Nutrients } from '@/core/types';
 import { deleteRecipe, duplicateRecipe, getFood, getRecipe, recipeFoodId, saveRecipe } from '@/db/repos/nutrition';
 import { AmountSheet } from '@/features/nutrition/AmountSheet';
-import { KeyValue, macroLine, Notice, NutrientPanel } from '@/features/nutrition/components';
+import { DietFindings, KeyValue, macroLine, Notice, NutrientPanel } from '@/features/nutrition/components';
 import { nutritionNav, param } from '@/features/nutrition/nav';
 import { beginPick, cancelPick } from '@/features/nutrition/picker';
+import { useProfile } from '@/hooks/usePrefs';
 import { haptic } from '@/services/haptics';
 import { confirm, NumberField, Sheet, TextField, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
-import { Button, Card, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { Button, Card, Chip, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
@@ -52,6 +54,11 @@ export default function RecipeEditorScreen() {
       return { key: nextKey(), foodId: i.foodId, name: i.name, quantity: i.quantity, unit: i.unit, grams: i.grams, per100: f?.per100 ?? i.per100, servings: f?.servings ?? [], liquid: f ? isLiquidFood(f) : false };
     }),
   );
+  // The user's own "contains" tags for the dish (null = not tagged).
+  const [contains, setContains] = useState<IngredientGroup[] | null>(() => groupsFromTags(original?.tags ?? []));
+  const profile = useProfile();
+  const diets = checkableDiets(profile.diet_prefs);
+  const allergies = checkableAllergies(profile.allergies);
   const [editing, setEditing] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [tried, setTried] = useState(false);
@@ -116,7 +123,7 @@ export default function RecipeEditorScreen() {
         cookMin,
         instructions,
         notes,
-        tags: original?.tags ?? [],
+        tags: tagsWithGroups(original?.tags ?? [], contains),
         ingredients: ings.map((i) => ({ foodId: i.foodId, quantity: i.quantity, unit: i.unit, grams: i.grams })),
       });
       haptic('success');
@@ -208,6 +215,49 @@ export default function RecipeEditorScreen() {
           </Card>
         </Section>
       )}
+
+      <Section title="What’s in it (optional)" hint="Tag what the dish contains so Forge can warn you about your diets and allergies. Forge also checks each ingredient’s data and name.">
+        <Row gap={space.sm} wrap>
+          {TAGGABLE_GROUPS.map((g) => {
+            const on = !!contains?.includes(g);
+            return (
+              <Chip
+                key={g}
+                label={GROUP_LABELS[g]}
+                selected={on}
+                accessibilityLabel={`Contains ${GROUP_LABELS[g]}`}
+                onPress={() => {
+                  const next = on ? (contains ?? []).filter((x) => x !== g) : [...(contains ?? []), g];
+                  setContains(next.length ? next : null);
+                  setDirty(true);
+                }}
+              />
+            );
+          })}
+          <Chip
+            label="None of these"
+            selected={!!contains && contains.length === 0}
+            onPress={() => {
+              setContains(contains && contains.length === 0 ? null : []);
+              setDirty(true);
+            }}
+          />
+        </Row>
+        <DietFindings
+          findings={dishFindings(
+            ings.map((i) => {
+              const f = getFood(i.foodId, { includeDeleted: true });
+              const nm = f?.name ?? i.name;
+              return { name: nm, label: nm.length <= 40 ? nm : nm.split(',').slice(0, 2).join(','), category: f?.category ?? null, facts: f?.facts ?? null };
+            }),
+            { diets, allergies },
+            { name, tags: contains, carbsPer100: ings.length ? n.per100g.carbs : null },
+          )}
+          diets={diets}
+          allergies={allergies}
+          subject="recipe"
+        />
+      </Section>
 
       <Section title="Method">
         <TextField placeholder="Steps, one per line" value={instructions} onChangeText={touch(setInstructions)} multiline accessibilityLabel="Instructions" maxLength={8000} />

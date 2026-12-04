@@ -31,7 +31,8 @@ export default function Goals() {
   const [ft, setFt] = useState<number | null>(p.height_cm ? Math.floor(p.height_cm / CM_PER_IN / 12) : null);
   const [inch, setInch] = useState<number | null>(p.height_cm ? Math.round((p.height_cm / CM_PER_IN) % 12) : null);
   const set = <K extends keyof Profile>(k: K, v: Profile[K]) => setP((x) => ({ ...x, [k]: v }));
-  const toggle = (k: 'training_days' | 'equipment_access' | 'diet_prefs' | 'allergies', v: never) => setP((x) => ({ ...x, [k]: (x[k] as unknown[]).includes(v) ? (x[k] as unknown[]).filter((y) => y !== v) : [...(x[k] as unknown[]), v] }));
+  const toggle = (k: 'training_days' | 'equipment_access' | 'diet_prefs' | 'allergies', v: never) =>
+    setP((x) => ({ ...x, [k]: (x[k] as unknown[]).includes(v) ? (x[k] as unknown[]).filter((y) => y !== v) : [...(x[k] as unknown[]), v] }));
 
   const weightKg = latestWeightKg();
   const heightCm = imperial ? (ft != null || inch != null ? ((ft ?? 0) * 12 + (inch ?? 0)) * CM_PER_IN : null) : p.height_cm;
@@ -41,7 +42,17 @@ export default function Goals() {
   const save = (recalc: boolean) => {
     updateProfile(draft);
     const targetKg = target != null ? toKg(target, u) : null;
-    if (!initialGoal || initialGoal.type !== goal) setGoal({ type: goal, started_on: today(), start_weight_kg: weightKg, target_weight_kg: targetKg, target_body_fat: null, calorie_strategy: strategy, custom_adjust_kcal: strategy === 'custom' ? adjust : null, notes: null });
+    if (!initialGoal || initialGoal.type !== goal)
+      setGoal({
+        type: goal,
+        started_on: today(),
+        start_weight_kg: weightKg,
+        target_weight_kg: targetKg,
+        target_body_fat: null,
+        calorie_strategy: strategy,
+        custom_adjust_kcal: strategy === 'custom' ? adjust : null,
+        notes: null,
+      });
     else updateGoal(initialGoal.id, { calorie_strategy: strategy, target_weight_kg: targetKg, custom_adjust_kcal: strategy === 'custom' ? adjust : null });
     if (recalc && plan) {
       applyPlan(plan, 'calculated');
@@ -91,7 +102,11 @@ export default function Goals() {
       </Section>
 
       <Section title="Goal">
-        <OptionList options={FITNESS_GOALS.map((g) => ({ value: g, label: FITNESS_GOAL_LABELS[g] }))} value={goal} onChange={(v) => (setGoalType(v as FitnessGoal), setStrategy(defaultStrategyForGoal(v as FitnessGoal)))} />
+        <OptionList
+          options={FITNESS_GOALS.map((g) => ({ value: g, label: FITNESS_GOAL_LABELS[g] }))}
+          value={goal}
+          onChange={(v) => (setGoalType(v as FitnessGoal), setStrategy(defaultStrategyForGoal(v as FitnessGoal)))}
+        />
         <NumberField label={`Target weight (${u}, optional)`} value={target} onChangeValue={setTarget} />
         <Text variant="smallStrong">Pace</Text>
         <Row gap={space.xs} wrap>
@@ -106,7 +121,11 @@ export default function Goals() {
       </Section>
 
       <Section title="Activity & training">
-        <OptionList options={ACTIVITY_LEVELS.map((a) => ({ value: a, label: ACTIVITY_LABELS[a].label, hint: ACTIVITY_LABELS[a].hint }))} value={p.activity_level} onChange={(v) => set('activity_level', v as ActivityLevel)} />
+        <OptionList
+          options={ACTIVITY_LEVELS.map((a) => ({ value: a, label: ACTIVITY_LABELS[a].label, hint: ACTIVITY_LABELS[a].hint }))}
+          value={p.activity_level}
+          onChange={(v) => set('activity_level', v as ActivityLevel)}
+        />
         <OptionList options={EXPERIENCE_OPTIONS.map((e) => ({ value: e.value, label: e.label, hint: e.hint }))} value={p.experience} onChange={(v) => set('experience', v as Experience)} />
         <Text variant="smallStrong">Training days</Text>
         <Row gap={space.xs} wrap>
@@ -121,7 +140,13 @@ export default function Goals() {
             <Chip key={e.value} label={e.label} selected={p.equipment_access.includes(e.value)} onPress={() => toggle('equipment_access', e.value as never)} />
           ))}
         </Row>
-        <TextField label="Injuries or limitations" value={p.injuries ?? ''} onChangeText={(v) => set('injuries', v || null)} multiline hint="Shared with the AI assistant only if you allow profile access. Not medical advice." />
+        <TextField
+          label="Injuries or limitations"
+          value={p.injuries ?? ''}
+          onChangeText={(v) => set('injuries', v || null)}
+          multiline
+          hint="Shared with the AI assistant only if you allow profile access. Not medical advice."
+        />
       </Section>
 
       <Section title="Food">
@@ -136,6 +161,9 @@ export default function Goals() {
             <Chip key={a} label={a} selected={p.allergies.includes(a)} onPress={() => toggle('allergies', a as never)} />
           ))}
         </Row>
+        <Text variant="caption" tone="muted">
+          {'Forge warns you when a food’s data or name suggests one of these. It can’t confirm a food is free of them — always check the label.'}
+        </Text>
       </Section>
 
       <Section title="Sleep schedule">

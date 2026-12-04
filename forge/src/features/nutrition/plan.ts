@@ -5,6 +5,7 @@
 import { ageFromBirthDate, today, weekday, type DayKey } from '@/core/dates';
 import { resolveDayType, type DayTypeInfo } from '@/core/nutrition/dayType';
 import { estimateTdee, type TdeeBreakdown } from '@/core/nutrition/energy';
+import { explainPlan, type ExplainSection } from '@/core/nutrition/explain';
 import { calorieTarget, defaultStrategyForGoal, macroTargets, type CalorieStrategy, type CalorieTarget, type MacroTargets } from '@/core/nutrition/targets';
 import type { FitnessGoal } from '@/core/types';
 import { batch, emit } from '@/db/bus';
@@ -47,6 +48,29 @@ export function computePlan(i: PlanInput): Plan | null {
   const calories = calorieTarget({ tdee: tdee.tdee, bmr: tdee.bmr, sex: p.sex, weightKg: i.weightKg, strategy, customAdjust: i.customAdjust });
   const macros = macroTargets({ kcal: calories.kcal, weightKg: i.weightKg, heightCm: p.height_cm, goal: i.goal, bodyFatPct: i.bodyFatPct });
   return { tdee, calories, macros, strategy };
+}
+
+/** Step-by-step derivation of a computed plan, with the actual numbers (for onboarding and the targets screen). */
+export function explainComputedPlan(i: PlanInput, plan: Plan, weightUnit: 'kg' | 'lb' = 'kg'): ExplainSection[] {
+  const p = i.profile;
+  if (!p.sex || !p.height_cm || !p.birth_date) return [];
+  return explainPlan({
+    sex: p.sex,
+    weightKg: i.weightKg,
+    heightCm: p.height_cm,
+    age: ageFromBirthDate(p.birth_date),
+    bodyFatPct: i.bodyFatPct,
+    activity: p.activity_level,
+    avgSteps: p.avg_steps,
+    trainingDaysPerWeek: p.training_days.length,
+    sessionMinutes: p.session_minutes,
+    goal: i.goal,
+    strategy: plan.strategy,
+    tdee: plan.tdee,
+    calories: plan.calories,
+    macros: plan.macros,
+    weightUnit,
+  });
 }
 
 /** Plan from the stored profile, latest weight and active goal. */

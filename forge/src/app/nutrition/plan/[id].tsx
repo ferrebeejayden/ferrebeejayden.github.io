@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { addDays, formatDay, relativeDay, startOfWeek, today, WEEKDAY_SHORT, type DayKey } from '@/core/dates';
-import { checkableDiets, conflictLabel } from '@/core/nutrition/diet';
+import { checkableAllergies, checkableDiets, findingsSummary, hasAllergyFinding, type DietPrefs } from '@/core/nutrition/diet';
 import { describeGrams, formatKcal, isLiquidFood } from '@/core/nutrition/servings';
 import { EMPTY_NUTRIENTS } from '@/core/types';
 import {
@@ -20,7 +20,7 @@ import {
   MAX_PLAN_DAYS,
   planDate,
   planDayTotals,
-  planItemDietConflicts,
+  planItemFindings,
   recipeFoodId,
   removePlanItem,
   updatePlan,
@@ -60,7 +60,8 @@ function itemAmount(it: PlanItem) {
 export default function PlanEditorScreen() {
   const { c } = useTheme();
   const prefs = usePrefs();
-  const diets = checkableDiets(useProfile().diet_prefs);
+  const profile = useProfile();
+  const dietPrefs: DietPrefs = { diets: checkableDiets(profile.diet_prefs), allergies: checkableAllergies(profile.allergies) };
   const id = param(useLocalSearchParams<{ id: string }>().id) ?? '';
   const plan = useLive(() => getPlan(id), [id], ['meal_plans', 'meal_plan_items', 'recipes', 'foods']);
   const slots = useMealSlots();
@@ -210,7 +211,7 @@ export default function PlanEditorScreen() {
             {items.length ? (
               <Group>
                 {items.map((it) => (
-                  <PlanItemRow key={it.id} it={it} diets={diets} onPress={() => setEditing(it)} />
+                  <PlanItemRow key={it.id} it={it} prefs={dietPrefs} onPress={() => setEditing(it)} />
                 ))}
               </Group>
             ) : (
@@ -355,12 +356,14 @@ export default function PlanEditorScreen() {
   );
 }
 
-function PlanItemRow({ it, diets, onPress }: { it: PlanItem; diets: string[]; onPress: () => void }) {
-  const conflicts = diets.length ? planItemDietConflicts(it, diets) : [];
-  const warn = conflictLabel(conflicts);
+function PlanItemRow({ it, prefs, onPress }: { it: PlanItem; prefs: DietPrefs; onPress: () => void }) {
+  const { c } = useTheme();
+  const findings = prefs.diets?.length || prefs.allergies?.length ? planItemFindings(it, prefs) : [];
+  const warn = findingsSummary(findings);
   return (
     <ListRow
-      icon={it.recipeId ? 'restaurant-outline' : conflicts.length ? 'alert-circle-outline' : undefined}
+      icon={it.recipeId ? 'restaurant-outline' : findings.length ? 'alert-circle-outline' : undefined}
+      iconColor={findings.length && hasAllergyFinding(findings) ? c.danger : undefined}
       title={it.name}
       subtitle={`${it.amountLabel} · ${formatKcal(it.nutrients.kcal)} kcal · ${macroLine(it.nutrients)}${warn ? `\n${warn} (check the label)` : ''}`}
       onPress={onPress}

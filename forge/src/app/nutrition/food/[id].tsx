@@ -3,15 +3,17 @@ import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { formatDay, today } from '@/core/dates';
+import { checkableAllergies, checkableDiets } from '@/core/nutrition/diet';
 import { cookStateHint, defaultPortion, formatGrams, formatKcal, gramsFor, isBasicUnit, isLiquidFood, multiplyNutrients, quantityLabel, scaleNutrients, unitOptions, type UnitOption } from '@/core/nutrition/servings';
 import { EMPTY_NUTRIENTS } from '@/core/types';
 import { trimNumber } from '@/core/units';
-import { deleteEntry, ensureFood, getEntry, getFood, logFood, mealName, restoreEntries, suggestedMeal, toggleFavorite, updateEntry } from '@/db/repos/nutrition';
-import { MealChips, macroLine, Notice, NutrientPanel, SourceBadge } from '@/features/nutrition/components';
+import { deleteEntry, ensureFood, foodFindings, getEntry, getFood, logFood, mealName, restoreEntries, suggestedMeal, toggleFavorite, updateEntry } from '@/db/repos/nutrition';
+import { DietFindings, MealChips, macroLine, Notice, NutrientPanel, SourceBadge } from '@/features/nutrition/components';
 import { useMealSlots } from '@/features/nutrition/hooks';
 import { dismissPick, nutritionNav, param } from '@/features/nutrition/nav';
 import { completePick } from '@/features/nutrition/picker';
 import { useLive } from '@/hooks/useLive';
+import { useProfile } from '@/hooks/usePrefs';
 import { haptic } from '@/services/haptics';
 import { NumberField, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
@@ -53,6 +55,10 @@ export default function FoodDetailScreen() {
   const [unit, setUnit] = useState(initial.unit);
   const [meal, setMeal] = useState(entry?.meal ?? param(params.meal) ?? suggestedMeal());
   const date = entry?.date ?? param(params.date) ?? today();
+  const profile = useProfile();
+  const diets = checkableDiets(profile.diet_prefs);
+  const allergies = checkableAllergies(profile.allergies);
+  const findings = useLive(() => (food && (diets.length || allergies.length) ? foodFindings(food, { diets, allergies }) : []), [food, diets.join('|'), allergies.join('|')], ['foods', 'recipes', 'recipe_ingredients']);
 
   if (!food && !entry) {
     return (
@@ -208,6 +214,7 @@ export default function FoodDetailScreen() {
           Per 100 g: {formatKcal(food.per100.kcal)} kcal · {macroLine(food.per100)}
         </Text>
       )}
+      {food && <DietFindings findings={findings} diets={diets} allergies={allergies} subject={food.recipeId ? 'recipe' : 'food'} />}
       {entry && <Notice>Editing keeps the values this entry was logged with — later changes to the food don’t rewrite your history.</Notice>}
       {food?.deleted && <Notice tone="warning">This food was deleted. You can still edit this entry.</Notice>}
 

@@ -1,9 +1,10 @@
 /** Shared nutrition UI: day summary ring, macro bars, meal cards, entry/food rows, nutrient panel. */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { addDays, formatDay, relativeDay, today, type DayKey } from '@/core/dates';
 import { hasAllergyFinding, type DietFinding } from '@/core/nutrition/diet';
+import type { ExplainSection } from '@/core/nutrition/explain';
 import { defaultPortion, formatKcal, formatMacro, gramsFor, macroEnergySplit, quantityLabel, scaleNutrients } from '@/core/nutrition/servings';
 import type { Nutrients } from '@/core/types';
 import { FOOD_SOURCE_LABELS, type Food, type FoodEntry, type MealSlot } from '@/db/repos/nutrition';
@@ -560,5 +561,44 @@ export function DietFindings({ findings, diets, allergies, subject = 'food' }: {
         {caption}
       </Text>
     </Stack>
+  );
+}
+
+/** Collapsible "how this was worked out" with the actual numbers (explain.ts). */
+export function Explanation({ sections, title = 'How this was worked out', initiallyOpen = false }: { sections: readonly ExplainSection[]; title?: string; initiallyOpen?: boolean }) {
+  const { c } = useTheme();
+  const [open, setOpen] = useState(initiallyOpen);
+  if (!sections.length) return null;
+  return (
+    <Card>
+      <Pressable onPress={() => setOpen((o) => !o)} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={title} style={{ minHeight: 44, justifyContent: 'center' }}>
+        <Row justify="space-between">
+          <Row gap={space.sm} style={{ flex: 1 }}>
+            <Icon name="calculator-outline" size={18} color={c.accent} />
+            <Text variant="bodyStrong" style={{ flex: 1 }}>
+              {title}
+            </Text>
+          </Row>
+          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={c.textMuted} />
+        </Row>
+      </Pressable>
+      {open && (
+        <Stack gap={space.md} style={{ marginTop: space.sm }}>
+          {sections.map((s) => (
+            <Stack key={s.title} gap={4}>
+              <Text variant="smallStrong">{s.title}</Text>
+              {s.lines.map((l, i) => (
+                <Text key={i} variant="small" tone="muted" tabular>
+                  {`• ${l}`}
+                </Text>
+              ))}
+            </Stack>
+          ))}
+          <Text variant="caption" tone="faint">
+            Estimates from standard formulas, not medical advice.
+          </Text>
+        </Stack>
+      )}
+    </Card>
   );
 }
