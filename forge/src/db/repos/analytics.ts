@@ -10,7 +10,8 @@
  *    preferences for a plates-per-side barbell, else 0.
  *  - bodyweight = the session's recorded bodyweight, else the latest weigh-in on or before the
  *    session day, else the first weigh-in after it. Unknown bodyweight → unknown load (never 0).
- *  - volume = load × reps × (2 for a unilateral set logged for both sides); working sets only.
+ *  - volume = load × reps × (2 for a unilateral set logged for both sides), or the sum of each
+ *    side's load × reps when the set was logged per side; working sets only.
  *  - a set logged for one side (left/right) counts as ½ set in set counts.
  *  - est. 1RM: Epley on reps + RIR (RIR capped at 5); no estimate above 15 reps to failure.
  */
@@ -87,6 +88,19 @@ const barWeight = () => {
   return Number.isFinite(v) && v >= 0 ? v : 20;
 };
 
+/** SQL for the load per rep of a weight expression (mirrors `effectiveLoadKg`). */
+function loadSql(w: string, oneSided: string, base: string): string {
+  return `CASE l.load_type
+      WHEN 'total' THEN ${w}
+      WHEN 'stack' THEN ${w}
+      WHEN 'per_side' THEN CASE WHEN ${oneSided} THEN ${w} + ${base} / 2.0 ELSE 2 * ${w} + ${base} END
+      WHEN 'per_dumbbell' THEN CASE WHEN ${oneSided} THEN ${w} ELSE 2 * ${w} END
+      WHEN 'bodyweight_added' THEN ss.bw + COALESCE(${w}, 0)
+      WHEN 'assisted' THEN CASE WHEN ss.bw IS NULL THEN NULL ELSE MAX(0, ss.bw - COALESCE(${w}, 0)) END
+      WHEN 'none' THEN ss.bw
+    END`;
+}
+
 /**
  * One row per completed set with its resolved load context, load per rep (`load`), side
  * multiplier (`mult`), working/hard flags and set weight (`setw`, ½ for one-sided sets).
@@ -106,22 +120,17 @@ WITH ss AS MATERIALIZED (
 sx AS (
   SELECT x.id AS set_id, x.session_id, x.exercise_log_id AS log_id, l.exercise_id, l.exercise_name, l.position AS log_position, x.position,
     x.set_type, x.weight_kg, x.reps, x.rir, x.rpe, x.side, x.rest_sec, x.duration_sec, x.distance_m,
+    x.left_reps, x.right_reps,
     l.load_type, l.metric, l.equipment_id, l.rep_min, l.rep_max,
     ss.date, ss.started_at, ss.gym_id, ss.program_id, ss.template_id, ss.bw,
     e.equipment, e.family, e.category, e.mechanic, COALESCE(e.unilateral, 0) AS unilateral,
     ${
       extra.lean
-        ? 'NULL AS base, NULL AS load,'
+        ? 'NULL AS base, NULL AS load, NULL AS lload, NULL AS rload,'
         : `CASE WHEN l.load_type = 'per_side' THEN ${base} ELSE NULL END AS base,
-    CASE l.load_type
-      WHEN 'total' THEN x.weight_kg
-      WHEN 'stack' THEN x.weight_kg
-      WHEN 'per_side' THEN CASE WHEN ${oneSided} THEN x.weight_kg + ${base} / 2.0 ELSE 2 * x.weight_kg + ${base} END
-      WHEN 'per_dumbbell' THEN CASE WHEN ${oneSided} THEN x.weight_kg ELSE 2 * x.weight_kg END
-      WHEN 'bodyweight_added' THEN ss.bw + COALESCE(x.weight_kg, 0)
-      WHEN 'assisted' THEN CASE WHEN ss.bw IS NULL THEN NULL ELSE MAX(0, ss.bw - COALESCE(x.weight_kg, 0)) END
-      WHEN 'none' THEN ss.bw
-    END AS load,`
+    ${loadSql('x.weight_kg', oneSided, base)} AS load,
+    ${loadSql('COALESCE(x.left_weight_kg, x.weight_kg)', '1 = 1', base)} AS lload,
+    ${loadSql('COALESCE(x.right_weight_kg, x.weight_kg)', '1 = 1', base)} AS rload,`
     }
     CASE WHEN COALESCE(e.unilateral, 0) = 1 AND COALESCE(x.side, 'both') NOT IN ('left','right') THEN 2 ELSE 1 END AS mult,
     CASE WHEN x.side IN ('left','right') THEN 0.5 ELSE 1 END AS setw,
@@ -139,7 +148,10 @@ sx AS (
 ),
 sv AS (
   SELECT sx.*,
-    CASE WHEN sx.working = 1 THEN COALESCE(sx.load, 0) * COALESCE(sx.reps, 0) * sx.mult ELSE 0 END AS vol,
+    CASE WHEN sx.working = 0 THEN 0
+      WHEN sx.left_reps IS NOT NULL OR sx.right_reps IS NOT NULL
+        THEN COALESCE(sx.lload, 0) * COALESCE(sx.left_reps, 0) + COALESCE(sx.rload, 0) * COALESCE(sx.right_reps, 0)
+      ELSE COALESCE(sx.load, 0) * COALESCE(sx.reps, 0) * sx.mult END AS vol,
     CASE WHEN sx.working = 1 AND sx.metric = 'weight_reps' AND sx.load > 0 AND sx.reps >= 1 AND sx.rtf <= ${E1RM_MAX_REPS}
       THEN CASE WHEN sx.rtf <= 1 THEN sx.load ELSE sx.load * (1 + sx.rtf / 30.0) END END AS est,
     CASE WHEN sx.working = 1 AND sx.load IS NULL AND COALESCE(sx.reps, 0) > 0 AND sx.load_type IN ('bodyweight_added','assisted','none') THEN 1 ELSE 0 END AS bw_missing
@@ -542,6 +554,9 @@ export interface ContextSetRow {
   rir: number | null;
   rpe: number | null;
   side: Side;
+  /** Per-side reps when the set was logged left/right separately (migration 3). */
+  left_reps?: number | null;
+  right_reps?: number | null;
   rest_sec: number | null;
   duration_sec: number | null;
   distance_m: number | null;
@@ -573,7 +588,7 @@ export function contextSets(opts: { filters?: AnalyticsFilters; sessionWhere?: S
 }
 
 /** Columns PR detection needs (see records.ts). */
-const RECORD_COLUMNS = 'set_id, session_id, set_type, weight_kg, reps, rir, rpe, side, duration_sec, distance_m, load_type, started_at, gym_id, bw, base, unilateral, vol';
+const RECORD_COLUMNS = 'set_id, session_id, set_type, weight_kg, reps, rir, rpe, side, duration_sec, distance_m, load_type, equipment_id, started_at, gym_id, bw, base, unilateral, vol';
 
 /** Recent sessions of each exercise (most recent first), with every completed set and its context. */
 export function recentExerciseSets(exerciseIds: string[], sessionsPerExercise = 8, before?: number): Map<string, { sessionId: string; at: number; date: DayKey; gymId: string | null; sets: ContextSetRow[] }[]> {

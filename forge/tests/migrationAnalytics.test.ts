@@ -23,8 +23,9 @@ describe('migration 5 (analytics indexes)', () => {
     const r = migrate(db);
     expect(r.from).toBe(1);
     expect(currentVersion(db)).toBeGreaterThanOrEqual(5);
-    const after = ['workout_sessions', 'exercise_logs', 'sets', 'body_measurements'].map((t) => db.all(`SELECT * FROM ${t} ORDER BY id`));
-    expect(after).toEqual(before);
+    const after = ['workout_sessions', 'exercise_logs', 'sets', 'body_measurements'].map((t) => db.all<Record<string, unknown>>(`SELECT * FROM ${t} ORDER BY id`));
+    // Every original column keeps its value (later migrations may add nullable columns).
+    expect(after.map((rows, i) => rows.map((r, j) => Object.fromEntries(Object.keys(before[i][j] as object).map((k) => [k, r[k]]))))).toEqual(before);
     const idx = db.all<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'index'`).map((x) => x.name);
     expect(idx).toContain('idx_measurements_kind_date_at');
     expect(idx).toContain('idx_sessions_template');

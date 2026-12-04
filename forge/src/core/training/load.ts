@@ -74,6 +74,11 @@ export interface SetLike {
   completed: boolean;
   /** Side the set was done on (unilateral tracking); defaults to the context's side. */
   side?: Side | null;
+  /** Per-side detail for unilateral sets (reps/weightKg then hold the weaker side). */
+  leftReps?: number | null;
+  rightReps?: number | null;
+  leftWeightKg?: number | null;
+  rightWeightKg?: number | null;
 }
 
 export const isWorkingSet = (s: Pick<SetLike, 'setType'>) => s.setType !== 'warmup';
@@ -90,11 +95,45 @@ export function isHardSet(s: SetLike): boolean {
   return true;
 }
 
-/** Load × reps (× 2 for a unilateral set done on both sides). 0 when the load is unknown. */
+/**
+ * Volume of one completed set (load × reps). 0 when the load is unknown.
+ *
+ * - A unilateral set logged for "both" sides was done once per side, so it counts twice.
+ * - A set logged per side ("left 10 / right 9") counts each side's own load × reps, using the
+ *   one-sided load. "30 kg × 10 left / 10 right" therefore adds exactly what "30 kg × 10" on
+ *   both sides always has, so history before per-side logging stays comparable.
+ */
 export function setVolumeKg(s: SetLike, loadType: LoadType, ctx: LoadContext = {}): number {
-  if (!s.completed || !s.reps) return 0;
+  if (!s.completed) return 0;
+  const sides = (
+    [
+      ['left', s.leftWeightKg ?? s.weightKg, s.leftReps],
+      ['right', s.rightWeightKg ?? s.weightKg, s.rightReps],
+    ] as const
+  ).filter(([, , r]) => r != null);
+  if (sides.length) return sides.reduce((sum, [side, w, r]) => sum + (effectiveLoadKg(w, loadType, { ...ctx, side }) ?? 0) * (r ?? 0), 0);
+  if (!s.reps) return 0;
   const load = effectiveLoadKg(s.weightKg, loadType, ctx);
   return load == null ? 0 : load * s.reps * sideMultiplier(ctx);
+}
+
+/**
+ * Short unit label for a weight entry, so the number is never ambiguous:
+ * "kg", "kg / side", "kg each", "+kg" (added to bodyweight), "−kg" (assistance).
+ */
+export function loadUnitLabel(loadType: LoadType, unit: string, opts: { unilateral?: boolean } = {}): string {
+  switch (loadType) {
+    case 'per_side':
+      return `${unit} / side`;
+    case 'per_dumbbell':
+      return opts.unilateral ? `${unit} / DB` : `${unit} each`;
+    case 'bodyweight_added':
+      return `+${unit}`;
+    case 'assisted':
+      return `−${unit}`;
+    default:
+      return unit;
+  }
 }
 
 export interface VolumeSummary {

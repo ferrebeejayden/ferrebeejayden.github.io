@@ -12,6 +12,11 @@ export interface TestSet {
   type?: SetType;
   side?: Side;
   rest?: number | null;
+  /** Per-side detail (left/right reps and optional weights). */
+  left?: number | null;
+  right?: number | null;
+  leftW?: number | null;
+  rightW?: number | null;
 }
 
 export interface TestExercise {
@@ -54,7 +59,21 @@ export function logSession(o: { date: DayKey; name?: string; gymId?: string | nu
       notes: null,
       sets: e.sets.map((s) => {
         t += 120000;
-        return newSet({ setType: s.type ?? 'normal', weightKg: s.w ?? null, reps: s.r ?? null, rir: s.rir ?? null, rpe: s.rpe ?? null, side: s.side ?? 'both', completed: true, completedAt: t, restSec: s.rest ?? null });
+        return newSet({
+          setType: s.type ?? 'normal',
+          weightKg: s.w ?? null,
+          reps: s.r ?? null,
+          rir: s.rir ?? null,
+          rpe: s.rpe ?? null,
+          side: s.side ?? 'both',
+          completed: true,
+          completedAt: t,
+          restSec: s.rest ?? null,
+          leftReps: s.left ?? null,
+          rightReps: s.right ?? null,
+          leftWeightKg: s.leftW ?? null,
+          rightWeightKg: s.rightW ?? null,
+        });
       }),
     };
     d.exercises.push(de);

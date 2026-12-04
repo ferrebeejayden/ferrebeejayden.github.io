@@ -22,10 +22,18 @@ export function fieldsFor(metric: TrackingMetric, hasLoad: boolean): Field[] {
   }
 }
 
-/** "1:30", "90", "1:02:03" → seconds. */
+/**
+ * "1:30", "90", "1:02:03" → seconds. Phone number pads have no colon, so "1.30" / "1,30"
+ * (two digits after the separator) also mean 1:30, and "1.5" means 1.5 minutes.
+ */
 export function parseTime(text: string): number | null {
-  const t = text.trim();
+  let t = text.trim();
   if (!t) return null;
+  const dec = t.match(/^(\d+)[.,](\d*)$/);
+  if (dec) {
+    if (dec[2].length === 2) t = `${dec[1]}:${dec[2]}`;
+    else return Math.round(Number(`${dec[1]}.${dec[2] || 0}`) * 60);
+  }
   const parts = t.split(':').map((p) => Number(p));
   if (parts.some((p) => !Number.isFinite(p) || p < 0)) return null;
   return Math.round(parts.reduce((acc, p) => acc * 60 + p, 0));

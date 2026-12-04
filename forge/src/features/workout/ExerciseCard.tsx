@@ -1,15 +1,18 @@
 import { router } from 'expo-router';
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { alignPrevious, setLabels } from '@/core/training/previous';
+import { dayKey, relativeDay } from '@/core/dates';
+import { loadUnitLabel } from '@/core/training/load';
+import { alignPrevious } from '@/core/training/previous';
 import { warmupRamp } from '@/core/training/warmups';
-import { LOAD_TYPE_LABELS, LOAD_TYPES, SET_TYPE_LABELS, SET_TYPES, type LoadType, type SetType } from '@/core/types';
-import { fromKg, platesPerSide, trimNumber } from '@/core/units';
-import { newSet, type DraftExercise, type DraftSet } from '@/core/workout';
+import { LOAD_TYPE_LABELS, LOAD_TYPES, SET_TYPE_LABELS, SET_TYPES, type EquipmentType, type LoadType } from '@/core/types';
+import { fromKg, platesPerSide, toKg, trimNumber } from '@/core/units';
+import { newSet, setDefaults, setOrdinal, type DraftExercise, type DraftSet } from '@/core/workout';
+import { getEffectiveExercise, getExercise, setExercisePrefs } from '@/db/repos/exercises';
+import { listEquipment, saveEquipment, saveGym, SETTING_FIELDS, settingLabel } from '@/db/repos/gyms';
 import { previousPerformance } from '@/db/repos/sessions';
-import { setExercisePrefs } from '@/db/repos/exercises';
-import { SETTING_FIELDS, settingLabel } from '@/db/repos/gyms';
+import { updatePreferences } from '@/db/repos/settings';
 import { openExercisePicker } from '@/features/exercises/picker';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -21,9 +24,7 @@ import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 
 import { fieldsFor, showWeight } from './format';
-import { COL, SetRow } from './SetRow';
-
-const SHORT: Record<SetType, string> = Object.fromEntries(SET_TYPES.map((t) => [t, SET_TYPE_LABELS[t].short])) as Record<SetType, string>;
+import { COL, SetRow, setTypeColor, type PrevLike } from './SetRow';
 
 export interface ExerciseCardProps {
   ex: DraftExercise;
@@ -33,47 +34,128 @@ export interface ExerciseCardProps {
   before: number;
   supersetLetter: string | null;
   supersetNextName: string | null;
+  /** Id of the set the lifter is on now (highlighted), if it is in this exercise. */
+  currentSetId: string | null;
+  /** Reports the current set row's y offset inside the card (to keep it in view). */
+  onCurrentRowLayout?: (setId: string, y: number) => void;
+  onReorder: () => void;
 }
 
-export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId, before, supersetLetter, supersetNextName }: ExerciseCardProps) {
+/** Equipment where "which one" matters for the numbers (stacks, cams and pulleys differ). */
+const MACHINE_EQUIPMENT = new Set<EquipmentType>(['cable', 'smith_machine', 'machine_plate', 'machine_selectorized', 'hammer_strength', 'mts', 'assisted_machine', 'cardio_machine', 'sled']);
+
+const MATCH_NOTE: Record<string, string> = {
+  other_machine: 'from another machine',
+  other_gym: 'at another gym',
+};
+
+/** "W1", "1", "2", "F", "D" … */
+function rowLabel(e: DraftExercise, i: number): { label: string; name: string } {
+  const s = e.sets[i];
+  const o = setOrdinal(e, i);
+  if (s.setType === 'warmup') return { label: `W${o.n}`, name: `Warm-up ${o.n}` };
+  const tag = SET_TYPE_LABELS[s.setType].short;
+  return { label: tag || String(o.n), name: `${s.setType === 'normal' ? 'Set' : SET_TYPE_LABELS[s.setType].long + ' set'} ${o.n}` };
+}
+
+export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId, before, supersetLetter, supersetNextName, currentSetId, onCurrentRowLayout, onReorder }: ExerciseCardProps) {
   const { c } = useTheme();
   const prefs = usePrefs();
   const u = prefs.unit_weight;
   const w = useWorkout.getState();
   const [menu, setMenu] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [setSheet, setSetSheet] = useState<DraftSet | null>(null);
+  const [machineOpen, setMachineOpen] = useState(false);
+  const [setSheet, setSetSheet] = useState<string | null>(null);
   const [plates, setPlates] = useState(false);
+  const [replaceWith, setReplaceWith] = useState<{ id: string; name: string } | null>(null);
   const [showRir, setShowRir] = useState(ex.targetRir != null || ex.sets.some((s) => s.rir != null));
+  const rowsY = useRef(0);
 
-  const prev = useLive(() => previousPerformance(ex.exerciseId, gymId, before), [ex.exerciseId, gymId, before], ['exercise_logs', 'sets']);
-  const prevSets = useMemo(
-    () => alignPrevious(ex.sets, (prev?.sets ?? []).map((s) => ({ setType: s.set_type, weightKg: s.weight_kg, reps: s.reps, rir: s.rir, rpe: s.rpe, durationSec: s.duration_sec, distanceM: s.distance_m }))),
-    [ex.sets, prev],
+  // Drafts from older versions have no snapshot: fall back to a live lookup.
+  const live = useLive(
+    () => (ex.previous === undefined ? previousPerformance(ex.exerciseId, gymId, before, ex.equipmentId) : null),
+    [ex.exerciseId, gymId, before, ex.equipmentId, ex.previous === undefined],
+    ['exercise_logs', 'sets'],
   );
-  const labels = setLabels(ex.sets, SHORT);
+  const prev = useMemo(() => {
+    if (ex.previous !== undefined) return ex.previous;
+    if (!live) return null;
+    return {
+      at: live.performedAt,
+      sessionName: live.sessionName,
+      match: live.match,
+      equipmentId: live.log.equipment_id,
+      sets: live.sets.map((s) => ({
+        setType: s.set_type,
+        weightKg: s.weight_kg,
+        reps: s.reps,
+        rir: s.rir,
+        rpe: s.rpe,
+        durationSec: s.duration_sec,
+        distanceM: s.distance_m,
+        leftReps: s.left_reps ?? null,
+        rightReps: s.right_reps ?? null,
+      })),
+    };
+  }, [ex.previous, live]);
+  const exWithPrev = useMemo(() => ({ sets: ex.sets, previous: prev }), [ex.sets, prev]);
+  const prevSets = useMemo(() => alignPrevious(ex.sets, prev?.sets ?? []) as (PrevLike | null)[], [ex.sets, prev]);
+  const machines = useLive(() => (gymId ? listEquipment(gymId) : []), [gymId], ['equipment']);
+
   const fields = fieldsFor(ex.metric, ex.loadType !== 'none');
-  const settingsText = [...Object.entries(ex.settings).filter(([, v]) => v).map(([k, v]) => `${settingLabel(k).replace(/ (height|position)$/i, '')}: ${v}`), LOAD_TYPE_LABELS[ex.loadType]].join(' · ');
+  const settingsText = Object.entries(ex.settings)
+    .filter(([, v]) => v)
+    .map(([k, v]) => `${settingLabel(k).replace(/ (height|position)$/i, '')} ${v}`)
+    .join(' · ');
   const allDone = ex.sets.length > 0 && ex.sets.every((s) => s.completed);
-  const unitHead = ex.loadType === 'assisted' ? `−${u.toUpperCase()}` : ex.loadType === 'bodyweight_added' ? `+${u.toUpperCase()}` : u.toUpperCase();
-  const head: Record<string, string> = { weight: unitHead, reps: 'REPS', time: 'TIME', distance: prefs.unit_distance.toUpperCase() };
+  const unitHead = loadUnitLabel(ex.loadType, u, { unilateral: ex.unilateral }).toUpperCase();
+  const head: Record<string, string> = { weight: unitHead, reps: ex.splitSides ? 'REPS L · R' : 'REPS', time: 'TIME', distance: prefs.unit_distance.toUpperCase() };
+  const equipment = useMemo(() => getExercise(ex.exerciseId)?.equipment ?? null, [ex.exerciseId]);
+  const machineLike = machines.length > 0 || ex.equipmentId != null || ex.loadType === 'stack' || ex.loadType === 'assisted' || (equipment != null && MACHINE_EQUIPMENT.has(equipment));
+  const prevNote = prev ? [`Last: ${relativeDay(dayKey(prev.at))}`, MATCH_NOTE[prev.match]].filter(Boolean).join(' · ') : null;
+  const done = ex.sets.filter((s) => s.completed).length;
+  const step = ex.incrementKg ?? (u === 'kg' ? 2.5 : 2.267962);
 
   const addWarmups = () => {
     const firstWork = ex.sets.find((s) => s.setType !== 'warmup');
-    const target = firstWork?.weightKg ?? firstWork?.targetWeightKg ?? prev?.sets.find((s) => s.set_type !== 'warmup')?.weight_kg;
+    const firstIdx = firstWork ? ex.sets.indexOf(firstWork) : -1;
+    const target = firstWork?.weightKg ?? firstWork?.targetWeightKg ?? (firstIdx >= 0 ? setDefaults(exWithPrev, firstIdx).weightKg : null);
     if (!target) {
       toast('Enter a working weight first');
       return;
     }
-    const ramp = warmupRamp(target, { barKg: ex.loadType === 'total' && ex.category !== 'machine' ? prefs.bar_weight_kg : 0, incrementKg: u === 'kg' ? 2.5 : 2.267962, heavy: ex.repMax <= 6 });
+    const ramp = warmupRamp(target, { barKg: ex.loadType === 'total' && ex.category !== 'machine' ? prefs.bar_weight_kg : 0, incrementKg: step, heavy: ex.repMax <= 6 });
     if (!ramp.length) {
       toast('Working weight is light — no warm-up sets needed');
       return;
     }
-    const sets = [...ex.sets.filter((s) => s.setType === 'warmup' && s.completed), ...ramp.map((r) => newSet({ setType: 'warmup', targetWeightKg: r.weightKg, targetReps: r.reps })), ...ex.sets.filter((s) => s.setType !== 'warmup')];
+    const sets = [
+      ...ex.sets.filter((s) => s.setType === 'warmup' && s.completed),
+      ...ramp.map((r) => newSet({ setType: 'warmup', targetWeightKg: r.weightKg, targetReps: r.reps })),
+      ...ex.sets.filter((s) => s.setType !== 'warmup'),
+    ];
     w.setExerciseSets(ex.id, sets, 'Add warm-ups');
     toast(`Added ${ramp.length} warm-up sets`, { label: 'Undo', onPress: () => useWorkout.getState().undo() });
   };
+
+  const removeLast = () => {
+    if (useWorkout.getState().removeLastSet(ex.id)) toast('Set removed', { label: 'Undo', onPress: () => useWorkout.getState().undo() });
+    else toast('Only logged sets left — open a set to delete it');
+  };
+
+  const pickReplacement = () =>
+    openExercisePicker({
+      title: 'Replace exercise',
+      replacing: ex.exerciseId,
+      onPick: (r) => {
+        const id = r.ids[0];
+        if (!id) return;
+        const cur = useWorkout.getState().draft?.exercises.find((e) => e.id === ex.id);
+        if (cur?.sets.some((s) => s.completed)) setReplaceWith({ id, name: getEffectiveExercise(id)?.name ?? 'the new exercise' });
+        else useWorkout.getState().replaceExercise(ex.id, id);
+      },
+    });
 
   return (
     <Card padded={space.md} style={supersetLetter ? { borderLeftWidth: 3, borderLeftColor: c.accent } : undefined}>
@@ -82,22 +164,48 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
           <Row gap={space.xs}>
             {supersetLetter && <Badge label={`Superset ${supersetLetter}`} />}
             {allDone && <Icon name="checkmark-circle" size={16} color={c.accent} />}
+            {ex.splitSides && <Badge label="L / R" tone="info" />}
           </Row>
           <Text variant="h2" numberOfLines={2}>
             {ex.name}
           </Text>
-          <Pressable onPress={() => setSettingsOpen(true)} hitSlop={6} accessibilityRole="button" accessibilityLabel="Edit equipment settings">
-            <Text variant="small" tone="muted" numberOfLines={2}>
-              {settingsText}
-              {'  '}
-              <Text variant="small" tone="accent">
-                Edit
-              </Text>
-            </Text>
-          </Pressable>
         </Pressable>
         <IconButton name="ellipsis-horizontal" label={`${ex.name} options`} onPress={() => setMenu(true)} />
       </Row>
+
+      {/* Machine + setup: visible without a tap, tap to change. */}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.xs }}>
+        {machineLike && (
+          <Pressable
+            onPress={() => setMachineOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={ex.equipmentName ? `Machine ${ex.equipmentName}. Change machine` : 'Choose machine'}
+            style={({ pressed }) => [chipStyle(c), { opacity: pressed ? 0.8 : 1 }]}
+          >
+            <Icon name="hardware-chip-outline" size={14} color={ex.equipmentName ? c.accent : c.textMuted} />
+            <Text variant="small" style={{ color: ex.equipmentName ? c.text : c.textMuted, flexShrink: 1 }} numberOfLines={1}>
+              {ex.equipmentName ?? 'Choose machine'}
+            </Text>
+            <Icon name="chevron-down" size={12} color={c.textMuted} />
+          </Pressable>
+        )}
+        <Pressable
+          onPress={() => setSettingsOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={settingsText ? `Setup: ${settingsText}. Edit` : 'Add machine setup, like seat or pad positions'}
+          style={({ pressed }) => [chipStyle(c), { opacity: pressed ? 0.8 : 1, flexShrink: 1 }]}
+        >
+          <Icon name="options-outline" size={14} color={settingsText ? c.accent : c.textMuted} />
+          <Text variant="small" style={{ color: settingsText ? c.text : c.textMuted, flexShrink: 1 }} numberOfLines={2}>
+            {settingsText || 'Setup'}
+          </Text>
+        </Pressable>
+        <View style={[chipStyle(c), { backgroundColor: 'transparent', borderColor: 'transparent', paddingHorizontal: 2 }]}>
+          <Text variant="caption" tone="muted">
+            {LOAD_TYPE_LABELS[ex.loadType]}
+          </Text>
+        </View>
+      </View>
 
       {ex.suggestion && !allDone && (
         <View style={{ marginTop: space.sm, padding: space.sm, borderRadius: radius.md, backgroundColor: c.surface2, flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' }}>
@@ -105,7 +213,7 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
           <Text variant="caption" tone="muted" style={{ flex: 1 }}>
             {ex.suggestion.weightKg != null && (
               <Text variant="caption" style={{ color: c.text, fontWeight: '700' }}>
-                {showWeight(ex.suggestion.weightKg, u)} {u}
+                {showWeight(ex.suggestion.weightKg, u)} {loadUnitLabel(ex.loadType, u, { unilateral: ex.unilateral })}
                 {ex.suggestion.targetReps ? ` × ${ex.suggestion.targetReps}` : ''} ·{' '}
               </Text>
             )}
@@ -119,15 +227,23 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
         </Text>
       ) : null}
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.md, marginBottom: 2 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.xs, marginTop: space.md, marginBottom: 2 }}>
         <Text variant="overline" tone="faint" style={{ width: COL.set, textAlign: 'center' }}>
           Set
         </Text>
-        <Text variant="overline" tone="faint" style={{ flex: COL.prev }}>
-          Previous
-        </Text>
+        <View style={{ flex: ex.splitSides ? COL.prevSplit : COL.prev }}>
+          <Text variant="overline" tone="faint">
+            Previous
+          </Text>
+        </View>
         {fields.map((f) => (
-          <Text key={f} variant="overline" tone="faint" style={{ flex: COL.field, textAlign: 'center' }}>
+          <Text
+            key={f}
+            variant="overline"
+            tone={f === 'weight' && ex.loadType !== 'total' && ex.loadType !== 'stack' ? 'accent' : 'faint'}
+            numberOfLines={1}
+            style={{ flex: f === 'reps' && ex.splitSides ? COL.split : COL.field, textAlign: 'center' }}
+          >
             {head[f]}
           </Text>
         ))}
@@ -140,26 +256,42 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
           <Icon name="checkmark" size={14} color={c.textFaint} />
         </View>
       </View>
+      {prevNote && (
+        <Text variant="caption" tone={prev?.match === 'other_machine' || prev?.match === 'other_gym' ? 'warning' : 'faint'} style={{ marginLeft: COL.set + space.xs, marginBottom: 2 }} numberOfLines={1}>
+          {prevNote}
+        </Text>
+      )}
 
-      {ex.sets.map((s, i) => (
-        <SetRow
-          key={s.id}
-          set={s}
-          label={labels[i]}
-          previous={prevSets[i]}
-          metric={ex.metric}
-          loadType={ex.loadType}
-          unit={u}
-          distUnit={prefs.unit_distance}
-          showRir={showRir}
-          onChange={(patch) => w.updateSet(ex.id, s.id, patch)}
-          onComplete={() => {
-            const ok = useWorkout.getState().completeSet(ex.id, s.id);
-            if (!ok && !s.completed) toast('Enter reps (and weight) to complete this set');
-          }}
-          onLabelPress={() => setSetSheet(s)}
-        />
-      ))}
+      <View style={{ gap: 2 }} onLayout={(e) => (rowsY.current = e.nativeEvent.layout.y)}>
+        {ex.sets.map((s, i) => {
+          const l = rowLabel(ex, i);
+          const isCur = s.id === currentSetId;
+          return (
+            <View key={s.id} onLayout={isCur && onCurrentRowLayout ? (e) => onCurrentRowLayout(s.id, rowsY.current + e.nativeEvent.layout.y) : undefined}>
+              <SetRow
+                set={s}
+                label={l.label}
+                a11yName={l.name}
+                previous={prevSets[i]}
+                defaults={setDefaults(exWithPrev, i)}
+                metric={ex.metric}
+                loadType={ex.loadType}
+                unit={u}
+                distUnit={prefs.unit_distance}
+                showRir={showRir}
+                splitSides={!!ex.splitSides}
+                current={isCur}
+                onChange={(patch) => w.updateSet(ex.id, s.id, patch)}
+                onComplete={() => {
+                  const ok = useWorkout.getState().completeSet(ex.id, s.id);
+                  if (!ok && !s.completed) toast(ex.loadType === 'none' || ex.metric !== 'weight_reps' ? 'Enter reps (or time) to complete this set' : 'Enter weight and reps to complete this set');
+                }}
+                onLabelPress={() => setSetSheet(s.id)}
+              />
+            </View>
+          );
+        })}
+      </View>
       {supersetNextName && ex.sets.some((s) => !s.completed) && (
         <Text variant="caption" tone="muted" style={{ marginTop: 4 }}>
           Superset: next go to {supersetNextName}
@@ -167,24 +299,62 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
       )}
 
       <Row gap={space.sm} style={{ marginTop: space.sm }}>
-        <Button title="Add set" icon="add" variant="secondary" size="sm" onPress={() => w.addSet(ex.id)} style={{ flex: 1 }} />
-        {ex.metric === 'weight_reps' && <Button title="Warm-ups" icon="flame-outline" variant="ghost" size="sm" onPress={addWarmups} />}
-        {ex.loadType === 'total' && ex.metric === 'weight_reps' && <IconButton name="calculator-outline" label="Plate calculator" onPress={() => setPlates(true)} box={36} size={20} />}
+        <Button title="Add set" icon="add" variant="secondary" onPress={() => w.addSet(ex.id)} style={{ flex: 1 }} accessibilityLabel={`Add a set to ${ex.name}`} />
+        <IconButton name="remove" label={`Remove the last unticked set of ${ex.name}`} onPress={removeLast} disabled={ex.sets.every((s) => s.completed)} bg={c.surface2} box={46} style={{ borderRadius: radius.lg }} />
+        {ex.metric === 'weight_reps' && <IconButton name="flame-outline" label="Add warm-up sets" color={c.warning} onPress={addWarmups} bg={c.surface2} box={46} style={{ borderRadius: radius.lg }} />}
+        {ex.loadType === 'total' && ex.metric === 'weight_reps' && (
+          <IconButton name="calculator-outline" label="Plate calculator" onPress={() => setPlates(true)} bg={c.surface2} box={46} style={{ borderRadius: radius.lg }} />
+        )}
       </Row>
+      <Text variant="caption" tone="faint" style={{ marginTop: 4 }}>
+        {done} of {ex.sets.length} sets done{ex.sets.length - done > 0 ? ' · stop whenever you like, unticked sets are skipped' : ''}
+      </Text>
 
       {/* ── Exercise menu ── */}
       <Sheet visible={menu} onClose={() => setMenu(false)} title={ex.name}>
-        <ExerciseMenu ex={ex} index={index} count={count} showRir={showRir} setShowRir={setShowRir} close={() => setMenu(false)} />
+        <ExerciseMenu ex={ex} index={index} count={count} showRir={showRir} setShowRir={setShowRir} close={() => setMenu(false)} onReplace={pickReplacement} onReorder={onReorder} />
+      </Sheet>
+
+      {/* ── Machine ── */}
+      <Sheet visible={machineOpen} onClose={() => setMachineOpen(false)} title="Machine">
+        <MachinePicker ex={ex} gymId={gymId} close={() => setMachineOpen(false)} />
       </Sheet>
 
       {/* ── Equipment settings ── */}
-      <Sheet visible={settingsOpen} onClose={() => setSettingsOpen(false)} title="Equipment settings">
+      <Sheet visible={settingsOpen} onClose={() => setSettingsOpen(false)} title="Setup">
         <SettingsEditor ex={ex} close={() => setSettingsOpen(false)} />
       </Sheet>
 
       {/* ── Set options ── */}
       <Sheet visible={!!setSheet} onClose={() => setSetSheet(null)} title="Set options">
-        {setSheet && <SetOptions exId={ex.id} set={ex.sets.find((x) => x.id === setSheet.id) ?? setSheet} close={() => setSetSheet(null)} />}
+        {setSheet && ex.sets.some((x) => x.id === setSheet) && <SetOptions ex={ex} set={ex.sets.find((x) => x.id === setSheet)!} close={() => setSetSheet(null)} />}
+      </Sheet>
+
+      {/* ── Replace: what happens to logged sets ── */}
+      <Sheet visible={!!replaceWith} onClose={() => setReplaceWith(null)} title="Replace exercise">
+        {replaceWith && (
+          <Stack gap={space.md}>
+            <Text tone="muted">
+              You’ve logged {done} set{done === 1 ? '' : 's'} of {ex.name}.
+            </Text>
+            <Button
+              title={`Keep them, continue with ${replaceWith.name}`}
+              onPress={() => {
+                w.replaceExercise(ex.id, replaceWith.id, 'keep');
+                setReplaceWith(null);
+              }}
+            />
+            <Button
+              title={`They were ${replaceWith.name} — move them`}
+              variant="secondary"
+              onPress={() => {
+                w.replaceExercise(ex.id, replaceWith.id, 'move');
+                setReplaceWith(null);
+              }}
+            />
+            <Button title="Cancel" variant="ghost" onPress={() => setReplaceWith(null)} />
+          </Stack>
+        )}
       </Sheet>
 
       {/* ── Plates ── */}
@@ -195,7 +365,38 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
   );
 });
 
-function ExerciseMenu({ ex, index, count, showRir, setShowRir, close }: { ex: DraftExercise; index: number; count: number; showRir: boolean; setShowRir: (v: boolean) => void; close: () => void }) {
+const chipStyle = (c: ReturnType<typeof useTheme>['c']) => ({
+  flexDirection: 'row' as const,
+  alignItems: 'center' as const,
+  gap: 6,
+  minHeight: 36,
+  paddingHorizontal: 10,
+  borderRadius: radius.pill,
+  backgroundColor: c.surface2,
+  borderWidth: 1,
+  borderColor: c.border,
+  maxWidth: '100%' as const,
+});
+
+function ExerciseMenu({
+  ex,
+  index,
+  count,
+  showRir,
+  setShowRir,
+  close,
+  onReplace,
+  onReorder,
+}: {
+  ex: DraftExercise;
+  index: number;
+  count: number;
+  showRir: boolean;
+  setShowRir: (v: boolean) => void;
+  close: () => void;
+  onReplace: () => void;
+  onReorder: () => void;
+}) {
   const w = useWorkout.getState();
   const prefs = usePrefs();
   const [rest, setRest] = useState(ex.restSec);
@@ -212,6 +413,32 @@ function ExerciseMenu({ ex, index, count, showRir, setShowRir, close }: { ex: Dr
   };
   return (
     <Stack gap={space.md}>
+      <View>
+        <ListRow
+          icon="swap-horizontal"
+          title="Replace exercise"
+          subtitle="Machine taken? Swap it — you choose what happens to logged sets"
+          onPress={() => {
+            close();
+            onReplace();
+          }}
+        />
+        {count > 1 && <ListRow icon="reorder-three" title="Reorder exercises" onPress={() => (close(), onReorder())} />}
+        {index > 0 && <ListRow icon="arrow-up" title="Move up" onPress={() => (w.moveExercise(ex.id, -1), close())} />}
+        {index < count - 1 && <ListRow icon="arrow-down" title="Move down" onPress={() => (w.moveExercise(ex.id, 1), close())} />}
+        {index < count - 1 && <ListRow icon="link" title={ex.supersetGroup != null ? 'Add next exercise to superset' : 'Superset with next exercise'} onPress={() => (w.linkSuperset(ex.id), close())} />}
+        {ex.supersetGroup != null && <ListRow icon="unlink" title="Remove from superset" onPress={() => (w.unlinkSuperset(ex.id), close())} />}
+        <ListRow icon="stats-chart-outline" title="History & progress" onPress={() => (close(), router.push({ pathname: '/exercises/[id]', params: { id: ex.exerciseId, tab: 'history' } }))} />
+      </View>
+      {(ex.metric === 'weight_reps' || ex.metric === 'reps_only') && (
+        <SwitchRow
+          label="Log left and right separately"
+          value={!!ex.splitSides}
+          onChange={(v) => w.setSplitSides(ex.id, v)}
+          hint={ex.unilateral ? 'Enter reps for each side. History, PRs and progression use the weaker side.' : 'For single-arm or single-leg work. History and PRs use the weaker side.'}
+        />
+      )}
+      <SwitchRow label="Show RIR column" value={showRir} onChange={setShowRir} hint="Reps in reserve — how many more reps you could have done. Tap a set number for quick effort." />
       <Stepper label="Rest between sets" value={rest} step={15} min={0} max={900} onChange={setRest} format={(v) => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`} />
       <Row gap={space.sm}>
         <View style={{ flex: 1 }}>
@@ -229,42 +456,91 @@ function ExerciseMenu({ ex, index, count, showRir, setShowRir, close }: { ex: Dr
           ))}
         </Row>
       </Stack>
-      <SwitchRow label="Show RIR column" value={showRir} onChange={setShowRir} hint="Reps in reserve — how many more reps you could have done." />
       <TextField label="Notes for this exercise" value={notes} onChangeText={setNotes} multiline placeholder="Cues, setup, how it felt" />
       <Row gap={space.sm}>
         <Button title="Apply" onPress={() => save(false)} style={{ flex: 1 }} />
         <Button title="Apply & remember" variant="tonal" onPress={() => save(true)} style={{ flex: 1 }} />
       </Row>
-      <View>
-        <ListRow
-          icon="swap-horizontal"
-          title="Replace exercise"
-          onPress={() => {
-            close();
-            openExercisePicker({ title: 'Replace exercise', replacing: ex.exerciseId, onPick: (r) => r.ids[0] && w.replaceExercise(ex.id, r.ids[0]) });
-          }}
-        />
-        {index < count - 1 && <ListRow icon="link" title={ex.supersetGroup != null ? 'Add next exercise to superset' : 'Superset with next exercise'} onPress={() => (w.linkSuperset(ex.id), close())} />}
-        {ex.supersetGroup != null && <ListRow icon="unlink" title="Remove from superset" onPress={() => (w.unlinkSuperset(ex.id), close())} />}
-        {index > 0 && <ListRow icon="arrow-up" title="Move up" onPress={() => (w.moveExercise(ex.id, -1), close())} />}
-        {index < count - 1 && <ListRow icon="arrow-down" title="Move down" onPress={() => (w.moveExercise(ex.id, 1), close())} />}
-        <ListRow icon="stats-chart-outline" title="History & progress" onPress={() => (close(), router.push({ pathname: '/exercises/[id]', params: { id: ex.exerciseId, tab: 'history' } }))} />
-        <ListRow
-          icon="trash-outline"
-          title="Remove exercise"
-          destructive
-          onPress={async () => {
-            const logged = ex.sets.some((s) => s.completed);
-            if (logged && !(await confirm({ title: 'Remove exercise?', message: `${ex.name} has completed sets. They will be removed from this workout.`, confirm: 'Remove', destructive: true }))) return;
-            close();
-            w.removeExercise(ex.id);
-            toast(`Removed ${ex.name}`, { label: 'Undo', onPress: () => useWorkout.getState().undo() });
-          }}
-        />
-      </View>
+      <ListRow
+        icon="trash-outline"
+        title="Remove exercise"
+        destructive
+        onPress={async () => {
+          const logged = ex.sets.some((s) => s.completed);
+          if (logged && !(await confirm({ title: 'Remove exercise?', message: `${ex.name} has completed sets. They will be removed from this workout.`, confirm: 'Remove', destructive: true }))) return;
+          close();
+          w.removeExercise(ex.id);
+          toast(`Removed ${ex.name}`, { label: 'Undo', onPress: () => useWorkout.getState().undo() });
+        }}
+      />
       <Text variant="caption" tone="faint">
         Default rest {prefs.default_rest_sec}s. Smart rest adjusts for compound vs isolation, rep range, warm-ups, supersets and failure sets.
       </Text>
+    </Stack>
+  );
+}
+
+/** Pick the machine used at this gym (each has its own history and setup), or add one. */
+function MachinePicker({ ex, gymId, close }: { ex: DraftExercise; gymId: string | null; close: () => void }) {
+  const prefs = usePrefs();
+  const u = prefs.unit_weight;
+  const machines = useLive(() => (gymId ? listEquipment(gymId) : []), [gymId], ['equipment']);
+  const [name, setName] = useState('');
+  const [stepVal, setStepVal] = useState<number | null>(null);
+  const [gymName, setGymName] = useState('');
+  const choose = (id: string | null) => {
+    useWorkout.getState().setEquipment(ex.id, id);
+    close();
+  };
+  if (!gymId)
+    return (
+      <Stack gap={space.md}>
+        <Text tone="muted">Machines belong to a gym. Name the gym you’re in — previous numbers and seat settings are then kept per gym and per machine.</Text>
+        <TextField label="Gym name" value={gymName} onChangeText={setGymName} placeholder="e.g. City gym" autoFocus />
+        <Button
+          title="Create gym"
+          disabled={!gymName.trim()}
+          onPress={() => {
+            const id = saveGym({ name: gymName });
+            updatePreferences({ active_gym_id: id });
+            useWorkout.getState().update({ gymId: id });
+            setGymName('');
+          }}
+        />
+      </Stack>
+    );
+  return (
+    <Stack gap={space.md}>
+      <Text variant="small" tone="muted">
+        Each machine keeps its own previous numbers, progression and setup for {ex.name}.
+      </Text>
+      <View>
+        {machines.map((m) => (
+          <ListRow
+            key={m.id}
+            icon={ex.equipmentId === m.id ? 'radio-button-on' : 'radio-button-off'}
+            title={m.name}
+            subtitle={m.increment_kg ? `${trimNumber(fromKg(m.increment_kg, u), 2)} ${u} steps` : undefined}
+            onPress={() => choose(m.id)}
+            chevron={false}
+          />
+        ))}
+        <ListRow icon={ex.equipmentId == null ? 'radio-button-on' : 'radio-button-off'} title="No specific machine" onPress={() => choose(null)} chevron={false} />
+      </View>
+      <Text variant="smallStrong">Add a machine at this gym</Text>
+      <TextField label="Name" value={name} onChangeText={setName} placeholder="e.g. Chest press (by the window)" />
+      <NumberField label={`Weight steps (${u}, optional)`} value={stepVal} onChangeValue={setStepVal} decimals={2} />
+      <Button
+        title="Add and use"
+        icon="add"
+        disabled={!name.trim()}
+        onPress={() => {
+          const id = saveEquipment({ gym_id: gymId, name, kind: ex.loadType === 'stack' ? 'machine_selectorized' : 'other', increment_kg: stepVal ? toKg(stepVal, u) : null });
+          setName('');
+          setStepVal(null);
+          choose(id);
+        }}
+      />
     </Stack>
   );
 }
@@ -276,7 +552,7 @@ function SettingsEditor({ ex, close }: { ex: DraftExercise; close: () => void })
   return (
     <Stack gap={space.md}>
       <Text variant="small" tone="muted">
-        Saved per gym and pre-filled next time you do this exercise here.
+        {ex.equipmentName ? `Saved for ${ex.equipmentName} and pre-filled next time you use it.` : 'Saved per gym and pre-filled next time you do this exercise here.'}
       </Text>
       {keys.map((k) => (
         <TextField key={k} label={settingLabel(k)} value={values[k] ?? ''} placeholder={SETTING_FIELDS.find((f) => f.key === k)?.placeholder} onChangeText={(v) => setValues((p) => ({ ...p, [k]: v }))} />
@@ -300,9 +576,13 @@ function SettingsEditor({ ex, close }: { ex: DraftExercise; close: () => void })
         />
       </Row>
       <Button
-        title="Save settings"
+        title="Save setup"
         onPress={() => {
-          const clean = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
+          const clean = Object.fromEntries(
+            Object.entries(values)
+              .map(([k, v]) => [k, v.trim()])
+              .filter(([, v]) => v),
+          );
           useWorkout.getState().updateExercise(ex.id, { settings: clean });
           close();
         }}
@@ -311,36 +591,75 @@ function SettingsEditor({ ex, close }: { ex: DraftExercise; close: () => void })
   );
 }
 
-function SetOptions({ exId, set, close }: { exId: string; set: DraftSet; close: () => void }) {
+const EFFORT: { label: string; value: number | 'failure' }[] = [
+  { label: 'Failure', value: 'failure' },
+  { label: 'RIR 0', value: 0 },
+  { label: '1', value: 1 },
+  { label: '2', value: 2 },
+  { label: '3', value: 3 },
+  { label: '4+', value: 4 },
+];
+
+function SetOptions({ ex, set, close }: { ex: DraftExercise; set: DraftSet; close: () => void }) {
+  const { c } = useTheme();
   const w = useWorkout.getState();
+  const effortSel = set.setType === 'failure' ? 'failure' : set.rir;
   return (
     <Stack gap={space.md}>
       <Stack gap={space.xs}>
         <Text variant="smallStrong">Set type</Text>
         <Row gap={space.xs} wrap>
-          {SET_TYPES.map((t) => (
-            <Chip key={t} label={SET_TYPE_LABELS[t].long} selected={set.setType === t} onPress={() => w.updateSet(exId, set.id, { setType: t })} />
+          {SET_TYPES.map((t) => {
+            const col = setTypeColor(t, c);
+            return (
+              <Chip key={t} label={SET_TYPE_LABELS[t].long} selected={set.setType === t} onPress={() => w.updateSet(ex.id, set.id, { setType: t })} style={col && set.setType !== t ? { borderColor: col } : undefined} />
+            );
+          })}
+        </Row>
+      </Stack>
+      <Stack gap={space.xs}>
+        <Text variant="smallStrong">Effort (reps left in the tank)</Text>
+        <Row gap={space.xs} wrap>
+          {EFFORT.map((e) => (
+            <Chip
+              key={String(e.value)}
+              label={e.label}
+              selected={effortSel === e.value || (e.value === 4 && typeof effortSel === 'number' && effortSel >= 4)}
+              onPress={() => w.setEffort(ex.id, set.id, effortSel === e.value ? null : e.value)}
+              style={{ minHeight: 44 }}
+            />
           ))}
         </Row>
       </Stack>
       <Row gap={space.sm}>
-        <NumberField containerStyle={{ flex: 1 }} label="RPE" value={set.rpe} decimals={1} onChangeValue={(v) => w.updateSet(exId, set.id, { rpe: v == null ? null : Math.max(1, Math.min(10, v)) })} />
-        <NumberField containerStyle={{ flex: 1 }} label="RIR" value={set.rir} decimals={1} onChangeValue={(v) => w.updateSet(exId, set.id, { rir: v == null ? null : Math.max(0, Math.min(10, v)) })} />
+        <NumberField containerStyle={{ flex: 1 }} label="RPE" value={set.rpe} decimals={1} onChangeValue={(v) => w.updateSet(ex.id, set.id, { rpe: v == null ? null : Math.max(1, Math.min(10, v)) })} />
+        <NumberField containerStyle={{ flex: 1 }} label="RIR" value={set.rir} decimals={1} onChangeValue={(v) => w.updateSet(ex.id, set.id, { rir: v == null ? null : Math.max(0, Math.min(10, v)) })} />
       </Row>
-      <Segmented options={[{ value: 'both', label: 'Both sides' }, { value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }]} value={set.side} onChange={(v) => w.updateSet(exId, set.id, { side: v })} size="sm" />
+      {!ex.splitSides && (
+        <Segmented
+          options={[
+            { value: 'both', label: 'Both sides' },
+            { value: 'left', label: 'Left only' },
+            { value: 'right', label: 'Right only' },
+          ]}
+          value={set.side}
+          onChange={(v) => w.updateSet(ex.id, set.id, { side: v })}
+          size="sm"
+        />
+      )}
       <Row gap={space.sm}>
-        <TextField containerStyle={{ flex: 1 }} label="Tempo" placeholder="3-1-1-0" value={set.tempo ?? ''} onChangeText={(v) => w.updateSet(exId, set.id, { tempo: v || null })} />
-        <TextField containerStyle={{ flex: 1 }} label="Range of motion" placeholder="full / partial" value={set.rom ?? ''} onChangeText={(v) => w.updateSet(exId, set.id, { rom: v || null })} />
+        <TextField containerStyle={{ flex: 1 }} label="Tempo" placeholder="3-1-1-0" value={set.tempo ?? ''} onChangeText={(v) => w.updateSet(ex.id, set.id, { tempo: v || null })} />
+        <TextField containerStyle={{ flex: 1 }} label="Range of motion" placeholder="full / partial" value={set.rom ?? ''} onChangeText={(v) => w.updateSet(ex.id, set.id, { rom: v || null })} />
       </Row>
-      <TextField label="Set note" value={set.notes ?? ''} onChangeText={(v) => w.updateSet(exId, set.id, { notes: v || null })} placeholder="e.g. slight pain at bottom" />
+      <TextField label="Set note" value={set.notes ?? ''} onChangeText={(v) => w.updateSet(ex.id, set.id, { notes: v || null })} placeholder="e.g. slight pain at bottom" />
       <Row gap={space.sm}>
-        <Button title="Duplicate" icon="copy-outline" variant="secondary" onPress={() => (w.duplicateSet(exId, set.id), close())} style={{ flex: 1 }} />
+        <Button title="Duplicate" icon="copy-outline" variant="secondary" onPress={() => (w.duplicateSet(ex.id, set.id), close())} style={{ flex: 1 }} />
         <Button
           title="Delete set"
           icon="trash-outline"
           variant="danger"
           onPress={() => {
-            w.removeSet(exId, set.id);
+            w.removeSet(ex.id, set.id);
             close();
             toast('Set deleted', { label: 'Undo', onPress: () => useWorkout.getState().undo() });
           }}

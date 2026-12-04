@@ -801,6 +801,22 @@ export const MIGRATIONS: Migration[] = [
     up: (db) => db.exec(V1),
   },
   {
+    // Workout workstream. Unilateral exercises can record each side separately. `reps` and
+    // `weight_kg` keep holding the summary (weaker side) so history, analytics and PRs are unchanged.
+    version: 3,
+    name: 'sets: left/right reps and weights',
+    up: (db) => {
+      const have = new Set(db.all<{ name: string }>('PRAGMA table_info(sets)').map((c) => c.name));
+      for (const [name, type] of [
+        ['left_reps', 'INTEGER'],
+        ['right_reps', 'INTEGER'],
+        ['left_weight_kg', 'REAL'],
+        ['right_weight_kg', 'REAL'],
+      ])
+        if (!have.has(name)) db.exec(`ALTER TABLE sets ADD COLUMN ${name} ${type}`);
+    },
+  },
+  {
     // Analytics: indexes only (additive). Bodyweight-at-session lookups walk weigh-ins by
     // (kind, date, measured_at) without sorting; previous-session-of-template lookups use
     // (template_id, started_at).

@@ -27,8 +27,11 @@ function writePr(sessionId: string, exerciseId: string, loadType: LoadType, achi
   return id;
 }
 
-/** Comparable history bucket: same load type, and same gym for machine stacks. */
-const bucketKey = (loadType: LoadType, gymId: string | null) => (loadType === 'stack' ? `stack|${gymId ?? ''}` : loadType);
+/**
+ * Comparable history bucket: same load type; pin-stack weights are only comparable on the same
+ * machine (when one was recorded), otherwise within the same gym.
+ */
+const bucketKey = (loadType: LoadType, gymId: string | null, equipmentId: string | null) => (loadType === 'stack' ? (equipmentId ? `stack|m|${equipmentId}` : `stack|g|${gymId ?? ''}`) : loadType);
 
 export const contextToPrSet = (r: ContextSetRow): PrSet => ({
   id: r.set_id,
@@ -62,15 +65,19 @@ export function computeSessionPrs(sessionId: string): SessionPrHit[] {
     const exClause = { sql: 'l.exercise_id = ? AND l.load_type = ?', params: [exerciseId, loadType] as Param[] };
     const cur = contextSets({ sessionWhere: { sql: 's.id = ?', params: [sessionId] }, setWhere: exClause, columns: 'records' });
     if (!cur.length) continue;
-    // Stack weights aren't comparable across gyms (different machines).
-    const gym = loadType === 'stack' ? (session.gym_id ? { sql: ' AND s.gym_id = ?', params: [session.gym_id] } : { sql: ' AND s.gym_id IS NULL', params: [] }) : { sql: '', params: [] };
+    // Stack weights aren't comparable across machines: compare on the same machine when one is
+    // recorded, otherwise within the same gym (sets without a machine).
+    const machine = loadType === 'stack' ? (cur.find((r) => r.equipment_id)?.equipment_id ?? null) : null;
+    const gym = loadType !== 'stack' || machine ? { sql: '', params: [] } : session.gym_id ? { sql: ' AND s.gym_id = ?', params: [session.gym_id] } : { sql: ' AND s.gym_id IS NULL', params: [] };
+    const priorSetWhere =
+      loadType !== 'stack' ? exClause : machine ? { sql: `${exClause.sql} AND l.equipment_id = ?`, params: [...exClause.params, machine] } : { sql: `${exClause.sql} AND l.equipment_id IS NULL`, params: exClause.params };
     const prior = contextSets({
       sessionWhere: {
         // IN (…) is evaluated once; a correlated EXISTS here made SQLite scan the exercise's logs per session.
         sql: `s.started_at < ? AND s.id IN (SELECT l2.session_id FROM exercise_logs l2 WHERE l2.exercise_id = ? AND l2.${ALIVE})${gym.sql}`,
         params: [session.started_at, exerciseId, ...gym.params],
       },
-      setWhere: exClause,
+      setWhere: priorSetWhere,
       columns: 'records',
     });
     const found = detectPrs(cur.map(contextToPrSet), prior.map(contextToPrSet), metric, loadType);
@@ -124,8 +131,8 @@ export function recomputeExercisePrs(exerciseIds?: string[]): void {
     for (const s of sessions) {
       const log = firstLog.get(s.id);
       if (log) {
-        const key = bucketKey(log.load_type, s.gym);
         const cur = s.sets.filter((r) => r.load_type === log.load_type);
+        const key = bucketKey(log.load_type, s.gym, log.load_type === 'stack' ? (cur.find((r) => r.equipment_id)?.equipment_id ?? null) : null);
         const prior = priorSets.get(key) ?? [];
         const found = cur.length ? detectPrs(cur.map(contextToPrSet), prior, log.metric, log.load_type) : [];
         const vol = cur.reduce((a, r) => a + r.vol, 0);
@@ -136,10 +143,10 @@ export function recomputeExercisePrs(exerciseIds?: string[]): void {
         }
         for (const h of found) keep.add(writePr(s.id, exerciseId, log.load_type, s.at, h, t));
       }
-      // Every set joins the history of its own load type (and gym, for stacks).
+      // Every set joins the history of its own load type (and machine or gym, for stacks).
       const volByKey = new Map<string, number>();
       for (const r of s.sets) {
-        const key = bucketKey(r.load_type, s.gym);
+        const key = bucketKey(r.load_type, s.gym, r.equipment_id);
         let list = priorSets.get(key);
         if (!list) priorSets.set(key, (list = []));
         list.push(contextToPrSet(r));
