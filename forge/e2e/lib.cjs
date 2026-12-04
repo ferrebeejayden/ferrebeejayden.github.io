@@ -91,11 +91,11 @@ function serve(dist, { port, base = '/', viewportFitCover = true } = {}) {
   });
 }
 
-async function newContext(browser, vpKey, { colorScheme = 'dark', reducedMotion = 'no-preference' } = {}) {
+async function newContext(browser, vpKey, { colorScheme = 'dark', reducedMotion = 'no-preference', dpr } = {}) {
   const vp = VIEWPORTS[vpKey];
   const ctx = await browser.newContext({
     viewport: { width: vp.width, height: vp.height },
-    deviceScaleFactor: vp.dpr,
+    deviceScaleFactor: dpr ?? vp.dpr,
     isMobile: vp.mobile,
     hasTouch: vp.mobile,
     userAgent: vp.ua,
@@ -144,6 +144,7 @@ async function go(page, server, route) {
  * user restoring a backup would. Returns the backup's `meta` (ids of seeded rows).
  */
 async function seed(page, server, opts = {}) {
+  // opts.empty: a fresh profile (onboarded, nothing logged) for empty states.
   const backup = makeBackup(opts);
   await go(page, server, 'settings/data');
   const chooser = page.waitForEvent('filechooser', { timeout: 15000 });
@@ -159,12 +160,28 @@ async function seed(page, server, opts = {}) {
 
 /**
  * In-page audit. Returns horizontal overflow, interactive elements smaller than 44×44 CSS px,
- * text below WCAG AA contrast, and visible text clipped with an ellipsis.
+ * text below WCAG AA contrast, visible text clipped with an ellipsis, controls inside the
+ * safe-area bands (`safeTop` / `safeBottom` px), inputs that zoom on iOS or lack a numeric
+ * keyboard, and toasts covering controls. `contrastOnly` skips everything but contrast and
+ * truncation (for screens further down a scroll view).
  */
-function measureInPage() {
+function measureInPage(opts) {
+  const { safeTop = 0, safeBottom = 0, contrastOnly = false } = opts || {};
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const out = { innerWidth: vw, scrollWidth: document.documentElement.scrollWidth, docOverflow: document.documentElement.scrollWidth > vw, offscreen: [], small: [], contrast: [], truncated: [], ariaState: [] };
+  const out = {
+    innerWidth: vw,
+    scrollWidth: document.documentElement.scrollWidth,
+    docOverflow: document.documentElement.scrollWidth > vw,
+    offscreen: [],
+    small: [],
+    contrast: [],
+    truncated: [],
+    ariaState: [],
+    unsafe: [],
+    inputs: [],
+    toastOverlap: [],
+  };
   const label = (el) => (el.getAttribute('aria-label') || el.innerText || el.getAttribute('placeholder') || el.tagName).replace(/\s+/g, ' ').trim().slice(0, 60);
   const visible = (el) => {
     const r = el.getBoundingClientRect();
@@ -182,7 +199,7 @@ function measureInPage() {
     return false;
   };
   // Elements poking out of the right edge (clipped or causing sideways scroll).
-  for (const el of document.querySelectorAll('#root *, body > div *')) {
+  for (const el of contrastOnly ? [] : document.querySelectorAll('#root *, body > div *')) {
     if (el.children.length > 0 && !el.innerText) continue;
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.top > vh * 6) continue;
@@ -196,8 +213,44 @@ function measureInPage() {
   out.offscreen = out.offscreen.slice(0, 20);
   const sel = '[role=button],[role=tab],[role=link],[role=checkbox],[role=radio],[role=switch],[role=menuitem],a[href],button,input:not([type=hidden]),textarea,select';
   const seen = new Set();
-  for (const el of document.querySelectorAll(sel)) {
+  const inScrolled = (el) => {
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const st = getComputedStyle(p);
+      if ((st.overflowY === 'auto' || st.overflowY === 'scroll') && p.scrollHeight > p.clientHeight + 1) return p;
+    }
+    return null;
+  };
+  const toast = [...document.querySelectorAll('[role="alert"][aria-live="polite"]')].find(visible);
+  const toastRect = toast ? toast.getBoundingClientRect() : null;
+  for (const el of contrastOnly ? [] : document.querySelectorAll(sel)) {
     if (!visible(el)) continue;
+    const rr = el.getBoundingClientRect();
+    // Safe areas: nothing tappable under the status bar / notch (unless scrolled there), and no
+    // fixed control (outside a scroll view) in the home-indicator band.
+    if (rr.bottom > 0 && rr.top < vh && rr.width >= 8 && rr.height >= 8) {
+      const sc = inScrolled(el);
+      if (safeTop && rr.top < safeTop - 1 && !(sc && sc.scrollTop > 0)) out.unsafe.push({ text: label(el), edge: 'top', top: Math.round(rr.top), bottom: Math.round(rr.bottom) });
+      if (safeBottom && rr.bottom > vh - safeBottom + 1 && !sc) out.unsafe.push({ text: label(el), edge: 'bottom', top: Math.round(rr.top), bottom: Math.round(rr.bottom) });
+    }
+    // A toast on top of a control hides it (and steals the tap) for several seconds.
+    if (toastRect && !toast.contains(el)) {
+      const ix = Math.min(rr.right, toastRect.right) - Math.max(rr.left, toastRect.left);
+      const iy = Math.min(rr.bottom, toastRect.bottom) - Math.max(rr.top, toastRect.top);
+      if (ix > 8 && iy > 8) out.toastOverlap.push(`"${label(el)}" under toast "${toast.innerText.replace(/\s+/g, ' ').slice(0, 40)}"`);
+    }
+    // Keyboards: iOS zooms into inputs under 16 px; numbers need a numeric keypad.
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+      const fs = parseFloat(getComputedStyle(el).fontSize);
+      const name = label(el);
+      if (fs < 16 - 0.01) out.inputs.push(`"${name}" font ${fs}px (iOS zooms the page on focus)`);
+      const numeric =
+        /\b(weight|reps?|kg|lb|calories|kcal|protein|carbs|fat|fiber|sugar|sodium|grams?|amount|dose|serving size|size|ml|oz|steps|minutes|duration|distance|price|cost|budget|servings|body fat|height|waist|cm)\b/i.test(
+          name,
+        );
+      const mode = el.getAttribute('inputmode');
+      if (numeric && el.type !== 'number' && !(mode === 'decimal' || mode === 'numeric') && !/name|note|search|description|brand/i.test(name))
+        out.inputs.push(`"${name}" looks numeric but has inputmode=${mode || 'none'}`);
+    }
     if (el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
     let target = el;
     // RN-web Switch: the native checkbox is an invisible overlay; measure the switch itself.
@@ -283,9 +336,11 @@ function measureInPage() {
     }
   }
   out.contrast = [...combos.values()];
-  for (const el of document.querySelectorAll('#root div[dir="auto"], #root span')) {
+  for (const el of document.querySelectorAll('#root div[dir="auto"], #root span, [aria-modal="true"] div[dir="auto"], [aria-modal="true"] span')) {
     const st = getComputedStyle(el);
-    if (st.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1 && visible(el)) {
+    // One line: ellipsis + nowrap. Several lines (numberOfLines > 1): -webkit-line-clamp.
+    const clamp = st.webkitLineClamp && st.webkitLineClamp !== 'none' && el.scrollHeight > el.clientHeight + 1;
+    if (((st.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) || clamp) && visible(el)) {
       const r = el.getBoundingClientRect();
       if (r.bottom >= 0 && r.top <= vh) out.truncated.push(el.innerText.replace(/\s+/g, ' ').slice(0, 60));
     }
@@ -293,18 +348,24 @@ function measureInPage() {
   out.truncated = [...new Set(out.truncated)].slice(0, 15);
   // Selectable controls must expose their state, or screen readers can't tell what is on.
   const STATE = { tab: 'aria-selected', switch: 'aria-checked', radio: 'aria-checked', checkbox: 'aria-checked' };
-  for (const el of document.querySelectorAll(
-    '#root [role="tab"], #root [role="switch"], #root [role="radio"], #root [role="checkbox"], [role="dialog"] [role="tab"], [role="dialog"] [role="switch"], [role="dialog"] [role="radio"], [role="dialog"] [role="checkbox"]',
-  )) {
+  for (const el of contrastOnly
+    ? []
+    : document.querySelectorAll(
+        '#root [role="tab"], #root [role="switch"], #root [role="radio"], #root [role="checkbox"], [role="dialog"] [role="tab"], [role="dialog"] [role="switch"], [role="dialog"] [role="radio"], [role="dialog"] [role="checkbox"]',
+      )) {
     const role = el.getAttribute('role');
     if (!el.hasAttribute(STATE[role]) && visible(el)) out.ariaState.push(`${role} "${label(el)}" has no ${STATE[role]}`);
   }
   out.ariaState = [...new Set(out.ariaState)];
+  out.inputs = [...new Set(out.inputs)];
+  out.toastOverlap = [...new Set(out.toastOverlap)];
+  const u = new Map(out.unsafe.map((x) => [`${x.text}|${x.edge}`, x]));
+  out.unsafe = [...u.values()].slice(0, 20);
   return out;
 }
 
-async function measure(page) {
-  return page.evaluate(measureInPage);
+async function measure(page, opts) {
+  return page.evaluate(measureInPage, opts || {});
 }
 
 /** Height of the tallest scroll container (for a full-length screenshot). */

@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The hooks and services under test import react-native for Platform/AppState/Share only.
 vi.mock('react-native', () => ({
@@ -14,10 +16,12 @@ vi.mock('@/services/liveActivity', () => ({ updateRestActivity: () => {}, endRes
 
 import { addDays, startOfWeek, today, weekday } from '@/core/dates';
 import { EXERCISES, EXERCISE_LIBRARY_VERSION } from '@/data/exercises';
+import { decodeReferenceFoods } from '@/data/foods';
 import { db } from '@/db/driver';
 import { parseBackup, restoreBackup, type Backup } from '@/db/repos/backup';
 import { invalidateExerciseIndex, saveCustomExercise, seedExercises } from '@/db/repos/exercises';
 import { countHistory, historyTemplates, listHistory } from '@/db/repos/history';
+import { getFood, getPlan, getRecipe, setReferenceFoodSource } from '@/db/repos/nutrition';
 import { calendarRange, completeProgram, getProgram, listScheduled, pauseProgram, pausedIndex, programPosition, resumeProgram, saveProgram, startChoices, startProgram } from '@/db/repos/programs';
 import { getSession, listSessions } from '@/db/repos/sessions';
 import { deleteFolder, deleteTemplate, duplicateTemplate, getTemplate, listTemplates, saveFolder, saveTemplate, type TemplateExercise } from '@/db/repos/templates';
@@ -31,7 +35,11 @@ import { keyboardInset } from '@/ui/web';
 import { freshDb } from './helpers/db';
 
 const require = createRequire(import.meta.url);
-const { makeBackup, EX } = require('../e2e/seed.cjs') as { makeBackup: (o?: { weeks?: number; sessions?: number }) => Backup & { meta: Record<string, unknown> }; EX: Record<string, { id: string; name: string }> };
+const { makeBackup, EX, FOOD_IDS } = require('../e2e/seed.cjs') as {
+  makeBackup: (o?: { weeks?: number; sessions?: number; empty?: boolean }) => Backup & { meta: Record<string, unknown> };
+  EX: Record<string, { id: string; name: string }>;
+  FOOD_IDS: Record<string, string>;
+};
 
 beforeEach(async () => {
   await freshDb();
@@ -360,6 +368,12 @@ describe('programs', () => {
 // ───────────────────────── Demo data used by the UI audit ─────────────────────────
 
 describe('e2e demo seed', () => {
+  beforeAll(() => {
+    const raw = JSON.parse(readFileSync(fileURLToPath(new URL('../assets/data/foods.json', import.meta.url)), 'utf8')) as unknown;
+    const foods = decodeReferenceFoods(raw);
+    setReferenceFoodSource(() => foods);
+  });
+
   it('uses exercise ids that exist in the library', () => {
     const lib = new Set(EXERCISES.map((e) => e.id));
     for (const e of Object.values(EX)) expect(lib.has(e.id), e.id).toBe(true);
@@ -376,5 +390,23 @@ describe('e2e demo seed', () => {
     expect(s.logs.length).toBeGreaterThan(2);
     expect(s.logs.every((l) => l.sets.length > 0)).toBe(true);
     expect(getProgram(String(b.meta.programId))?.status).toBe('active');
+    // Recipes and the meal plan use bundled reference foods, so they have real nutrition.
+    for (const id of Object.values(b.meta.recipeIds as Record<string, string>)) expect(getRecipe(id)!.nutrition.perServing.kcal).toBeGreaterThan(150);
+    const plan = getPlan(String(b.meta.mealPlanId))!;
+    expect(plan.items.length).toBeGreaterThan(20);
+    expect(plan.items.every((i) => i.nutrients.kcal > 0)).toBe(true);
+  });
+
+  it('uses food ids that exist in the bundled reference foods', () => {
+    for (const id of Object.values(FOOD_IDS)) expect(getFood(id), id).not.toBeNull();
+  });
+
+  it('has an empty profile for checking empty states', () => {
+    const b = makeBackup({ empty: true });
+    const parsed = parseBackup(JSON.stringify(b));
+    expect('error' in parsed).toBe(false);
+    expect(restoreBackup(parsed as Backup).skipped).toBe(0);
+    expect(countHistory({})).toBe(0);
+    expect(Object.keys(b.tables).sort()).toEqual(['body_measurements', 'goals', 'nutrition_targets', 'preferences', 'profile']);
   });
 });
