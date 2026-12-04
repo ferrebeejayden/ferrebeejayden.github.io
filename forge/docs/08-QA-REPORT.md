@@ -9,7 +9,7 @@ the per-area findings files under [`docs/qa/`](qa/).
 with phone emulation** (Playwright profiles for iPhone SE/13/Pro Max, Pixel 7 and a 360 px
 Android). That means phone-sized viewports, touch, user agents and safe-area insets in a
 Chromium engine. It is **not** Safari, and **nothing was run on a physical iPhone or Android
-phone**. Section 13 lists what still needs a real device, with exact steps.
+phone**. Section 14 lists what still needs a real device, with exact steps.
 
 Nothing was deployed, purchased or switched on. GitHub Pages is not enabled yet (section 9).
 
@@ -30,7 +30,69 @@ Contents:
 14. [Physical-device checklist](#14-physical-device-checklist)
 15. [Recommended next phase](#15-recommended-next-phase)
 
-<!-- SECTION:SUMMARY -->
+## 1. Summary
+
+**Where things stand.** Forge builds as an installable web app (PWA) that runs offline and costs
+**$0 a month** on GitHub Pages. It isn't online yet. Publishing takes three steps by you
+(section 9), and nothing has been deployed or bought.
+
+**What Phase 7 did.**
+- **Audit.** Each area was audited independently against your brief rather than the existing
+  checklist.
+  - **328 issues** were found. **304 are fixed**, 11 turned out to be correct already, 7 are
+    partly fixed and 6 are open (section 2).
+  - Every high-severity issue is fixed.
+- **No lost workouts.** In testing, a workout survived every way of losing it:
+  - reload;
+  - closing the tab;
+  - a renderer crash;
+  - the browser being killed 15 ms after a keystroke;
+  - a full restart while offline.
+
+  The draft and rest timer are mirrored to IndexedDB on every change, alongside the saved
+  database and a synchronous journal.
+- **Installable and offline.**
+  - A service worker precaches the app and only intercepts `/forge/`, so the rest of
+    your site is untouched.
+  - Updates download quietly and wait for **Restart**; Restart warns you first if a workout
+    is running.
+  - A second tab waits instead of overwriting the first.
+- **Security.**
+  - A strict Content Security Policy is in place, and no secret keys are in browser code.
+  - Health, nutrition, weight and photos stay private and local by default.
+  - The optional Friends backend was tested against real PostgreSQL row-level security:
+    219 checks, including "one user cannot read another's private data".
+  - The paid assistant stays off by default.
+  - Allergy checks never trust a food's name alone.
+- **Measured performance.** Repeat start matches the pre-Phase 7 speed with a week of data and
+  is 0.2 s behind with 3 years. Cold start is about 0.5 s slower. Search, Progress and Weight
+  are 1.4–3.3× faster than before Phase 7 (section 6).
+- **Testing.**
+  - 1,167 unit and integration tests and 219 database security tests.
+  - Browser suites in phone emulation:
+    - 63 PWA checks;
+    - your 14 journeys (28 runs on iPhone and Android profiles);
+    - 9 key flows;
+    - 28 Friends checks.
+  - 142 screenshots.
+
+**What wasn't possible here.**
+- Nothing ran on a real iPhone or Android phone, or in Safari's engine. Section 14 is the
+  checklist for doing that.
+- On iPhone, a web app can't sound the rest alert while it's in the background or the phone
+  is locked. The timer stays correct and shows overtime when you return.
+- Apple Health and Health Connect need a native build.
+
+All remaining limitations are in section 8.
+
+**What you need to do to use it** (all free):
+1. Merge the branch.
+2. Set Pages to GitHub Actions.
+3. Run the deploy workflow.
+4. Install it from Safari (sections 9–10).
+
+Friends features also need a free Supabase project (section 11). Using Forge on your own
+needs no account.
 
 ## 2. Issues found and fixed
 
@@ -38,7 +100,35 @@ Each area was audited independently against the owner's Phase 7 brief rather tha
 checklist. Every issue is listed, with its severity, fix and status, in its area's findings
 file:
 
-<!-- SECTION:ISSUE-TABLE -->
+| Area | Findings file | Found | Fixed | Already correct (verified) | Partly fixed | Open |
+|---|---|---|---|---|---|---|
+| Workout logging and rest timer | [findings-workout.md](qa/findings-workout.md) | 33 | 32 | 0 | 0 | 1 |
+| Exercise library and search | [findings-exercises.md](qa/findings-exercises.md) | 22 | 19 | 2 | 0 | 1 |
+| Analytics and coach | [findings-analytics.md](qa/findings-analytics.md) | 32 | 30 | 1 | 1 | 0 |
+| Nutrition | [findings-nutrition.md](qa/findings-nutrition.md) | 27 | 25 | 1 | 0 | 1 |
+| Health, body and recovery | [findings-health.md](qa/findings-health.md) | 30 | 30 | 0 | 0 | 0 |
+| App-wide screens | [findings-app-wide.md](qa/findings-app-wide.md) | 40 | 36 | 3 | 1 | 0 |
+| PWA, hosting and web storage | [findings-pwa.md](qa/findings-pwa.md) | 20 | 18 | 0 | 2 | 0 |
+| Friends, database security, security audit | [findings-social-security.md](qa/findings-social-security.md) | 45 | 36 | 4 | 3 | 2 |
+| End-to-end journeys | [journeys-results.json](qa/journeys-results.json) | 9 | 8 | 0 | 0 | 1 |
+| Mobile UI review | [ui-review.md](qa/ui-review.md) | 43 | 43 | 0 | 0 | 0 |
+| Performance | [performance.md](qa/performance.md) | 13 | 13 | 0 | 0 | 0 |
+| Found while integrating (table below) | this report | 14 | 14 | 0 | 0 | 0 |
+| **Total** | | **328** | **304** | **11** | **7** | **6** |
+
+High-severity findings included:
+- changes lost on reload or tab close;
+- a workout change lost when the browser was killed right after a tap;
+- two tabs overwriting each other;
+- a failed migration saving a half-migrated database;
+- crafted backups switching on the assistant;
+- restore silently keeping new-device defaults;
+- text contrast below WCAG AA across the app;
+- adaptive calorie expenditure underestimated on the first check-in;
+- exercise search failing on everyday names;
+- the app not being installable or working offline.
+
+All of these are fixed. Partly fixed and open items are listed in section 8.
 
 Issues fixed while integrating the areas (not in any single findings file):
 
@@ -57,10 +147,36 @@ Issues fixed while integrating the areas (not in any single findings file):
 | Percentage progression for weighted dips and similar exercises got no suggestion. | The builder passes the latest bodyweight, and the machine base weight or bar, the same as analytics. |
 | The `food-search` function accepted calls from any website. | It uses the same `ALLOWED_ORIGINS` allowlist as the other functions. |
 | A timing test failed only when the shared machine was overloaded. | It takes the best of 3 runs per query. |
+| Renaming a template changed how past workouts were labelled: the "Compared with last time" card showed the template's current name. | It shows the name the workout was logged under. Regression test added; `e2e/flows.cjs` now passes its template-edit check. |
 
 ## 3. Unit and database tests
 
-<!-- SECTION:UNIT -->
+Run on the final branch (Linux container, Node 22):
+
+| Suite | Command | Result |
+|---|---|---|
+| Type check (app, typed routes, edge functions) | `npm run typecheck` | passes |
+| Unit and integration tests (Vitest, real sql.js database) | `npx vitest run` | **1,167 passed**, 3 skipped, in 68 files. The 3 skipped files are opt-in generators and benchmarks: `e2eSeed.gen`, `perfBench.gen` and the large-database benchmark. |
+| Database security (real PostgreSQL 16, Supabase-style roles and RLS) | `npm run test:db` | **219 passed**, 0 failed |
+| Lint | `npx expo lint` | not run: the project has no ESLint config, and Expo's installer for one is blocked in this sandbox |
+
+Phase 6 ended with 399 unit tests; Phase 7 added 768.
+
+They cover:
+- crash-safe web storage: journal, chunked store, writer lock, safe migrations and the workout mirror;
+- migration order;
+- volume, per-side and PR maths;
+- progression load context;
+- search ranking;
+- nutrition maths and diet checks;
+- health dedupe and readiness gating;
+- restore and sync hardening;
+- Friends privacy;
+- the edge functions, including origin checks;
+- the service worker's precache;
+- performance caches and paging;
+- toast placement;
+- contrast tokens.
 
 ## 4. End-to-end tests
 
@@ -68,11 +184,113 @@ Issues fixed while integrating the areas (not in any single findings file):
 
 ## 5. Mobile UI review and screenshots
 
-<!-- SECTION:UI -->
+Full review: [qa/ui-review.md](qa/ui-review.md). Raw counts:
+[qa/ui-audit-results.json](qa/ui-audit-results.json). Tool: `e2e/ui-audit.cjs`.
+
+**Method.**
+- 118 screens and sheets, at iPhone SE (375×667), iPhone 13 (390×844), iPhone Pro Max
+  (430×932), Pixel 7 (412×915) and a small Android (360×800), each in dark and light: 1,180
+  screen checks per build.
+- Demo data is restored through the app's own import screen. Empty states use a fresh profile.
+- Automatic checks: horizontal overflow, controls under 44×44 pt, WCAG AA text contrast
+  against the real background, ARIA state, clipped text, safe-area bands, input zoom, wrong
+  keyboards and console errors.
+- The screenshots were also reviewed by eye.
+
+| Check (hits across all screens, sizes and themes) | Before | After |
+|---|---|---|
+| Controls under 44 × 44 pt | 2,678 | **0** |
+| Text below WCAG AA contrast | 40 | **0** |
+| Clipped text | 652 | 77, all deliberate previews that open the full text |
+| A toast covering a fixed control (set controls, rest panel, tab bar, footer) | 57 | **0** |
+| Horizontal overflow, missing ARIA state, console errors | 0 | 0 |
+
+**Common actions, in taps:**
+- Start today's workout: 1.
+- Log a set at the suggested weight: 1.
+- Log effort: 1.
+- Undo: 1.
+- Log a recent food: 2.
+- Open the scanner: 1.
+- Log water: 1.
+
+**Screenshots of all major screens** (Chromium emulation, iPhone 13 size, 2× pixel density),
+indexed in [screenshots/README.md](screenshots/README.md):
+- `docs/screenshots/dark/` and `docs/screenshots/light/`: 62 screens each, covering:
+  - workout, rest timer, picker and summary;
+  - templates, programs, history and the exercise library;
+  - Progress, coach and reports;
+  - nutrition day, search, food, barcode, recipes, meal plan, grocery, insights and check-in;
+  - every Health and body screen;
+  - Friends, assistant, gyms, Profile and settings, Install & offline and onboarding;
+  - eight empty states.
+- `docs/screenshots/android/`: 18 images of the tightest layouts at 360×800.
+- `docs/qa/journeys/`: 28 screenshots, one per journey per device, from the end-to-end run.
 
 ## 6. Performance
 
-<!-- SECTION:PERF -->
+Full method and every run: [qa/performance.md](qa/performance.md) and
+[qa/perf-results.json](qa/perf-results.json). Re-run with `node e2e/perf.cjs`.
+
+**Method.**
+- Three builds measured side by side, with runs interleaved:
+  - **before** = `7c70043`, the last commit before Phase 7;
+  - **branch point** = after the first-round workstreams;
+  - **after** = final.
+- Data: **3 years of simulated history** (622 workouts, 9,019 sets, 3,950 food entries, 979
+  weigh-ins, plus sleep, water and steps). A 1-week data set is the small case.
+- Pixel 7 Chromium emulation with **4× CPU throttling**. Median of at least 5 runs per cell.
+- Database timings were taken in Node with sql.js.
+- **These are not physical-phone timings.** They support comparisons between builds, not
+  absolute promises.
+
+| Measurement (3 years of data unless noted) | Before | Branch point | After |
+|---|---|---|---|
+| Cold start → Home visible | 2,316 ms | 3,359 ms | 2,780 ms |
+| Repeat start → Home visible | 1,888 ms | 3,477 ms | 2,072 ms |
+| Repeat start → Home visible, 1 week of data | 1,417 ms | 2,502 ms | 1,458 ms |
+| First paint, repeat start | 620 ms | 1,268 ms | 624 ms |
+| Tap Training right after start → visible | 378 ms | 379 ms | 207 ms |
+| First visit to the Nutrition tab | 369 ms | 381 ms | 183 ms |
+| Exercise search, per keystroke ("bench") | 68 ms | 150 ms | 50 ms |
+| Main-thread long tasks while typing a search | 564 ms | 310 ms | 0 ms |
+| Progress open | 910 ms | 1,156 ms | 488 ms |
+| Weight screen open | 713 ms | 1,219 ms | 214 ms |
+| History page at offset 520 (database) | 13.4 ms | 1.3 ms | 1.1 ms |
+| Rebuild all PRs (database) | 17,424 ms | 568 ms | 590 ms |
+| JavaScript run before Home | 5,084 KB | 5,941 KB | 4,441 KB |
+| JavaScript transferred on a cold start (gzip) | 1,501 KB | 1,688 KB | 1,400 KB |
+| JS heap after start / after a tour of the screens | 12.0 / 19.8 MB | 13.1 / 23.9 MB | 16.3 / 25.6 MB |
+| Storage used (`storage.estimate()`) | 4.5 MB | 13.3 MB | 24.9 MB |
+
+**Reading the table**
+- The Phase 7 features (offline service worker, crash-safe storage, coach, wider analytics)
+  had made the app noticeably slower to start (branch point). The optimisations recovered
+  most of it:
+  - repeat starts are back to the original speed;
+  - taps, tab switches, search, Progress and Weight are faster than the original;
+  - a cold start with 3 years of data is still about 0.5 s slower than before Phase 7.
+- Memory and storage are higher.
+  - The service worker keeps an offline copy of the app (7.6 MB).
+  - Chromium keeps compiled code for it; that change alone made repeat starts 0.5 s faster
+    for +5 MB of heap and +12.7 MB of quota.
+  - All of this is far below browser limits.
+
+**What changed:**
+- Gesture/animation libraries and zod moved out of the start-up bundle.
+- The exercise library is built on first use.
+- Saves are skipped when nothing changed.
+- An exclusive sql.js lock.
+- Coach and weigh-in caches.
+- Main screens preloaded when idle.
+- Weight history paged 30 rows at a time.
+- Memoised exercise rows.
+- The service worker serves the verified response itself.
+
+Behaviour is unchanged, and each change has tests.
+
+**Not measured:** physical phones, Safari/WebKit, native builds, frame rate during real touch
+scrolling, and memory over hours of use.
 
 ## 7. Security audit
 
@@ -126,7 +344,68 @@ on real PostgreSQL 16 (`npm run test:db`). Summary:
 
 ## 8. Remaining known limitations
 
-<!-- SECTION:LIMITATIONS -->
+Everything below is also in the findings file named in brackets.
+
+**Not verified on real hardware**
+- No physical iPhone or Android phone, and no Safari/WebKit engine, was used. Section 14 is the
+  checklist for doing that.
+
+**Web platform limits (iPhone and Android web app)**
+- **Rest alerts in the background.** On iPhone, nothing runs while Forge is in the background
+  or the phone is locked. The rest timer keeps the right time and shows overtime on return,
+  but no alert sounds. On Android, the alert normally fires while Chrome keeps the page alive,
+  but not if the system freezes it. Background alerts would need Web Push from a server
+  (section 15). [workout]
+- **Native-only features.** Apple Health and Health Connect sync, Live Activities and widgets
+  need a native build. On the web, health data is entered by hand or imported from CSV.
+  [health, pwa]
+- **Data lives in the browser.**
+  - On iPhone, the Home Screen app and Safari keep separate data.
+  - Deleting the icon deletes that phone's data.
+  - Safari may clear a site that isn't installed after 7 days without a visit.
+  - Export a backup regularly, or turn on Backup & sync. [pwa]
+- **One tab at a time.** A second tab shows "Forge is open in another tab". [pwa]
+- **A small loss window remains for non-workout changes.**
+  - The in-progress workout survived a browser kill 15 ms after the last keystroke.
+  - Other changes, such as a food entry, rely on the save plus a synchronous journal. A
+    process kill with no hide event within about 150 ms of the change can lose that one
+    change. [pwa, journeys]
+- **Very large databases.** At 6 years of heavy use (33 MB), each save blocks the main
+  thread for about 190 ms at 4× CPU throttling. Moving saves to a worker would remove it.
+  [pwa #18]
+- **Start-up.** In emulation with 3 years of data, a cold start is about 0.5 s slower than
+  before Phase 7 and a repeat start about 0.2 s slower. With a week of data, a repeat start
+  matches. [performance]
+- **Phone keyboards.** iPhone number pads have no Return key, so moving between weight, reps
+  and RIR uses the keyboard toolbar. Whether fields and sheets lift above the real keyboard
+  needs a device check. [app-wide #9]
+- **Installing.** Accepting Chrome's install prompt, the iOS launch images and the status bar
+  look need a phone. [pwa #20]
+
+**Friends and backend**
+- Friends, sync, online USDA search on the web and the assistant need the optional free
+  Supabase project.
+- Friend sign-in needs custom SMTP.
+- A free project pauses after about a week without activity. Restore it in one click;
+  phones keep working offline.
+- Invite links open the web app. Opening the native app would need a store build.
+  [social #15]
+- Templates can only be shared through Friends; without the backend, a workout can be shared
+  as text. [journeys]
+
+**Accepted security risks:** the web sign-in token in `localStorage`, no anti-framing header
+on GitHub Pages, open sign-ups until the owner closes them, and last-writer-wins sync per row
+(section 7). [social S10, S15, S17, S18]
+
+**Small gaps**
+- "Day fully logged" flags are per device and don't sync. [nutrition #25]
+- There is no date-picker component; dates are typed. [analytics #23]
+- Choosing training days in onboarding doesn't create planned calendar entries, so finished
+  workouts show as "Workout" instead of a planned day. [journeys]
+- History and charts don't yet combine a hidden duplicate exercise with its main entry.
+  There is no duplicate-merge feature yet. [exercises #22]
+- The grocery list shows an estimated cost with no currency symbol. [ui-review]
+- Lint wasn't run (no ESLint config); type-checking and tests cover the code. [workout #33]
 
 ## 9. Free hosting: exact requirements
 
@@ -263,8 +542,83 @@ uses GitHub's built-in Pages permissions.
 Users who want online food search without the server can enter their own free USDA key in
 **Nutrition → Settings**. It's stored on their device only.
 
-<!-- SECTION:DEVICE -->
+## 14. Physical-device checklist
+
+Emulation can't prove these. Use an iPhone on iOS 16.4 or later (Safari) and an Android phone
+with current Chrome. Each step lists what should happen.
+
+**iPhone (Safari)**
+1. **Install.** Open the site in Safari, then Profile → Install & offline. It should say
+   "Running in your browser". Install as in section 10. The icon is named Forge.
+2. **First open.** From the icon, there should be no Safari bars. The header clears the
+   notch or Dynamic Island, and the tab bar clears the home indicator. Install & offline
+   says "Installed app" and "Works offline".
+3. **Move data into the installed app** (it starts empty). In Safari: Export & import → Full
+   backup (JSON). In the installed app: Welcome → **Restore from a backup**. Workouts, foods,
+   weights and settings should all appear.
+4. **Workout survives a swipe-away.** Start a workout and tick 2 sets. Type into the next
+   set without ticking it, and let the rest timer run. Within a second, swipe Forge away in
+   the app switcher, then reopen it. Everything should be back. Repeat:
+   - with the phone locked for 5 minutes mid-rest;
+   - after restarting the phone.
+5. **Rest timer while locked.** Expect no alert while locked. On unlock, the timer shows the
+   correct overtime.
+6. **Offline.** Turn on Airplane Mode, swipe Forge away and open it. Home and history work,
+   and a set logged offline is still there after reopening.
+7. **Keyboard.** Type weights and reps:
+   - the number pad appears;
+   - the field being typed in stays above the keyboard;
+   - sheets (food amount, weight) are not hidden behind it.
+8. **Sharing.** Export a backup to Files and restore it. Workout summary → Share opens the
+   share sheet; cancelling copies nothing.
+9. **Camera.** Use the barcode scanner (Nutrition → Scan), then add a progress photo.
+10. **Accessibility.** With VoiceOver, check the set rows, the rest panel and the tab bar.
+11. **Updates.** After a new version is published, the "Update ready · Restart" pill appears.
+    Restart keeps a running workout.
+
+**Android (Chrome)**
+1. **Install.** Use Chrome's banner, Install & offline → **Install app**, or ⋮ → Add to
+   Home screen → Install. Accept the prompt.
+2. **Launch.** From the launcher, Forge opens in its own window with a splash screen. Data
+   entered in the Chrome tab is present.
+3. **Workout survives being killed.** Mid-workout, swipe Forge away from Recents within a
+   second of typing. Repeat with Settings → Apps → Chrome → Force stop, and with Developer
+   options → "Don't keep activities". Everything is restored each time.
+4. **Rest alert in the background.** Lock the phone mid-rest. The notification or vibration
+   normally arrives; note whether it does.
+5. **Offline.** Turn on Airplane mode, swipe Forge away and relaunch.
+6. **Backup.** Export to Downloads. Clear site data or reinstall, then Welcome → Restore from
+   a backup.
+7. **Other checks.** Keyboard Next between weight, reps and RIR. Barcode camera. TalkBack on
+   set rows. The gesture bar doesn't overlap the tab bar.
+
+Record anything that fails in `docs/qa/` with the phone model, OS version and browser.
 
 ## 15. Recommended next phase
 
-<!-- SECTION:NEXT -->
+Recommended next phase, in this order:
+
+1. **Go live for yourself first.** Merge, switch Pages to GitHub Actions, run the workflow
+   (section 9), and install on your iPhone (section 10). Use it for a week of real training
+   and eating.
+2. **Physical-device pass.** Work through section 14 on your iPhone and one friend's Android
+   phone. Fix what it finds. This is the biggest remaining unknown.
+3. **Backend for friends (optional, $0).** Create the Supabase project, set up custom SMTP
+   and deploy the functions ([10-FRIENDS-AND-BACKEND.md](10-FRIENDS-AND-BACKEND.md)). Invite
+   2–3 friends (section 11), then close sign-ups.
+4. **Background rest alerts (optional, $0).** Add Web Push: a Supabase Edge Function sends
+   the "rest over" push, with keys you generate yourself. It's supported for Home Screen web
+   apps on iOS 16.4+ and on Android. This is the main thing the web app can't do today.
+5. **Smaller items from section 8:**
+   - planned calendar entries from onboarding's training days;
+   - syncing the "day fully logged" flags;
+   - a date picker;
+   - worker-based saves for very large databases;
+   - a checked-in ESLint config.
+6. **Native builds, only if needed.** If HealthKit/Health Connect, widgets or reliable
+   background alerts become important:
+   - Android can be built with EAS's free tier and installed directly, for $0.
+   - iPhone distribution needs the paid Apple Developer Program. Don't start it without
+     deciding to pay.
+
+   Nothing in the web setup blocks native builds later.

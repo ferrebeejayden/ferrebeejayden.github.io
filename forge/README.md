@@ -20,15 +20,22 @@ npm test            # unit tests (Vitest, sql.js in-memory database)
 npm run web         # quickest way to look around, in a browser
 ```
 
-On a phone, without an app store: use the web app at
+On a phone, without an app store: once it is published (not yet; see
+[docs/09-DEPLOYMENT.md](docs/09-DEPLOYMENT.md)), use the web app at
 **https://ferrebeejayden.github.io/forge/** and add it to the Home Screen. It installs, works
 offline and updates itself (with your permission). Build, deployment, install steps and
-limitations: [docs/09-DEPLOYMENT.md](docs/09-DEPLOYMENT.md).
+limitations: [docs/09-DEPLOYMENT.md](docs/09-DEPLOYMENT.md). Phase 7 test results, costs and
+the friends guide: [docs/08-QA-REPORT.md](docs/08-QA-REPORT.md).
 
 ```bash
 npm run build:pwa   # production web build with base /forge → dist/ (service worker, manifest, icons)
 npm run e2e:pwa     # Playwright check: install, offline, updates, deep links, data durability
+npm run test:db     # Postgres 16 row-level security checks for the optional backend
+node e2e/journeys.cjs --out /tmp/journeys   # the 14 owner journeys on iPhone and Pixel profiles
+node e2e/perf.cjs report                    # re-measure performance (see docs/qa/performance.md)
 ```
+
+All browser checks run in Chromium phone emulation, not on physical phones.
 
 Native development build:
 
@@ -67,7 +74,7 @@ src/services/    Platform services: notifications, health stores, files, AI clie
 src/state/       Zustand stores (active workout, assistant)
 src/ui/          Design system: tokens, theme, primitives, inputs, charts
 src/data/        Bundled exercise library and reference foods
-supabase/        Migrations and the ai-proxy edge function (Deno)
+supabase/        Migrations and the edge functions: ai-proxy, food-search, delete-account (Deno)
 tests/           Unit and integration tests
 ```
 
@@ -80,7 +87,12 @@ tests/           Unit and integration tests
 5. [Design system](docs/05-DESIGN-SYSTEM.md)
 6. [Roadmap and release tasks](docs/06-ROADMAP.md)
 7. [Integrations: keys, accounts, entitlements and devices](docs/07-INTEGRATIONS.md)
+8. [Phase 7 QA report: issues, tests, performance, security, hosting, costs](docs/08-QA-REPORT.md)
 9. [Deployment: the installable web app on GitHub Pages](docs/09-DEPLOYMENT.md)
+10. [Friends and the optional free backend](docs/10-FRIENDS-AND-BACKEND.md)
+
+QA detail: per-area findings, journeys, UI review and performance in [docs/qa/](docs/qa/);
+screenshots of every major screen in [docs/screenshots/](docs/screenshots/README.md).
 
 Feature-by-feature status: [CHECKLIST.md](CHECKLIST.md).
 

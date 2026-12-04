@@ -485,9 +485,9 @@ async function home(page) {
 async function toast(page, re, timeout = 15_000) {
   return text(page, re, timeout);
 }
-/** "Rest 01:23. Pause timer" → seconds left (null when no timer is showing). */
+/** "Rest 01:23. After Bench Press. Pause timer" → seconds left (null when no timer is showing). */
 async function restLeft(page) {
-  const loc = page.getByRole('button', { name: /^Rest .*\d+:\d\d\. (Pause|Resume|Restart) timer$/ });
+  const loc = page.getByRole('button', { name: /^Rest .*?\d+:\d\d\. .*(Pause|Resume|Restart) timer$/ });
   if (!(await loc.count())) return null;
   const label = await loc.first().getAttribute('aria-label');
   const m = /(\d+):(\d\d)\./.exec(label || '');
@@ -802,7 +802,9 @@ J[4] = async (S, j) => {
   await home(page);
   await startTemplate(page, 'Push');
   const head = await text(page, /\d+\/\d+ sets/);
-  j.ok(/0\/12 sets/.test(head) && /Iron Works/.test(head), 'workout starts at the active gym with 12 planned sets', head);
+  // The header caption is timer and progress only; the gym is named on the details button.
+  const where = await page.getByRole('button', { name: /^Workout details, gym and notes/ }).getAttribute('aria-label');
+  j.ok(/0\/12 sets/.test(head) && where.endsWith(`Gym: ${GYM}`), 'workout starts at the active gym with 12 planned sets', `${head}; ${where}`);
   const bench = card(page, EX.bench);
   await setValues(bench, 'Set 1', ...W1.bench[0]);
   await btn(bench, 'Add warm-up sets').click();
@@ -945,7 +947,7 @@ J[6] = async (S, j) => {
   await text(page, 'Workout complete');
   const body = await page.evaluate(() => document.body.innerText);
   const vol = /Volume\s*\n\s*([\d,]+)/.exec(body);
-  const sets = /Working sets\s*\n\s*(\d+)/.exec(body);
+  const sets = /(?:^|\n)Sets\s*\n\s*(\d+)\s*\n\s*working/.exec(body);
   const dur = /Duration\s*\n\s*([\d:]+)/.exec(body);
   j.ok(vol && Number(vol[1].replace(/,/g, '')) === VOLUME_1, 'summary volume = Σ weight × reps of working sets (dumbbells counted ×2)', vol && `${vol[1]} lb, expected ${VOLUME_1.toLocaleString('en-US')}`);
   j.ok(sets && Number(sets[1]) === 12, 'summary counts 12 working sets (warm-ups excluded)', sets && sets[1]);

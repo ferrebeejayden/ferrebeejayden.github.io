@@ -203,12 +203,37 @@ Each item from the PRD ([docs/01-PRD.md](docs/01-PRD.md)) and its status on this
 | Delete all local data; delete the cloud copy | Done |
 | No selling or advertising use of health data | Done (no third-party analytics or ad SDKs) |
 
+## Phase 7: web app, reliability, security and QA
+
+Detail and evidence: [docs/08-QA-REPORT.md](docs/08-QA-REPORT.md). "Emulated" means Chromium
+with phone emulation (Playwright), not a physical phone or Safari.
+
+| Item | Status |
+|---|---|
+| Installable PWA at `/forge/` on GitHub Pages: manifest, icons, service worker limited to `/forge/`, offline start | Done (63/63 PWA checks, emulated) · not published yet (owner steps in docs/09) |
+| Updates download in the background and wait for Restart; Restart warns about a running workout | Done (tested) |
+| A workout is never lost on reload, tab close, crash or browser kill: draft and timer mirrored to IndexedDB, journal and incremental saves | Done (tested, including a SIGKILL 15 ms after typing; Linux browser, not a phone) |
+| Two tabs never overwrite each other (writer lock with hand-over) | Done (tested) |
+| Failed migrations never save a half-migrated database; updates never overwrite user data | Done (tested) |
+| Backup restore previews what will be replaced and brings back the backup's settings; crafted backups can't switch features on | Done (tested) |
+| Strict Content Security Policy; no private keys in browser code; edge functions limited to allowed origins | Done (tested) |
+| One user can't read another's private data (row-level security) | Done (219 Postgres 16 checks) · needs a live Supabase project to confirm |
+| Friends: profiles, invites, feed, kudos, shared templates, challenges; everything private by default | Done (emulated, stub backend) · needs deployment |
+| Online food search (USDA via an edge function, Open Food Facts); allergy checks never rely on a food's name | Done (tested) · USDA needs the optional backend |
+| Paid assistant optional and off by default | Done |
+| All 14 owner journeys (onboarding to PWA install) | Done (emulated on iPhone 13 and Pixel 7 profiles; see docs/08 §4) |
+| Screenshots of every major screen, light and dark | Done (142 in docs/screenshots) |
+| Mobile UI review: touch targets, contrast, clipping, safe areas, toasts | Done (43/43 issues fixed, emulated) |
+| Physical iPhone and Android checks | Device (checklist in docs/08 §14) |
+| Rest alert while an iPhone web app is in the background or locked | Not possible on the web without Web Push (docs/08 §8, §15) |
+| $0 a month to run for the owner and a few friends | Done (docs/08 §12) |
+
 ## Non-functional requirements
 
 | Item | Status |
 |---|---|
-| Cold start under 2 s; set completion under 16 ms | Device (not measured on hardware) |
-| Active workout never lost; rest timer drift ≤ 1 s over 10 min | Done by design (durable draft, timestamp timer) · Device to measure |
-| Dynamic Type (80–150% text size), WCAG AA contrast, labelled controls, reduced motion | Done · Health and Body screens and their sheets measure ≥ 44 pt in Chromium phone emulation (see docs/qa/findings-health.md) |
-| No API keys in the client; local-first; explicit health permissions | Done |
-| Unit tests for calculations, parsing, progression, PRs, units, dedupe | Done (399 tests) |
+| Cold start under 2 s; set completion under 16 ms | Device. Emulated Pixel 7 at 4× CPU throttling: Home in 1.46 s (repeat start, 1 week of data), 2.07 s (repeat, 3 years), 2.78 s (cold, 3 years). Set completion not measured (docs/qa/performance.md) |
+| Active workout never lost; rest timer drift ≤ 1 s over 10 min | Done (durable draft and timestamp timer, browser kill and reload tested) · Device to measure on a phone |
+| Dynamic Type (80–150% text size), WCAG AA contrast, labelled controls, reduced motion | Done · contrast tokens meet AA and are tested; touch targets ≥ 44 pt in Chromium phone emulation (docs/qa/ui-review.md) |
+| No API keys in the client; local-first; explicit health permissions | Done (security audit in docs/08 §7) |
+| Unit tests for calculations, parsing, progression, PRs, units, dedupe | Done (1,167 tests, plus 219 database security checks) |
