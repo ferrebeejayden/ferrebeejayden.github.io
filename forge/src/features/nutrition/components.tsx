@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { addDays, formatDay, relativeDay, today, type DayKey } from '@/core/dates';
+import { hasAllergyFinding, type DietFinding } from '@/core/nutrition/diet';
 import { defaultPortion, formatKcal, formatMacro, gramsFor, macroEnergySplit, quantityLabel, scaleNutrients } from '@/core/nutrition/servings';
 import type { Nutrients } from '@/core/types';
 import { FOOD_SOURCE_LABELS, type Food, type FoodEntry, type MealSlot } from '@/db/repos/nutrition';
@@ -104,7 +105,19 @@ export function MacroBars({ totals, target }: { totals: Pick<Nutrients, MacroKey
   );
 }
 
-export function DaySummary({ totals, target, dayType, onPressTarget }: { totals: Nutrients; target: MacroTarget | null; dayType?: 'training' | 'rest' | null; onPressTarget?: () => void }) {
+export function DaySummary({
+  totals,
+  target,
+  dayType,
+  dayTypeNote,
+  onPressTarget,
+}: {
+  totals: Nutrients;
+  target: MacroTarget | null;
+  dayType?: 'training' | 'rest' | null;
+  dayTypeNote?: string;
+  onPressTarget?: () => void;
+}) {
   const { c } = useTheme();
   const remaining = target ? target.kcal - totals.kcal : null;
   const over = remaining != null && remaining < 0;
@@ -141,6 +154,11 @@ export function DaySummary({ totals, target, dayType, onPressTarget }: { totals:
           </Stack>
         </Row>
         <MacroBars totals={totals} target={target} />
+        {dayTypeNote ? (
+          <Text variant="caption" tone="muted">
+            {dayTypeNote}
+          </Text>
+        ) : null}
       </Stack>
     </Card>
   );
@@ -516,5 +534,31 @@ export function Notice({ tone = 'info', icon, children }: { tone?: 'info' | 'war
         {children}
       </Text>
     </Row>
+  );
+}
+
+/**
+ * What a food's data and name say about the user's diets and allergies, each line with its
+ * source. Never says a food is safe or fits: "nothing found" is only that.
+ */
+export function DietFindings({ findings, diets, allergies, subject = 'food' }: { findings: readonly DietFinding[]; diets: readonly string[]; allergies: readonly string[]; subject?: 'food' | 'recipe' | 'product' }) {
+  if (!diets.length && !allergies.length) return null;
+  const lines = findings.map((f) => `${f.text}. Relevant to: ${f.concerns.join(', ')}.`);
+  const caption = allergies.length
+    ? 'Forge can’t confirm a food is free of your allergens. It only knows what product data or your own tags say, and guesses from names. Always check the label.'
+    : 'Based on product data or your own tags, and guesses from names. Not a guarantee — check the label.';
+  return (
+    <Stack gap={space.xs}>
+      {findings.length ? (
+        <Notice tone={hasAllergyFinding(findings) ? 'danger' : 'warning'}>{lines.join('\n')}</Notice>
+      ) : (
+        <Text variant="small" tone="muted">
+          {`Nothing in this ${subject}’s data or name points to a conflict with ${[...diets, ...allergies.map((a) => `${a.toLowerCase()} allergy`)].join(', ')}. That doesn’t mean it’s free of them.`}
+        </Text>
+      )}
+      <Text variant="caption" tone="faint">
+        {caption}
+      </Text>
+    </Stack>
   );
 }

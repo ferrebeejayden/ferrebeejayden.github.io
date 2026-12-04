@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { addDays, formatDay, relativeDay, today, type DayKey } from '@/core/dates';
+import { dayTypeLabel } from '@/core/nutrition/dayType';
 import { formatKcal } from '@/core/nutrition/servings';
 import { copyDay, copyEntries, copyMeal, dayTotals, deleteEntries, deleteEntry, entriesFor, mealName, restoreEntries, saveMealFromLog, setDayComplete, updateEntry, type FoodEntry } from '@/db/repos/nutrition';
 import { checkinStatus } from '@/features/nutrition/checkin';
@@ -29,7 +30,7 @@ export default function NutritionScreen() {
   const entries = useEntries(date);
   const slots = useMealSlots();
   const meals = useMealTotals(date);
-  const { target, dayType, split } = useDayTargets(date);
+  const { target, dayType, dayTypeInfo, split } = useDayTargets(date);
   const complete = useDayComplete(date);
   const checkin = useLive(checkinStatus, [], ['nutrition_checkins', 'nutrition_targets', 'food_entries']);
 
@@ -84,7 +85,7 @@ export default function NutritionScreen() {
       }
     >
       <DateSwitcher date={date} onChange={setDate} />
-      <DaySummary totals={totals} target={target} dayType={split ? dayType : null} onPressTarget={nutritionNav.targets} />
+      <DaySummary totals={totals} target={target} dayType={split ? dayType : null} dayTypeNote={split ? dayTypeLabel(dayTypeInfo) : undefined} onPressTarget={nutritionNav.targets} />
 
       {!target && (
         <Card>

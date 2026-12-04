@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { addDays } from '@/core/dates';
+import { dayTypeLabel, resolveDayType } from '@/core/nutrition/dayType';
 import { estimateExpenditure, trendWeight, weeklyCheckin } from '@/core/nutrition/adaptive';
 import { bmr, estimateTdee, katchMcArdle, mifflinStJeor, netMetKcal, stepEnergy } from '@/core/nutrition/energy';
 import { explainGoal, explainPlan, explanationText } from '@/core/nutrition/explain';
@@ -299,5 +300,26 @@ describe('plain-language explanations carry the real numbers', () => {
     const text = explainGoal({ strategy: 'moderate_deficit', calories: c, weightKg: 50, maintenance: 1400 }).lines.join(' ');
     expect(text).toContain('25% of maintenance (350 kcal)');
     expect(text).toContain('raised to 1,200 kcal');
+  });
+});
+
+describe('training vs rest day', () => {
+  const cases: [string, Parameters<typeof resolveDayType>[0], ReturnType<typeof resolveDayType>][] = [
+    ['logged workout on a rest weekday', { loggedWorkouts: 1, scheduled: [], plannedWeekday: false }, { type: 'training', reason: 'logged' }],
+    ['logged workout beats a scheduled rest day', { loggedWorkouts: 1, scheduled: [{ kind: 'rest', status: 'planned' }], plannedWeekday: false }, { type: 'training', reason: 'logged' }],
+    ['scheduled workout on a non-training weekday', { loggedWorkouts: 0, scheduled: [{ kind: 'workout', status: 'planned' }], plannedWeekday: false }, { type: 'training', reason: 'scheduled' }],
+    ['scheduled cardio counts', { loggedWorkouts: 0, scheduled: [{ kind: 'cardio', status: 'planned' }], plannedWeekday: false }, { type: 'training', reason: 'scheduled' }],
+    ['program rest day on a training weekday', { loggedWorkouts: 0, scheduled: [{ kind: 'rest', status: 'planned' }], plannedWeekday: true }, { type: 'rest', reason: 'scheduled' }],
+    ['skipped workout → rest', { loggedWorkouts: 0, scheduled: [{ kind: 'workout', status: 'skipped' }], plannedWeekday: true }, { type: 'rest', reason: 'scheduled' }],
+    ['active recovery → rest', { loggedWorkouts: 0, scheduled: [{ kind: 'active_recovery', status: 'planned' }], plannedWeekday: false }, { type: 'rest', reason: 'scheduled' }],
+    ['no schedule: training weekday', { loggedWorkouts: 0, scheduled: [], plannedWeekday: true }, { type: 'training', reason: 'weekday' }],
+    ['no schedule: other weekday', { loggedWorkouts: 0, scheduled: [], plannedWeekday: false }, { type: 'rest', reason: 'weekday' }],
+  ];
+  it.each(cases)('%s', (_name, input, expected) => expect(resolveDayType(input)).toEqual(expected));
+
+  it('labels say why', () => {
+    expect(dayTypeLabel({ type: 'training', reason: 'logged' })).toBe('Training day · workout logged');
+    expect(dayTypeLabel({ type: 'rest', reason: 'scheduled' })).toBe('Rest day · from your schedule');
+    expect(dayTypeLabel({ type: 'rest', reason: 'weekday' })).toBe('Rest day · not a training weekday');
   });
 });
