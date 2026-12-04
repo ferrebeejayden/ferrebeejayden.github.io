@@ -195,7 +195,9 @@ export default function DataSettings() {
             disabled={confirmText.trim().toUpperCase() !== 'DELETE'}
             onPress={async () => {
               if (!(await confirm({ title: 'This cannot be undone', message: 'Workouts, food log, body data, settings and everything else on this device will be erased.', confirm: 'Delete', destructive: true }))) return;
-              useWorkout.setState({ draft: null, undoStack: [] });
+              // discard() also clears the crash-safety mirrors and the rest timer; clearing only
+              // memory let the in-progress workout come back on the next start.
+              useWorkout.getState().discard();
               useAssistant.getState().clear();
               deleteAllData();
               deleteAllPhotoFiles();
