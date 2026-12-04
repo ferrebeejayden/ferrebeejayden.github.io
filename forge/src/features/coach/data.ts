@@ -5,12 +5,11 @@
 import { addDays, diffDays, startOfWeek, today as todayKey, type DayKey } from '@/core/dates';
 import type { CoachData, CoachExercise, CoachNutrition, CoachSession } from '@/core/coach/types';
 import { goalProjection } from '@/core/health/weight';
-import { trendWeight } from '@/core/nutrition/adaptive';
 import type { ProgressionMethod } from '@/core/training/progression';
 import { plannedCompletion } from '@/core/training/stats';
 import { MUSCLE_LABELS, MUSCLES, type EquipmentType } from '@/core/types';
 import { averageRest, equipmentUsedAtGym, exerciseSeriesMany, muscleVolume, recentExerciseSets, trainedExercises, weeklySeries } from '@/db/repos/analytics';
-import { latestWeightKg, weighIns } from '@/db/repos/body';
+import { latestWeightKg, weighIns, weightTrendThrough } from '@/db/repos/body';
 import { alternativesFor, getEffectiveExercise, getExercises } from '@/db/repos/exercises';
 import { getEquipment, getEquipmentSettings, getGym, listEquipment } from '@/db/repos/gyms';
 import { HEALTH_TABLES, readinessFor, sleepNights } from '@/db/repos/health';
@@ -165,7 +164,7 @@ export function gatherCoachData(t: DayKey = todayKey()): CoachData {
   let bodyweight: CoachData['bodyweight'] = null;
   if (goal?.target_weight_kg != null) {
     const w = weighIns(undefined, t); // full history: same trend value as the Weight screen
-    const points = trendWeight(w, 0.1, t);
+    const points = weightTrendThrough(t);
     const start = goal.start_weight_kg ?? points[0]?.trend ?? goal.target_weight_kg;
     bodyweight = {
       goalType: goal.type,

@@ -16,7 +16,8 @@ import { friendlyError, setSocialApi } from '@/features/social/api';
 import { isPosted, markPosted, rememberSettings, runAutoPost } from '@/features/social/autopost';
 import { exerciseShare } from '@/features/social/exerciseShare';
 import { createDemoSocialApi, createMemorySocialWorld } from '@/features/social/memoryApi';
-import { importSnapshot, parseSnapshot, previewSnapshot, programSnapshot, templateSnapshot } from '@/features/social/share';
+import { importSnapshot, previewSnapshot, programSnapshot, templateSnapshot } from '@/features/social/share';
+import { parseSnapshot } from '@/features/social/shareSchema';
 import { prPost, prShareable, prSourceId, sessionPrs, workoutPost } from '@/features/social/summary';
 import { buildDraftExercise, currentBuildContext } from '@/features/workout/build';
 

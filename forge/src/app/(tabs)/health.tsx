@@ -3,10 +3,9 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { addDays, today } from '@/core/dates';
-import { trendWeight } from '@/core/nutrition/adaptive';
 import { sourcesSummary } from '@/core/health/source';
 import { formatFluid, fromKg } from '@/core/units';
-import { weighIns } from '@/db/repos/body';
+import { weightTrendThrough } from '@/db/repos/body';
 import { habitsForDay, HEALTH_TABLES, supplementsForDay, todaySummary } from '@/db/repos/health';
 import { formatDelta, formatKg, formatSleep, formatSteps } from '@/features/health/format';
 import { HabitRow, HabitSheet } from '@/features/health/HabitParts';
@@ -51,8 +50,7 @@ export default function HealthTab() {
   const supps = useLive(() => supplementsForDay(t).filter((x) => x.scheduled), [t], ['supplements', 'supplement_logs']);
   const spark = useLive(
     () => {
-      const w = weighIns(undefined, t);
-      const tr = trendWeight(w, 0.1, t).filter((p) => p.date >= addDays(t, -29));
+      const tr = weightTrendThrough(t).filter((p) => p.date >= addDays(t, -29));
       return { values: tr.map((p) => p.trend), change: tr.length > 7 ? tr[tr.length - 1].trend - tr[0].trend : null };
     },
     [t],

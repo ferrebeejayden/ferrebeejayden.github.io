@@ -12,6 +12,10 @@ export type SqlJsDb = Db & {
 export function createSqlJsDb(SQL: SqlJsStatic, data?: Uint8Array | null): SqlJsDb {
   const raw = data ? new SQL.Database(data) : new SQL.Database();
   raw.exec('PRAGMA foreign_keys = ON;');
+  // The file lives in sql.js's in-memory file system and this is its only connection, so keep
+  // the lock for good: SQLite then skips the hot-journal and change-counter checks it otherwise
+  // makes (through the emulated file system) before every statement.
+  raw.exec('PRAGMA locking_mode = EXCLUSIVE;');
   let open = false;
 
   const all = <T>(sql: string, params?: readonly Param[]): T[] => {

@@ -7,34 +7,13 @@
  * EXERCISE_LIBRARY_VERSION instead.
  */
 import type { ExerciseDef } from '@/core/types';
-import { buildLibrary } from './builder';
-import { ARMS } from './arms';
-import { BACK } from './back';
-import { CALISTHENICS } from './calisthenics';
-import { CARDIO } from './cardio';
-import { CHEST } from './chest';
-import { CORE } from './core';
-import { LEGS } from './legs';
-import { MOBILITY } from './mobility';
-import { OLYMPIC } from './olympic';
-import { PLYOMETRIC } from './plyometric';
-import { REHAB } from './rehab';
-import { SHOULDERS } from './shoulders';
-import { STRETCHING } from './stretching';
-import { STRONGMAN } from './strongman';
 
-/** Bump whenever entries are added or changed so the app can re-seed its exercise table. */
-export const EXERCISE_LIBRARY_VERSION = 2;
+import { exerciseLibrary, exerciseLibraryProblems } from './library';
 
-const built = buildLibrary([...CHEST, ...BACK, ...SHOULDERS, ...ARMS, ...LEGS, ...CORE, ...OLYMPIC, ...STRONGMAN, ...PLYOMETRIC, ...CALISTHENICS, ...CARDIO, ...MOBILITY, ...STRETCHING, ...REHAB]);
+export { EXERCISE_LIBRARY_VERSION, exerciseLibrary, getExerciseDef } from './library';
 
-export const EXERCISES: ExerciseDef[] = built.exercises;
+/** Every built-in exercise. Importing this module builds the library (see library.ts). */
+export const EXERCISES: ExerciseDef[] = exerciseLibrary();
 
 /** Authoring problems found while building (should always be empty; checked by tests). */
-export const EXERCISE_LIBRARY_PROBLEMS: readonly string[] = built.problems;
-
-const BY_ID = new Map<string, ExerciseDef>(EXERCISES.map((exercise) => [exercise.id, exercise]));
-
-export function getExerciseDef(id: string): ExerciseDef | undefined {
-  return BY_ID.get(id);
-}
+export const EXERCISE_LIBRARY_PROBLEMS: readonly string[] = exerciseLibraryProblems();

@@ -1,9 +1,10 @@
 /** Body measurements (weight, body fat, circumferences) and progress photos. */
 import { dayKey, type DayKey } from '@/core/dates';
 import { sourceRank } from '@/core/health/source';
-import type { WeighIn } from '@/core/nutrition/adaptive';
+import { trendWeight, type TrendPoint, type WeighIn } from '@/core/nutrition/adaptive';
 
-import { db } from '../driver';
+import { tableVersion } from '../bus';
+import { db, type Db } from '../driver';
 import { ALIVE, insert, remove, update } from '../helpers';
 import { getPreferences } from './settings';
 
@@ -118,11 +119,24 @@ export const latestBodyFat = (onOrBefore?: DayKey) => latestMeasurement('body_fa
  * and the earliest of that source's readings (the most consistent morning value).
  */
 export function dailyWeighIns(from?: DayKey, to?: DayKey, priority: readonly string[] = getPreferences().health_priority): (WeighIn & { source: string; at: number })[] {
-  const rows = db().all<{ date: DayKey; kg: number; source: string; at: number }>(
-    `SELECT date, value AS kg, source, measured_at AS at FROM body_measurements WHERE kind = 'weight' AND ${ALIVE} AND date >= ? AND date <= ? ORDER BY date, measured_at`,
-    [from ?? '0000-00-00', to ?? '9999-12-31'],
-  );
-  const best = new Map<DayKey, (typeof rows)[number]>();
+  const lo = from ?? '0000-00-00';
+  const hi = to ?? '9999-12-31';
+  const st = stamp(priority);
+  const cached = dailyCache?.db === st.db && dailyCache.key === st.key;
+  // A bounded range (e.g. the last 4 weeks) with nothing cached: read just that range, as a
+  // full-history read would cost more than it saves.
+  if (!cached && from) return readDaily(lo, hi, priority);
+  const out: (WeighIn & { source: string; at: number })[] = [];
+  for (const r of allDailyWeighIns(priority)) if (r.date >= lo && r.date <= hi) out.push({ ...r });
+  return out;
+}
+
+type DailyRow = WeighIn & { source: string; at: number };
+
+/** The best reading of each day in [lo, hi] (see dailyWeighIns), straight from the table. */
+function readDaily(lo: DayKey, hi: DayKey, priority: readonly string[]): DailyRow[] {
+  const rows = db().all<DailyRow>(`SELECT date, value AS kg, source, measured_at AS at FROM body_measurements WHERE kind = 'weight' AND ${ALIVE} AND date >= ? AND date <= ? ORDER BY date, measured_at`, [lo, hi]);
+  const best = new Map<DayKey, DailyRow>();
   for (const r of rows) {
     const cur = best.get(r.date);
     if (!cur || sourceRank(r.source, priority) < sourceRank(cur.source, priority)) best.set(r.date, r);
@@ -130,9 +144,57 @@ export function dailyWeighIns(from?: DayKey, to?: DayKey, priority: readonly str
   return [...best.values()];
 }
 
+/** Cache stamp: same database, no writes since (emitted or not), same source priority. */
+function stamp(priority: readonly string[]): { db: Db; key: string } {
+  const d = db();
+  const changes = d.get<{ n: number }>('SELECT total_changes() AS n')?.n ?? 0;
+  return { db: d, key: `${tableVersion('body_measurements')}|${changes}|${priority.join(',')}` };
+}
+
+let dailyCache: { db: Db; key: string; rows: readonly DailyRow[] } | null = null;
+
+/**
+ * Every day's reading over the whole history, read once and kept until the data changes. Home,
+ * Health, the coach and each day of the week summary all ask for (most of) the full history,
+ * and a range is a contiguous slice of it (the best reading of a day only depends on that day).
+ */
+function allDailyWeighIns(priority: readonly string[]): readonly DailyRow[] {
+  const st = stamp(priority);
+  if (dailyCache?.db === st.db && dailyCache.key === st.key) return dailyCache.rows;
+  dailyCache = { ...st, rows: readDaily('0000-00-00', '9999-12-31', priority) };
+  return dailyCache.rows;
+}
+
 /** One weigh-in per day (see dailyWeighIns), as { date, kg } for the trend maths. */
 export function weighIns(from?: DayKey, to?: DayKey): WeighIn[] {
   return dailyWeighIns(from, to).map((w) => ({ date: w.date, kg: w.kg }));
+}
+
+let trendCache: { db: Db; key: string; until: DayKey; points: readonly TrendPoint[] } | null = null;
+
+/**
+ * The smoothed weight trend over the full history through `date`, exactly
+ * `trendWeight(weighIns(undefined, date), 0.1, date)` (shown on Home, Health, the week summary,
+ * readiness and the coach). The trend is causal, so the points through an earlier day are a
+ * prefix of a later day's: one computation serves every day up to the latest one asked for.
+ */
+export function weightTrendThrough(date: DayKey): TrendPoint[] {
+  const priority = getPreferences().health_priority;
+  const st = stamp(priority);
+  if (!trendCache || trendCache.db !== st.db || trendCache.key !== st.key || trendCache.until < date) {
+    const w: WeighIn[] = [];
+    for (const x of allDailyWeighIns(priority)) {
+      if (x.date > date) break; // rows are in date order
+      w.push({ date: x.date, kg: x.kg });
+    }
+    trendCache = { ...st, until: date, points: trendWeight(w, 0.1, date) };
+  }
+  const out: TrendPoint[] = [];
+  for (const p of trendCache.points) {
+    if (p.date > date) break;
+    out.push({ ...p });
+  }
+  return out;
 }
 
 export interface LatestMeasurement {

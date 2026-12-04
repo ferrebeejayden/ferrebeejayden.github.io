@@ -7,7 +7,7 @@ import '@/services/cryptoPolyfill';
 
 import { Platform } from 'react-native';
 
-import { EXERCISES, EXERCISE_LIBRARY_VERSION } from '@/data/exercises';
+import { EXERCISE_LIBRARY_VERSION, exerciseLibrary } from '@/data/exercises/library';
 import { preloadMirror } from '@/state/mirror';
 import { TIMER_MIRROR_KEY, useRestTimer } from '@/state/timer';
 import { DRAFT_MIRROR_KEY, useWorkout } from '@/state/workout';
@@ -40,7 +40,8 @@ async function run() {
   }
   db.tx(() => {
     ensureSingletons();
-    seedExercises(EXERCISES, EXERCISE_LIBRARY_VERSION);
+    // The library is only built when its version changed (not on a normal start).
+    seedExercises(exerciseLibrary, EXERCISE_LIBRARY_VERSION);
   });
   // Web: the IndexedDB copy of the workout survives the browser process being killed, which
   // the localStorage copy may not (see state/mirror.ts). Read it before restoring.

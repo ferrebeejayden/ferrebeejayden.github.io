@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { addDays, dayKey, formatClock, parseDay, today } from '@/core/dates';
 import { goalProjection, weightSummary, type GoalProjection } from '@/core/health/weight';
 import { sourceDescription } from '@/core/health/source';
+import { pageWindow } from '@/core/paging';
 import { displayWeight, fromKg, trimNumber } from '@/core/units';
 import { BODY_FAT_METHOD_LABELS, dailyWeighIns, listMeasurements, type BodyFatMethod, type Measurement } from '@/db/repos/body';
 import { getActiveGoal } from '@/db/repos/settings';
@@ -15,11 +16,13 @@ import { usePrefs } from '@/hooks/usePrefs';
 import { LineChart } from '@/ui/charts';
 import { Segmented } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen, Section, StatTile } from '@/ui/layout';
-import { Card, IconButton, ProgressBar, Row, Stack, Text } from '@/ui/primitives';
+import { Button, Card, IconButton, ProgressBar, Row, Stack, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
 const TABLES = ['body_measurements', 'preferences'];
 const GOAL_TABLES = ['goals', 'body_measurements'];
+/** History rows rendered at first and per "Show more": years of daily weigh-ins made 365 rows. */
+const HISTORY_PAGE = 30;
 
 export default function WeightScreen() {
   const prefs = usePrefs();
@@ -27,11 +30,13 @@ export default function WeightScreen() {
   const t = today();
   const [tab, setTab] = useState<'weight' | 'body_fat'>('weight');
   const [sheet, setSheet] = useState<{ entry: Measurement | null } | null>(null);
+  const [shown, setShown] = useState(HISTORY_PAGE);
   const daily = useLive(() => dailyWeighIns(undefined, t), [t], TABLES);
   const w = useMemo(() => daily.map((x) => ({ date: x.date, kg: x.kg })), [daily]);
   const latestSource = daily.length ? daily[daily.length - 1].source : null;
   const chartSources = daily.filter((x) => x.date >= addDays(t, -89)).map((x) => x.source);
   const history = useLive(() => listMeasurements(tab, { limit: 365 }), [tab], TABLES);
+  const page = pageWindow(history.length, shown, HISTORY_PAGE);
   const s = useMemo(() => weightSummary(w, t), [w, t]);
   const goal = useLive(getActiveGoal, [], GOAL_TABLES);
   const startKg = goal?.start_weight_kg ?? s.points[0]?.trend ?? null;
@@ -46,7 +51,10 @@ export default function WeightScreen() {
           { value: 'body_fat', label: 'Body fat' },
         ]}
         value={tab}
-        onChange={setTab}
+        onChange={(v) => {
+          setTab(v);
+          setShown(HISTORY_PAGE);
+        }}
       />
       {tab === 'weight' ? (
         <>
@@ -78,18 +86,21 @@ export default function WeightScreen() {
 
       <Section title="History">
         {history.length ? (
-          <Group>
-            {history.map((m) => (
-              <ListRow
-                key={m.id}
-                title={tab === 'weight' ? `${displayWeight(m.value, u, 2)} ${u}` : `${trimNumber(m.value, 1)}%`}
-                subtitle={[`${longDate(m.date)} · ${formatClock(m.measured_at)}`, m.method ? (BODY_FAT_METHOD_LABELS[m.method as BodyFatMethod] ?? m.method) : null, m.notes].filter(Boolean).join(' · ')}
-                right={<SourceBadge source={m.source} />}
-                onPress={() => setSheet({ entry: m })}
-                accessibilityLabel={`${tab === 'weight' ? `${displayWeight(m.value, u, 2)} ${u}` : `${trimNumber(m.value, 1)} percent`}, ${longDate(m.date)} at ${formatClock(m.measured_at)}, ${sourceDescription(m.source)}. Edit`}
-              />
-            ))}
-          </Group>
+          <>
+            <Group>
+              {history.slice(0, page.visible).map((m) => (
+                <ListRow
+                  key={m.id}
+                  title={tab === 'weight' ? `${displayWeight(m.value, u, 2)} ${u}` : `${trimNumber(m.value, 1)}%`}
+                  subtitle={[`${longDate(m.date)} · ${formatClock(m.measured_at)}`, m.method ? (BODY_FAT_METHOD_LABELS[m.method as BodyFatMethod] ?? m.method) : null, m.notes].filter(Boolean).join(' · ')}
+                  right={<SourceBadge source={m.source} />}
+                  onPress={() => setSheet({ entry: m })}
+                  accessibilityLabel={`${tab === 'weight' ? `${displayWeight(m.value, u, 2)} ${u}` : `${trimNumber(m.value, 1)} percent`}, ${longDate(m.date)} at ${formatClock(m.measured_at)}, ${sourceDescription(m.source)}. Edit`}
+                />
+              ))}
+            </Group>
+            {page.remaining > 0 && <Button title={`Show ${Math.min(HISTORY_PAGE, page.remaining)} more`} variant="secondary" onPress={() => setShown(page.next)} />}
+          </>
         ) : (
           <EmptyState
             icon="scale-outline"

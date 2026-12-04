@@ -3,7 +3,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 
 import { socialApi } from '@/features/social/api';
-import { importSnapshot, parseSnapshot, previewSnapshot } from '@/features/social/share';
+import { importSnapshot, previewSnapshot } from '@/features/social/share';
+import { parseSnapshot } from '@/features/social/shareSchema';
 import type { SharedItem } from '@/features/social/types';
 import { Avatar, ErrorCard, SocialGate, useResult } from '@/features/social/ui';
 import { toast } from '@/ui/inputs';
