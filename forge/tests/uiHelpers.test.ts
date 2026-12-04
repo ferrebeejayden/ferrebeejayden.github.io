@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { countOf } from '@/core/units';
 import { FIGURE_HEIGHT, MIN_LABEL_PX, MUSCLE_MAP_STYLE, muscleLabelMetrics } from '@/ui/muscleMapPaths';
-import { inlineTarget, touch } from '@/ui/tokens';
+import { inlineTarget, segmentsFit, touch } from '@/ui/tokens';
 
 describe('inlineTarget', () => {
   it('gives a 44 pt box that takes only the text height in the layout', () => {
@@ -12,6 +12,19 @@ describe('inlineTarget', () => {
       expect(s.marginVertical).toBe(-s.paddingVertical);
     }
     expect(inlineTarget(50).paddingVertical).toBe(0);
+  });
+});
+
+describe('segmentsFit', () => {
+  const periods = ['4W', '12W', '6M', '1Y', 'All', 'Dates'];
+  it('keeps equal segments when every label fits', () => {
+    expect(segmentsFit(358, periods)).toBe(true); // iPhone 13 width
+    expect(segmentsFit(358, ['Week', 'Month'])).toBe(true);
+    expect(segmentsFit(0, [])).toBe(true);
+  });
+  it('switches to label-sized segments when the longest label would be cut off', () => {
+    expect(segmentsFit(328, periods)).toBe(false); // 360 pt phone
+    expect(segmentsFit(280, ['Hard sets', 'Volume (kg)', 'Workouts'])).toBe(false);
   });
 });
 

@@ -123,7 +123,7 @@ export function ExerciseBrowser({ selectable, multi, selected = [], onToggle, on
           <Text variant="bodyStrong" numberOfLines={2}>
             {item.name}
           </Text>
-          <Text variant="caption" tone="muted" numberOfLines={1}>
+          <Text variant="caption" tone="muted" numberOfLines={2}>
             {item.primary.map((m) => MUSCLE_LABELS[m]).join(', ')} · {EQUIPMENT_LABELS[item.equipment]}
             {!item.isBuiltin ? ' · Custom' : ''}
             {item.archived ? ' · Archived' : ''}

@@ -292,7 +292,7 @@ export function EmptyState({ icon = 'sparkles-outline', title, message, action, 
 /** react-native-web ignores adjustsFontSizeToFit, so long values ("1:02:33") would be cut off in narrow tiles. */
 function webMetricFit(value: string) {
   if (Platform.OS !== 'web' || value.length <= 5) return undefined;
-  return value.length <= 7 ? { fontSize: 22, lineHeight: 28 } : { fontSize: 18, lineHeight: 24 };
+  return value.length <= 7 ? { fontSize: 20, lineHeight: 28 } : { fontSize: 18, lineHeight: 24 };
 }
 
 export function StatTile({
@@ -316,7 +316,8 @@ export function StatTile({
   const { c } = useTheme();
   const inner = (
     <>
-      <Text variant="small" tone="muted" numberOfLines={1}>
+      {/* Labels may wrap ("Week streak" in a row of three on a 360 pt phone); tiles in a row stretch to match. */}
+      <Text variant="small" tone="muted" numberOfLines={2}>
         {label}
       </Text>
       <Text variant="metric" color={accent ? c.accent : c.text} numberOfLines={1} adjustsFontSizeToFit style={webMetricFit(value)}>

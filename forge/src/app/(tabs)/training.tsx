@@ -74,8 +74,8 @@ export default function Training() {
         <StatTile label="Total" value={sessionCount.toLocaleString()} sub={sessionCount === 1 ? 'workout' : 'workouts'} style={{ flex: 1 }} onPress={() => router.push('/history')} />
       </Row>
 
-      {/* Calendar */}
-      <Card>
+      {/* Calendar: narrower side padding so day cells stay 44 pt even on a 360 px wide phone. */}
+      <Card style={{ paddingHorizontal: space.sm }}>
         <MonthCalendar month={month} days={days} weekStart={prefs.week_start} selected={selected} onSelect={setSelected} onMonth={(d) => setMonth(addMonths(month, d))} />
       </Card>
 

@@ -30,11 +30,7 @@ let layerSeq = 0;
 /** Bottom obstructions (px from the window's bottom edge) by registration id. */
 const bottoms = new Map<number, number>();
 let bottomSeq = 0;
-/** Bumped on every change so `useSyncExternalStore` snapshots stay cheap and stable. */
-let version = 0;
-
 function notify() {
-  version++;
   for (const l of [...listeners]) l();
 }
 
@@ -43,7 +39,7 @@ export function subscribeToasts(l: Listener): () => void {
   return () => listeners.delete(l);
 }
 
-export const toastVersion = () => version;
+/** The message on screen (a new object per toast, so it doubles as a `useSyncExternalStore` snapshot). */
 export const currentToast = () => current;
 
 /** Shows a message; messages with an action stay longer (5 s vs 2.6 s). */
@@ -79,7 +75,10 @@ export function pushToastLayer(): { id: number; remove: () => void } {
   };
 }
 
-export const isTopToastLayer = (id: number) => layers.length > 0 && layers[layers.length - 1] === id;
+/** Id of the top-most toast layer (the one that shows the toast), or null when none is mounted. */
+export const topToastLayer = (): number | null => (layers.length ? layers[layers.length - 1]! : null);
+
+export const isTopToastLayer = (id: number) => topToastLayer() === id;
 
 /** Registers a bottom obstruction of `px`; call the returned function to update or remove it. */
 export function registerToastBottom(px: number): { update: (px: number) => void; remove: () => void } {
@@ -98,11 +97,21 @@ export function registerToastBottom(px: number): { update: (px: number) => void;
   };
 }
 
-/** Distance of the toast's bottom edge from the window's bottom edge. */
-export function toastBottom(safeBottom: number, gap = 8): number {
+/** Height of the tallest registered bottom obstruction (0 when none). */
+export function reservedBottom(): number {
   let max = 0;
   for (const v of bottoms.values()) if (Number.isFinite(v) && v > max) max = v;
-  return max > 0 ? max + gap : Math.max(safeBottom, 0) + 16;
+  return max;
+}
+
+/** Distance of the toast's bottom edge from the window's bottom edge, given `reservedBottom()`. */
+export function toastOffset(reserved: number, safeBottom: number, gap = 8): number {
+  return reserved > 0 ? reserved + gap : Math.max(safeBottom, 0) + 16;
+}
+
+/** `toastOffset` for the current registrations. */
+export function toastBottom(safeBottom: number, gap = 8): number {
+  return toastOffset(reservedBottom(), safeBottom, gap);
 }
 
 /** Test helper: forget all state. */

@@ -30,9 +30,12 @@ export const MACROS: { key: MacroKey; label: string; short: string }[] = [
   { key: 'fiber', label: 'Fiber', short: 'Fib' },
 ];
 
-/** "P 32 · C 45 · F 12" — letters carry the meaning, not colour. */
+/**
+ * "P 32 · C 45 · F 12" — letters carry the meaning, not colour. Non-breaking spaces keep each
+ * letter with its number when the line wraps (never "F" at the end of one line and "4.1" below).
+ */
 export function macroLine(n: Pick<Nutrients, 'protein' | 'carbs' | 'fat'>): string {
-  return `P ${formatMacro(n.protein)} · C ${formatMacro(n.carbs)} · F ${formatMacro(n.fat)}`;
+  return `P ${formatMacro(n.protein)} · C ${formatMacro(n.carbs)} · F ${formatMacro(n.fat)}`;
 }
 
 export function entryAmount(e: Pick<FoodEntry, 'foodId' | 'quantity' | 'unit'>): string {
@@ -411,7 +414,7 @@ export function ActionRow({
           </View>
         )}
         <View style={{ flex: 1, gap: 1 }}>
-          <Text variant="bodyStrong" numberOfLines={1}>
+          <Text variant="bodyStrong" numberOfLines={2}>
             {title}
           </Text>
           {subtitle && (

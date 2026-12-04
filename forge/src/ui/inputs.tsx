@@ -7,9 +7,9 @@ import { haptic } from '@/services/haptics';
 import { CONTENT_MAX_WIDTH } from './layout';
 import { Button, Icon, Row, Text, type IconName } from './primitives';
 import { useTheme } from './theme';
-import { radius, space, touch } from './tokens';
-import { useCurrentToast, useToastLayer } from './toastHooks';
-import { hideToast, showToast, toastBottom } from './toastStore';
+import { radius, segmentsFit, space, touch } from './tokens';
+import { useCurrentToast, useReservedBottom, useToastLayer } from './toastHooks';
+import { hideToast, showToast, toastOffset } from './toastStore';
 import { insetFocus, useWebKeyboard } from './web';
 
 export interface FieldProps extends TextInputProps {
@@ -147,9 +147,24 @@ export function Segmented<T extends string | number>({
   accessibilityLabel?: string;
 }) {
   const { c } = useTheme();
+  const [width, setWidth] = useState(0);
+  // Equal segments when every label fits; otherwise widths follow the labels, so "Dates" or
+  // "Volume (kg)" aren't cut off on a 360 pt phone.
+  const equal =
+    width === 0 ||
+    segmentsFit(
+      width,
+      options.map((o) => o.label),
+    );
   // Each segment is a full-height 44 pt target; the selected "pill" is drawn inside it.
   return (
-    <Row gap={0} style={[{ backgroundColor: c.surface2, borderRadius: radius.lg }, style]} accessibilityRole="tablist" accessibilityLabel={accessibilityLabel}>
+    <Row
+      gap={0}
+      onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))}
+      style={[{ backgroundColor: c.surface2, borderRadius: radius.lg }, style]}
+      accessibilityRole="tablist"
+      accessibilityLabel={accessibilityLabel}
+    >
       {options.map((o) => {
         const sel = o.value === value;
         return (
@@ -162,7 +177,7 @@ export function Segmented<T extends string | number>({
               haptic('selection');
               onChange(o.value);
             }}
-            style={{ flex: 1, minHeight: touch.min + (size === 'sm' ? 0 : 2), padding: 4, borderRadius: radius.lg, justifyContent: 'center' }}
+            style={{ flexGrow: 1, flexShrink: 1, flexBasis: equal ? 0 : 'auto', minHeight: touch.min + (size === 'sm' ? 0 : 2), padding: 4, borderRadius: radius.lg, justifyContent: 'center' }}
             {...insetFocus}
           >
             <View style={{ flex: 1, minHeight: size === 'sm' ? 32 : 38, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: sel ? c.surface3 : 'transparent', paddingHorizontal: 6 }}>
@@ -520,8 +535,9 @@ export function ToastHost({ inSheet = false }: { inSheet?: boolean }) {
   const keyboard = useWebKeyboard();
   const top = useToastLayer();
   const t = useCurrentToast();
+  const reserved = useReservedBottom();
   if (!t || !top) return null;
-  const pos: ViewStyle = inSheet ? { top: Math.max(insets.top, space.md) + space.sm } : { bottom: Math.max(toastBottom(insets.bottom), keyboard.inset + space.sm) };
+  const pos: ViewStyle = inSheet ? { top: Math.max(insets.top, space.md) + space.sm } : { bottom: Math.max(toastOffset(reserved, insets.bottom), keyboard.inset + space.sm) };
   return (
     <View pointerEvents="box-none" style={[{ position: 'absolute', left: space.lg, right: space.lg, alignItems: 'center' }, pos]}>
       <Row

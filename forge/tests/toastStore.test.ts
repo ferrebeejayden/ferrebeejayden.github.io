@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { currentToast, hideToast, isTopToastLayer, pushToastLayer, registerToastBottom, resetToasts, showToast, subscribeToasts, toastBottom } from '@/ui/toastStore';
+import { currentToast, hideToast, isTopToastLayer, pushToastLayer, registerToastBottom, reservedBottom, resetToasts, showToast, subscribeToasts, toastBottom, toastOffset, topToastLayer } from '@/ui/toastStore';
 
 describe('toast placement', () => {
   beforeEach(() => resetToasts());
@@ -23,13 +23,29 @@ describe('toast placement', () => {
   });
 
   it('only shows in the top-most layer (an open sheet covers the screen)', () => {
+    expect(topToastLayer()).toBeNull();
     const root = pushToastLayer();
     expect(isTopToastLayer(root.id)).toBe(true);
     const sheet = pushToastLayer();
     expect(isTopToastLayer(root.id)).toBe(false);
-    expect(isTopToastLayer(sheet.id)).toBe(true);
+    expect(topToastLayer()).toBe(sheet.id);
     sheet.remove();
-    expect(isTopToastLayer(root.id)).toBe(true);
+    expect(topToastLayer()).toBe(root.id);
+  });
+
+  it('exposes snapshot values that change identity only when something changed', () => {
+    // useSyncExternalStore needs stable snapshots between changes, and new ones after.
+    expect(reservedBottom()).toBe(0);
+    const bar = registerToastBottom(120);
+    expect(reservedBottom()).toBe(120);
+    expect(toastOffset(reservedBottom(), 34)).toBe(128);
+    bar.remove();
+    expect(toastOffset(reservedBottom(), 34)).toBe(50);
+    showToast('A');
+    const a = currentToast();
+    expect(currentToast()).toBe(a);
+    showToast('A');
+    expect(currentToast()).not.toBe(a);
   });
 });
 

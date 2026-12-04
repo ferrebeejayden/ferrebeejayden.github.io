@@ -135,7 +135,8 @@ function StepGroup({ value, unit, onMinus, onPlus, a11y, flex }: { value: string
         <Text variant="h3" tabular numberOfLines={1} style={{ fontSize: 20 }}>
           {value}
         </Text>
-        <Text variant="caption" tone="muted" numberOfLines={1} style={{ fontSize: 10, lineHeight: 12 }}>
+        {/* Two lines fit the 56 pt button height: "kg each" or "reps each side" wraps on narrow phones instead of being cut. */}
+        <Text variant="caption" tone="muted" numberOfLines={2} center style={{ fontSize: 10, lineHeight: 12 }}>
           {unit}
         </Text>
       </View>

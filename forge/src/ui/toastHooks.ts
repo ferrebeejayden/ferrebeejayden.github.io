@@ -1,7 +1,13 @@
-/** React bindings for toastStore (placement registrations, layers, the current message). */
+/**
+ * React bindings for toastStore (placement registrations, layers, the current message).
+ *
+ * Every read of the store goes through a `useSyncExternalStore` snapshot: the React Compiler
+ * memoizes plain calls like `currentToast()` as if they were pure, so a component that read the
+ * store directly would keep showing its first value.
+ */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-import { currentToast, isTopToastLayer, pushToastLayer, registerToastBottom, subscribeToasts, toastVersion } from './toastStore';
+import { currentToast, pushToastLayer, registerToastBottom, reservedBottom, subscribeToasts, topToastLayer } from './toastStore';
 
 /**
  * Keeps toasts above a bar fixed to the bottom of the window (`px` from the bottom edge) while
@@ -36,12 +42,16 @@ export function useToastLayer(): boolean {
     setLayer(l.id);
     return l.remove;
   }, []);
-  useSyncExternalStore(subscribeToasts, toastVersion, toastVersion);
-  return layer != null && isTopToastLayer(layer);
+  const top = useSyncExternalStore(subscribeToasts, topToastLayer, topToastLayer);
+  return layer != null && layer === top;
 }
 
-/** The message on screen now (re-renders on every toast change). */
+/** The message on screen now (a new object for every toast, null when none). */
 export function useCurrentToast() {
-  useSyncExternalStore(subscribeToasts, toastVersion, toastVersion);
-  return currentToast();
+  return useSyncExternalStore(subscribeToasts, currentToast, currentToast);
+}
+
+/** Height reserved at the bottom of the window by registered bars (see `useToastBottom`). */
+export function useReservedBottom(): number {
+  return useSyncExternalStore(subscribeToasts, reservedBottom, reservedBottom);
 }

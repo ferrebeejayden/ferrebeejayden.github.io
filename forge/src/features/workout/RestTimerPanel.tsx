@@ -9,7 +9,7 @@ import { useRestTimer } from '@/state/timer';
 import { useWorkout } from '@/state/workout';
 import { Icon, ProgressBar, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { radius, space } from '@/ui/tokens';
+import { radius, space, touch } from '@/ui/tokens';
 
 const EFFORT: { label: string; a11y: string; value: number | 'failure' }[] = [
   { label: 'F', a11y: 'To failure', value: 'failure' },
@@ -49,6 +49,19 @@ export function RestTimerPanel() {
   return (
     <View style={{ backgroundColor: c.surface2, borderRadius: radius.lg, paddingHorizontal: space.sm, paddingVertical: space.xs, gap: space.xs }} accessibilityLiveRegion="polite">
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        {/* Undo sits with the timer so the effort row below keeps six full 44 pt buttons, even at 360 px. */}
+        {lastSet && (
+          <Pressable
+            onPress={() => {
+              useWorkout.getState().completeSet(lastSet.exId, lastSet.setId);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Undo: untick the set just logged"
+            style={({ pressed }) => ({ width: touch.min, height: 48, borderRadius: radius.md, backgroundColor: pressed ? c.surface3 : c.surface, alignItems: 'center', justifyContent: 'center' })}
+          >
+            <Icon name="arrow-undo" size={18} color={c.textMuted} />
+          </Pressable>
+        )}
         <TimerButton label="−30" a11y="Subtract 30 seconds" onPress={() => adjust(-30)} disabled={finished} />
         <Pressable
           onPress={() => (finished ? restart() : paused ? resume() : pause())}
@@ -77,27 +90,7 @@ export function RestTimerPanel() {
       </Text>
       <ProgressBar value={finished ? 1 : progress(timer, now)} height={3} />
       {lastSet && !lastSet.warmup && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <Pressable
-            onPress={() => {
-              useWorkout.getState().completeSet(lastSet.exId, lastSet.setId);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Undo: untick the set just logged"
-            style={({ pressed }) => ({
-              height: 44,
-              minWidth: 44,
-              paddingHorizontal: 10,
-              borderRadius: radius.md,
-              backgroundColor: pressed ? c.surface3 : c.surface,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 4,
-            })}
-          >
-            <Icon name="arrow-undo" size={16} color={c.textMuted} />
-          </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
           <Text variant="caption" tone="muted" style={{ marginHorizontal: 2 }} accessibilityElementsHidden importantForAccessibility="no">
             RIR
           </Text>

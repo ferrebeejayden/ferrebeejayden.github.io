@@ -471,7 +471,7 @@ function ExerciseMenu({
       <TextField label="Notes for this exercise" value={notes} onChangeText={setNotes} multiline placeholder="Cues, setup, how it felt" />
       <Row gap={space.sm}>
         <Button title="Apply" onPress={() => save(false)} style={{ flex: 1 }} />
-        <Button title="Apply & remember" variant="tonal" onPress={() => save(true)} style={{ flex: 1 }} />
+        <Button title="Apply & remember" variant="tonal" onPress={() => save(true)} style={{ flex: 1.5 }} />
       </Row>
       <ListRow
         icon="trash-outline"

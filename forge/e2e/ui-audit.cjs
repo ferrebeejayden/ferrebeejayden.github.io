@@ -78,7 +78,7 @@ async function softNav(page, server, route) {
 
 /** Opens the active workout, starting Upper A from its template if none is running. */
 async function ensureWorkout(page, ctx) {
-  if (await page.getByText('No active workout', { exact: true }).count()) {
+  if (await page.getByText(/^(No active workout|No workout in progress)$/).count()) {
     await go(page, ctx.server, `/templates/${ctx.meta.templateIds.upperA}`);
     await tap(page, 'Start workout');
     await page.getByRole('button', { name: 'Finish', exact: true }).waitFor({ timeout: 15000 });
@@ -387,7 +387,7 @@ const ROUTES = [
   { id: 'water', group: 'health', path: '/health/water', shot: '35-water' },
   { id: 'activity', group: 'health', path: '/health/activity', shot: '36-steps' },
   { id: 'cardio', group: 'health', path: '/health/cardio', shot: '37-cardio' },
-  { id: 'habits', group: 'health', path: '/health/habits' },
+  { id: 'habits', group: 'health', path: '/health/habits', shot: '38b-habits' },
   { id: 'supplements', group: 'health', path: '/health/supplements', shot: '38-supplements' },
   { id: 'recovery', group: 'health', path: '/health/recovery', shot: '39-recovery', android: true },
   { id: 'connections', group: 'health', path: '/health/connections', shot: '40-health-connections' },
@@ -438,6 +438,7 @@ const ROUTES = [
     id: 'friends-settings',
     group: 'friends',
     path: '/social',
+    shot: '43b-friends-settings',
     prepare: async (p) => {
       await friendsProfile(p);
       await tap(p, 'Friends settings and privacy');
