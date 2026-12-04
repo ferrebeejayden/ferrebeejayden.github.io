@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { type ReactNode } from 'react';
+import { router, useIsFocused } from 'expo-router';
+import { useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, View, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,6 +8,7 @@ import { useWorkout } from '@/state/workout';
 
 import { Button, Icon, IconButton, Row, Text, type IconName } from './primitives';
 import { useTheme } from './theme';
+import { useToastBottom } from './toastHooks';
 import { radius, space, touch } from './tokens';
 import { insetFocus, useWebKeyboard } from './web';
 
@@ -49,6 +50,11 @@ export function Screen({ title, subtitle, overline, back, close, onBack, right, 
   const keyboard = useWebKeyboard();
   const workoutActive = useWorkout((s) => !!s.draft);
   const bottomPad = (tabBar ? TAB_BAR_HEIGHT + space.lg + (workoutActive ? 64 : 0) : space.xl) + insets.bottom;
+  // Toasts sit above the tab bar (and the "workout in progress" bar) or this screen's footer.
+  const focused = useIsFocused();
+  const [footerH, setFooterH] = useState(0);
+  const tabBarTop = tabBar ? TAB_BAR_HEIGHT + insets.bottom + (workoutActive ? 64 : 0) : 0;
+  useToastBottom(Math.max(tabBarTop, footer ? footerH + keyboard.inset : 0), focused);
   const header = (title || back || close || right) && <ScreenHeader title={title} subtitle={subtitle} overline={overline} back={back} close={close} onBack={onBack} right={right} large={largeTitle} />;
   const body = scroll ? (
     <ScrollView
@@ -74,6 +80,7 @@ export function Screen({ title, subtitle, overline, back, close, onBack, right, 
         {body}
         {footer && (
           <View
+            onLayout={(e) => setFooterH(e.nativeEvent.layout.height)}
             style={{
               paddingTop: space.sm,
               paddingBottom: (keyboard.inset ? space.sm : Math.max(insets.bottom, space.md)) + (tabBar ? TAB_BAR_HEIGHT : 0),
@@ -322,7 +329,7 @@ export function StatTile({
       )}
     </>
   );
-  const s: StyleProp<ViewStyle> = [{ flex: 1, backgroundColor: c.surface2, borderRadius: radius.lg, padding: space.md, gap: 2, minHeight: 84 }, style];
+  const s: StyleProp<ViewStyle> = [{ flex: 1, alignSelf: 'stretch', backgroundColor: c.surface2, borderRadius: radius.lg, padding: space.md, gap: 2, minHeight: 84 }, style];
   if (onPress)
     return (
       <Pressable accessibilityRole="button" accessibilityLabel={`${label} ${value}${sub ? `, ${sub}` : ''}`} onPress={onPress} style={({ pressed }) => [s, pressed && { opacity: 0.85 }]}>

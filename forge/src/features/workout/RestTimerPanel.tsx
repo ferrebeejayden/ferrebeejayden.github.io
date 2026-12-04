@@ -53,7 +53,7 @@ export function RestTimerPanel() {
         <Pressable
           onPress={() => (finished ? restart() : paused ? resume() : pause())}
           accessibilityRole="button"
-          accessibilityLabel={`Rest ${finished ? 'complete' : paused ? 'paused' : ''} ${display}. ${paused ? 'Resume' : finished ? 'Restart' : 'Pause'} timer`}
+          accessibilityLabel={`Rest ${finished ? 'complete' : paused ? 'paused' : ''} ${display}. ${timer.reason ?? timer.label}. ${paused ? 'Resume' : finished ? 'Restart' : 'Pause'} timer`}
           style={{ flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center' }}
         >
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
@@ -62,10 +62,6 @@ export function RestTimerPanel() {
             </Text>
             <Icon name={finished ? 'refresh' : paused ? 'play' : 'pause'} size={13} color={c.textMuted} />
           </View>
-          <Text variant="caption" tone={finished ? 'accent' : 'muted'} numberOfLines={1}>
-            {finished ? 'Rest complete — ' : paused ? 'Paused · ' : ''}
-            {timer.reason ?? timer.label}
-          </Text>
         </Pressable>
         <TimerButton label="+30" a11y="Add 30 seconds" onPress={() => adjust(30)} />
         <Pressable onPress={skip} accessibilityRole="button" accessibilityLabel={finished ? 'Dismiss timer' : 'Skip rest'} style={{ minWidth: 52, height: 48, alignItems: 'center', justifyContent: 'center' }}>
@@ -74,6 +70,11 @@ export function RestTimerPanel() {
           </Text>
         </Pressable>
       </View>
+      {/* Full width so "Next: <exercise> · Set 2" isn't cut off between the buttons. */}
+      <Text variant="caption" tone={finished ? 'accent' : 'muted'} numberOfLines={1} center style={{ marginTop: -2 }} accessibilityElementsHidden importantForAccessibility="no">
+        {finished ? 'Rest complete — ' : paused ? 'Paused · ' : ''}
+        {timer.reason ?? timer.label}
+      </Text>
       <ProgressBar value={finished ? 1 : progress(timer, now)} height={3} />
       {lastSet && !lastSet.warmup && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -83,7 +84,17 @@ export function RestTimerPanel() {
             }}
             accessibilityRole="button"
             accessibilityLabel="Undo: untick the set just logged"
-            style={({ pressed }) => ({ height: 44, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: pressed ? c.surface3 : c.surface, flexDirection: 'row', alignItems: 'center', gap: 4 })}
+            style={({ pressed }) => ({
+              height: 44,
+              minWidth: 44,
+              paddingHorizontal: 10,
+              borderRadius: radius.md,
+              backgroundColor: pressed ? c.surface3 : c.surface,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 4,
+            })}
           >
             <Icon name="arrow-undo" size={16} color={c.textMuted} />
           </Pressable>

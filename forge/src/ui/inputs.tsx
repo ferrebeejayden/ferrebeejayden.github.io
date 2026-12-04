@@ -8,6 +8,8 @@ import { CONTENT_MAX_WIDTH } from './layout';
 import { Button, Icon, Row, Text, type IconName } from './primitives';
 import { useTheme } from './theme';
 import { radius, space, touch } from './tokens';
+import { useCurrentToast, useToastLayer } from './toastHooks';
+import { hideToast, showToast, toastBottom } from './toastStore';
 import { insetFocus, useWebKeyboard } from './web';
 
 export interface FieldProps extends TextInputProps {
@@ -441,6 +443,8 @@ export function Sheet({ visible, onClose, title, children, footer, maxHeight = 0
           {footer && <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}>{footer}</View>}
         </View>
       </KeyboardAvoidingView>
+      {/* Toasts raised while the sheet is open would be hidden under it: show them above it. */}
+      {visible && <ToastHost inSheet />}
     </Modal>
   );
 }
@@ -501,32 +505,27 @@ export function DialogHost() {
   );
 }
 
-/** Lightweight toast with optional action (e.g. Undo). Mount <ToastHost/> once. */
-type ToastState = { message: string; action?: string; onAction?: () => void; id: number } | null;
-let pushToast: ((t: Omit<NonNullable<ToastState>, 'id'>) => void) | null = null;
+/**
+ * Lightweight toast with optional action (e.g. Undo). Mount <ToastHost/> once at the root;
+ * every Sheet carries its own layer. Placement rules are in toastStore.ts: above whatever bar
+ * the focused screen registered with `useToastBottom`, or at the top while a sheet is open.
+ */
 export function toast(message: string, action?: { label: string; onPress: () => void }) {
-  pushToast?.({ message, action: action?.label, onAction: action?.onPress });
+  showToast(message, action);
 }
 
-export function ToastHost() {
+export function ToastHost({ inSheet = false }: { inSheet?: boolean }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const [t, setT] = useState<ToastState>(null);
-  useEffect(() => {
-    pushToast = (x) => setT({ ...x, id: Date.now() });
-    return () => {
-      pushToast = null;
-    };
-  }, []);
-  useEffect(() => {
-    if (!t) return;
-    const h = setTimeout(() => setT(null), t.action ? 5000 : 2600);
-    return () => clearTimeout(h);
-  }, [t]);
-  if (!t) return null;
+  const keyboard = useWebKeyboard();
+  const top = useToastLayer();
+  const t = useCurrentToast();
+  if (!t || !top) return null;
+  const pos: ViewStyle = inSheet ? { top: Math.max(insets.top, space.md) + space.sm } : { bottom: Math.max(toastBottom(insets.bottom), keyboard.inset + space.sm) };
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: insets.bottom + 90, alignItems: 'center' }}>
+    <View pointerEvents="box-none" style={[{ position: 'absolute', left: space.lg, right: space.lg, alignItems: 'center' }, pos]}>
       <Row
+        key={t.id}
         gap={space.md}
         accessibilityRole="alert"
         accessibilityLiveRegion="polite"
@@ -536,9 +535,13 @@ export function ToastHost() {
           paddingHorizontal: space.lg,
           paddingVertical: space.md,
           maxWidth: 520,
+          minHeight: touch.min,
+          borderWidth: c.mode === 'light' ? 0 : 1,
+          borderColor: c.borderStrong,
           shadowColor: '#000',
           shadowOpacity: 0.3,
           shadowRadius: 12,
+          shadowOffset: { width: 0, height: 4 },
           elevation: 6,
         }}
       >
@@ -549,7 +552,7 @@ export function ToastHost() {
           <Pressable
             onPress={() => {
               t.onAction?.();
-              setT(null);
+              hideToast(t.id);
             }}
             accessibilityRole="button"
             accessibilityLabel={t.action}

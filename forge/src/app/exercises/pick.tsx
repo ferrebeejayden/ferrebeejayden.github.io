@@ -1,4 +1,4 @@
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { toast } from '@/ui/inputs';
 import { ScreenHeader } from '@/ui/layout';
 import { Button, Row } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
+import { useToastBottom } from '@/ui/toastHooks';
 import { space, touch } from '@/ui/tokens';
 
 export default function PickExercise() {
@@ -40,6 +41,9 @@ export default function PickExercise() {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [multi]),
   );
+
+  // Toasts clear the floating "Add" buttons.
+  useToastBottom(multi && sel.length > 0 ? Math.max(insets.bottom, space.md) + touch.min + 2 : null, useIsFocused());
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top || space.md }}>
