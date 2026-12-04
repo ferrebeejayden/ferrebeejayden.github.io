@@ -297,7 +297,7 @@
     "The story clock (Playwright clock API) runs in the pages; the service worker keeps real time. The service worker only caches files, so dates in the app are not affected.",
     "Friends uses the in-memory social world shared by two browsers (stub build). The Supabase path is not exercised end to end; its row-level security is tested against PostgreSQL 16 by `npm run test:db`. Templates have no share path without the Friends backend; the backend-free share path is the plain-text workout summary (J6).",
     "Harness timing, not seen by people: typing into a sheet within about 0.4 s of picking a machine lets the closing picker's focus trap pull focus to its backdrop, so the keystrokes are lost. The suite waits for the picker to close (J4).",
-    "Workout detail does not name the gym the workout was done at (sessions store it). J12 compares the restored workout by its sets, machine setup and volume, and the gym on the Gyms screen.",
+    "Fixed after this suite was written (3ee57b2): workout detail now names the gym in its subtitle. J12 still compares the restored workout by its sets, machine setup and volume, and the gym on the Gyms screen.",
     "Training days picked in onboarding do not put planned workouts on the calendar, so finished workouts show as unplanned \"Workout\" days."
   ],
   "manualPhysicalDeviceChecks": [

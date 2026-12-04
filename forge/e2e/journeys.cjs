@@ -1374,7 +1374,7 @@ J[13] = async (S, j) => {
   await toast(sp, /^Imported/);
   await sp.waitForURL(/\/templates\//);
   for (const [, name] of PICK) await vis(sp.getByText(name, { exact: true })).waitFor();
-  j.ok(true, 'Sam imports his own copy of the template');
+  j.ok(true, 'Sam imports their own copy of the template');
   await home(sp);
   await tab(sp, 'Training');
   await vis(btn(sp, 'Start Push')).waitFor();
