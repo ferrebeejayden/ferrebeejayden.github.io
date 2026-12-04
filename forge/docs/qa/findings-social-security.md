@@ -168,12 +168,13 @@ Supabase entries if no backend is configured.
   email provider.
 - A free Supabase project pauses after about a week without activity. Friends, sync and the
   assistant then fail until the owner restores the project; local use is unaffected.
-- The web session lives in `localStorage` (S15). The CSP meta still has to be added by A
-  (S16). Clickjacking headers are impossible on GitHub Pages (S17).
+- The web session lives in `localStorage` (S15). The CSP meta is now emitted by the PWA build
+  (S16, fixed at integration). Clickjacking headers are impossible on GitHub Pages (S17).
 - LWW sync keeps whole rows (S10). Clock-skew handling caps damage but cannot merge edits.
 - The feed has no push notifications or realtime updates. It refreshes when you open or
   return to it.
 - Challenge totals count posted workouts only, by the workout's date. Deleting a post removes
   it from the totals.
-- The exercise-share adapter (`features/social/exerciseShare.ts`) is a local implementation;
-  it should be pointed at C's helpers when they land (see its MERGE NOTE).
+- Shared exercises are matched to built-ins by id, then by canonical name or alias (the
+  library's own normaliser since the merge), so a friend's older or renamed exercise name
+  still maps to the same built-in.
