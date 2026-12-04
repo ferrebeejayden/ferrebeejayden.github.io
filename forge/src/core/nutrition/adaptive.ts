@@ -1,4 +1,5 @@
 import { addDays, diffDays, type DayKey } from '../dates';
+import { fromKg, type WeightUnit } from '../units';
 import { KCAL_PER_KG } from './targets';
 
 /**
@@ -204,6 +205,8 @@ export interface CheckinInput {
   targetFor?: (tdee: number) => { kcal: number; adjustment: number; warnings?: string[] };
   /** Plain-language goal name for the explanation, e.g. "Moderate fat loss". */
   goalLabel?: string;
+  /** Unit for weights in the explanation (the person's weight unit). Default kg. */
+  weightUnit?: WeightUnit;
 }
 
 export interface CheckinResult {
@@ -218,7 +221,7 @@ export interface CheckinResult {
 }
 
 const fmt = (v: number) => Math.round(v).toLocaleString('en-US');
-const signedKg = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)} kg`;
+const signedWeight = (kg: number, u: WeightUnit) => `${kg >= 0 ? '+' : '−'}${Math.abs(fromKg(kg, u)).toFixed(2)} ${u}`;
 
 export function weeklyCheckin(i: CheckinInput): CheckinResult {
   const maxChange = i.maxWeeklyChange ?? 150;
@@ -238,17 +241,18 @@ export function weeklyCheckin(i: CheckinInput): CheckinResult {
   if (Math.abs(change) < 30) change = 0;
   const recommendedKcal = Math.max(i.floorKcal, i.currentTargetKcal + change);
 
+  const u = i.weightUnit ?? 'kg';
   const ex: string[] = [];
   if (e.avgIntake != null) ex.push(`Average logged intake: ${fmt(e.avgIntake)} kcal over ${e.loggedDays} of ${e.days} days (days you didn’t log are left out, not counted as zero).`);
   if (e.kgPerWeek != null) {
     const lag =
-      e.trendResponse != null && e.trendResponse < 0.95 && e.trendChangeKg != null ? ` The smoothed trend itself moved ${signedKg(e.trendChangeKg)}; it lags behind real change, so Forge corrects for that.` : '';
-    ex.push(`Trend weight changed ${signedKg(e.kgPerWeek)} a week (${e.weighIns} weigh-ins).${lag}`);
+      e.trendResponse != null && e.trendResponse < 0.95 && e.trendChangeKg != null ? ` The smoothed trend itself moved ${signedWeight(e.trendChangeKg, u)}; it lags behind real change, so Forge corrects for that.` : '';
+    ex.push(`Trend weight changed ${signedWeight(e.kgPerWeek, u)} a week (${e.weighIns} weigh-ins).${lag}`);
   }
   if (e.tdee != null && e.avgIntake != null && e.storedKcalPerDay != null) {
     const loss = e.storedKcalPerDay <= 0;
     ex.push(
-      `${loss ? 'Losing' : 'Gaining'} that much is about ${fmt(Math.abs(e.storedKcalPerDay))} kcal a day (7,700 kcal per kg), so expenditure ≈ ${fmt(e.avgIntake)} ${loss ? '+' : '−'} ${fmt(Math.abs(e.storedKcalPerDay))} = ${fmt(e.tdee)} kcal/day.`,
+      `${loss ? 'Losing' : 'Gaining'} that much is about ${fmt(Math.abs(e.storedKcalPerDay))} kcal a day (${u === 'lb' ? 'about 3,500 kcal per lb' : '7,700 kcal per kg'}), so expenditure ≈ ${fmt(e.avgIntake)} ${loss ? '+' : '−'} ${fmt(Math.abs(e.storedKcalPerDay))} = ${fmt(e.tdee)} kcal/day.`,
     );
   } else if (e.tdee != null) ex.push(`That implies expenditure of about ${fmt(e.tdee)} kcal/day.`);
   if (e.tdee != null) {

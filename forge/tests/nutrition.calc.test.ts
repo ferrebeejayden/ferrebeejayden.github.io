@@ -262,6 +262,19 @@ describe('weekly check-in decision (hand-computed)', () => {
     expect(text).toContain('expenditure ≈ 2,000 + 300 = 2,300 kcal/day');
     expect(text).toContain('moves 60% of the way from 2,500 toward 2,300: now 2,380 kcal');
     expect(text).toContain('2,000 → 1,880 kcal');
+    expect(text).toContain('Trend weight changed −0.27 kg a week');
+    expect(text).toContain('7,700 kcal per kg');
+  });
+
+  it('writes weights in the person’s unit (lb), matching the rest of the check-in screen', () => {
+    const e = { ...est(2300), avgIntake: 2000, trendChangeKg: -0.4, trendResponse: 0.5, storedKcalPerDay: -300, kgPerWeek: -0.27 };
+    const r = weeklyCheckin({ priorTdee: 2500, currentTargetKcal: 2000, goalAdjustment: -500, estimate: e, floorKcal: 1780, targetFor: moderate, weightUnit: 'lb' });
+    const text = r.explanation.join(' ');
+    // −0.27 kg = −0.595 lb; −0.4 kg = −0.882 lb
+    expect(text).toContain('Trend weight changed −0.60 lb a week (10 weigh-ins).');
+    expect(text).toContain('The smoothed trend itself moved −0.88 lb;');
+    expect(text).toContain('about 3,500 kcal per lb');
+    expect(text).not.toMatch(/\bkg\b/);
   });
 
   it('never recommends below the floor and ignores changes under 30 kcal', () => {
