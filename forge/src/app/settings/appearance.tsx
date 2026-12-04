@@ -32,7 +32,7 @@ export default function Appearance() {
               key={k}
               onPress={() => updatePreferences({ accent: k })}
               accessibilityRole="radio"
-              accessibilityState={{ checked: p.accent === k }}
+              aria-checked={p.accent === k}
               accessibilityLabel={ACCENTS[k].name}
               style={{ alignItems: 'center', gap: 6, minWidth: 52, borderRadius: 12 }}
             >

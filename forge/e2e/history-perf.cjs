@@ -67,7 +67,8 @@ async function main() {
     const tScroll = Date.now();
     let lastHeight = 0;
     let stable = 0;
-    for (let i = 0; i < 400 && stable < 4; i++) {
+    // "No growth for ~1 s" means the end: under load a page can take longer than a few frames.
+    for (let i = 0; i < 400 && stable < 8; i++) {
       const h = await page.evaluate(() => {
         const scrollers = [...document.querySelectorAll('div')].filter((d) => {
           const st = getComputedStyle(d);
@@ -91,7 +92,7 @@ async function main() {
       maxMs: Math.round(Math.max(0, ...window.__longTasks)),
     }));
     result.domNodesAfterScroll = await page.evaluate(() => document.querySelectorAll('*').length);
-    result.endReached = await page.evaluate(() => /No more workouts|That's everything|Oldest workout/i.test(document.body.innerText));
+    result.endReached = await page.evaluate(() => /No more workouts|That['’]s everything|Oldest workout/i.test(document.body.innerText));
     await page.screenshot({ path: path.join(outdir, 'history-end.png') });
 
     // Search latency: type a term and wait for the list to change.

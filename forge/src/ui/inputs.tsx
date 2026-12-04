@@ -154,7 +154,7 @@ export function Segmented<T extends string | number>({
           <Pressable
             key={String(o.value)}
             accessibilityRole="tab"
-            accessibilityState={{ selected: sel }}
+            aria-selected={sel}
             accessibilityLabel={o.label}
             onPress={() => {
               haptic('selection');
@@ -209,7 +209,7 @@ export function Stepper({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={a11y}
-        accessibilityState={{ disabled }}
+        aria-disabled={!!disabled}
         disabled={disabled}
         onPress={() => {
           haptic('selection');
@@ -312,7 +312,8 @@ export function Toggle({ value, onChange, label, disabled }: { value: boolean; o
     <Pressable
       accessibilityRole="switch"
       accessibilityLabel={label}
-      accessibilityState={{ checked: value, disabled: !!disabled }}
+      aria-checked={value}
+      aria-disabled={!!disabled}
       disabled={disabled}
       onPress={() => {
         haptic('selection');
@@ -362,16 +363,7 @@ export function SwitchRow({ label, value, onChange, hint, icon, disabled }: { la
   });
   if (web)
     return (
-      <Pressable
-        accessibilityRole="switch"
-        accessibilityLabel={label}
-        accessibilityHint={hint}
-        accessibilityState={{ checked: value, disabled: !!disabled }}
-        disabled={disabled}
-        onPress={toggle}
-        style={rowStyle}
-        {...insetFocus}
-      >
+      <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityHint={hint} aria-checked={value} aria-disabled={!!disabled} disabled={disabled} onPress={toggle} style={rowStyle} {...insetFocus}>
         {body}
         <SwitchVisual value={value} disabled={disabled} />
       </Pressable>
@@ -580,7 +572,7 @@ export function OptionList<T extends string>({ options, value, onChange, multi }
           <Pressable
             key={o.value}
             accessibilityRole={multi ? 'checkbox' : 'radio'}
-            accessibilityState={{ checked: sel }}
+            aria-checked={sel}
             onPress={() => {
               haptic('selection');
               onChange(o.value);

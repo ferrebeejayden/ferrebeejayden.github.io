@@ -39,7 +39,7 @@ export function TabBar({ state, descriptors, navigateToTab, emitter }: BottomTab
               <Pressable
                 key={route.key}
                 accessibilityRole="tab"
-                accessibilityState={{ selected: focused }}
+                aria-selected={focused}
                 accessibilityLabel={label}
                 onPress={() => {
                   const ev = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });

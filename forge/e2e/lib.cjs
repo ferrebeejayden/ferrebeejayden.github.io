@@ -31,7 +31,20 @@ const VIEWPORTS = {
   desktop: { label: 'Desktop', width: 1280, height: 800, dpr: 1, mobile: false, ua: undefined, safe: { top: 0, bottom: 0 } },
 };
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' };
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.svg': 'image/svg+xml',
+  '.ttf': 'font/ttf',
+  '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm',
+  '.webmanifest': 'application/manifest+json',
+  '.txt': 'text/plain',
+};
 
 /**
  * Serves `dist` on `port`. Paths without a file extension fall back to index.html (SPA). When
@@ -151,7 +164,7 @@ async function seed(page, server, opts = {}) {
 function measureInPage() {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const out = { innerWidth: vw, scrollWidth: document.documentElement.scrollWidth, docOverflow: document.documentElement.scrollWidth > vw, offscreen: [], small: [], contrast: [], truncated: [] };
+  const out = { innerWidth: vw, scrollWidth: document.documentElement.scrollWidth, docOverflow: document.documentElement.scrollWidth > vw, offscreen: [], small: [], contrast: [], truncated: [], ariaState: [] };
   const label = (el) => (el.getAttribute('aria-label') || el.innerText || el.getAttribute('placeholder') || el.tagName).replace(/\s+/g, ' ').trim().slice(0, 60);
   const visible = (el) => {
     const r = el.getBoundingClientRect();
@@ -199,7 +212,10 @@ function measureInPage() {
   const parse = (c) => {
     const m = /rgba?\(([^)]+)\)/.exec(c);
     if (!m) return null;
-    const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+    const p = m[1]
+      .split(/[ ,/]+/)
+      .filter(Boolean)
+      .map(Number);
     return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
   };
   const lum = ([r, g, b]) => {
@@ -255,7 +271,15 @@ function measureInPage() {
     const need = large || icon ? 3 : 4.5;
     if (ratio + 0.005 < need) {
       const k = `${st.color}|${bg.join(',')}|${size}`;
-      if (!combos.has(k)) combos.set(k, { text: icon ? `[icon] ${label(el.parentElement || el)}` : text.slice(0, 40), ratio: Math.round(ratio * 100) / 100, need, fg: st.color, bg: `rgb(${bg.slice(0, 3).map(Math.round).join(',')})`, size });
+      if (!combos.has(k))
+        combos.set(k, {
+          text: icon ? `[icon] ${label(el.parentElement || el)}` : text.slice(0, 40),
+          ratio: Math.round(ratio * 100) / 100,
+          need,
+          fg: st.color,
+          bg: `rgb(${bg.slice(0, 3).map(Math.round).join(',')})`,
+          size,
+        });
     }
   }
   out.contrast = [...combos.values()];
@@ -267,6 +291,15 @@ function measureInPage() {
     }
   }
   out.truncated = [...new Set(out.truncated)].slice(0, 15);
+  // Selectable controls must expose their state, or screen readers can't tell what is on.
+  const STATE = { tab: 'aria-selected', switch: 'aria-checked', radio: 'aria-checked', checkbox: 'aria-checked' };
+  for (const el of document.querySelectorAll(
+    '#root [role="tab"], #root [role="switch"], #root [role="radio"], #root [role="checkbox"], [role="dialog"] [role="tab"], [role="dialog"] [role="switch"], [role="dialog"] [role="radio"], [role="dialog"] [role="checkbox"]',
+  )) {
+    const role = el.getAttribute('role');
+    if (!el.hasAttribute(STATE[role]) && visible(el)) out.ariaState.push(`${role} "${label(el)}" has no ${STATE[role]}`);
+  }
+  out.ariaState = [...new Set(out.ariaState)];
   return out;
 }
 

@@ -119,7 +119,7 @@ export default function Training() {
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`${g.name}, ${g.list.length} templates`}
-                      accessibilityState={{ expanded: !closed[g.id ?? 'none'] }}
+                      aria-expanded={!closed[g.id ?? 'none']}
                       onPress={() => setClosed((x) => ({ ...x, [g.id ?? 'none']: !x[g.id ?? 'none'] }))}
                       onLongPress={g.id ? () => setFolderSheet(true) : undefined}
                       style={{ minHeight: 44, justifyContent: 'center', flex: 1 }}

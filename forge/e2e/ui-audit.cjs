@@ -19,6 +19,7 @@
  *   - horizontal overflow (document scrollWidth > innerWidth, and elements past the edges),
  *   - interactive elements smaller than 44×44 CSS px,
  *   - text below WCAG AA contrast against its actual background,
+ *   - tabs, switches, radios and checkboxes that don't expose aria-selected / aria-checked,
  *   - text truncated with an ellipsis (for review), and console / page errors.
  * Output: <outdir>/report.json, <outdir>/summary.md and <outdir>/<viewport>/<theme>/<route>.png.
  *
@@ -150,19 +151,30 @@ async function main() {
   fs.writeFileSync(path.join(outdir, 'report.json'), JSON.stringify(results, null, 1));
   fs.writeFileSync(path.join(outdir, 'summary.md'), summarize(results));
   const bad = results.filter((r) => r.error || r.docOverflow || r.offscreen?.length || r.errors?.length);
-  console.log(`\n${results.length} screen checks · overflow ${results.filter((r) => r.docOverflow || r.offscreen?.length).length} · small targets ${results.reduce((n, r) => n + (r.small?.length || 0), 0)} · contrast ${results.reduce((n, r) => n + (r.contrast?.length || 0), 0)} · console errors ${results.reduce((n, r) => n + (r.errors?.length || 0), 0)}`);
+  console.log(
+    `\n${results.length} screen checks · overflow ${results.filter((r) => r.docOverflow || r.offscreen?.length).length} · small targets ${results.reduce((n, r) => n + (r.small?.length || 0), 0)} · contrast ${results.reduce((n, r) => n + (r.contrast?.length || 0), 0)} · missing ARIA state ${results.reduce((n, r) => n + (r.ariaState?.length || 0), 0)} · console errors ${results.reduce((n, r) => n + (r.errors?.length || 0), 0)}`,
+  );
   console.log(`report: ${path.join(outdir, 'summary.md')}`);
   process.exitCode = bad.some((r) => r.error) ? 1 : 0;
 }
 
 function summarize(results) {
-  const lines = ['# Forge UI audit', '', `Generated ${new Date().toISOString()} (Chromium emulation).`, '', '| Viewport | Theme | Screen | Overflow | <44px targets | Contrast < AA | Console errors |', '|---|---|---|---|---|---|---|'];
+  const lines = [
+    '# Forge UI audit',
+    '',
+    `Generated ${new Date().toISOString()} (Chromium emulation).`,
+    '',
+    '| Viewport | Theme | Screen | Overflow | <44px targets | Contrast < AA | Missing ARIA state | Console errors |',
+    '|---|---|---|---|---|---|---|---|',
+  ];
   for (const r of results) {
     if (r.error) {
-      lines.push(`| ${r.viewport} | ${r.theme} | ${r.route} | ERROR: ${r.error} | | | |`);
+      lines.push(`| ${r.viewport} | ${r.theme} | ${r.route} | ERROR: ${r.error} | | | | |`);
       continue;
     }
-    lines.push(`| ${r.viewport} | ${r.theme} | ${r.route} | ${r.docOverflow ? `YES (${r.scrollWidth}>${r.innerWidth})` : r.offscreen.length ? `${r.offscreen.length} el.` : '—'} | ${r.small.length || '—'} | ${r.contrast.length || '—'} | ${r.errors.length || '—'} |`);
+    lines.push(
+      `| ${r.viewport} | ${r.theme} | ${r.route} | ${r.docOverflow ? `YES (${r.scrollWidth}>${r.innerWidth})` : r.offscreen.length ? `${r.offscreen.length} el.` : '—'} | ${r.small.length || '—'} | ${r.contrast.length || '—'} | ${r.ariaState?.length || '—'} | ${r.errors.length || '—'} |`,
+    );
   }
   const agg = (key, fmt) => {
     const m = new Map();
@@ -173,6 +185,8 @@ function summarize(results) {
   for (const [k, n] of agg('small', (x) => `${x.role} "${x.text}" ${x.w}×${x.h}`).slice(0, 80)) lines.push(`- ${k} — ${n}`);
   lines.push('', '## Contrast below AA (distinct)', '');
   for (const [k, n] of agg('contrast', (x) => `"${x.text}" ${x.ratio}:1 (needs ${x.need}) ${x.fg} on ${x.bg} @${x.size}px`).slice(0, 60)) lines.push(`- ${k} — ${n}`);
+  lines.push('', '## Controls without ARIA state (distinct)', '');
+  for (const [k, n] of agg('ariaState', (x) => x).slice(0, 40)) lines.push(`- ${k} — ${n}`);
   lines.push('', '## Elements past the screen edge', '');
   for (const [k, n] of agg('offscreen', (x) => `"${x.text}" left ${x.left} right ${x.right}`).slice(0, 40)) lines.push(`- ${k} — ${n}`);
   lines.push('', '## Truncated text (review)', '');

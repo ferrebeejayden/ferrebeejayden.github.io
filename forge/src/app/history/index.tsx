@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
-import { memo, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { FlatList, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { addDays, formatDay, formatDuration, MONTHS } from '@/core/dates';
 import { countHistory, historyTemplates, listHistory, type HistoryFilter } from '@/db/repos/history';
 import type { SessionSummary } from '@/db/repos/sessions';
-import { useLive } from '@/hooks/useLive';
+import { useLive, useTables } from '@/hooks/useLive';
 import { useToday } from '@/hooks/useToday';
 import { OptionList, Sheet, TextField } from '@/ui/inputs';
 import { contentColumn, EmptyState, ScreenHeader } from '@/ui/layout';
@@ -17,6 +17,25 @@ import { space } from '@/ui/tokens';
 const TABLES = ['workout_sessions', 'exercise_logs', 'personal_records', 'sets'];
 /** Rows fetched per page; the list asks for the next page as you near the end. */
 const PAGE = 40;
+
+/**
+ * The first `limit` workouts for a filter. Loading the next page queries only that page and
+ * appends it; any change to the filter or to the workout tables reloads from the start, so edits
+ * and deletes still show at once. (Re-querying every loaded row on each page made scrolling to
+ * the end of a long history do quadratic work.)
+ */
+function usePagedHistory(filter: HistoryFilter, key: string, limit: number): SessionSummary[] {
+  'use no memo';
+  const version = useTables(TABLES);
+  const cache = useRef<{ key: string; version: number; limit: number; rows: SessionSummary[] } | null>(null);
+  const c = cache.current;
+  if (c && c.key === key && c.version === version && c.limit === limit) return c.rows;
+  let rows: SessionSummary[];
+  if (c && c.key === key && c.version === version && limit > c.limit) rows = c.rows.length < c.limit ? c.rows : [...c.rows, ...listHistory(filter, limit - c.limit, c.limit)];
+  else rows = listHistory(filter, limit);
+  cache.current = { key, version, limit, rows };
+  return rows;
+}
 
 type Period = 'all' | '30d' | '90d' | 'year';
 const PERIODS: { value: Period; label: string }[] = [
@@ -72,7 +91,7 @@ export default function History() {
   const from = period === '30d' ? addDays(day, -29) : period === '90d' ? addDays(day, -89) : period === 'year' ? `${day.slice(0, 4)}-01-01` : undefined;
   const filter: HistoryFilter = { query: q.trim() || undefined, from, prsOnly, templateId };
   const key = JSON.stringify(filter);
-  const rows = useLive(() => listHistory(filter, limit), [key, limit], TABLES);
+  const rows = usePagedHistory(filter, key, limit);
   const total = useLive(() => countHistory(filter), [key], TABLES);
   const templates = useLive(historyTemplates, [], ['workout_sessions', 'workout_templates']);
   const tplName = templateId ? (templates.find((t) => t.id === templateId)?.name ?? 'Template') : null;
@@ -98,8 +117,6 @@ export default function History() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         initialNumToRender={12}
-        maxToRenderPerBatch={12}
-        windowSize={9}
         ListHeaderComponent={
           <View style={{ gap: space.sm }}>
             <ScreenHeader back title="History" subtitle={total ? `${total.toLocaleString()} workout${total === 1 ? '' : 's'}${filtered ? ' match' : ''}` : undefined} />
@@ -147,7 +164,10 @@ export default function History() {
             </Text>
           ) : undefined
         }
-        onEndReachedThreshold={1.5}
+        // Keep the default render window (21 screens): rows vary in height (month headers, notes),
+        // and a smaller window let the height estimate drift past the viewport after a long
+        // fling, leaving a blank screen that stopped loading pages.
+        onEndReachedThreshold={2}
         onEndReached={() => rows.length >= limit && limit < total && setLimit(limit + PAGE)}
         renderItem={({ item: s, index }) => {
           const h = header(s, index);

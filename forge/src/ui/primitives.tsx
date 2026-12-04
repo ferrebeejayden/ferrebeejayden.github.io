@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { forwardRef, memo, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, Text as RNText, View, type PressableProps, type StyleProp, type TextProps as RNTextProps, type TextStyle, type ViewProps, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, Text as RNText, View, type PressableProps, type StyleProp, type TextProps as RNTextProps, type TextStyle, type ViewProps, type ViewStyle } from 'react-native';
 
 import { haptic } from '@/services/haptics';
 
@@ -161,7 +161,8 @@ export const Button = forwardRef<ComponentRef<typeof View>, ButtonProps>(functio
     <Pressable
       ref={ref}
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled, busy: !!loading }}
+      aria-disabled={!!disabled || !!loading}
+      aria-busy={!!loading}
       accessibilityLabel={title}
       disabled={disabled || loading}
       onPress={(e) => {
@@ -169,7 +170,7 @@ export const Button = forwardRef<ComponentRef<typeof View>, ButtonProps>(functio
         onPress?.(e);
       }}
       style={({ pressed }) => [
-        slop > 0 ? { minHeight: touch.min, marginVertical: -slop, justifyContent: 'center', borderRadius: radius.md } : face,
+        slop > 0 ? { minHeight: touch.min, minWidth: touch.min, marginVertical: -slop, justifyContent: 'center', borderRadius: radius.md } : face,
         { alignSelf: full ? 'stretch' : 'auto', opacity: disabled ? 0.45 : pressed ? 0.82 : 1 },
         style,
       ]}
@@ -212,7 +213,7 @@ export function IconButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: !!disabled }}
+      aria-disabled={!!disabled}
       disabled={disabled}
       onPress={() => {
         haptic('selection');
@@ -270,7 +271,8 @@ export function Chip({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected: !!selected }}
+      // A toggle chip: "pressed" on the web (aria-selected is not valid on a button), "selected" on native.
+      {...(selected == null ? null : Platform.OS === 'web' ? { 'aria-pressed': selected } : { 'aria-selected': selected })}
       accessibilityLabel={accessibilityLabel ?? label}
       onPress={() => {
         haptic('selection');

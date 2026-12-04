@@ -315,7 +315,7 @@ export default function TemplateEditor() {
                         onPress={() => setOpenSet(open ? null : s.id)}
                         accessibilityRole="button"
                         accessibilityLabel={`Set ${k + 1}, ${SET_TYPE_LABELS[s.setType].long}. Change type or move`}
-                        accessibilityState={{ expanded: open }}
+                        aria-expanded={open}
                         style={({ pressed }) => ({
                           width: 44,
                           height: 44,

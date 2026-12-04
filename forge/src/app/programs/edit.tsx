@@ -169,7 +169,7 @@ export default function ProgramEditor() {
       <Sheet visible={picking != null} onClose={() => setPicking(null)} title={picking != null ? dayLabel(picking) : ''}>
         {picking != null && (
           <Stack gap={space.md}>
-            <Row gap={space.xs} wrap accessibilityRole="radiogroup" accessibilityLabel="Day type">
+            <Row gap={space.xs} wrap accessibilityLabel="Day type">
               {(Object.keys(KIND_LABEL) as DayKind[]).map((k) => (
                 <Chip key={k} label={KIND_LABEL[k]} selected={allDays[picking].kind === k} onPress={touch(() => setDay(picking, { kind: k, templateId: k === 'workout' ? allDays[picking].templateId : null }))} />
               ))}
