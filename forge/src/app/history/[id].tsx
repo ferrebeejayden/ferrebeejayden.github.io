@@ -1,5 +1,4 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Share } from 'react-native';
 
 import { formatClock, formatDay, formatDuration } from '@/core/dates';
 import { fromKg } from '@/core/units';
@@ -10,6 +9,7 @@ import { sessionText } from '@/features/workout/format';
 import { SessionView } from '@/features/workout/SessionView';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
+import { shareMessage, shareText } from '@/services/share';
 import { useWorkout } from '@/state/workout';
 import { confirm, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen, StatTile } from '@/ui/layout';
@@ -47,12 +47,22 @@ export default function SessionDetailScreen() {
       <Group>
         <ListRow icon="repeat" title="Repeat this workout" subtitle="Same exercises with targets from your latest numbers" onPress={() => !busy() && useWorkout.getState().startRepeat(id) && router.push('/workout')} />
         <ListRow icon="create-outline" title="Edit workout" subtitle="Fix weights, reps or exercises" onPress={() => !busy() && useWorkout.getState().startEdit(id) && router.push('/workout')} />
-        <ListRow icon="bookmark-outline" title="Save as template" onPress={() => templateFromSession(id) && toast('Saved as a template')} />
+        <ListRow
+          icon="bookmark-outline"
+          title="Save as template"
+          onPress={() => {
+            const tid = templateFromSession(id);
+            if (tid) toast('Saved as a template', { label: 'Open', onPress: () => router.push({ pathname: '/templates/[id]', params: { id: tid } }) });
+          }}
+        />
         <ListRow
           icon="share-outline"
           title="Share workout"
           subtitle="As text, to messages, notes or a coach"
-          onPress={() => void Share.share({ message: sessionText(d, prefs.unit_weight, prefs.unit_distance), title: s.name }).catch(() => toast('Could not open the share sheet'))}
+          onPress={async () => {
+            const msg = shareMessage(await shareText({ message: sessionText(d, prefs.unit_weight, prefs.unit_distance), title: s.name, filename: `forge-workout-${s.date}.txt` }));
+            if (msg) toast(msg);
+          }}
         />
         <ListRow
           icon="trash-outline"
@@ -61,7 +71,9 @@ export default function SessionDetailScreen() {
           onPress={async () => {
             if (!(await confirm({ title: 'Delete workout?', message: 'Records will be recalculated without it.', confirm: 'Delete', destructive: true }))) return;
             deleteSession(id);
-            router.back();
+            toast('Workout deleted');
+            if (router.canGoBack()) router.back();
+            else router.replace('/history');
           }}
         />
       </Group>

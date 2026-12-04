@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Linking } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Linking, Platform, View } from 'react-native';
 
 import { WEEKDAY_SHORT } from '@/core/dates';
 import { updatePreferences, type NotificationPrefs } from '@/db/repos/settings';
@@ -7,98 +7,166 @@ import { intervalTimes } from '@/features/settings/reminders';
 import { TimeInput } from '@/features/settings/TimeInput';
 import { usePrefs } from '@/hooks/usePrefs';
 import { ensurePermission, hasPermission } from '@/services/notifications';
-import { Stepper, SwitchRow } from '@/ui/inputs';
+import { Stepper, SwitchRow, toast } from '@/ui/inputs';
 import { Group, Screen, Section } from '@/ui/layout';
-import { Button, Card, Chip, Row, Stack, Text } from '@/ui/primitives';
+import { Button, Card, Chip, Icon, Row, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
+/** Settings revealed under a switch, inside the same group. */
+function Detail({ children }: { children: ReactNode }) {
+  return <View style={{ paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.sm }}>{children}</View>;
+}
+
 export default function NotificationSettings() {
+  const { c } = useTheme();
   const p = usePrefs();
   const n = p.notifications;
+  const web = Platform.OS === 'web';
   const [granted, setGranted] = useState<boolean | null>(null);
   useEffect(() => {
-    void hasPermission().then(setGranted);
-  }, []);
+    if (!web) void hasPermission().then(setGranted);
+  }, [web]);
   const set = <K extends keyof NotificationPrefs>(k: K, patch: Partial<NotificationPrefs[K]>) => updatePreferences({ notifications: { ...n, [k]: { ...n[k], ...patch } } });
+  const mealTimes = n.meals.times;
 
   return (
     <Screen back title="Notifications">
-      {granted === false && (
-        <Card>
-          <Stack gap={space.sm}>
-            <Text variant="smallStrong">Notifications are off for Forge</Text>
-            <Text variant="small" tone="muted">
-              Reminders and the rest-timer alert need permission. Everything else works without it.
+      {web ? (
+        <Card level={2}>
+          <Row gap={space.sm} align="flex-start">
+            <Icon name="information-circle-outline" size={20} color={c.info} />
+            <Text variant="small" tone="muted" style={{ flex: 1 }}>
+              The web app can’t schedule reminders while it’s closed. Your choices here are saved and are used by the iOS and Android apps.
             </Text>
-            <Row gap={space.sm}>
-              <Button title="Allow" size="sm" onPress={async () => setGranted(await ensurePermission())} />
-              <Button title="Open settings" size="sm" variant="secondary" onPress={() => void Linking.openSettings()} />
-            </Row>
-          </Stack>
+          </Row>
         </Card>
+      ) : (
+        granted === false && (
+          <Card>
+            <Stack gap={space.sm}>
+              <Text variant="smallStrong">Notifications are off for Forge</Text>
+              <Text variant="small" tone="muted">
+                Reminders and the rest-timer alert need permission. Everything else works without it.
+              </Text>
+              <Row gap={space.sm}>
+                <Button
+                  title="Allow"
+                  size="sm"
+                  onPress={async () => {
+                    const ok = await ensurePermission();
+                    setGranted(ok);
+                    if (!ok) toast('Permission was not granted. Use “Open settings” to turn notifications on.');
+                  }}
+                />
+                <Button title="Open settings" size="sm" variant="secondary" onPress={() => void Linking.openSettings().catch(() => toast('Could not open system settings'))} />
+              </Row>
+            </Stack>
+          </Card>
+        )
       )}
 
       <Section title="Quiet hours" hint="No reminders during these hours. The rest timer still alerts during a workout.">
-        <SwitchRow label="Quiet hours" value={n.quiet_hours.enabled} onChange={(v) => set('quiet_hours', { enabled: v })} />
-        {n.quiet_hours.enabled && (
-          <Row gap={space.sm}>
-            <TimeInput label="From" value={p.quiet_start} onChange={(v) => updatePreferences({ quiet_start: v })} />
-            <TimeInput label="Until" value={p.quiet_end} onChange={(v) => updatePreferences({ quiet_end: v })} />
-          </Row>
-        )}
+        <Group>
+          <SwitchRow label="Quiet hours" value={n.quiet_hours.enabled} onChange={(v) => set('quiet_hours', { enabled: v })} />
+          {n.quiet_hours.enabled && (
+            <Detail>
+              <Row gap={space.sm} align="flex-start">
+                <TimeInput label="From" value={p.quiet_start} onChange={(v) => updatePreferences({ quiet_start: v })} />
+                <TimeInput label="Until" value={p.quiet_end} onChange={(v) => updatePreferences({ quiet_end: v })} />
+              </Row>
+            </Detail>
+          )}
+        </Group>
       </Section>
 
       <Section title="Training">
         <Group>
           <SwitchRow label="Rest timer finished" value={n.rest_timer.enabled} onChange={(v) => set('rest_timer', { enabled: v })} />
           <SwitchRow label="Workout reminders" hint="Only on days with a planned workout — never on rest days." value={n.workouts.enabled} onChange={(v) => set('workouts', { enabled: v })} />
+          {n.workouts.enabled && (
+            <Detail>
+              <TimeInput label="Remind at" value={n.workouts.time} onChange={(v) => set('workouts', { time: v })} />
+            </Detail>
+          )}
         </Group>
-        {n.workouts.enabled && <TimeInput label="Remind at" value={n.workouts.time} onChange={(v) => set('workouts', { time: v })} />}
       </Section>
 
       <Section title="Nutrition">
-        <SwitchRow label="Meal logging reminders" value={n.meals.enabled} onChange={(v) => set('meals', { enabled: v })} />
-        {n.meals.enabled && (
-          <Row gap={space.sm}>
-            {n.meals.times.map((t, i) => (
-              <TimeInput key={i} label={['Breakfast', 'Lunch', 'Dinner', 'Snack'][i] ?? `Meal ${i + 1}`} value={t} onChange={(v) => set('meals', { times: n.meals.times.map((x, j) => (j === i ? v : x)) })} />
-            ))}
-          </Row>
-        )}
-        <SwitchRow label="Weekly check-in" hint="Review weight trend and nutrition targets." value={n.weekly_checkin.enabled} onChange={(v) => set('weekly_checkin', { enabled: v })} />
-        {n.weekly_checkin.enabled && (
-          <Stack gap={space.sm}>
-            <Row gap={space.xs} wrap>
-              {WEEKDAY_SHORT.map((d, i) => (
-                <Chip key={d} label={d} selected={n.weekly_checkin.weekday === i} onPress={() => set('weekly_checkin', { weekday: i })} />
+        <Group>
+          <SwitchRow label="Meal logging reminders" value={n.meals.enabled} onChange={(v) => set('meals', { enabled: v })} />
+          {n.meals.enabled && (
+            // Two per row: four HH:MM fields don't fit side by side on a phone.
+            <Detail>
+              {Array.from({ length: Math.ceil(mealTimes.length / 2) }, (_, r) => (
+                <Row key={r} gap={space.sm} align="flex-start">
+                  {mealTimes.slice(r * 2, r * 2 + 2).map((t, k) => {
+                    const i = r * 2 + k;
+                    return <TimeInput key={i} label={['Breakfast', 'Lunch', 'Dinner', 'Snack'][i] ?? `Meal ${i + 1}`} value={t} onChange={(v) => set('meals', { times: mealTimes.map((x, j) => (j === i ? v : x)) })} />;
+                  })}
+                  {mealTimes.length % 2 === 1 && r === Math.floor(mealTimes.length / 2) && <View style={{ flex: 1 }} />}
+                </Row>
               ))}
-            </Row>
-            <TimeInput label="Time" value={n.weekly_checkin.time} onChange={(v) => set('weekly_checkin', { time: v })} />
-          </Stack>
-        )}
+            </Detail>
+          )}
+          <SwitchRow label="Weekly check-in" hint="Review weight trend and nutrition targets." value={n.weekly_checkin.enabled} onChange={(v) => set('weekly_checkin', { enabled: v })} />
+          {n.weekly_checkin.enabled && (
+            <Detail>
+              <Row gap={space.xs} wrap>
+                {WEEKDAY_SHORT.map((d, i) => (
+                  <Chip key={d} label={d} selected={n.weekly_checkin.weekday === i} onPress={() => set('weekly_checkin', { weekday: i })} />
+                ))}
+              </Row>
+              <TimeInput label="Time" value={n.weekly_checkin.time} onChange={(v) => set('weekly_checkin', { time: v })} />
+            </Detail>
+          )}
+        </Group>
       </Section>
 
       <Section title="Health">
-        <SwitchRow label="Water reminders" value={n.water.enabled} onChange={(v) => set('water', { enabled: v })} />
-        {n.water.enabled && (
-          <Stack gap={space.sm}>
-            <Row gap={space.sm}>
-              <TimeInput label="From" value={n.water.start} onChange={(v) => set('water', { start: v })} />
-              <TimeInput label="Until" value={n.water.end} onChange={(v) => set('water', { end: v })} />
-            </Row>
-            <Stepper label="Every" value={n.water.everyMin} step={30} min={30} max={360} format={(v) => (v % 60 ? `${Math.floor(v / 60)}h ${v % 60}m` : `${v / 60}h`)} onChange={(v) => set('water', { everyMin: v })} />
-            <Text variant="caption" tone="faint">
-              {intervalTimes(n.water.start, n.water.end, n.water.everyMin).join(' · ')}
-            </Text>
-          </Stack>
-        )}
-        <SwitchRow label="Morning weigh-in" value={n.weigh_in.enabled} onChange={(v) => set('weigh_in', { enabled: v })} />
-        {n.weigh_in.enabled && <TimeInput label="Time" value={n.weigh_in.time} onChange={(v) => set('weigh_in', { time: v })} />}
-        <SwitchRow label="Step check" value={n.steps.enabled} onChange={(v) => set('steps', { enabled: v })} />
-        {n.steps.enabled && <TimeInput label="Time" value={n.steps.time} onChange={(v) => set('steps', { time: v })} />}
-        <SwitchRow label="Bedtime wind-down" hint="Uses the bedtime from your sleep schedule." value={n.bedtime.enabled} onChange={(v) => set('bedtime', { enabled: v })} />
-        {n.bedtime.enabled && <Stepper label="Minutes before bedtime" value={n.bedtime.minutesBefore} step={15} min={0} max={120} onChange={(v) => set('bedtime', { minutesBefore: v })} />}
-        <SwitchRow label="Supplement & habit reminders" hint="Set times on each supplement or habit." value={n.supplements.enabled} onChange={(v) => set('supplements', { enabled: v })} />
+        <Group>
+          <SwitchRow label="Water reminders" value={n.water.enabled} onChange={(v) => set('water', { enabled: v })} />
+          {n.water.enabled && (
+            <Detail>
+              <Row gap={space.sm} align="flex-start">
+                <TimeInput label="From" value={n.water.start} onChange={(v) => set('water', { start: v })} />
+                <TimeInput label="Until" value={n.water.end} onChange={(v) => set('water', { end: v })} />
+              </Row>
+              <Stepper
+                showLabel
+                label="Every"
+                value={n.water.everyMin}
+                step={30}
+                min={30}
+                max={360}
+                format={(v) => (v % 60 ? `${Math.floor(v / 60)}h ${v % 60}m` : `${v / 60}h`)}
+                onChange={(v) => set('water', { everyMin: v })}
+              />
+              <Text variant="caption" tone="faint">
+                {intervalTimes(n.water.start, n.water.end, n.water.everyMin).join(' · ')}
+              </Text>
+            </Detail>
+          )}
+          <SwitchRow label="Morning weigh-in" value={n.weigh_in.enabled} onChange={(v) => set('weigh_in', { enabled: v })} />
+          {n.weigh_in.enabled && (
+            <Detail>
+              <TimeInput label="Time" value={n.weigh_in.time} onChange={(v) => set('weigh_in', { time: v })} />
+            </Detail>
+          )}
+          <SwitchRow label="Step check" value={n.steps.enabled} onChange={(v) => set('steps', { enabled: v })} />
+          {n.steps.enabled && (
+            <Detail>
+              <TimeInput label="Time" value={n.steps.time} onChange={(v) => set('steps', { time: v })} />
+            </Detail>
+          )}
+          <SwitchRow label="Bedtime wind-down" hint="Uses the bedtime from your sleep schedule." value={n.bedtime.enabled} onChange={(v) => set('bedtime', { enabled: v })} />
+          {n.bedtime.enabled && (
+            <Detail>
+              <Stepper showLabel label="Minutes before bedtime" value={n.bedtime.minutesBefore} step={15} min={0} max={120} format={(v) => `${v} min`} onChange={(v) => set('bedtime', { minutesBefore: v })} />
+            </Detail>
+          )}
+          <SwitchRow label="Supplement & habit reminders" hint="Set times on each supplement or habit." value={n.supplements.enabled} onChange={(v) => set('supplements', { enabled: v })} />
+        </Group>
       </Section>
     </Screen>
   );

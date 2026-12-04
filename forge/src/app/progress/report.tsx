@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { Share } from 'react-native';
 
-import { formatMinutes, today } from '@/core/dates';
+import { formatMinutes } from '@/core/dates';
 import { MUSCLE_LABELS } from '@/core/types';
-import { fromKg, trimNumber } from '@/core/units';
+import { formatFluid, fromKg, trimNumber } from '@/core/units';
 import { buildReport, periodBounds, reportCsv, reportText, shiftAnchor, type ReportPeriod } from '@/features/reports/report';
 import { prValueText } from '@/features/workout/format';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
+import { useToday } from '@/hooks/useToday';
 import { saveAndShare } from '@/services/files';
+import { shareMessage, shareText as shareTextOut } from '@/services/share';
 import { Segmented, toast } from '@/ui/inputs';
 import { Screen, Section, StatTile } from '@/ui/layout';
 import { Button, Card, IconButton, Row, Stack, Text } from '@/ui/primitives';
@@ -34,18 +35,29 @@ export default function ReportScreen() {
   const prefs = usePrefs();
   const u = prefs.unit_weight;
   const du = prefs.unit_distance;
+  const day = useToday();
   const [period, setPeriod] = useState<ReportPeriod>('week');
-  const [anchor, setAnchor] = useState(today());
+  const [anchor, setAnchor] = useState(day);
   const r = useLive(() => buildReport(period, anchor, prefs.week_start), [period, anchor, prefs.week_start], TABLES);
-  const isCurrent = periodBounds(period, today(), prefs.week_start).from === r.from;
+  const isCurrent = periodBounds(period, day, prefs.week_start).from === r.from;
   const n = r.nutrition;
   const t = r.training;
+  const [busy, setBusy] = useState(false);
 
   const shareText = async () => {
+    const msg = shareMessage(await shareTextOut({ message: reportText(r, u, du, prefs.unit_fluid), title: `Forge report · ${r.label}`, filename: `forge-report-${r.from}.txt` }));
+    if (msg) toast(msg);
+  };
+  const exportCsv = async () => {
+    setBusy(true);
     try {
-      await Share.share({ message: reportText(r, u, du), title: `Forge report · ${r.label}` });
+      const how = await saveAndShare(`forge-report-${r.from}.csv`, reportCsv(r, u), 'text/csv');
+      if (how === 'downloaded') toast(`Downloaded forge-report-${r.from}.csv`);
+      else if (how === 'saved') toast('Saved the CSV to the app folder');
     } catch {
-      toast('Could not open the share sheet');
+      toast('Could not export the CSV. Try again.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -57,7 +69,7 @@ export default function ReportScreen() {
           { value: 'month', label: 'Month' },
         ]}
         value={period}
-        onChange={(v) => (setPeriod(v), setAnchor(today()))}
+        onChange={(v) => (setPeriod(v), setAnchor(day))}
       />
       <Row justify="space-between">
         <IconButton name="chevron-back" label="Previous period" onPress={() => setAnchor(shiftAnchor(period, anchor, -1))} />
@@ -148,7 +160,7 @@ export default function ReportScreen() {
           <StatTile
             style={{ flex: 1 }}
             label="Avg water"
-            value={r.activity.avgWaterMl == null ? '—' : `${trimNumber(r.activity.avgWaterMl / 1000, 1)} L`}
+            value={r.activity.avgWaterMl == null ? '—' : formatFluid(r.activity.avgWaterMl, prefs.unit_fluid)}
             sub={r.activity.waterDays ? `${r.activity.waterDays} days` : 'not logged'}
           />
         </Row>
@@ -179,7 +191,7 @@ export default function ReportScreen() {
 
       <Row gap={space.sm}>
         <Button title="Share summary" icon="share-outline" onPress={shareText} style={{ flex: 1 }} />
-        <Button title="CSV" icon="document-text-outline" variant="secondary" onPress={() => void saveAndShare(`forge-report-${r.from}.csv`, reportCsv(r, u), 'text/csv')} />
+        <Button title="CSV" icon="document-text-outline" variant="secondary" loading={busy} onPress={() => void exportCsv()} accessibilityLabel="Export this report as CSV" />
       </Row>
       <Text variant="caption" tone="faint">
         Days with nothing logged count as not logged, not as zero. Trend weight and calorie burn are estimates.

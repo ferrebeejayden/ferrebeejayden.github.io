@@ -1,6 +1,6 @@
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 
-import { addDays, daysInMonth, diffDays, MONTHS, startOfMonth, startOfWeek, today, WEEKDAY_LETTER, type DayKey } from '@/core/dates';
+import { addDays, daysInMonth, diffDays, formatDay, MONTHS, startOfMonth, startOfWeek, today, WEEKDAY_LETTER, type DayKey } from '@/core/dates';
 import type { DayStatus } from '@/core/training/stats';
 import type { CalendarDay } from '@/db/repos/programs';
 import { IconButton, Row, Text } from '@/ui/primitives';
@@ -18,7 +18,21 @@ export const STATUS_LABEL: Record<DayStatus, string> = {
   none: '',
 };
 
-export function MonthCalendar({ month, days, weekStart, selected, onSelect, onMonth }: { month: DayKey; days: Map<DayKey, CalendarDay>; weekStart: number; selected?: DayKey | null; onSelect: (d: DayKey) => void; onMonth: (delta: number) => void }) {
+export function MonthCalendar({
+  month,
+  days,
+  weekStart,
+  selected,
+  onSelect,
+  onMonth,
+}: {
+  month: DayKey;
+  days: Map<DayKey, CalendarDay>;
+  weekStart: number;
+  selected?: DayKey | null;
+  onSelect: (d: DayKey) => void;
+  onMonth: (delta: number) => void;
+}) {
   const { c } = useTheme();
   const first = startOfMonth(month);
   const gridStart = startOfWeek(first, weekStart);
@@ -60,7 +74,8 @@ export function MonthCalendar({ month, days, weekStart, selected, onSelect, onMo
               key={d}
               onPress={() => onSelect(d)}
               accessibilityRole="button"
-              accessibilityLabel={`${d}${STATUS_LABEL[st] ? `, ${STATUS_LABEL[st]}` : ''}${isToday ? ', today' : ''}`}
+              accessibilityLabel={`${formatDay(d, 'long')}${STATUS_LABEL[st] ? `, ${STATUS_LABEL[st]}` : ''}${isToday ? ', today' : ''}`}
+              {...(Platform.OS === 'web' ? { 'aria-pressed': sel } : { 'aria-selected': sel })}
               style={{ width: `${100 / 7}%`, aspectRatio: 1, padding: 3 }}
             >
               <View
@@ -79,7 +94,16 @@ export function MonthCalendar({ month, days, weekStart, selected, onSelect, onMo
                   {Number(d.slice(8))}
                 </Text>
                 {(st === 'missed' || st === 'cardio' || st === 'rest' || st === 'active_recovery') && (
-                  <View style={{ position: 'absolute', bottom: 4, width: st === 'rest' ? 10 : 5, height: st === 'rest' ? 2 : 5, borderRadius: 3, backgroundColor: st === 'missed' ? c.danger : st === 'cardio' ? c.info : c.textFaint }} />
+                  <View
+                    style={{
+                      position: 'absolute',
+                      bottom: 4,
+                      width: st === 'rest' ? 10 : 5,
+                      height: st === 'rest' ? 2 : 5,
+                      borderRadius: 3,
+                      backgroundColor: st === 'missed' ? c.danger : st === 'cardio' ? c.info : c.textFaint,
+                    }}
+                  />
                 )}
               </View>
             </Pressable>
@@ -107,4 +131,3 @@ function Legend({ swatch, label }: { swatch: React.ReactNode; label: string }) {
     </Row>
   );
 }
-

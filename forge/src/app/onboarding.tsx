@@ -6,15 +6,16 @@ import { ageFromBirthDate, birthDateFromAge, hmToMinutes, today, WEEKDAY_SHORT }
 import { ACTIVITY_LABELS } from '@/core/nutrition/energy';
 import { defaultStrategyForGoal, STRATEGY_LABELS, type CalorieStrategy } from '@/core/nutrition/targets';
 import { ACTIVITY_LEVELS, FITNESS_GOAL_LABELS, FITNESS_GOALS, type ActivityLevel, type Experience, type FitnessGoal, type Sex } from '@/core/types';
-import { CM_PER_IN, fromKg, toKg, trimNumber, type LengthUnit, type WeightUnit } from '@/core/units';
+import { CM_PER_IN, fromKg, toKg, trimNumber, type DistanceUnit, type FluidUnit, type LengthUnit, type WeightUnit } from '@/core/units';
 import { batch } from '@/db/bus';
 import { db } from '@/db/driver';
-import { logMeasurement } from '@/db/repos/body';
+import { latestBodyFat, latestWeightKg, logMeasurement } from '@/db/repos/body';
 import { listGyms, saveGym } from '@/db/repos/gyms';
-import { getProfile, setGoal, updatePreferences, updateProfile, type Profile } from '@/db/repos/settings';
+import { getActiveGoal, getPreferences, getProfile, setGoal, updateGoal, updatePreferences, updateProfile, type Goal, type Preferences, type Profile } from '@/db/repos/settings';
 import { applyPlan, computePlan } from '@/features/nutrition/plan';
+import { DEFAULT_WATER_ML, deviceLocale, localeDefaults } from '@/features/profile/locale';
 import { ALLERGENS, DIETS, EQUIPMENT_ACCESS } from '@/features/profile/options';
-import { NumberField, OptionList, Segmented, TextField } from '@/ui/inputs';
+import { confirm, NumberField, OptionList, Segmented, TextField, toast } from '@/ui/inputs';
 import { Screen } from '@/ui/layout';
 import { Button, Card, Chip, Icon, ProgressBar, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -24,6 +25,9 @@ interface Form {
   name: string;
   unitWeight: WeightUnit;
   unitLength: LengthUnit;
+  unitDistance: DistanceUnit;
+  unitFluid: FluidUnit;
+  weekStart: number;
   sex: Sex | null;
   age: number | null;
   heightCm: number | null;
@@ -49,10 +53,25 @@ const STEPS = ['Welcome', 'About you', 'Body', 'Goal', 'Training', 'Lifestyle', 
 
 export default function Onboarding() {
   const { c } = useTheme();
-  const existing = getProfile();
+  const [existing] = useState(getProfile);
+  // Redoing setup from Profile: every answer starts from what is saved now, and it can be cancelled.
+  const redo = !!existing.onboarded_at;
+  const [start] = useState(() => {
+    const prefs = getPreferences();
+    const goal = getActiveGoal();
+    const latestKg = latestWeightKg();
+    const latestBf = latestBodyFat();
+    return { prefs, goal, latestKg, latestBf, form: initialForm(existing, prefs, goal, latestKg, latestBf) };
+  });
   const [step, setStep] = useState(0);
-  const [f, setF] = useState<Form>(() => initialForm(existing));
+  const [f, setF] = useState<Form>(start.form);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((p) => ({ ...p, [k]: v }));
+  const dirty = JSON.stringify(f) !== JSON.stringify(start.form);
+  const cancel = async () => {
+    if (dirty && !(await confirm({ title: 'Discard changes?', message: 'Your saved profile, goal and targets stay as they were.', confirm: 'Discard', destructive: true }))) return;
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
 
   const profileDraft: Profile = useMemo(
     () => ({
@@ -101,19 +120,27 @@ export default function Onboarding() {
   })();
 
   const finish = () => {
+    const prev = start.prefs;
     batch(() =>
       db().tx(() => {
+        const unitChanged = !redo || prev.unit_weight !== f.unitWeight;
+        const fluidChanged = prev.unit_fluid !== f.unitFluid;
         updatePreferences({
           unit_weight: f.unitWeight,
           unit_length: f.unitLength,
-          unit_distance: f.unitLength === 'cm' ? 'km' : 'mi',
-          unit_fluid: f.unitLength === 'cm' ? 'ml' : 'oz',
-          bar_weight_kg: f.unitWeight === 'kg' ? 20 : 20.411656,
+          unit_distance: f.unitDistance,
+          unit_fluid: f.unitFluid,
+          week_start: f.weekStart,
+          // Only reset the bar and plates when the weight unit actually changes (keeps a custom bar on redo).
+          ...(unitChanged ? { bar_weight_kg: f.unitWeight === 'kg' ? 20 : 20.411656, plates: [] } : {}),
+          // Swap an untouched default water goal to the round number of the new unit (2.5 L / 100 fl oz).
+          ...(fluidChanged && prev.water_goal_ml === DEFAULT_WATER_ML[prev.unit_fluid] ? { water_goal_ml: DEFAULT_WATER_ML[f.unitFluid] } : {}),
         });
         updateProfile({
           display_name: profileDraft.display_name,
           sex: f.sex,
-          birth_date: profileDraft.birth_date,
+          // Keep an exact birth date when the age didn't change.
+          birth_date: existing.birth_date && f.age === ageFromBirthDate(existing.birth_date) ? existing.birth_date : profileDraft.birth_date,
           height_cm: f.heightCm,
           activity_level: f.activity,
           avg_steps: f.avgSteps,
@@ -126,11 +153,24 @@ export default function Onboarding() {
           sleep_bedtime: f.bedtime.trim() || null,
           sleep_wake: f.wake.trim() || null,
           injuries: f.injuries.trim() || null,
-          onboarded_at: Date.now(),
+          onboarded_at: existing.onboarded_at ?? Date.now(),
         });
-        if (f.weightKg) logMeasurement({ kind: 'weight', value: f.weightKg });
-        if (f.bodyFat) logMeasurement({ kind: 'body_fat', value: f.bodyFat });
-        setGoal({ type: f.goal, started_on: today(), start_weight_kg: f.weightKg, target_weight_kg: f.targetWeightKg, target_body_fat: null, calorie_strategy: f.strategy, custom_adjust_kcal: null, notes: null });
+        // Log a weigh-in / body fat only when it is new or changed (redoing setup must not add duplicates).
+        if (f.weightKg && (start.latestKg == null || Math.abs(f.weightKg - start.latestKg) >= 0.05)) logMeasurement({ kind: 'weight', value: f.weightKg });
+        if (f.bodyFat && (start.latestBf == null || Math.abs(f.bodyFat - start.latestBf) >= 0.05)) logMeasurement({ kind: 'body_fat', value: f.bodyFat });
+        // Same goal type: update it in place so its start date and start weight are kept.
+        if (start.goal && start.goal.type === f.goal) updateGoal(start.goal.id, { target_weight_kg: f.targetWeightKg, calorie_strategy: f.strategy });
+        else
+          setGoal({
+            type: f.goal,
+            started_on: today(),
+            start_weight_kg: f.weightKg,
+            target_weight_kg: f.targetWeightKg,
+            target_body_fat: null,
+            calorie_strategy: f.strategy,
+            custom_adjust_kcal: f.strategy === 'custom' ? (start.goal?.custom_adjust_kcal ?? null) : null,
+            notes: null,
+          });
         if (plan) applyPlan(plan, 'calculated');
         if ((f.equipment.includes('commercial_gym') || f.equipment.includes('home_gym')) && listGyms().length === 0) {
           const id = saveGym({ name: f.equipment.includes('commercial_gym') ? 'My Gym' : 'Home Gym', is_default: true });
@@ -142,7 +182,12 @@ export default function Onboarding() {
         }
       }),
     );
-    router.replace('/');
+    if (redo) {
+      toast('Setup saved');
+      // Back to the tabs: the profile editor underneath read the old values and must not be reused.
+      if (router.canDismiss()) router.dismissAll();
+      else router.replace('/');
+    } else router.replace('/');
   };
 
   const next = () => (step === STEPS.length - 1 ? finish() : setStep(step + 1));
@@ -150,11 +195,17 @@ export default function Onboarding() {
 
   return (
     <Screen
+      // A fresh screen per step starts at the top instead of keeping the previous step's scroll.
+      key={step}
       back={false}
+      close={redo}
+      onBack={redo ? () => void cancel() : undefined}
+      title={redo ? 'Redo setup' : undefined}
+      largeTitle={false}
       footer={
         <Row gap={space.sm}>
           {step > 0 && <Button title="Back" variant="secondary" onPress={() => setStep(step - 1)} style={{ flex: 1 }} />}
-          <Button title={step === 0 ? 'Get started' : step === STEPS.length - 1 ? 'Start training' : 'Continue'} onPress={next} disabled={!canNext} style={{ flex: 2 }} />
+          <Button title={step === 0 ? (redo ? 'Continue' : 'Get started') : step === STEPS.length - 1 ? (redo ? 'Save changes' : 'Start training') : 'Continue'} onPress={next} disabled={!canNext} style={{ flex: 2 }} />
         </Row>
       }
     >
@@ -214,7 +265,21 @@ export default function Onboarding() {
                 { value: 'cm', label: 'cm · km' },
               ]}
               value={f.unitLength}
-              onChange={(v) => set('unitLength', v as LengthUnit)}
+              onChange={(v) => setF((p) => ({ ...p, unitLength: v as LengthUnit, unitDistance: v === 'cm' ? 'km' : 'mi', unitFluid: v === 'cm' ? 'ml' : 'oz' }))}
+            />
+            <Text variant="caption" tone="muted">
+              Distance in {f.unitDistance === 'km' ? 'kilometres' : 'miles'}, fluids in {f.unitFluid === 'ml' ? 'millilitres' : 'fluid ounces'}. Fine-tune any unit later in Settings › Units.
+            </Text>
+          </Stack>
+          <Stack gap={space.xs}>
+            <Text variant="smallStrong">Week starts on</Text>
+            <Segmented
+              options={[
+                { value: 0, label: 'Monday' },
+                { value: 6, label: 'Sunday' },
+              ]}
+              value={f.weekStart}
+              onChange={(v) => set('weekStart', v)}
             />
           </Stack>
         </Stack>
@@ -335,7 +400,9 @@ export default function Onboarding() {
           <Stack gap={space.xs}>
             <Text variant="smallStrong">Calorie approach</Text>
             <OptionList
-              options={(Object.keys(STRATEGY_LABELS) as CalorieStrategy[]).filter((s) => s !== 'custom').map((s) => ({ value: s, label: STRATEGY_LABELS[s].label, hint: STRATEGY_LABELS[s].hint }))}
+              options={(Object.keys(STRATEGY_LABELS) as CalorieStrategy[])
+                .filter((s) => s !== 'custom' || start.goal?.calorie_strategy === 'custom')
+                .map((s) => ({ value: s, label: STRATEGY_LABELS[s].label, hint: STRATEGY_LABELS[s].hint }))}
               value={f.strategy}
               onChange={(v) => set('strategy', v)}
             />
@@ -428,18 +495,28 @@ export default function Onboarding() {
   );
 }
 
-function initialForm(p: Profile): Form {
+/**
+ * First run: units and week start from the device locale. Redoing setup: every answer starts
+ * from what is saved (units, goal, latest weigh-in), so nothing silently resets.
+ */
+function initialForm(p: Profile, prefs: Preferences, goal: Goal | null, weightKg: number | null, bodyFat: number | null): Form {
+  const loc = localeDefaults(deviceLocale());
+  const redo = !!p.onboarded_at;
+  const goalType: FitnessGoal = goal?.type ?? 'muscle_building';
   return {
     name: p.display_name ?? '',
-    unitWeight: 'lb',
-    unitLength: 'in',
+    unitWeight: redo ? prefs.unit_weight : loc.unitWeight,
+    unitLength: redo ? prefs.unit_length : loc.unitLength,
+    unitDistance: redo ? prefs.unit_distance : loc.unitDistance,
+    unitFluid: redo ? prefs.unit_fluid : loc.unitFluid,
+    weekStart: redo ? prefs.week_start : loc.weekStart,
     sex: p.sex,
     age: p.birth_date ? ageFromBirthDate(p.birth_date) : null,
     heightCm: p.height_cm,
-    weightKg: null,
-    bodyFat: null,
-    goal: 'muscle_building',
-    targetWeightKg: null,
+    weightKg,
+    bodyFat,
+    goal: goalType,
+    targetWeightKg: goal?.target_weight_kg ?? null,
     experience: p.experience,
     trainingDays: p.training_days.length ? p.training_days : [0, 1, 3, 4],
     sessionMinutes: p.session_minutes || 60,
@@ -448,7 +525,7 @@ function initialForm(p: Profile): Form {
     avgSteps: p.avg_steps,
     diet: p.diet_prefs,
     allergies: p.allergies,
-    strategy: defaultStrategyForGoal('muscle_building'),
+    strategy: goal?.calorie_strategy ?? defaultStrategyForGoal(goalType),
     bedtime: p.sleep_bedtime ?? '',
     wake: p.sleep_wake ?? '',
     injuries: p.injuries ?? '',
@@ -456,9 +533,10 @@ function initialForm(p: Profile): Form {
 }
 
 function HeightFtIn({ cm, onChange }: { cm: number | null; onChange: (cm: number | null) => void }) {
-  const totalIn = cm ? cm / CM_PER_IN : null;
+  // Round to a tenth of an inch first so 5 ft 11.96 in shows as 6 ft 0 in, never "5 ft 12 in".
+  const totalIn = cm ? Math.round((cm / CM_PER_IN) * 10) / 10 : null;
   const [ft, setFt] = useState<number | null>(totalIn ? Math.floor(totalIn / 12) : null);
-  const [inch, setInch] = useState<number | null>(totalIn ? Math.round(totalIn % 12) : null);
+  const [inch, setInch] = useState<number | null>(totalIn ? Math.round((totalIn % 12) * 10) / 10 : null);
   const update = (a: number | null, b: number | null) => {
     setFt(a);
     setInch(b);

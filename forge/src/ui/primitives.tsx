@@ -1,17 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { forwardRef, memo, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  Text as RNText,
-  View,
-  type PressableProps,
-  type StyleProp,
-  type TextProps as RNTextProps,
-  type TextStyle,
-  type ViewProps,
-  type ViewStyle,
-} from 'react-native';
+import { ActivityIndicator, Platform, Pressable, Text as RNText, View, type PressableProps, type StyleProp, type TextProps as RNTextProps, type TextStyle, type ViewProps, type ViewStyle } from 'react-native';
 
 import { haptic } from '@/services/haptics';
 
@@ -131,16 +120,49 @@ export interface ButtonProps extends Omit<PressableProps, 'children' | 'style'> 
   children?: ReactNode;
 }
 
-export const Button = forwardRef<ComponentRef<typeof View>, ButtonProps>(function Button({ title, icon, iconRight, variant = 'primary', size = 'md', loading, full, disabled, style, onPress, hapticFeedback = true, children, ...rest }, ref) {
+export const Button = forwardRef<ComponentRef<typeof View>, ButtonProps>(function Button(
+  { title, icon, iconRight, variant = 'primary', size = 'md', loading, full, disabled, style, onPress, hapticFeedback = true, children, ...rest },
+  ref,
+) {
   const { c } = useTheme();
   const h = size === 'sm' ? 36 : size === 'lg' ? touch.large + 4 : touch.min + 2;
-  const bg = { primary: c.accent, secondary: c.surface2, ghost: 'transparent', danger: c.danger, tonal: c.accentDim }[variant];
+  // The dark-theme danger tone is a light red for text on dark surfaces; white on it is only
+  // 2.8:1, so filled danger buttons use the deeper red (5.2:1 with white) in every theme.
+  const bg = { primary: c.accent, secondary: c.surface2, ghost: 'transparent', danger: c.mode === 'light' ? c.danger : '#C93636', tonal: c.accentDim }[variant];
   const fg = { primary: c.onAccent, secondary: c.text, ghost: c.accent, danger: '#fff', tonal: c.accent }[variant];
+  // Small buttons keep their 36 pt look, but the pressable area extends to 44 pt; the extra
+  // 4 pt above and below is cancelled by negative margins, so layouts don't move.
+  const slop = size === 'sm' ? (touch.min - h) / 2 : 0;
+  const face: ViewStyle = {
+    height: h,
+    paddingHorizontal: size === 'sm' ? space.md : space.lg,
+    borderRadius: size === 'sm' ? radius.md : radius.lg,
+    backgroundColor: bg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.sm,
+  };
+  const content = loading ? (
+    <ActivityIndicator color={fg} />
+  ) : (
+    <>
+      {icon && <Icon name={icon} size={size === 'sm' ? 16 : 20} color={fg} />}
+      {title != null && (
+        <Text variant={size === 'sm' ? 'smallStrong' : 'bodyStrong'} color={fg} numberOfLines={1}>
+          {title}
+        </Text>
+      )}
+      {children}
+      {iconRight && <Icon name={iconRight} size={size === 'sm' ? 16 : 18} color={fg} />}
+    </>
+  );
   return (
     <Pressable
       ref={ref}
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled, busy: !!loading }}
+      aria-disabled={!!disabled || !!loading}
+      aria-busy={!!loading}
       accessibilityLabel={title}
       disabled={disabled || loading}
       onPress={(e) => {
@@ -148,55 +170,60 @@ export const Button = forwardRef<ComponentRef<typeof View>, ButtonProps>(functio
         onPress?.(e);
       }}
       style={({ pressed }) => [
-        {
-          height: h,
-          paddingHorizontal: size === 'sm' ? space.md : space.lg,
-          borderRadius: size === 'sm' ? radius.md : radius.lg,
-          backgroundColor: bg,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: space.sm,
-          alignSelf: full ? 'stretch' : 'auto',
-          opacity: disabled ? 0.45 : pressed ? 0.82 : 1,
-        },
+        slop > 0 ? { minHeight: touch.min, minWidth: touch.min, marginVertical: -slop, justifyContent: 'center', borderRadius: radius.md } : face,
+        { alignSelf: full ? 'stretch' : 'auto', opacity: disabled ? 0.45 : pressed ? 0.82 : 1 },
         style,
       ]}
       {...rest}
     >
-      {loading ? (
-        <ActivityIndicator color={fg} />
-      ) : (
-        <>
-          {icon && <Icon name={icon} size={size === 'sm' ? 16 : 20} color={fg} />}
-          {title != null && (
-            <Text variant={size === 'sm' ? 'smallStrong' : 'bodyStrong'} color={fg} numberOfLines={1}>
-              {title}
-            </Text>
-          )}
-          {children}
-          {iconRight && <Icon name={iconRight} size={size === 'sm' ? 16 : 18} color={fg} />}
-        </>
-      )}
+      {slop > 0 ? <View style={face}>{content}</View> : content}
     </Pressable>
   );
 });
 
-export function IconButton({ name, onPress, size = 22, color, bg, label, disabled, style, box = touch.min }: { name: IconName; onPress?: () => void; size?: number; color?: string; bg?: string; label: string; disabled?: boolean; style?: StyleProp<ViewStyle>; box?: number }) {
+/**
+ * Round icon button. `box` is the visible size; the pressable area is never smaller than
+ * 44 × 44 pt (negative margins keep the layout footprint at `box`).
+ */
+export function IconButton({
+  name,
+  onPress,
+  size = 22,
+  color,
+  bg,
+  label,
+  disabled,
+  style,
+  box = touch.min,
+}: {
+  name: IconName;
+  onPress?: () => void;
+  size?: number;
+  color?: string;
+  bg?: string;
+  label: string;
+  disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
+  box?: number;
+}) {
   const { c } = useTheme();
+  const hit = Math.max(box, touch.min);
+  const slop = (hit - box) / 2;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      hitSlop={6}
+      aria-disabled={!!disabled}
       disabled={disabled}
       onPress={() => {
         haptic('selection');
         onPress?.();
       }}
-      style={({ pressed }) => [{ width: box, height: box, borderRadius: box / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: bg ?? 'transparent', opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }, style]}
+      style={({ pressed }) => [{ width: hit, height: hit, margin: -slop, borderRadius: hit / 2, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }, style]}
     >
-      <Icon name={name} size={size} color={color ?? c.text} />
+      <View style={{ width: box, height: box, borderRadius: box / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: bg ?? 'transparent' }}>
+        <Icon name={name} size={size} color={color ?? c.text} />
+      </View>
     </Pressable>
   );
 }
@@ -221,37 +248,62 @@ export function Badge({ label, tone = 'accent', style }: { label: string; tone?:
   );
 }
 
-export function Chip({ label, selected, onPress, icon, style, accessibilityLabel }: { label: string; selected?: boolean; onPress?: () => void; icon?: IconName; style?: StyleProp<ViewStyle>; accessibilityLabel?: string }) {
+/**
+ * Selectable pill. The pill is 36 pt tall (`style` applies to the pill); the pressable area
+ * extends to 44 pt without changing the layout.
+ */
+export function Chip({
+  label,
+  selected,
+  onPress,
+  icon,
+  style,
+  accessibilityLabel,
+}: {
+  label: string;
+  selected?: boolean;
+  onPress?: () => void;
+  icon?: IconName;
+  style?: StyleProp<ViewStyle>;
+  accessibilityLabel?: string;
+}) {
   const { c } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected: !!selected }}
+      // A toggle chip: "pressed" on the web (aria-selected is not valid on a button), "selected" on native.
+      {...(selected == null ? null : Platform.OS === 'web' ? { 'aria-pressed': selected } : { 'aria-selected': selected })}
       accessibilityLabel={accessibilityLabel ?? label}
       onPress={() => {
         haptic('selection');
         onPress?.();
       }}
-      style={({ pressed }) => [
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 6,
-          minHeight: 36,
-          paddingHorizontal: 14,
-          borderRadius: radius.pill,
-          backgroundColor: selected ? c.accent : c.surface2,
-          borderWidth: 1,
-          borderColor: selected ? c.accent : c.border,
-          opacity: pressed ? 0.8 : 1,
-        },
-        style,
-      ]}
+      style={{ minHeight: touch.min, marginVertical: -4, justifyContent: 'center', borderRadius: radius.pill }}
     >
-      {icon && <Icon name={icon} size={15} color={selected ? c.onAccent : c.textMuted} />}
-      <Text variant="smallStrong" color={selected ? c.onAccent : c.text}>
-        {label}
-      </Text>
+      {({ pressed }) => (
+        <View
+          style={[
+            {
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              minHeight: 36,
+              paddingHorizontal: 14,
+              borderRadius: radius.pill,
+              backgroundColor: selected ? c.accent : c.surface2,
+              borderWidth: 1,
+              borderColor: selected ? c.accent : c.border,
+              opacity: pressed ? 0.8 : 1,
+            },
+            style,
+          ]}
+        >
+          {icon && <Icon name={icon} size={15} color={selected ? c.onAccent : c.textMuted} />}
+          <Text variant="smallStrong" color={selected ? c.onAccent : c.text}>
+            {label}
+          </Text>
+        </View>
+      )}
     </Pressable>
   );
 }

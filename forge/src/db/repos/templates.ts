@@ -80,11 +80,26 @@ export function saveFolder(name: string, id?: string): string {
   return fid;
 }
 
+/** Deletes a folder; its templates move to "no folder" (they are never deleted with it). */
+export function deleteFolder(id: string): void {
+  const t = now();
+  db().tx(() => {
+    db().run(`UPDATE workout_templates SET folder_id = NULL, updated_at = ? WHERE folder_id = ? AND ${ALIVE}`, [t, id]);
+    db().run('UPDATE template_folders SET deleted_at = ?, updated_at = ? WHERE id = ?', [t, t, id]);
+  });
+  batch(() => emit(['template_folders', 'workout_templates']));
+}
+
 export function getTemplate(id: string): Template | null {
   const t = db().get<Record<string, unknown>>(`SELECT * FROM workout_templates WHERE id = ? AND ${ALIVE}`, [id]);
   if (!t) return null;
   const exs = db().all<Record<string, unknown>>(`SELECT * FROM template_exercises WHERE template_id = ? AND ${ALIVE} ORDER BY position`, [id]);
-  const sets = exs.length ? db().all<Record<string, unknown>>(`SELECT * FROM template_sets WHERE template_exercise_id IN (${placeholders(exs.length)}) AND ${ALIVE} ORDER BY position`, exs.map((e) => String(e.id))) : [];
+  const sets = exs.length
+    ? db().all<Record<string, unknown>>(
+        `SELECT * FROM template_sets WHERE template_exercise_id IN (${placeholders(exs.length)}) AND ${ALIVE} ORDER BY position`,
+        exs.map((e) => String(e.id)),
+      )
+    : [];
   const names = getExercises(exs.map((e) => String(e.exercise_id)));
   return {
     id: String(t.id),
@@ -140,8 +155,28 @@ export function saveTemplate(t: Omit<Template, 'id' | 'position' | 'lastUsedAt' 
   const ts = now();
   db().tx(() => {
     const exists = db().get('SELECT id FROM workout_templates WHERE id = ?', [id]);
-    if (exists) db().run('UPDATE workout_templates SET name = ?, folder_id = ?, notes = ?, warmup_notes = ?, color = ?, updated_at = ?, deleted_at = NULL WHERE id = ?', [t.name.trim(), t.folderId, t.notes, t.warmupNotes, t.color, ts, id]);
-    else db().run('INSERT INTO workout_templates (id, name, folder_id, notes, warmup_notes, color, position, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)', [id, t.name.trim(), t.folderId, t.notes, t.warmupNotes, t.color, 0, ts, ts]);
+    if (exists)
+      db().run('UPDATE workout_templates SET name = ?, folder_id = ?, notes = ?, warmup_notes = ?, color = ?, updated_at = ?, deleted_at = NULL WHERE id = ?', [
+        t.name.trim(),
+        t.folderId,
+        t.notes,
+        t.warmupNotes,
+        t.color,
+        ts,
+        id,
+      ]);
+    else
+      db().run('INSERT INTO workout_templates (id, name, folder_id, notes, warmup_notes, color, position, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)', [
+        id,
+        t.name.trim(),
+        t.folderId,
+        t.notes,
+        t.warmupNotes,
+        t.color,
+        0,
+        ts,
+        ts,
+      ]);
     // Tombstone old children then write new ones (keeps ids stable where provided).
     db().run(`UPDATE template_sets SET deleted_at = ?, updated_at = ? WHERE template_exercise_id IN (SELECT id FROM template_exercises WHERE template_id = ?) AND ${ALIVE}`, [ts, ts, id]);
     db().run(`UPDATE template_exercises SET deleted_at = ?, updated_at = ? WHERE template_id = ? AND ${ALIVE}`, [ts, ts, id]);

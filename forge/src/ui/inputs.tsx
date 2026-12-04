@@ -1,12 +1,14 @@
 import { forwardRef, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Modal, Platform, Pressable, ScrollView, Switch as RNSwitch, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Switch as RNSwitch, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { haptic } from '@/services/haptics';
 
+import { CONTENT_MAX_WIDTH } from './layout';
 import { Button, Icon, Row, Text, type IconName } from './primitives';
 import { useTheme } from './theme';
 import { radius, space, touch } from './tokens';
+import { insetFocus, useWebKeyboard } from './web';
 
 export interface FieldProps extends TextInputProps {
   label?: string;
@@ -21,7 +23,7 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(
   const { c, textScale } = useTheme();
   const [focus, setFocus] = useState(false);
   return (
-    <View style={[{ gap: 6 }, containerStyle]}>
+    <View style={[{ gap: 6, minWidth: 0 }, containerStyle]}>
       {label && (
         <Text variant="smallStrong" tone="muted">
           {label}
@@ -45,6 +47,7 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(
           placeholderTextColor={c.textFaint}
           selectionColor={c.accent}
           multiline={multiline}
+          accessibilityLabel={label ?? rest.placeholder}
           onFocus={(e) => {
             setFocus(true);
             rest.onFocus?.(e);
@@ -53,15 +56,18 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(
             setFocus(false);
             rest.onBlur?.(e);
           }}
+          // minWidth 0: a web <input> has an intrinsic ~20-character width that otherwise pushes
+          // narrow fields (times, sets) past the screen edge. The input fills the whole field
+          // height so the tap target is the full 48 pt box, not just the text line.
           style={[
             {
               flex: 1,
               minWidth: 0,
-              alignSelf: multiline ? undefined : 'stretch',
+              alignSelf: 'stretch',
               color: c.text,
               fontSize: 16 * textScale,
               paddingVertical: multiline ? 12 : 8,
-              minHeight: multiline ? 88 : undefined,
+              minHeight: multiline ? 88 : touch.min + 2,
               textAlignVertical: multiline ? 'top' : 'center',
             },
             style,
@@ -75,7 +81,7 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(
         )}
       </Row>
       {(error || hint) && (
-        <Text variant="caption" tone={error ? 'danger' : 'faint'}>
+        <Text variant="caption" tone={error ? 'danger' : 'faint'} accessibilityLiveRegion={error ? 'polite' : undefined}>
           {error || hint}
         </Text>
       )}
@@ -129,32 +135,39 @@ export function Segmented<T extends string | number>({
   onChange,
   style,
   size = 'md',
+  accessibilityLabel,
 }: {
   options: { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
   style?: StyleProp<ViewStyle>;
   size?: 'sm' | 'md';
+  accessibilityLabel?: string;
 }) {
   const { c } = useTheme();
+  // Each segment is a full-height 44 pt target; the selected "pill" is drawn inside it.
   return (
-    <Row gap={4} style={[{ backgroundColor: c.surface2, borderRadius: radius.lg, padding: 4 }, style]} accessibilityRole="tablist">
+    <Row gap={0} style={[{ backgroundColor: c.surface2, borderRadius: radius.lg }, style]} accessibilityRole="tablist" accessibilityLabel={accessibilityLabel}>
       {options.map((o) => {
         const sel = o.value === value;
         return (
           <Pressable
             key={String(o.value)}
             accessibilityRole="tab"
-            accessibilityState={{ selected: sel }}
+            aria-selected={sel}
+            accessibilityLabel={o.label}
             onPress={() => {
               haptic('selection');
               onChange(o.value);
             }}
-            style={{ flex: 1, minHeight: size === 'sm' ? 32 : touch.min, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: sel ? c.surface3 : 'transparent', paddingHorizontal: 6 }}
+            style={{ flex: 1, minHeight: touch.min + (size === 'sm' ? 0 : 2), padding: 4, borderRadius: radius.lg, justifyContent: 'center' }}
+            {...insetFocus}
           >
-            <Text variant="smallStrong" color={sel ? c.text : c.textMuted} numberOfLines={1}>
-              {o.label}
-            </Text>
+            <View style={{ flex: 1, minHeight: size === 'sm' ? 32 : 38, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: sel ? c.surface3 : 'transparent', paddingHorizontal: 6 }}>
+              <Text variant="smallStrong" color={sel ? c.text : c.textMuted} numberOfLines={1}>
+                {o.label}
+              </Text>
+            </View>
           </Pressable>
         );
       })}
@@ -171,6 +184,8 @@ export function Stepper({
   format,
   label,
   large,
+  showLabel,
+  hint,
 }: {
   value: number;
   onChange: (v: number) => void;
@@ -180,55 +195,45 @@ export function Stepper({
   format?: (v: number) => string;
   label?: string;
   large?: boolean;
+  /** Render `label` (and `hint`) visibly to the left of the control instead of only for screen readers. */
+  showLabel?: boolean;
+  hint?: string;
 }) {
   const { c } = useTheme();
   const box = large ? touch.large : touch.min;
-  const btn = (delta: number, icon: IconName, a11y: string) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={a11y}
-      onPress={() => {
-        haptic('selection');
-        onChange(Math.min(max, Math.max(min, Number((value + delta).toFixed(4)))));
-      }}
-      style={({ pressed }) => ({ width: box, height: box, borderRadius: radius.md, backgroundColor: pressed ? c.surface3 : c.surface2, alignItems: 'center', justifyContent: 'center' })}
-    >
-      <Icon name={icon} size={20} color={c.text} />
-    </Pressable>
-  );
-  return (
-    <Row gap={space.sm} accessibilityLabel={label}>
-      {btn(-step, 'remove', `Decrease ${label ?? ''}`)}
-      <Text variant={large ? 'metric' : 'h2'} tabular style={{ minWidth: 64, textAlign: 'center' }}>
-        {format ? format(value) : String(value)}
+  const shown = format ? format(value) : String(value);
+  const btn = (delta: number, icon: IconName, a11y: string) => {
+    const next = Math.min(max, Math.max(min, Number((value + delta).toFixed(4))));
+    const disabled = next === value;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={a11y}
+        aria-disabled={!!disabled}
+        disabled={disabled}
+        onPress={() => {
+          haptic('selection');
+          onChange(next);
+        }}
+        style={({ pressed }) => ({ width: box, height: box, borderRadius: radius.md, backgroundColor: pressed ? c.surface3 : c.surface2, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 })}
+      >
+        <Icon name={icon} size={20} color={c.text} />
+      </Pressable>
+    );
+  };
+  const control = (
+    <Row gap={space.sm} accessibilityLabel={label ? `${label}: ${shown}` : undefined}>
+      {btn(-step, 'remove', `Decrease ${label ?? ''}`.trim())}
+      <Text variant={large ? 'metric' : 'h2'} tabular style={{ minWidth: showLabel ? 56 : 64, textAlign: 'center' }} accessibilityLiveRegion="polite">
+        {shown}
       </Text>
-      {btn(step, 'add', `Increase ${label ?? ''}`)}
+      {btn(step, 'add', `Increase ${label ?? ''}`.trim())}
     </Row>
   );
-}
-
-export function SwitchRow({ label, value, onChange, hint, icon }: { label: string; value: boolean; onChange: (v: boolean) => void; hint?: string; icon?: IconName }) {
-  const { c } = useTheme();
-  const toggle = (v: boolean) => {
-    haptic('selection');
-    onChange(v);
-  };
-  // The whole row is the control (≥ 44 pt). On web the switch is drawn, not a second focus stop.
+  if (!showLabel || !label) return control;
   return (
-    <Pressable
-      onPress={() => toggle(!value)}
-      accessibilityRole="switch"
-      accessibilityState={{ checked: value }}
-      accessibilityLabel={label}
-      accessibilityHint={hint}
-      style={{ minHeight: 56, paddingHorizontal: space.lg, paddingVertical: space.sm, flexDirection: 'row', alignItems: 'center', gap: space.md }}
-    >
-      {icon && (
-        <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: c.surface3, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={icon} size={18} color={c.accent} />
-        </View>
-      )}
-      <View style={{ flex: 1 }}>
+    <Row gap={space.md} justify="space-between" style={{ minHeight: touch.min + 8 }}>
+      <View style={{ flex: 1, minWidth: 0 }}>
         <Text variant="bodyStrong">{label}</Text>
         {hint && (
           <Text variant="small" tone="muted">
@@ -236,57 +241,206 @@ export function SwitchRow({ label, value, onChange, hint, icon }: { label: strin
           </Text>
         )}
       </View>
-      {Platform.OS === 'web' ? (
-        <View
-          importantForAccessibility="no-hide-descendants"
-          aria-hidden
-          style={{ width: 44, height: 26, borderRadius: 13, padding: 3, backgroundColor: value ? c.accent : c.surface3, alignItems: value ? 'flex-end' : 'flex-start' }}
-        >
-          <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: c.mode === 'light' || !value ? '#fff' : c.onAccent }} />
-        </View>
-      ) : (
-        <RNSwitch value={value} onValueChange={toggle} trackColor={{ true: c.accent, false: c.surface3 }} thumbColor={c.mode === 'light' ? '#fff' : value ? c.onAccent : '#ddd'} accessibilityLabel={label} />
-      )}
+      {control}
+    </Row>
+  );
+}
+
+const webTransition = Platform.OS === 'web' ? ({ transitionProperty: 'background-color, transform', transitionDuration: '160ms' } as object) : {};
+
+/** Visual on/off switch drawn in the theme (react-native-web's Switch is 40 × 20 and ignores most colours). */
+function SwitchVisual({ value, disabled }: { value: boolean; disabled?: boolean }) {
+  const { c } = useTheme();
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        {
+          width: 50,
+          height: 30,
+          borderRadius: 15,
+          padding: 3,
+          backgroundColor: value ? c.accent : c.surface3,
+          opacity: disabled ? 0.45 : 1,
+          borderWidth: c.mode === 'light' && !value ? 1 : 0,
+          borderColor: c.borderStrong,
+        },
+        webTransition,
+      ]}
+    >
+      <View
+        style={[
+          {
+            width: 24,
+            height: 24,
+            borderRadius: 12,
+            backgroundColor: value ? (c.mode === 'light' ? '#fff' : c.onAccent) : c.mode === 'light' ? '#fff' : '#D8DCE2',
+            transform: [{ translateX: value ? 20 : 0 }],
+            marginTop: c.mode === 'light' && !value ? -1 : 0,
+            marginLeft: c.mode === 'light' && !value ? -1 : 0,
+          },
+          { shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
+          webTransition,
+        ]}
+      />
+    </View>
+  );
+}
+
+/**
+ * Stand-alone on/off control with a 44 pt target. Native platforms use the system switch;
+ * the web draws a themed one (role="switch", Space/Enter toggle it).
+ */
+export function Toggle({ value, onChange, label, disabled }: { value: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  const { c } = useTheme();
+  if (Platform.OS !== 'web')
+    return (
+      <RNSwitch
+        value={value}
+        disabled={disabled}
+        onValueChange={(v) => {
+          haptic('selection');
+          onChange(v);
+        }}
+        trackColor={{ true: c.accent, false: c.surface3 }}
+        thumbColor={c.mode === 'light' ? '#fff' : value ? c.onAccent : '#ddd'}
+        accessibilityLabel={label}
+      />
+    );
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      aria-checked={value}
+      aria-disabled={!!disabled}
+      disabled={disabled}
+      onPress={() => {
+        haptic('selection');
+        onChange(!value);
+      }}
+      style={{ minWidth: 56, minHeight: touch.min, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill }}
+    >
+      <SwitchVisual value={value} disabled={disabled} />
     </Pressable>
   );
 }
 
-/** Bottom sheet built on Modal (works on iOS, Android and web). */
-export function Sheet({ visible, onClose, title, children, footer, maxHeight = 0.88 }: { visible: boolean; onClose: () => void; title?: string; children: ReactNode; footer?: ReactNode; maxHeight?: number }) {
+/** Settings row with a switch. The whole row toggles (a 56 pt target, not just the switch). */
+export function SwitchRow({ label, value, onChange, hint, icon, disabled }: { label: string; value: boolean; onChange: (v: boolean) => void; hint?: string; icon?: IconName; disabled?: boolean }) {
   const { c } = useTheme();
-  const insets = useSafeAreaInsets();
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={{ flex: 1, backgroundColor: c.overlay }} onPress={onClose} accessibilityLabel="Dismiss" />
-      <View
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          maxHeight: `${maxHeight * 100}%`,
-          backgroundColor: c.surface,
-          borderTopLeftRadius: radius.xxl,
-          borderTopRightRadius: radius.xxl,
-          paddingBottom: Math.max(insets.bottom, space.lg),
-        }}
-      >
-        <View style={{ alignItems: 'center', paddingTop: 8 }}>
-          <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: c.surface3 }} />
+  const web = Platform.OS === 'web';
+  const toggle = () => {
+    if (disabled) return;
+    haptic('selection');
+    onChange(!value);
+  };
+  const body = (
+    <>
+      {icon && (
+        <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: c.surface3, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={icon} size={18} color={c.accent} />
         </View>
-        {title && (
-          <Row justify="space-between" style={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm }}>
-            <Text variant="h2">{title}</Text>
-            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close" style={{ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center', margin: -9 }}>
-              <Icon name="close-circle" size={26} color={c.textFaint} />
-            </Pressable>
-          </Row>
+      )}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text variant="bodyStrong">{label}</Text>
+        {hint && (
+          <Text variant="small" tone="muted">
+            {hint}
+          </Text>
         )}
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.md }}>
-          {children}
-        </ScrollView>
-        {footer && <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}>{footer}</View>}
       </View>
+    </>
+  );
+  const rowStyle = ({ pressed }: { pressed: boolean }): ViewStyle => ({
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 56,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    backgroundColor: pressed && !disabled ? c.surface2 : 'transparent',
+  });
+  if (web)
+    return (
+      <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityHint={hint} aria-checked={value} aria-disabled={!!disabled} disabled={disabled} onPress={toggle} style={rowStyle} {...insetFocus}>
+        {body}
+        <SwitchVisual value={value} disabled={disabled} />
+      </Pressable>
+    );
+  // Native: the system switch stays the accessible control; tapping the label toggles too.
+  return (
+    <Pressable accessible={false} onPress={toggle} style={rowStyle}>
+      {body}
+      <RNSwitch
+        value={value}
+        disabled={disabled}
+        onValueChange={(v) => {
+          haptic('selection');
+          onChange(v);
+        }}
+        trackColor={{ true: c.accent, false: c.surface3 }}
+        thumbColor={c.mode === 'light' ? '#fff' : value ? c.onAccent : '#ddd'}
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+      />
+    </Pressable>
+  );
+}
+
+/**
+ * Bottom sheet built on Modal (works on iOS, Android and web). On wide screens it is centred
+ * at the content width; on the web it rises above the on-screen keyboard so inputs stay visible.
+ */
+export function Sheet({ visible, onClose, title, children, footer, maxHeight = 0.88 }: { visible: boolean; onClose: () => void; title?: string; children: ReactNode; footer?: ReactNode; maxHeight?: number }) {
+  const { c, reduceMotion } = useTheme();
+  const insets = useSafeAreaInsets();
+  const keyboard = useWebKeyboard();
+  const kbOpen = keyboard.inset > 0 && keyboard.visibleHeight != null;
+  return (
+    <Modal visible={visible} transparent animationType={reduceMotion ? 'fade' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
+      <Pressable style={{ flex: 1, backgroundColor: c.overlay }} onPress={onClose} accessibilityLabel="Dismiss" accessible={false} />
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        pointerEvents="box-none"
+        style={{ position: 'absolute', left: 0, right: 0, bottom: keyboard.inset, top: 0, justifyContent: 'flex-end', alignItems: 'center' }}
+      >
+        <View
+          accessibilityViewIsModal
+          style={{
+            width: '100%',
+            maxWidth: CONTENT_MAX_WIDTH,
+            maxHeight: kbOpen ? keyboard.visibleHeight! - Math.max(insets.top, space.md) : `${maxHeight * 100}%`,
+            backgroundColor: c.surface,
+            borderTopLeftRadius: radius.xxl,
+            borderTopRightRadius: radius.xxl,
+            paddingBottom: kbOpen ? space.sm : Math.max(insets.bottom, space.lg),
+          }}
+        >
+          <View style={{ alignItems: 'center', paddingTop: 8 }}>
+            <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: c.surface3 }} />
+          </View>
+          {title && (
+            <Row justify="space-between" style={{ paddingLeft: space.lg, paddingRight: space.sm, paddingTop: space.xs }}>
+              <Text variant="h2" accessibilityRole="header" style={{ flexShrink: 1 }}>
+                {title}
+              </Text>
+              <Pressable
+                onPress={onClose}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                style={({ pressed }) => ({ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, opacity: pressed ? 0.6 : 1 })}
+              >
+                <Icon name="close-circle" size={28} color={c.textMuted} />
+              </Pressable>
+            </Row>
+          )}
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.lg, paddingTop: title ? space.xs : space.md, paddingBottom: space.md, gap: space.md }}>
+            {children}
+          </ScrollView>
+          {footer && <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}>{footer}</View>}
+        </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -330,7 +484,7 @@ export function DialogHost() {
   return (
     <Modal visible transparent animationType="fade" onRequestClose={() => close(false)}>
       <View style={{ flex: 1, backgroundColor: c.overlay, alignItems: 'center', justifyContent: 'center', padding: space.xl }}>
-        <View style={{ width: '100%', maxWidth: 380, backgroundColor: c.surface, borderRadius: radius.xxl, padding: space.xl, gap: space.md }}>
+        <View accessibilityViewIsModal accessibilityRole="alert" style={{ width: '100%', maxWidth: 380, backgroundColor: c.surface, borderRadius: radius.xxl, padding: space.xl, gap: space.md }}>
           <Text variant="h2">{state?.title}</Text>
           {state?.message && (
             <Text variant="body" tone="muted">
@@ -374,6 +528,8 @@ export function ToastHost() {
     <View pointerEvents="box-none" style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: insets.bottom + 90, alignItems: 'center' }}>
       <Row
         gap={space.md}
+        accessibilityRole="alert"
+        accessibilityLiveRegion="polite"
         style={{
           backgroundColor: c.mode === 'light' ? '#1B1E24' : c.surface3,
           borderRadius: radius.lg,
@@ -395,10 +551,9 @@ export function ToastHost() {
               t.onAction?.();
               setT(null);
             }}
-            hitSlop={10}
             accessibilityRole="button"
-            // hitSlop is ignored on web; a real 44-pt box, pulled back so the toast keeps its size.
-            style={{ minHeight: touch.min, minWidth: touch.min, alignItems: 'center', justifyContent: 'center', marginVertical: -12 }}
+            accessibilityLabel={t.action}
+            style={{ minHeight: touch.min, minWidth: touch.min, marginVertical: -space.md, marginRight: -space.sm, paddingHorizontal: space.sm, alignItems: 'center', justifyContent: 'center' }}
           >
             <Text variant="smallStrong" color={c.mode === 'light' ? '#C6F36B' : c.accent}>
               {t.action}
@@ -421,7 +576,7 @@ export function OptionList<T extends string>({ options, value, onChange, multi }
           <Pressable
             key={o.value}
             accessibilityRole={multi ? 'checkbox' : 'radio'}
-            accessibilityState={{ checked: sel }}
+            aria-checked={sel}
             onPress={() => {
               haptic('selection');
               onChange(o.value);

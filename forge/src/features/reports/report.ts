@@ -7,7 +7,7 @@ import { toCsv } from '@/core/data/csv';
 import { addDays, addMonths, daysInMonth, diffDays, endOfDayMs, formatDay, formatMinutes, MONTHS, range, startOfDayMs, startOfMonth, startOfWeek, today, type DayKey } from '@/core/dates';
 import { trendWeight } from '@/core/nutrition/adaptive';
 import { MUSCLE_LABELS, type MuscleId } from '@/core/types';
-import { fromKg, trimNumber, type DistanceUnit, type WeightUnit } from '@/core/units';
+import { formatFluid, fromKg, trimNumber, type DistanceUnit, type FluidUnit, type WeightUnit } from '@/core/units';
 import { db } from '@/db/driver';
 import { ALIVE } from '@/db/helpers';
 import { weighIns } from '@/db/repos/body';
@@ -141,7 +141,7 @@ export function buildReport(period: ReportPeriod, anchor: DayKey = today(), week
 const r0 = (v: number) => Math.round(v).toLocaleString();
 
 /** Plain-text summary for sharing (messages, notes, a coach). */
-export function reportText(r: Report, u: WeightUnit, du: DistanceUnit): string {
+export function reportText(r: Report, u: WeightUnit, du: DistanceUnit, fu: FluidUnit = 'ml'): string {
   const w = (kg: number) => `${trimNumber(fromKg(kg, u), 1)} ${u}`;
   const lines: string[] = [`Forge ${r.period === 'week' ? 'weekly' : 'monthly'} report · ${r.label}`, ''];
   const t = r.training;
@@ -176,7 +176,7 @@ export function reportText(r: Report, u: WeightUnit, du: DistanceUnit): string {
   lines.push('', 'RECOVERY & ACTIVITY');
   lines.push(r.sleep.avgMin != null ? `• Sleep: avg ${formatMinutes(Math.round(r.sleep.avgMin))} over ${r.sleep.nights} nights` : '• Sleep: not logged');
   lines.push(r.activity.avgSteps != null ? `• Steps: avg ${r0(r.activity.avgSteps)} over ${r.activity.daysWithSteps} days` : '• Steps: not logged');
-  if (r.activity.avgWaterMl != null) lines.push(`• Water: avg ${trimNumber(r.activity.avgWaterMl / 1000, 1)} L on ${r.activity.waterDays} days`);
+  if (r.activity.avgWaterMl != null) lines.push(`• Water: avg ${formatFluid(r.activity.avgWaterMl, fu)} on ${r.activity.waterDays} days`);
   if (r.habits.length) {
     lines.push('', 'HABITS');
     for (const h of r.habits) lines.push(`• ${h.name}: ${h.done}${h.scheduled ? `/${h.scheduled}` : ''}`);
