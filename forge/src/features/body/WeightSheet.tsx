@@ -3,6 +3,7 @@ import { View } from 'react-native';
 
 import { dayKey, formatClock, today, type DayKey } from '@/core/dates';
 import { atMinutes, minutesOfDay } from '@/core/health/sleep';
+import { isDeviceSource } from '@/core/health/source';
 import { displayWeight, parseDecimal, parseWeightInput, trimNumber } from '@/core/units';
 import { BODY_FAT_METHOD_LABELS, BODY_FAT_METHODS, deleteMeasurement, logMeasurement, updateMeasurement, validateMeasurement, type Measurement } from '@/db/repos/body';
 import { DayStepper, Note, SourceBadge } from '@/features/health/ui';
@@ -24,7 +25,7 @@ const atFor = (d: DayKey) => (d === today() ? Date.now() : atMinutes(d, 8 * 60))
 
 function WeightForm({ onClose, entry, initialKind, initialDate }: { onClose: () => void; entry: Measurement | null; initialKind: Kind; initialDate: DayKey }) {
   const u = usePrefs().unit_weight;
-  const imported = !!entry && entry.source !== 'manual';
+  const imported = !!entry && isDeviceSource(entry.source);
   const [kind, setKind] = useState<Kind>(initialKind);
   const [date, setDate] = useState<DayKey>(entry?.date ?? initialDate);
   const initialText = entry ? (entry.kind === 'weight' ? displayWeight(entry.value, u, 2) : trimNumber(entry.value, 1)) : '';
@@ -138,9 +139,12 @@ function WeightForm({ onClose, entry, initialKind, initialDate }: { onClose: () 
       <TextField label="Notes" value={notes} onChangeText={setNotes} placeholder="After breakfast, new scale, …" />
       {!entry && kind === 'weight' && <Note>Weigh at a similar time each day (e.g. after waking). Daily ups and downs are normal; the trend matters.</Note>}
       {entry && (
-        <Text variant="caption" tone="faint">
-          Logged {dayKey(entry.measured_at) === today() ? 'today' : entry.date} at {formatClock(entry.measured_at)}
-        </Text>
+        <Row gap={space.sm}>
+          {!imported && <SourceBadge source={entry.source} />}
+          <Text variant="caption" tone="faint" style={{ flex: 1 }}>
+            Logged {dayKey(entry.measured_at) === today() ? 'today' : entry.date} at {formatClock(entry.measured_at)}
+          </Text>
+        </Row>
       )}
     </Sheet>
   );

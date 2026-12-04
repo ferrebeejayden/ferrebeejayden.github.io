@@ -1,11 +1,11 @@
-import { Image } from 'expo-image';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { diffDays, today, type DayKey } from '@/core/dates';
 import { displayWeight, fromKg } from '@/core/units';
 import { latestWeightKg, listPhotos, PHOTO_POSES, updatePhoto, type PhotoPose, type ProgressPhoto } from '@/db/repos/body';
-import { addProgressPhoto, PICK_MESSAGES, removeProgressPhoto, resolvePhotoUri } from '@/features/body/photoStore';
+import { PhotoImage } from '@/features/body/PhotoImage';
+import { addProgressPhoto, migrateLegacyPhotos, PHOTO_PRIVACY_TEXT, PICK_MESSAGES, removeProgressPhoto } from '@/features/body/photoStore';
 import { formatDelta, longDate, shortDate } from '@/features/health/format';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -28,10 +28,16 @@ export default function PhotosScreen() {
   const all = useLive(() => listPhotos(), [], ['progress_photos']);
   const shown = filter === 'all' ? all : all.filter((p) => p.pose === filter);
 
+  useEffect(() => {
+    void migrateLegacyPhotos().then((r) => {
+      if (r.failed) toast(`${r.failed} older photo${r.failed === 1 ? '' : 's'} couldn’t be moved to photo storage yet; ${r.failed === 1 ? 'it is' : 'they are'} still shown and will be retried.`);
+    });
+  }, []);
+
   const add = async (source: 'camera' | 'library') => {
-    setBusy(true);
     const t = today();
-    const r = await addProgressPhoto(source, { date: t, pose, weightKg: latestWeightKg(t) });
+    // Busy only once a file is chosen, so a picker dismissed without a cancel event never locks the buttons.
+    const r = await addProgressPhoto(source, { date: t, pose, weightKg: latestWeightKg(t) }, { onPicked: () => setBusy(true) });
     setBusy(false);
     if (r.ok) toast('Photo saved on this device');
     else if (r.reason !== 'canceled') toast(r.reason === 'denied' ? PICK_MESSAGES.denied : (r.message ?? PICK_MESSAGES.error));
@@ -45,7 +51,7 @@ export default function PhotosScreen() {
           <Text variant="bodyStrong">Photos stay on this device</Text>
         </Row>
         <Text variant="small" tone="muted">
-          They’re kept in Forge’s private storage — not your camera roll — and are never uploaded or shared. Deleting a photo here removes the file.
+          {PHOTO_PRIVACY_TEXT}
         </Text>
       </Card>
 
@@ -84,7 +90,7 @@ export default function PhotosScreen() {
         <Row gap={space.sm} wrap align="flex-start">
           {shown.map((p) => (
             <Pressable key={p.id} onPress={() => setOpen(p)} accessibilityRole="button" accessibilityLabel={`${POSE_LABELS[p.pose]} photo, ${longDate(p.date)}`} style={{ width: '31.5%', gap: 4 }}>
-              <Image source={{ uri: resolvePhotoUri(p.uri) }} contentFit="cover" style={{ width: '100%', aspectRatio: 3 / 4, borderRadius: radius.md, backgroundColor: c.surface2 }} />
+              <PhotoImage uri={p.uri} />
               <Text variant="caption" tone="muted" numberOfLines={1}>
                 {shortDate(p.date)} · {POSE_LABELS[p.pose]}
               </Text>
@@ -139,16 +145,7 @@ function Compare({ photos, unit }: { photos: ProgressPhoto[]; unit: 'kg' | 'lb' 
           { p: pb, d: b, w: wb, label: 'After' },
         ].map((x) => (
           <View key={x.label} style={{ flex: 1, gap: 4 }}>
-            {x.p ? (
-              <Image
-                source={{ uri: resolvePhotoUri(x.p.uri) }}
-                contentFit="cover"
-                style={{ width: '100%', aspectRatio: 3 / 4, borderRadius: radius.md, backgroundColor: c.surface2 }}
-                accessibilityLabel={`${x.label} photo, ${x.d ? longDate(x.d) : ''}`}
-              />
-            ) : (
-              <View style={{ aspectRatio: 3 / 4, borderRadius: radius.md, backgroundColor: c.surface2 }} />
-            )}
+            {x.p ? <PhotoImage uri={x.p.uri} accessibilityLabel={`${x.label} photo, ${x.d ? longDate(x.d) : ''}`} /> : <View style={{ aspectRatio: 3 / 4, borderRadius: radius.md, backgroundColor: c.surface2 }} />}
             <Text variant="smallStrong">{x.label}</Text>
             <Text variant="caption" tone="muted" tabular>
               {x.d ? shortDate(x.d) : '—'}
@@ -171,7 +168,6 @@ function PhotoSheet({ photo, onClose, unit }: { photo: ProgressPhoto | null; onC
 }
 
 function PhotoDetail({ photo, onClose, unit }: { photo: ProgressPhoto; onClose: () => void; unit: 'kg' | 'lb' }) {
-  const { c } = useTheme();
   const [pose, setPose] = useState<PhotoPose>(photo.pose);
   const [notes, setNotes] = useState(photo.notes ?? '');
   const save = () => {
@@ -179,7 +175,7 @@ function PhotoDetail({ photo, onClose, unit }: { photo: ProgressPhoto; onClose: 
     onClose();
   };
   const remove = async () => {
-    if (!(await confirm({ title: 'Delete this photo?', message: 'The image file is removed from this device.', confirm: 'Delete', destructive: true }))) return;
+    if (!(await confirm({ title: 'Delete this photo?', message: 'The image is removed from this device.', confirm: 'Delete', destructive: true }))) return;
     removeProgressPhoto(photo.id);
     onClose();
   };
@@ -195,12 +191,7 @@ function PhotoDetail({ photo, onClose, unit }: { photo: ProgressPhoto; onClose: 
         </Row>
       }
     >
-      <Image
-        source={{ uri: resolvePhotoUri(photo.uri) }}
-        contentFit="contain"
-        style={{ width: '100%', aspectRatio: 3 / 4, borderRadius: radius.md, backgroundColor: c.surface2 }}
-        accessibilityLabel={`${POSE_LABELS[photo.pose]} photo`}
-      />
+      <PhotoImage uri={photo.uri} fit="contain" accessibilityLabel={`${POSE_LABELS[photo.pose]} photo`} />
       {photo.weight_kg != null && (
         <Text variant="small" tone="muted" tabular>
           Weight that day: {displayWeight(photo.weight_kg, unit, 1)} {unit}

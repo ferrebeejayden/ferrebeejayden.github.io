@@ -2,6 +2,7 @@
  * Supplements: name, dose and unit exactly as the user enters them, a weekday schedule with
  * optional times, and a log of doses taken. Forge never suggests what or how much to take.
  */
+import { atMinutes } from '@/core/health/sleep';
 import { doseAdherence, isScheduled, streak, type StreakResult } from '@/core/health/habits';
 import { addDays, dayKey, type DayKey } from '@/core/dates';
 
@@ -92,7 +93,9 @@ export function listSupplements(opts: { includeInactive?: boolean } = {}): Suppl
 /** Records a dose taken (snapshotting the dose as configured, unless one is given). */
 export function logSupplement(supplementId: string, date: DayKey, opts: { at?: number; dose?: number | null } = {}): string {
   const s = getSupplement(supplementId);
-  return insert('supplement_logs', { supplement_id: supplementId, date, taken_at: opts.at ?? Date.now(), dose: opts.dose !== undefined ? opts.dose : (s?.dose ?? null) });
+  // A dose logged for a past day is placed at midday of that day, so taken_at and date agree.
+  const at = opts.at ?? (date === dayKey(Date.now()) ? Date.now() : atMinutes(date, 12 * 60));
+  return insert('supplement_logs', { supplement_id: supplementId, date, taken_at: at, dose: opts.dose !== undefined ? opts.dose : (s?.dose ?? null) });
 }
 
 export const deleteSupplementLog = (id: string) => remove('supplement_logs', id);

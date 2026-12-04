@@ -1,19 +1,20 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { hmToMinutes, WEEKDAY_LETTER, WEEKDAY_SHORT, type DayKey } from '@/core/dates';
+import { dayKey, hmToMinutes, WEEKDAY_LETTER, WEEKDAY_SHORT, type DayKey } from '@/core/dates';
 import { scheduleLabel } from '@/core/health/habits';
 import { formatClockMin, toHm } from '@/core/health/time';
 import { parseDecimal, trimNumber } from '@/core/units';
-import { deleteSupplement, deleteSupplementLog, logSupplement, saveSupplement, type Supplement, type SupplementDay } from '@/db/repos/health';
+import { atMinutes, minutesOfDay } from '@/core/health/sleep';
+import { deleteSupplement, deleteSupplementLog, logSupplement, saveSupplement, updateSupplementLog, type Supplement, type SupplementDay, type SupplementLog } from '@/db/repos/health';
 import { haptic } from '@/services/haptics';
 import { confirm, Sheet, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { Button, Chip, IconButton, Row, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space, touch } from '@/ui/tokens';
 
-import { cancelSupplementReminders, REMINDER_MESSAGES, syncSupplementReminders } from './reminders';
-import { ClockField, Note, WeekdayPicker } from './ui';
+import { cancelSupplementReminders, REMINDER_MESSAGES, REMINDERS_SUPPORTED, syncSupplementReminders } from './reminders';
+import { ClockField, DayStepper, Note, WeekdayPicker } from './ui';
 
 export const doseText = (s: Pick<Supplement, 'dose' | 'unit'>) => (s.dose != null ? `${trimNumber(s.dose, 2)}${s.unit ? ` ${s.unit}` : ''}` : (s.unit ?? ''));
 
@@ -148,10 +149,80 @@ function SupplementForm({ onClose, s }: { onClose: () => void; s: Supplement | n
         <Button title="Add time" icon="time-outline" variant="secondary" onPress={addTime} />
       </View>
       <View style={{ marginHorizontal: -space.lg }}>
-        <SwitchRow label="Reminders" hint={times.length ? 'A notification at each time' : 'Add a time to get reminders'} value={reminders && times.length > 0} onChange={setReminders} icon="notifications-outline" />
+        <SwitchRow
+          label="Reminders"
+          hint={!REMINDERS_SUPPORTED ? 'Fires in the iPhone or Android app only' : times.length ? 'A notification at each time' : 'Add a time to get reminders'}
+          value={reminders && times.length > 0}
+          onChange={setReminders}
+          icon="notifications-outline"
+        />
         {s && <SwitchRow label="Active" hint="Paused supplements are hidden from today" value={active} onChange={setActive} />}
       </View>
       <TextField label="Notes" value={notes} onChangeText={setNotes} placeholder="With food, brand, …" multiline />
+    </Sheet>
+  );
+}
+
+/** Edit or delete one logged dose (time taken and amount). */
+export function SupplementLogSheet({ log, supplement, onClose }: { log: SupplementLog | null; supplement: Supplement | null; onClose: () => void }) {
+  return log ? <SupplementLogForm key={log.id} log={log} s={supplement} onClose={onClose} /> : null;
+}
+
+function SupplementLogForm({ log, s, onClose }: { log: SupplementLog; s: Supplement | null; onClose: () => void }) {
+  const [date, setDate] = useState<DayKey>(log.date);
+  const [time, setTime] = useState(minutesOfDay(log.taken_at));
+  const [dose, setDose] = useState(log.dose != null ? trimNumber(log.dose, 3) : '');
+  const [error, setError] = useState<string | null>(null);
+  const name = s?.name ?? 'Deleted supplement';
+  const save = () => {
+    const doseNum = dose.trim() ? parseDecimal(dose) : null;
+    if (dose.trim() && doseNum == null) return setError('Dose must be a number (or leave it empty).');
+    const at = date === log.date && time === minutesOfDay(log.taken_at) && dayKey(log.taken_at) === log.date ? log.taken_at : atMinutes(date, time);
+    try {
+      updateSupplementLog(log.id, { at, dose: doseNum });
+      haptic('success');
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const remove = async () => {
+    if (!(await confirm({ title: `Delete this ${name} entry?`, confirm: 'Delete', destructive: true }))) return;
+    deleteSupplementLog(log.id);
+    onClose();
+  };
+  return (
+    <Sheet
+      visible
+      onClose={onClose}
+      title={`Edit ${name}`}
+      footer={
+        <Row gap={space.sm}>
+          <Button title="Delete" variant="secondary" icon="trash-outline" onPress={remove} />
+          <Button title="Save" style={{ flex: 1 }} onPress={save} />
+        </Row>
+      }
+    >
+      <View style={{ gap: 6 }}>
+        <Text variant="smallStrong" tone="muted">
+          Date
+        </Text>
+        <DayStepper date={date} onChange={setDate} />
+      </View>
+      <ClockField label="Time taken" minutes={time} onChange={setTime} />
+      <TextField
+        label="Dose"
+        value={dose}
+        onChangeText={(t) => {
+          setDose(t);
+          setError(null);
+        }}
+        keyboardType="decimal-pad"
+        inputMode="decimal"
+        suffix={s?.unit ?? undefined}
+        placeholder="As taken"
+        error={error}
+      />
     </Sheet>
   );
 }

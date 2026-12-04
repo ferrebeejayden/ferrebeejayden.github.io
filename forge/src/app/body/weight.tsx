@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 
-import { dayKey, formatClock, parseDay, today } from '@/core/dates';
+import { addDays, dayKey, formatClock, parseDay, today } from '@/core/dates';
 import { goalProjection, weightSummary, type GoalProjection } from '@/core/health/weight';
+import { sourceDescription } from '@/core/health/source';
 import { displayWeight, fromKg, trimNumber } from '@/core/units';
-import { BODY_FAT_METHOD_LABELS, listMeasurements, weighIns, type BodyFatMethod, type Measurement } from '@/db/repos/body';
+import { BODY_FAT_METHOD_LABELS, dailyWeighIns, listMeasurements, type BodyFatMethod, type Measurement } from '@/db/repos/body';
 import { getActiveGoal } from '@/db/repos/settings';
 import { WeightChart } from '@/features/body/WeightChart';
 import { WeightSheet } from '@/features/body/WeightSheet';
 import { formatDelta, formatKg, longDate, shortDate } from '@/features/health/format';
-import { Note, SourceBadge } from '@/features/health/ui';
+import { Note, SourceBadge, SourceNote, withSource } from '@/features/health/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { LineChart } from '@/ui/charts';
@@ -17,7 +18,7 @@ import { EmptyState, Group, ListRow, Screen, Section, StatTile } from '@/ui/layo
 import { Card, IconButton, ProgressBar, Row, Stack, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
-const TABLES = ['body_measurements'];
+const TABLES = ['body_measurements', 'preferences'];
 const GOAL_TABLES = ['goals', 'body_measurements'];
 
 export default function WeightScreen() {
@@ -26,7 +27,10 @@ export default function WeightScreen() {
   const t = today();
   const [tab, setTab] = useState<'weight' | 'body_fat'>('weight');
   const [sheet, setSheet] = useState<{ entry: Measurement | null } | null>(null);
-  const w = useLive(() => weighIns(undefined, t), [t], TABLES);
+  const daily = useLive(() => dailyWeighIns(undefined, t), [t], TABLES);
+  const w = useMemo(() => daily.map((x) => ({ date: x.date, kg: x.kg })), [daily]);
+  const latestSource = daily.length ? daily[daily.length - 1].source : null;
+  const chartSources = daily.filter((x) => x.date >= addDays(t, -89)).map((x) => x.source);
   const history = useLive(() => listMeasurements(tab, { limit: 365 }), [tab], TABLES);
   const s = useMemo(() => weightSummary(w, t), [w, t]);
   const goal = useLive(getActiveGoal, [], GOAL_TABLES);
@@ -47,19 +51,21 @@ export default function WeightScreen() {
       {tab === 'weight' ? (
         <>
           <Row gap={space.sm}>
-            <StatTile label="Latest" value={formatKg(s.latestKg, u)} sub={s.latestDate ? shortDate(s.latestDate) : 'No weigh-ins'} />
-            <StatTile label="Trend (est.)" value={formatKg(s.trendKg, u)} sub="Smoothed weight" accent />
+            <StatTile subLines={2} label="Latest" value={formatKg(s.latestKg, u)} sub={s.latestDate ? withSource([latestSource], shortDate(s.latestDate)) : 'No weigh-ins'} />
+            <StatTile subLines={2} label="Trend (est.)" value={formatKg(s.trendKg, u)} sub="Smoothed weight" accent />
           </Row>
           <Row gap={space.sm}>
-            <StatTile label="7-day average" value={formatKg(s.avg7Kg, u)} sub={s.avg7Kg != null && s.prevAvg7Kg != null ? `${formatDelta(fromKg(s.avg7Kg - s.prevAvg7Kg, u), u)} vs last week` : undefined} />
+            <StatTile subLines={2} label="7-day average" value={formatKg(s.avg7Kg, u)} sub={s.avg7Kg != null && s.prevAvg7Kg != null ? `${formatDelta(fromKg(s.avg7Kg - s.prevAvg7Kg, u), u)} vs last week` : undefined} />
             <StatTile
+              subLines={2}
               label="Weekly rate"
               value={s.rateKgPerWeek == null ? '—' : formatDelta(fromKg(s.rateKgPerWeek, u), `${u}/wk`)}
               sub={s.rateKgPerWeek == null ? 'Needs 7+ days of data' : 'From the trend, last 2 weeks'}
             />
           </Row>
-          <Card>
+          <Card style={{ gap: space.sm }}>
             <WeightChart weighIns={w} unit={u} today={t} />
+            <SourceNote sources={chartSources} prefix="Weigh-ins from" />
           </Card>
           {projection && <GoalCard p={projection} u={u} />}
         </>
@@ -80,6 +86,7 @@ export default function WeightScreen() {
                 subtitle={[`${longDate(m.date)} · ${formatClock(m.measured_at)}`, m.method ? (BODY_FAT_METHOD_LABELS[m.method as BodyFatMethod] ?? m.method) : null, m.notes].filter(Boolean).join(' · ')}
                 right={<SourceBadge source={m.source} />}
                 onPress={() => setSheet({ entry: m })}
+                accessibilityLabel={`${tab === 'weight' ? `${displayWeight(m.value, u, 2)} ${u}` : `${trimNumber(m.value, 1)} percent`}, ${longDate(m.date)} at ${formatClock(m.measured_at)}, ${sourceDescription(m.source)}. Edit`}
               />
             ))}
           </Group>
@@ -93,7 +100,11 @@ export default function WeightScreen() {
           />
         )}
       </Section>
-      {tab === 'weight' && <Note>The chart uses your first weigh-in of each day. All readings are listed here and can be edited or deleted.</Note>}
+      {tab === 'weight' && (
+        <Note>
+          The chart uses one weigh-in per day: the earliest from your highest-priority source (manual first unless you change it under Steps &amp; activity). All readings are listed here and can be edited or deleted.
+        </Note>
+      )}
       <WeightSheet visible={!!sheet} entry={sheet?.entry} kind={tab} onClose={() => setSheet(null)} />
     </Screen>
   );
@@ -104,7 +115,7 @@ function GoalCard({ p, u }: { p: GoalProjection; u: 'kg' | 'lb' }) {
     p.status === 'reached'
       ? 'Goal reached. You can set a new one in Profile → Profile & goal.'
       : p.status === 'on_track' && p.etaFrom
-        ? `At your current trend: ${shortDate(p.etaFrom)}${p.etaTo ? ` – ${shortDate(p.etaTo)}` : ' or later'} (estimate)`
+        ? `At your current trend: ${shortDate(p.etaFrom)}${p.etaTo ? ` – ${shortDate(p.etaTo)}` : ' or later'} (est.). The range moves as your trend changes.`
         : p.status === 'wrong_way'
           ? 'The trend is moving away from the goal right now.'
           : p.status === 'not_moving'

@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 
 import { addDays, formatDay, formatMinutes, startOfWeek, today } from '@/core/dates';
 import { CARDIO_LABELS } from '@/core/health/cardio';
+import { sourceDescription } from '@/core/health/source';
 import { cardioTotals, listCardio } from '@/db/repos/health';
 import { formatDist, paceOrSpeed, shortDate } from '@/features/health/format';
 import { Note, SourceBadge } from '@/features/health/ui';
@@ -42,8 +43,13 @@ export default function CardioList() {
   return (
     <Screen title="Cardio" back right={<IconButton name="add" label="Log cardio" onPress={() => router.push('/health/cardio/new')} />}>
       <Row gap={space.sm}>
-        <StatTile label="This week" value={formatMinutes(week.minutes)} sub={`${week.sessions} session${week.sessions === 1 ? '' : 's'}${week.distanceM ? ` · ${formatDistance(week.distanceM, u, 1)}` : ''}`} />
-        <StatTile label="Last 30 days" value={formatMinutes(month.minutes)} sub={month.kcal ? kcalText(month.kcal, month.anyEstimated) : `${month.sessions} sessions`} />
+        <StatTile
+          subLines={2}
+          label="This week"
+          value={formatMinutes(week.minutes)}
+          sub={`${week.sessions} session${week.sessions === 1 ? '' : 's'}${week.distanceM ? ` · ${formatDistance(week.distanceM, u, 1)}` : ''}`}
+        />
+        <StatTile subLines={2} label="Last 30 days" value={formatMinutes(month.minutes)} sub={month.kcal ? kcalText(month.kcal, month.anyEstimated) : `${month.sessions} sessions`} />
       </Row>
 
       <Card style={{ gap: space.sm }}>
@@ -69,6 +75,7 @@ export default function CardioList() {
                   value={formatMinutes(s.duration_sec / 60)}
                   right={<SourceBadge source={s.source} />}
                   onPress={() => router.push(`/health/cardio/${s.id}`)}
+                  accessibilityLabel={`${CARDIO_LABELS[s.activity] ?? s.activity}, ${formatMinutes(s.duration_sec / 60)}, ${sub}, ${sourceDescription(s.source)}`}
                 />
               );
             })}

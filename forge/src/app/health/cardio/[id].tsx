@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { formatMinutes, today, type DayKey } from '@/core/dates';
 import { CARDIO_ACTIVITIES, CARDIO_LABELS, DISTANCE_ACTIVITIES, INCLINE_ACTIVITIES, PACE_ACTIVITIES, speedKmh } from '@/core/health/cardio';
+import { isDeviceSource } from '@/core/health/source';
 import { atMinutes, minutesOfDay } from '@/core/health/sleep';
 import { fromM, toM, trimNumber } from '@/core/units';
 import { deleteCardio, estimateKcalFor, getCardio, saveCardio, validateCardio, type CardioInput, type CardioSession } from '@/db/repos/health';
@@ -33,7 +34,7 @@ export default function CardioEdit() {
 function CardioForm({ existing }: { existing: CardioSession | null }) {
   const prefs = usePrefs();
   const u = prefs.unit_distance;
-  const imported = !!existing && existing.source !== 'manual';
+  const imported = !!existing && isDeviceSource(existing.source);
   const now = new Date();
   const [activity, setActivity] = useState(existing?.activity ?? 'walking');
   const [date, setDate] = useState<DayKey>(existing ? existing.date : today());
@@ -101,7 +102,7 @@ function CardioForm({ existing }: { existing: CardioSession | null }) {
             {formatMinutes(existing!.duration_sec / 60)}
             {existing!.distance_m ? ` · ${trimNumber(fromM(existing!.distance_m, u), 2)} ${u}` : ''}
             {existing!.avg_hr ? ` · ${Math.round(existing!.avg_hr)} bpm avg` : ''}
-            {existing!.kcal != null ? ` · ${existing!.kcal} kcal${existing!.kcal_estimated ? ' (estimate)' : ''}` : ''}
+            {existing!.kcal != null ? ` · ${existing!.kcal} kcal${existing!.kcal_estimated ? ' (est.)' : ''}` : ''}
           </Text>
           <Text variant="caption" tone="faint">
             Imported from your device. You can add effort and notes; delete it here to hide it from Forge.
@@ -109,6 +110,7 @@ function CardioForm({ existing }: { existing: CardioSession | null }) {
         </Card>
       ) : (
         <>
+          {existing && <SourceBadge source={existing.source} />}
           <View style={{ gap: 6 }}>
             <Text variant="smallStrong" tone="muted">
               Activity
@@ -139,8 +141,8 @@ function CardioForm({ existing }: { existing: CardioSession | null }) {
             </Text>
           )}
           <Row gap={space.sm} align="flex-start">
-            <NumberField containerStyle={{ flex: 1 }} label="Avg heart rate" value={avgHr} onChangeValue={setAvgHr} decimals={0} suffix="bpm" keyboardType="number-pad" placeholder="Optional" />
-            <NumberField containerStyle={{ flex: 1 }} label="Max heart rate" value={maxHr} onChangeValue={setMaxHr} decimals={0} suffix="bpm" keyboardType="number-pad" placeholder="Optional" />
+            <NumberField containerStyle={{ flex: 1 }} label="Avg heart rate" value={avgHr} onChangeValue={setAvgHr} decimals={0} suffix="bpm" keyboardType="number-pad" inputMode="numeric" placeholder="Optional" />
+            <NumberField containerStyle={{ flex: 1 }} label="Max heart rate" value={maxHr} onChangeValue={setMaxHr} decimals={0} suffix="bpm" keyboardType="number-pad" inputMode="numeric" placeholder="Optional" />
           </Row>
         </>
       )}
@@ -162,12 +164,13 @@ function CardioForm({ existing }: { existing: CardioSession | null }) {
             decimals={0}
             suffix="kcal"
             keyboardType="number-pad"
+            inputMode="numeric"
             placeholder={est ? String(est.kcal) : ''}
             hint="From your watch or machine. Leave empty to use Forge’s estimate."
           />
           {kcal == null && est && (
             <Text variant="small" tone="muted" tabular accessibilityLiveRegion="polite">
-              Estimate: about {est.kcal} kcal above resting{est.assumedWeight ? ' — assumes 70 kg; log your weight for a better estimate' : ''}.
+              Estimate: about {est.kcal} kcal above resting (est.){est.assumedWeight ? ' — assumes 70 kg; log your weight for a better estimate' : ''}.
             </Text>
           )}
         </Card>

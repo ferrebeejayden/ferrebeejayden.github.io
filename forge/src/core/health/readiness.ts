@@ -150,7 +150,10 @@ export function readiness(i: ReadinessInput, ctx: ReadinessContext = {}): Readin
     .map((c) => c.note!) as string[];
   const prioritizeSleep = (i.sleepHours != null && i.sleepHours < 6.5) || (i.sleepQuality != null && i.sleepQuality <= 2);
   if (prioritizeSleep) reasons.push('Consider an earlier night — more sleep usually helps you recover between sessions.');
-  return { score, advice, reasons, prioritizeSleep, components: publicComps, enough: true, confidence: confidenceFor(weight), coverage, gaps };
+  // Sleep duration is the largest single input: without it the estimate is never "high" confidence.
+  const conf = confidenceFor(weight);
+  const confidence = conf === 'high' && i.sleepHours == null ? 'medium' : conf;
+  return { score, advice, reasons, prioritizeSleep, components: publicComps, enough: true, confidence, coverage, gaps };
 }
 
 /** Plain-language "how to fill this gap" text for the UI. */
@@ -158,7 +161,7 @@ export const GAP_TEXT: Record<ReadinessGap, { title: string; how: string }> = {
   checkin: { title: 'Today’s check-in', how: 'Answer a few quick questions about soreness, stress and energy (about 20 seconds).' },
   sleep: { title: 'Last night’s sleep', how: 'Log your bedtime and wake time on the Sleep screen.' },
   sleep_history: { title: 'A few nights of sleep', how: `Without a check-in, Forge needs sleep logged on at least ${MIN_NIGHTS_WITHOUT_CHECKIN} of the last 7 nights.` },
-  heart: { title: 'Resting heart rate or HRV', how: 'Optional. Add morning readings from a watch, chest strap or app under Recovery → Heart rate & HRV.' },
+  heart: { title: 'Resting heart rate or HRV', how: 'Optional. Add morning readings on the Recovery screen (Resting heart rate and HRV rows), or sync them from a watch in the iPhone or Android app.' },
   heart_baseline: { title: 'Heart-rate baseline', how: 'Resting HR and HRV are compared with your own median, which needs readings on at least 5 of the last 30 days.' },
   load_history: { title: 'Training history', how: 'Training load is compared with your usual, which needs a few weeks of logged workouts.' },
 };

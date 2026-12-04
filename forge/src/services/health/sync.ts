@@ -148,17 +148,22 @@ async function run(p: HealthProvider, opts: { days?: number; nowMs?: number; sco
         }
         tally(
           counts.sleep,
-          upsertImported('sleep_records', p.id, s.id, {
-            date: sleepDateFor(s.end),
-            bed_at: s.start,
-            wake_at: s.end,
-            duration_min: Math.round(s.asleepMin > 0 ? s.asleepMin : (s.end - s.start) / 60000),
-            deep_min: s.deepMin ?? null,
-            rem_min: s.remMin ?? null,
-            light_min: s.lightMin ?? null,
-            awake_min: s.awakeMin ?? null,
-            is_nap: looksLikeNap(s.start, s.end) ? 1 : 0,
-          }),
+          upsertImported(
+            'sleep_records',
+            p.id,
+            s.id,
+            {
+              date: sleepDateFor(s.end),
+              bed_at: s.start,
+              wake_at: s.end,
+              duration_min: Math.round(s.asleepMin > 0 ? s.asleepMin : (s.end - s.start) / 60000),
+              deep_min: s.deepMin ?? null,
+              rem_min: s.remMin ?? null,
+              light_min: s.lightMin ?? null,
+              awake_min: s.awakeMin ?? null,
+            },
+            { is_nap: looksLikeNap(s.start, s.end) ? 1 : 0 },
+          ),
         );
       }
       counts.sleep.deleted += removeImported('sleep_records', p.id, b.deletedIds ?? []);

@@ -8,7 +8,7 @@ import { useWorkout } from '@/state/workout';
 
 import { Icon, IconButton, Row, Text, type IconName } from './primitives';
 import { useTheme } from './theme';
-import { radius, space } from './tokens';
+import { radius, space, touch } from './tokens';
 
 export const TAB_BAR_HEIGHT = 64;
 
@@ -38,9 +38,7 @@ export function Screen({ title, subtitle, overline, back, close, right, children
   const insets = useSafeAreaInsets();
   const workoutActive = useWorkout((s) => !!s.draft);
   const bottomPad = (tabBar ? TAB_BAR_HEIGHT + space.lg + (workoutActive ? 64 : 0) : space.xl) + insets.bottom;
-  const header = (title || back || close || right) && (
-    <ScreenHeader title={title} subtitle={subtitle} overline={overline} back={back} close={close} right={right} large={largeTitle} />
-  );
+  const header = (title || back || close || right) && <ScreenHeader title={title} subtitle={subtitle} overline={overline} back={back} close={close} right={right} large={largeTitle} />;
   const body = scroll ? (
     <ScrollView
       keyboardShouldPersistTaps="handled"
@@ -62,13 +60,42 @@ export function Screen({ title, subtitle, overline, back, close, right, children
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {body}
-        {footer && <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: Math.max(insets.bottom, space.md) + (tabBar ? TAB_BAR_HEIGHT : 0), backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.border }}>{footer}</View>}
+        {footer && (
+          <View
+            style={{
+              paddingHorizontal: space.lg,
+              paddingTop: space.sm,
+              paddingBottom: Math.max(insets.bottom, space.md) + (tabBar ? TAB_BAR_HEIGHT : 0),
+              backgroundColor: c.bg,
+              borderTopWidth: 1,
+              borderTopColor: c.border,
+            }}
+          >
+            {footer}
+          </View>
+        )}
       </KeyboardAvoidingView>
     </View>
   );
 }
 
-export function ScreenHeader({ title, subtitle, overline, back, close, right, large = true }: { title?: string; subtitle?: string; overline?: string; back?: boolean; close?: boolean; right?: ReactNode; large?: boolean }) {
+export function ScreenHeader({
+  title,
+  subtitle,
+  overline,
+  back,
+  close,
+  right,
+  large = true,
+}: {
+  title?: string;
+  subtitle?: string;
+  overline?: string;
+  back?: boolean;
+  close?: boolean;
+  right?: ReactNode;
+  large?: boolean;
+}) {
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
   return (
     <View style={{ paddingTop: space.sm, paddingBottom: space.xs, gap: 2 }}>
@@ -105,7 +132,7 @@ export function Section({ title, action, onAction, children, style, hint }: { ti
         <Row justify="space-between" style={{ paddingHorizontal: 2 }}>
           {title ? <Text variant="h2">{title}</Text> : <View />}
           {action && (
-            <Pressable onPress={onAction} hitSlop={10} accessibilityRole="button">
+            <Pressable onPress={onAction} hitSlop={10} accessibilityRole="button" style={{ minHeight: touch.min, minWidth: touch.min, justifyContent: 'center', alignItems: 'flex-end', marginVertical: -12 }}>
               <Text variant="smallStrong" tone="accent">
                 {action}
               </Text>
@@ -228,7 +255,24 @@ export function EmptyState({ icon = 'sparkles-outline', title, message, action, 
 }
 
 /** Small stat tile (label / value / sub). */
-export function StatTile({ label, value, sub, onPress, style, accent }: { label: string; value: string; sub?: string; onPress?: () => void; style?: StyleProp<ViewStyle>; accent?: boolean }) {
+export function StatTile({
+  label,
+  value,
+  sub,
+  subLines = 1,
+  onPress,
+  style,
+  accent,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  /** Lines the sub text may wrap to before it is truncated (default 1). */
+  subLines?: number;
+  onPress?: () => void;
+  style?: StyleProp<ViewStyle>;
+  accent?: boolean;
+}) {
   const { c } = useTheme();
   const inner = (
     <>
@@ -239,7 +283,7 @@ export function StatTile({ label, value, sub, onPress, style, accent }: { label:
         {value}
       </Text>
       {sub && (
-        <Text variant="caption" tone="faint" numberOfLines={1}>
+        <Text variant="caption" tone="faint" numberOfLines={subLines}>
           {sub}
         </Text>
       )}
@@ -248,7 +292,7 @@ export function StatTile({ label, value, sub, onPress, style, accent }: { label:
   const s: StyleProp<ViewStyle> = [{ flex: 1, backgroundColor: c.surface2, borderRadius: radius.lg, padding: space.md, gap: 2, minHeight: 84 }, style];
   if (onPress)
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel={`${label} ${value}`} onPress={onPress} style={({ pressed }) => [s, pressed && { opacity: 0.85 }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${label} ${value}${sub ? `, ${sub}` : ''}`} onPress={onPress} style={({ pressed }) => [s, pressed && { opacity: 0.85 }]}>
         {inner}
       </Pressable>
     );

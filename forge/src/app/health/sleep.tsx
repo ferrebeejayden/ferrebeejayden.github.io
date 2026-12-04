@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { addDays, formatClock, formatMinutes, range, today, weekday, WEEKDAY_LETTER } from '@/core/dates';
+import { addDays, formatClock, formatDay, formatMinutes, range, today, weekday, WEEKDAY_LETTER } from '@/core/dates';
 import { consistencyLabel, sleepStats } from '@/core/health/sleep';
+import { sourceDescription } from '@/core/health/source';
 import { formatClockMin } from '@/core/health/time';
 import { effectiveSleep, sleepNights, type SleepRecord } from '@/db/repos/health';
 import { updatePreferences } from '@/db/repos/settings';
 import { formatSleep, longDate, shortDate } from '@/features/health/format';
 import { SleepSheet } from '@/features/health/SleepSheet';
-import { Note, SourceBadge } from '@/features/health/ui';
+import { Note, SourceBadge, SourceNote } from '@/features/health/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { BarChart, HBars } from '@/ui/charts';
@@ -23,7 +24,7 @@ export default function SleepScreen() {
   const prefs = usePrefs();
   const t = today();
   const [days, setDays] = useState<7 | 30>(7);
-  const [sheet, setSheet] = useState<{ record: SleepRecord | null } | null>(null);
+  const [sheet, setSheet] = useState<{ record: SleepRecord | null; nap?: boolean } | null>(null);
   const goal = prefs.sleep_goal_min;
 
   const data = useLive(
@@ -43,6 +44,8 @@ export default function SleepScreen() {
   const s30 = sleepStats(data.n30, goal);
   const s = days === 7 ? s7 : s30;
   const consistency = consistencyLabel(s.bedtimeSdMin);
+  const napCount = nights.reduce((a, n) => a + (n.naps ?? 0), 0);
+  const napMin = nights.reduce((a, n) => a + (n.napMin ?? 0), 0);
 
   const bars = useMemo(() => {
     const by = new Map(nights.map((n) => [n.date, n.durationMin]));
@@ -81,6 +84,7 @@ export default function SleepScreen() {
             No sleep logged in this period yet.
           </Text>
         )}
+        <SourceNote sources={nights.flatMap((n) => n.sources ?? [])} />
       </Card>
 
       <Row gap={space.sm}>
@@ -98,6 +102,13 @@ export default function SleepScreen() {
           <ListRow title="Average wake time" value={s.avgWakeMin == null ? '—' : formatClockMin(s.avgWakeMin)} />
           <ListRow title="Bedtime consistency" subtitle={s.bedtimeSdMin == null ? 'Needs at least 3 nights with a bedtime' : `Bedtime varies by about ±${s.bedtimeSdMin} min`} value={consistency ?? '—'} />
           {s.avgQuality != null && <ListRow title="Average quality" value={`${s.avgQuality.toFixed(1)} / 5`} />}
+          <ListRow
+            title="Naps"
+            subtitle={napCount ? `Average ${formatMinutes(Math.round(napMin / napCount))} · not counted in nightly totals` : 'None logged · naps are kept separate from nights'}
+            value={`${napCount} in ${days} days`}
+            onPress={() => setSheet({ record: null, nap: true })}
+            accessibilityLabel={`Naps, ${napCount} in the last ${days} days. Log a nap`}
+          />
         </Group>
         <Row justify="space-between" style={{ paddingHorizontal: 2, paddingTop: space.sm }}>
           <View style={{ flex: 1 }}>
@@ -138,15 +149,21 @@ export default function SleepScreen() {
             {data.records.map((r) => (
               <ListRow
                 key={r.id}
-                title={longDate(r.date)}
+                title={formatDay(r.date)}
                 subtitle={
-                  [r.bed_at && r.wake_at ? `${formatClock(r.bed_at)} – ${formatClock(r.wake_at)}` : null, r.quality ? `Quality ${r.quality}/5` : null, r.awakenings ? `Woke ${r.awakenings}×` : null]
+                  [
+                    r.is_nap === 1 ? 'Nap' : null,
+                    r.bed_at && r.wake_at ? `${formatClock(r.bed_at)} – ${formatClock(r.wake_at)}` : 'Duration only',
+                    r.quality ? `Quality ${r.quality}/5` : null,
+                    r.awakenings ? `Woke ${r.awakenings}×` : null,
+                  ]
                     .filter(Boolean)
                     .join(' · ') || undefined
                 }
                 value={formatMinutes(r.duration_min)}
                 right={<SourceBadge source={r.source} />}
                 onPress={() => setSheet({ record: r })}
+                accessibilityLabel={`${r.is_nap === 1 ? 'Nap' : 'Night'} ending ${longDate(r.date)}, ${formatMinutes(r.duration_min)}, ${sourceDescription(r.source)}. Edit`}
               />
             ))}
           </Group>
@@ -154,7 +171,7 @@ export default function SleepScreen() {
           <EmptyState
             icon="moon-outline"
             title="No sleep logged"
-            message="Log last night's bedtime and wake time, or connect Apple Health / Health Connect to import it."
+            message="Log last night's bedtime and wake time. You can also import a CSV file, or sync Apple Health / Health Connect in the iPhone or Android app."
             action="Log sleep"
             onAction={() => setSheet({ record: null })}
           />
@@ -163,7 +180,7 @@ export default function SleepScreen() {
 
       <Note icon="medkit-outline">Forge tracks sleep habits; it can’t diagnose sleep problems. If poor sleep, loud snoring or daytime sleepiness persists, consider talking to a doctor or sleep professional.</Note>
 
-      <SleepSheet visible={!!sheet} record={sheet?.record} onClose={() => setSheet(null)} />
+      <SleepSheet visible={!!sheet} record={sheet?.record} nap={sheet?.nap} onClose={() => setSheet(null)} />
     </Screen>
   );
 }

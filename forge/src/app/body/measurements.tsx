@@ -3,11 +3,12 @@ import { useMemo, useState } from 'react';
 import { ScrollView } from 'react-native';
 
 import { dayKey, formatClock, parseDay } from '@/core/dates';
+import { sourceDescription } from '@/core/health/source';
 import { fromCm, trimNumber } from '@/core/units';
 import { CIRCUMFERENCE_KINDS, listMeasurements, MEASUREMENT_LABELS, SIDED_KINDS, type Measurement, type MeasurementKind } from '@/db/repos/body';
 import { lengthText, MeasurementSheet, sideLabel } from '@/features/body/MeasurementSheet';
 import { formatDelta, longDate, shortDate } from '@/features/health/format';
-import { Note, SourceBadge } from '@/features/health/ui';
+import { Note, SourceBadge, SourceNote } from '@/features/health/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { LineChart } from '@/ui/charts';
@@ -67,6 +68,7 @@ export default function MeasurementsScreen() {
                   {formatDelta(fromCm(last.value - first.value, lu), lu)} since {shortDate(first.date)} ({rs.length} readings)
                 </Text>
               )}
+              <SourceNote sources={rs.map((r) => r.source)} />
             </Card>
           );
         })
@@ -95,6 +97,7 @@ export default function MeasurementsScreen() {
                 subtitle={[`${longDate(r.date)} · ${formatClock(r.measured_at)}`, r.side !== 'both' ? sideLabel(r.side) : null, r.notes].filter(Boolean).join(' · ')}
                 right={<SourceBadge source={r.source} />}
                 onPress={() => setSheet({ entry: r })}
+                accessibilityLabel={`${lengthText(r.value, lu)}, ${longDate(r.date)}${r.side !== 'both' ? `, ${sideLabel(r.side)}` : ''}, ${sourceDescription(r.source)}. Edit`}
               />
             ))}
           </Group>

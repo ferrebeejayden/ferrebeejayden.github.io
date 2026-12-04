@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { addDays, today } from '@/core/dates';
 import { trendWeight } from '@/core/nutrition/adaptive';
+import { sourcesSummary } from '@/core/health/source';
 import { formatFluid, fromKg } from '@/core/units';
 import { weighIns } from '@/db/repos/body';
 import { habitsForDay, HEALTH_TABLES, supplementsForDay, todaySummary } from '@/db/repos/health';
@@ -11,7 +12,7 @@ import { formatDelta, formatKg, formatSleep, formatSteps } from '@/features/heal
 import { HabitRow, HabitSheet } from '@/features/health/HabitParts';
 import { ReadinessCard } from '@/features/health/ReadinessCard';
 import { SupplementRow } from '@/features/health/SupplementParts';
-import { Note } from '@/features/health/ui';
+import { Note, withSource } from '@/features/health/ui';
 import { WaterQuickAdd } from '@/features/health/WaterQuickAdd';
 import { WeightSheet } from '@/features/body/WeightSheet';
 import { useLive } from '@/hooks/useLive';
@@ -34,7 +35,10 @@ const LINKS = [
   { title: 'Body & measurements', icon: 'body-outline', href: '/body' },
   { title: 'Progress photos', icon: 'images-outline', href: '/body/photos' },
   { title: 'Health connections', icon: 'sync-outline', href: '/health/connections' },
+  { title: 'Import from a file', icon: 'document-outline', href: '/health/import' },
 ] as const;
+
+const compact = (n: number) => (n >= 1000 ? `${Number((n / 1000).toFixed(1))}k` : String(n));
 
 export default function HealthTab() {
   const { c } = useTheme();
@@ -47,7 +51,7 @@ export default function HealthTab() {
   const supps = useLive(() => supplementsForDay(t).filter((x) => x.scheduled), [t], ['supplements', 'supplement_logs']);
   const spark = useLive(
     () => {
-      const w = weighIns(addDays(t, -120), t);
+      const w = weighIns(undefined, t);
       const tr = trendWeight(w, 0.1, t).filter((p) => p.date >= addDays(t, -29));
       return { values: tr.map((p) => p.trend), change: tr.length > 7 ? tr[tr.length - 1].trend - tr[0].trend : null };
     },
@@ -69,15 +73,34 @@ export default function HealthTab() {
       <ReadinessCard />
 
       <Row gap={space.sm}>
-        <StatTile label="Steps" value={formatSteps(s.steps)} sub={`Goal ${prefs.step_goal.toLocaleString()}`} onPress={() => router.push('/health/activity')} />
-        <StatTile label="Sleep" value={formatSleep(s.sleepMin)} sub={s.sleepMin == null ? 'Log last night' : `Goal ${formatSleep(prefs.sleep_goal_min)}`} onPress={() => router.push('/health/sleep')} />
+        <StatTile
+          subLines={2}
+          label="Steps"
+          value={formatSteps(s.steps)}
+          sub={s.steps == null ? `Tap to add · goal ${compact(prefs.step_goal)}` : withSource([s.stepsSource], `goal ${compact(prefs.step_goal)}`)}
+          onPress={() => router.push('/health/activity')}
+        />
+        <StatTile
+          subLines={2}
+          label="Sleep"
+          value={formatSleep(s.sleepMin)}
+          sub={s.sleepMin == null ? 'Log last night' : withSource(s.sleepSources, `goal ${formatSleep(prefs.sleep_goal_min)}`)}
+          onPress={() => router.push('/health/sleep')}
+        />
       </Row>
       <Row gap={space.sm}>
-        <StatTile label="Water" value={formatFluid(s.waterMl, prefs.unit_fluid)} sub={`Goal ${formatFluid(prefs.water_goal_ml, prefs.unit_fluid)}`} onPress={() => router.push('/health/water')} />
         <StatTile
+          subLines={2}
+          label="Water"
+          value={formatFluid(s.waterMl, prefs.unit_fluid)}
+          sub={withSource(s.waterSources, `goal ${formatFluid(prefs.water_goal_ml, prefs.unit_fluid)}`)}
+          onPress={() => router.push('/health/water')}
+        />
+        <StatTile
+          subLines={2}
           label="Weight"
           value={formatKg(s.weightKg, u)}
-          sub={s.trendKg != null ? `Trend ${formatKg(s.trendKg, u)} (est.)` : 'Tap to log'}
+          sub={s.weightKg == null ? 'Tap to log' : withSource([s.weightSource], s.trendKg != null ? `trend ${formatKg(s.trendKg, u)} (est.)` : 'latest')}
           onPress={() => (s.weightKg == null ? setWeightOpen(true) : router.push('/body/weight'))}
         />
       </Row>
@@ -102,7 +125,7 @@ export default function HealthTab() {
 
       {s.restingHr != null && (
         <Text variant="small" tone="muted" tabular style={{ paddingHorizontal: 2 }}>
-          Resting heart rate {Math.round(s.restingHr)} bpm
+          Resting heart rate {Math.round(s.restingHr)} bpm · {sourcesSummary([s.restingHrSource]).join('')}
         </Text>
       )}
 
@@ -147,7 +170,7 @@ export default function HealthTab() {
         </Group>
       </Section>
 
-      <Note icon="lock-closed-outline">Your health data stays on this device. Forge never uploads, sells or shares it. Estimates are for guidance only and are not medical advice.</Note>
+      <Note icon="lock-closed-outline">Your health data stays on this device unless you turn on account sync. Forge never sells or shares it. Estimates are for guidance only and are not medical advice.</Note>
 
       <WeightSheet visible={weightOpen} onClose={() => setWeightOpen(false)} />
       <HabitSheet visible={habitOpen} onClose={() => setHabitOpen(false)} />

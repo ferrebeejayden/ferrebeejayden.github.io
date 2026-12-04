@@ -4,13 +4,15 @@ import { View } from 'react-native';
 import { addDays, formatClock, range, today, weekday, WEEKDAY_LETTER, type DayKey } from '@/core/dates';
 import { BEVERAGE_LABELS, BEVERAGES, type Beverage } from '@/core/health/hydration';
 import { formatFluid, fromMl, toMl } from '@/core/units';
-import { deleteWater, electrolyteTotals, waterTotals } from '@/db/repos/health';
+import { sourceDescription } from '@/core/health/source';
+import { electrolyteTotals, waterSources, waterTotals, type HydrationLog } from '@/db/repos/health';
 import { addWater, useWater, WaterQuickAdd } from '@/features/health/WaterQuickAdd';
-import { DayStepper, Note } from '@/features/health/ui';
+import { DayStepper, Note, SourceBadge, SourceNote } from '@/features/health/ui';
+import { WaterSheet } from '@/features/health/WaterSheet';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { BarChart } from '@/ui/charts';
-import { confirm, NumberField, SwitchRow } from '@/ui/inputs';
+import { NumberField, SwitchRow } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
 import { Button, Card, Chip, Row, Text } from '@/ui/primitives';
 import { space, touch } from '@/ui/tokens';
@@ -27,6 +29,8 @@ export default function WaterScreen() {
   const [k, setK] = useState<number | null>(null);
   const [mg, setMg] = useState<number | null>(null);
   const { logs } = useWater(date);
+  const [editing, setEditing] = useState<HydrationLog | null>(null);
+  const weekSources = useLive(() => waterSources(addDays(date, -6), date), [date], ['hydration_logs']);
   const lytes = useLive(() => electrolyteTotals(date), [date], ['hydration_logs']);
   const week = useLive(
     () => {
@@ -42,9 +46,6 @@ export default function WaterScreen() {
     const id = addWater({ amountMl: toMl(amount, u), beverage, date, sodiumMg: electro ? na : null, potassiumMg: electro ? k : null, magnesiumMg: electro ? mg : null }, u);
     if (id) setAmount(null);
   };
-  const remove = async (id: string, label: string) => {
-    if (await confirm({ title: `Remove ${label}?`, confirm: 'Remove', destructive: true })) deleteWater(id);
-  };
   const anyLytes = lytes.sodium + lytes.potassium + lytes.magnesium > 0;
 
   return (
@@ -54,7 +55,16 @@ export default function WaterScreen() {
 
       <Section title="Custom amount">
         <Card style={{ gap: space.md }}>
-          <NumberField label="Amount" value={amount} onChangeValue={setAmount} decimals={0} suffix={u} keyboardType="number-pad" placeholder={u === 'ml' ? '330' : '12'} />
+          <NumberField
+            label="Amount"
+            value={amount}
+            onChangeValue={setAmount}
+            decimals={u === 'ml' ? 0 : 1}
+            suffix={u}
+            keyboardType={u === 'ml' ? 'number-pad' : 'decimal-pad'}
+            inputMode={u === 'ml' ? 'numeric' : 'decimal'}
+            placeholder={u === 'ml' ? '330' : '12'}
+          />
           <View style={{ gap: 6 }}>
             <Text variant="smallStrong" tone="muted">
               Drink
@@ -70,9 +80,9 @@ export default function WaterScreen() {
           </View>
           {electro && (
             <Row gap={space.sm} align="flex-start">
-              <NumberField containerStyle={{ flex: 1 }} label="Sodium" value={na} onChangeValue={setNa} decimals={0} suffix="mg" keyboardType="number-pad" />
-              <NumberField containerStyle={{ flex: 1 }} label="Potassium" value={k} onChangeValue={setK} decimals={0} suffix="mg" keyboardType="number-pad" />
-              <NumberField containerStyle={{ flex: 1 }} label="Magnesium" value={mg} onChangeValue={setMg} decimals={0} suffix="mg" keyboardType="number-pad" />
+              <NumberField containerStyle={{ flex: 1 }} label="Sodium" value={na} onChangeValue={setNa} decimals={0} suffix="mg" keyboardType="number-pad" inputMode="numeric" />
+              <NumberField containerStyle={{ flex: 1 }} label="Potassium" value={k} onChangeValue={setK} decimals={0} suffix="mg" keyboardType="number-pad" inputMode="numeric" />
+              <NumberField containerStyle={{ flex: 1 }} label="Magnesium" value={mg} onChangeValue={setMg} decimals={0} suffix="mg" keyboardType="number-pad" inputMode="numeric" />
             </Row>
           )}
           <Button title={amount ? `Add ${formatFluid(toMl(amount, u), u)}` : 'Add'} icon="add" disabled={!amount} onPress={add} />
@@ -90,20 +100,15 @@ export default function WaterScreen() {
                   title={formatFluid(l.amount_ml, u)}
                   subtitle={[BEVERAGE_LABELS[l.beverage as Beverage] ?? l.beverage, l.sodium_mg || l.potassium_mg || l.magnesium_mg ? 'electrolytes' : null].filter(Boolean).join(' · ')}
                   value={formatClock(l.logged_at)}
-                  right={
-                    <Text variant="caption" tone="faint">
-                      Remove
-                    </Text>
-                  }
-                  chevron={false}
-                  accessibilityLabel={`${label} at ${formatClock(l.logged_at)}. Double tap to remove.`}
-                  onPress={() => remove(l.id, label)}
+                  right={<SourceBadge source={l.source} />}
+                  accessibilityLabel={`${label} at ${formatClock(l.logged_at)}, ${sourceDescription(l.source)}. Edit or delete`}
+                  onPress={() => setEditing(l)}
                 />
               );
             })}
           </Group>
         ) : (
-          <EmptyState icon="water-outline" title="Nothing logged" message="Use the quick-add buttons or enter a custom amount." />
+          <EmptyState icon="water-outline" title="Nothing logged" message="Use the quick-add buttons or enter a custom amount. Any drink can be edited or deleted after logging." />
         )}
       </Section>
 
@@ -113,9 +118,11 @@ export default function WaterScreen() {
           <Text variant="caption" tone="faint" tabular>
             Line = daily goal ({formatFluid(prefs.water_goal_ml, u)})
           </Text>
+          <SourceNote sources={weekSources} />
         </Card>
       </Section>
-      <Note>Every drink you log counts toward your total. Needs vary with heat, activity and body size.</Note>
+      <Note>Every drink you log counts toward your total. Needs vary with heat, activity and body size. Tap an entry to edit or delete it.</Note>
+      <WaterSheet entry={editing} onClose={() => setEditing(null)} />
     </Screen>
   );
 }

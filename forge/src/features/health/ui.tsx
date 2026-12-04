@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 
 import { addDays, formatDay, relativeDay, today, type DayKey } from '@/core/dates';
 import { formatClockMin, parseClock } from '@/core/health/time';
-import { sourceLabel } from '@/db/repos/health';
+import { isDeviceSource, sourceDescription, sourceLabel, sourcesSummary } from '@/core/health/source';
 import { haptic } from '@/services/haptics';
 import { TextField } from '@/ui/inputs';
 import { Badge, Icon, IconButton, Row, Text, type IconName } from '@/ui/primitives';
@@ -143,9 +143,36 @@ export function RatingRow({ label, value, onChange, low, high, icon }: { label: 
   );
 }
 
-export function SourceBadge({ source }: { source: string }) {
-  if (source === 'manual') return null;
-  return <Badge label={sourceLabel(source)} tone="info" />;
+/**
+ * Where a value came from, as text (never colour alone): Manual, Assistant, File import,
+ * Apple Health or Health Connect. Screen readers hear "Source: Entered by you" etc.
+ */
+export function SourceBadge({ source }: { source: string | null | undefined }) {
+  if (!source) return null;
+  const tone = source === 'assistant' ? 'accent' : isDeviceSource(source) ? 'info' : 'muted';
+  return (
+    <View accessible accessibilityLabel={`Source: ${sourceDescription(source)}`}>
+      <Badge label={sourceLabel(source)} tone={tone} />
+    </View>
+  );
+}
+
+/** "Apple Health · goal 10k" for tiles: the source first so it survives truncation. */
+export function withSource(sources: (string | null | undefined)[], rest: string): string {
+  const s = sourcesSummary(sources.filter((x): x is string => !!x));
+  return s.length ? `${s.join(' + ')} · ${rest}` : rest;
+}
+
+/** "Source: Manual · Apple Health" caption for charts, tiles and summaries. */
+export function SourceNote({ sources, prefix = 'Source' }: { sources: (string | null | undefined)[]; prefix?: string }) {
+  const labels = sourcesSummary(sources.filter((s): s is string => !!s));
+  if (!labels.length) return null;
+  const text = `${prefix}${labels.length > 1 && prefix === 'Source' ? 's' : ''}: ${labels.join(' · ')}`;
+  return (
+    <Text variant="caption" tone="faint" accessibilityLabel={text}>
+      {text}
+    </Text>
+  );
 }
 
 /** Quiet footnote used for estimate / privacy / not-medical-advice notes. */

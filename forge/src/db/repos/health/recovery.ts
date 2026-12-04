@@ -86,11 +86,14 @@ export interface ReadinessSignals {
   /** Nights with sleep logged in the 7 days ending on the date. */
   sleepNights7: number;
   restingHr: number | null;
+  /** Day the resting-HR reading is from (today's or yesterday's). */
+  restingHrDate: DayKey | null;
   restingHrSource: string | null;
   restingHrBaseline: number | null;
   /** Days with a resting-HR reading in the 30 days before the date (baseline needs 5). */
   restingHrDays: number;
   hrvMs: number | null;
+  hrvDate: DayKey | null;
   hrvSource: string | null;
   hrvBaseline: number | null;
   hrvDays: number;
@@ -139,10 +142,12 @@ export function readinessInputs(
       sleepSources: night?.sources ?? [],
       sleepNights7: nights7,
       restingHr: rhr?.value ?? null,
+      restingHrDate: rhr?.date ?? null,
       restingHrSource: rhr?.source ?? null,
       restingHrBaseline: rhrBase,
       restingHrDays: rhrPast.length,
       hrvMs: hrv?.value ?? null,
+      hrvDate: hrv?.date ?? null,
       hrvSource: hrv?.source ?? null,
       hrvBaseline: hrvBase,
       hrvDays: hrvPast.length,

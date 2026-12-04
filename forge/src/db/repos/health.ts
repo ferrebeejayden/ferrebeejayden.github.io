@@ -2,7 +2,7 @@
  * Health & body repository entry point. Domain modules live in ./health/*; this file re-exports
  * them and provides the summaries consumed by the Home dashboard and the training engine.
  */
-import { addDays, today, type DayKey } from '@/core/dates';
+import { today, type DayKey } from '@/core/dates';
 import { trendWeight } from '@/core/nutrition/adaptive';
 import type { ReadinessAdvice, ReadinessConfidence } from '@/core/health/readiness';
 import type { MuscleId } from '@/core/types';
@@ -64,7 +64,8 @@ export interface TodaySummary {
 export function todaySummary(date: DayKey = today()): TodaySummary {
   const pr = getPreferences().health_priority;
   const steps = effectiveMetric(date, date, 'steps', pr).get(date) ?? null;
-  const w = weighIns(addDays(date, -120), date);
+  // Full history, like the Weight screen, so the trend (an EMA) shows the same number everywhere.
+  const w = weighIns(undefined, date);
   const trend = w.length ? trendWeight(w, 0.1, date) : [];
   const night = sleepForDate(date, pr);
   const weight = latestMeasurement('weight', date);

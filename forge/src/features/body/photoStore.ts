@@ -1,7 +1,7 @@
 /**
  * Progress photos live only on this device: picked/captured images are copied into the app's
- * private documents folder (never the camera roll, never uploaded). On web, where there is no
- * app file system, the image is stored inline as a data URI in the local database.
+ * private documents folder (never the camera roll, never uploaded). The web build uses
+ * photoStore.web.ts instead (Blobs in a separate IndexedDB store); both export the same API.
  */
 import { Directory, File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
@@ -14,6 +14,19 @@ const DIR = 'progress-photos';
 const QUALITY = 0.8;
 
 export type PickOutcome = { ok: true; id: string } | { ok: false; reason: 'canceled' | 'denied' | 'error'; message?: string };
+
+/** Shown on the photos screen. */
+export const PHOTO_PRIVACY_TEXT = 'They’re kept in Forge’s private storage — not your camera roll — and are never uploaded, synced or included in backups. Deleting a photo here removes the file.';
+
+/** Image source for a stored photo URI (a hook on web, where blobs load asynchronously). */
+export function usePhotoSource(uri: string | null | undefined): string | null {
+  return uri ? resolvePhotoUri(uri) : null;
+}
+
+/** Web-only migration of older inline photos; nothing to do on native. */
+export async function migrateLegacyPhotos(): Promise<{ migrated: number; failed: number; scrubbed: number }> {
+  return { migrated: 0, failed: 0, scrubbed: 0 };
+}
 
 function photoDir(): Directory {
   const d = new Directory(Paths.document, DIR);
@@ -55,12 +68,13 @@ function persist(asset: ImagePicker.ImagePickerAsset): string {
 }
 
 /** Capture or pick a photo, copy it into app storage and save it as a progress photo. */
-export async function addProgressPhoto(source: 'camera' | 'library', meta: { date: string; pose: PhotoPose; weightKg: number | null; notes?: string | null }): Promise<PickOutcome> {
+export async function addProgressPhoto(source: 'camera' | 'library', meta: { date: string; pose: PhotoPose; weightKg: number | null; notes?: string | null }, hooks: { onPicked?: () => void } = {}): Promise<PickOutcome> {
   try {
     if (!(await permission(source))) return { ok: false, reason: 'denied' };
     const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: QUALITY, allowsEditing: false, base64: Platform.OS === 'web', exif: false };
     const res = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
     if (res.canceled || !res.assets?.length) return { ok: false, reason: 'canceled' };
+    hooks.onPicked?.();
     const uri = persist(res.assets[0]);
     const id = addPhoto({ date: meta.date, uri, pose: meta.pose, weight_kg: meta.weightKg, notes: meta.notes?.trim() || null });
     return { ok: true, id };

@@ -54,7 +54,7 @@ export interface HealthCsvResult {
   layout: 'long' | 'wide';
   readings: ImportedReading[];
   /** How each recognised column was read (wide layout), for the preview. */
-  columns: { header: string; kind: ImportKind; unit: string }[];
+  columns: { header: string; kind: ImportKind; unit: string; side: ImportedReading['side'] }[];
   skippedRows: number;
   warnings: string[];
 }
@@ -121,34 +121,45 @@ export function parseCellDate(cell: string | undefined, timeCell?: string, defau
 
 const lower = (s: string) => s.toLowerCase();
 
-function unitOf(header: string): string | null {
+/** The unit a header names, read only for the metric it belongs to ("Resting HR" is not hours). */
+function unitOf(header: string, kind: ImportKind): string | null {
   const h = lower(header);
-  if (/\b(lbs?|pounds?)\b/.test(h)) return 'lb';
-  if (/\bkg\b|kilo/.test(h)) return 'kg';
-  if (/\bcm\b/.test(h)) return 'cm';
-  if (/\b(in|inch|inches)\b|"/.test(h)) return 'in';
-  if (/%|percent/.test(h)) return '%';
-  if (/\b(min|mins|minutes)\b/.test(h)) return 'min';
-  if (/\b(h|hr|hrs|hours?)\b/.test(h)) return 'h';
+  if (kind === 'weight') return /\b(lbs?|pounds?)\b/.test(h) ? 'lb' : /\bkg\b|kilo/.test(h) ? 'kg' : null;
+  if (CIRC.has(kind)) return /\bcm\b|centimet/.test(h) ? 'cm' : /\b(in|inch|inches)\b|"/.test(h) ? 'in' : null;
+  if (kind === 'sleep_min') return /\b(min|mins|minutes)\b/.test(h) ? 'min' : /\b(h|hr|hrs|hours?)\b/.test(h) ? 'h' : null;
   return null;
 }
 
+/** Fixed units shown in the preview for metrics without a unit choice. */
+const FIXED_UNIT: Partial<Record<ImportKind, string>> = { body_fat: '%', active_kcal: 'kcal', resting_hr: 'bpm', hrv_ms: 'ms' };
+
+/** Derived or unrelated columns that look like metrics ("Weight trend", "Muscle mass", "BMI"…). */
+const NOT_IMPORTED =
+  /\b(trend|goal|target|change|diff|delta|bmi|bmr|lean|muscle|bone|water|visceral|protein|metabolic|age|score|quality|efficiency|start|end|bedtime|wake|awake|rem|deep|light|core|max|min heart|walking heart)\b/;
+
 /** Maps a wide-layout header to a metric (null when it isn't one we import). */
 export function kindForHeader(header: string): ImportKind | null {
-  const h = lower(header).replace(/[_]+/g, ' ').trim();
-  if (/trend|goal|target|change|diff|delta|bmi|bmr|lean|muscle|bone|water|visceral|protein|metabolic|age|mass\b(?!.*%)/.test(h) && !/fat.*%|%.*fat/.test(h)) {
-    // "Fat mass (kg)", "Weight trend", "Muscle mass" etc. are not imported.
-    if (!(/^(body )?weight\b/.test(h) && !/trend|goal|target|change|diff|delta|lean|muscle|bone|water/.test(h))) return null;
-  }
+  const h = lower(header).replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (NOT_IMPORTED.test(h)) return null;
+  // "Body fat (%)" is imported; "Fat mass (kg)" and "Fat-free mass" are not.
+  if (/\bfat\b|bodyfat/.test(h)) return /\bmass\b|\bkg\b|\blbs?\b|free/.test(h) && !/%|percent/.test(h) ? null : 'body_fat';
   if (/^(body ?)?weight\b|^weight$|^mass$/.test(h)) return 'weight';
-  if (/body ?fat|^fat\b|bodyfat|fat ?%|fat percent|fat ratio/.test(h)) return 'body_fat';
+  if (/\bmass\b/.test(h)) return null;
   if (/^steps?\b|step count|^daily steps/.test(h)) return 'steps';
   if (/active (energy|calories|kcal)|^active kcal|exercise calories/.test(h)) return 'active_kcal';
   if (/resting ?(heart ?rate|hr|pulse)|^rhr\b/.test(h)) return 'resting_hr';
   if (/\bhrv\b|heart rate variability/.test(h)) return 'hrv_ms';
-  if (/^sleep|asleep|time in bed|sleep duration|total sleep/.test(h)) return 'sleep_min';
-  for (const k of CIRC) if (new RegExp(`^${k === 'hips' ? 'hips?' : k}\\b`).test(h)) return k as ImportKind;
+  if (/^sleep\b|asleep|time in bed|sleep duration|total sleep/.test(h)) return 'sleep_min';
+  for (const k of CIRC) if (new RegExp(`(^|\\b(left|right|l|r) )${k === 'hips' ? 'hips?' : k}\\b`).test(h)) return k as ImportKind;
   return null;
+}
+
+/** "Left arm", "Arm (right)", "Thigh R" → side; otherwise 'both'. */
+export function sideForHeader(header: string): ImportedReading['side'] {
+  const h = lower(header);
+  if (/\bleft\b|\(l\)|^l |\bl$/.test(h)) return 'left';
+  if (/\bright\b|\(r\)|^r |\br$/.test(h)) return 'right';
+  return 'both';
 }
 
 const DATE_HEADERS = ['date', 'day', 'datetime', 'date time', 'date/time', 'timestamp', 'time of measurement', 'measured at', 'measurement time', '#date', 'start', 'start date', 'date and time', 'recorded'];
@@ -201,7 +212,7 @@ export function parseHealthCsv(text: string, prefs: { weightUnit: WeightUnit; le
   const { headers, rows } = csvObjects(clean);
   if (!headers.length || !rows.length) return { error: 'That file has no rows.' };
   const norm = headers.map((h) => h.replace(/^#/, '').trim());
-  const dateKey = headers[norm.findIndex((h) => DATE_HEADERS.includes(h))] ?? headers.find((h) => /date|time|day/.test(h) && !TIME_HEADERS.includes(h));
+  const dateKey = headers[norm.findIndex((h) => DATE_HEADERS.includes(h))] ?? headers.find((h) => /date/.test(h)) ?? headers.find((h) => /time|day/.test(h) && !TIME_HEADERS.includes(h) && kindForHeader(h) == null);
   if (!dateKey) return { error: 'No date column found. The first row should name the columns, e.g. “Date, Weight (kg)”.' };
   const timeKey = headers.find((h) => TIME_HEADERS.includes(h) && h !== dateKey);
   const readings: ImportedReading[] = [];
@@ -240,10 +251,14 @@ export function parseHealthCsv(text: string, prefs: { weightUnit: WeightUnit; le
 
   const columns = headers
     .filter((h) => h !== dateKey && h !== timeKey)
-    .map((h) => ({ header: h, kind: kindForHeader(h), unit: unitOf(h) }))
-    .filter((c): c is { header: string; kind: ImportKind; unit: string | null } => c.kind != null)
-    // first column per metric wins (e.g. "Weight" before "Weight (lb)" duplicates)
-    .filter((c, i, all) => all.findIndex((x) => x.kind === c.kind) === i);
+    .map((h) => {
+      const kind = kindForHeader(h);
+      return { header: h, kind, unit: kind ? unitOf(h, kind) : null, side: sideForHeader(h) };
+    })
+    .filter((c): c is { header: string; kind: ImportKind; unit: string | null; side: ImportedReading['side'] } => c.kind != null)
+    .map((c) => ({ ...c, side: CIRC.has(c.kind) ? c.side : ('both' as const) }))
+    // first column per metric and side wins (e.g. "Weight" before a "Weight (lb)" duplicate)
+    .filter((c, i, all) => all.findIndex((x) => x.kind === c.kind && x.side === c.side) === i);
   if (!columns.length) return { error: 'No columns Forge can import were found. Supported: weight, body fat %, waist and other tape measurements, steps, active energy, resting heart rate, HRV and sleep.' };
   for (const r of rows) {
     const at = parseCellDate(r[dateKey], timeKey ? r[timeKey] : undefined);
@@ -255,7 +270,7 @@ export function parseHealthCsv(text: string, prefs: { weightUnit: WeightUnit; le
     for (const c of columns) {
       const v = c.kind === 'sleep_min' ? sleepCell(r[c.header], c.unit, decimalComma) : parseCellNumber(r[c.header], decimalComma);
       if (v == null) continue;
-      if (push(c.kind, at, c.kind === 'sleep_min' ? v : canonical(c.kind, v, c.unit, prefs))) any = true;
+      if (push(c.kind, at, c.kind === 'sleep_min' ? v : canonical(c.kind, v, c.unit, prefs), c.side)) any = true;
     }
     if (!any) skippedRows++;
   }
@@ -265,7 +280,12 @@ export function parseHealthCsv(text: string, prefs: { weightUnit: WeightUnit; le
   return {
     layout: 'wide',
     readings,
-    columns: columns.map((c) => ({ header: c.header, kind: c.kind, unit: c.unit ?? (c.kind === 'weight' ? prefs.weightUnit : CIRC.has(c.kind) ? prefs.lengthUnit : c.kind === 'sleep_min' ? 'h' : '') })),
+    columns: columns.map((c) => ({
+      header: c.header,
+      kind: c.kind,
+      side: c.side,
+      unit: c.unit ?? (c.kind === 'weight' ? prefs.weightUnit : CIRC.has(c.kind) ? prefs.lengthUnit : c.kind === 'sleep_min' ? 'h' : (FIXED_UNIT[c.kind] ?? '')),
+    })),
     skippedRows,
     warnings,
   };

@@ -125,7 +125,7 @@ export function applyHealthImport(readings: ImportedReading[]): HealthImportResu
     }
     for (const d of dailyValues(readings)) {
       if (d.kind === 'sleep_min') {
-        const o = upsertImported('sleep_records', FILE_SOURCE, `sleep:${d.date}`, { date: d.date, bed_at: null, wake_at: null, duration_min: d.value, is_nap: 0 });
+        const o = upsertImported('sleep_records', FILE_SOURCE, `sleep:${d.date}`, { date: d.date, bed_at: null, wake_at: null, duration_min: d.value }, { is_nap: 0 });
         count(o, 'sleep_records');
       } else {
         const o = upsertActivityDay(d.date, FILE_SOURCE, { [d.kind as ActivityMetric]: d.value }, { emit: false });
