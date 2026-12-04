@@ -230,4 +230,32 @@ describe('food-search function', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('Access-Control-Allow-Headers')).toContain('authorization');
   });
+
+  it('with ALLOWED_ORIGINS, refuses other sites but not native apps (no Origin)', async () => {
+    const handle = createHandler({
+      apiKey: 'SERVER-KEY',
+      verifyUser: async () => 'user-1',
+      fetch: (async () => response(FDC_BODY)) as unknown as typeof fetch,
+      now: () => Date.UTC(2026, 11, 3, 12),
+      perMinute: 10,
+      perDay: 10,
+      upstreamPerMinute: 10,
+      allowedOrigins: ['https://ferrebeejayden.github.io/', ''],
+    });
+    const req = (origin: string | null, method = 'POST') =>
+      handle(
+        new Request('https://x/functions/v1/food-search', {
+          method,
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer good', ...(origin ? { Origin: origin } : {}) },
+          body: method === 'POST' ? JSON.stringify({ query: 'oats' }) : undefined,
+        }),
+      );
+    const mine = await req('https://ferrebeejayden.github.io');
+    expect(mine.status).toBe(200);
+    expect(mine.headers.get('Access-Control-Allow-Origin')).toBe('https://ferrebeejayden.github.io');
+    expect(mine.headers.get('Vary')).toBe('Origin');
+    expect((await req('https://evil.example')).status).toBe(403);
+    expect((await req('https://evil.example', 'OPTIONS')).status).toBe(403);
+    expect((await req(null)).status).toBe(200);
+  });
 });

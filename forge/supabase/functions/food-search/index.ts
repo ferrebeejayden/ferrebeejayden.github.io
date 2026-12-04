@@ -9,7 +9,8 @@
  *
  * Secrets (supabase secrets set ...): FDC_API_KEY (free from api.data.gov), optional
  * FOOD_SEARCH_PER_MINUTE (default 20), FOOD_SEARCH_PER_DAY (default 500),
- * FOOD_SEARCH_UPSTREAM_PER_MINUTE (default 15). SUPABASE_URL / SUPABASE_ANON_KEY are
+ * FOOD_SEARCH_UPSTREAM_PER_MINUTE (default 15), ALLOWED_ORIGINS (as for the other functions).
+ * SUPABASE_URL / SUPABASE_ANON_KEY are
  * provided by the platform.
  */
 import { createClient } from '@supabase/supabase-js';
@@ -34,5 +35,6 @@ Deno.serve(
     perMinute: int('FOOD_SEARCH_PER_MINUTE', 20),
     perDay: int('FOOD_SEARCH_PER_DAY', 500),
     upstreamPerMinute: int('FOOD_SEARCH_UPSTREAM_PER_MINUTE', 15),
+    allowedOrigins: (Deno.env.get('ALLOWED_ORIGINS') ?? '').split(','),
   }),
 );

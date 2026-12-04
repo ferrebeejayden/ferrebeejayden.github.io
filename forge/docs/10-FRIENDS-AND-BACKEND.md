@@ -2,11 +2,15 @@
 
 Forge works fully without an account or a server: logging, templates, programs, nutrition,
 body and progress data, analytics, backups and the assistant setting all live on the device.
-Three features need the optional Supabase backend:
+These features need the optional Supabase backend:
 
 - **Backup & sync**: a copy of your data in the cloud, so it syncs between your devices.
 - **Friends**: profiles, invites, shared templates and programs, the feed and challenges.
-- **AI assistant** (off by default): the proxy that holds the AI key.
+- **Online food search on the web** (optional): the `food-search` function holds a free USDA
+  key, so no key is ever in browser code. Without it, people can enter their own free key, or
+  use the bundled foods and barcode lookups, which need no server.
+- **AI assistant** (off by default, and the only part that can cost money): the proxy that
+  holds the AI key.
 
 This guide is for the person who runs the Forge site (the "owner"). Everything here fits in
 Supabase's free plan. Nothing is deployed for you, and no secret belongs in this repository.
@@ -24,7 +28,7 @@ documentation as of December 2026; check the pricing page if in doubt.
 | Anonymous sign-ins | 30 per hour per IP. | Only used by the assistant (if you allow it). |
 | Database size | 500 MB per project (the disk is 2 GB and goes read-only at 95 %). | Forge limits each account to 50 MB of synced data (about years of normal logging) and 300,000 rows, so one account cannot fill it. Progress photos are never uploaded. |
 | Monthly active users | 50,000 | Not a concern for friends. |
-| Edge Function invocations | 500,000 per month | Only the assistant and account deletion use functions. |
+| Edge Function invocations | 500,000 per month | Only online food search, the assistant and account deletion use functions. |
 | Egress | 5 GB per month | Sync sends only changed rows. |
 
 ## Owner setup
@@ -104,8 +108,9 @@ the app to test it.
 ### 5. Deploy the edge functions (from `forge/`)
 
 ```sh
-npx supabase functions deploy ai-proxy --use-api
 npx supabase functions deploy delete-account --use-api
+npx supabase functions deploy food-search --use-api   # optional: online USDA search on the web
+npx supabase functions deploy ai-proxy --use-api      # optional: only if you want the assistant
 ```
 
 `--use-api` bundles on Supabase's side, so Docker is not needed. Keep JWT verification on (do
@@ -116,7 +121,8 @@ Set function secrets under **Edge Functions → Secrets**, or with
 
 | Secret | Needed for | Default |
 |---|---|---|
-| `ALLOWED_ORIGINS` | Both functions. Set it to `https://ferrebeejayden.github.io`. Browsers from other sites are refused; the native app sends no origin and is allowed. | any origin |
+| `ALLOWED_ORIGINS` | All functions. Set it to `https://ferrebeejayden.github.io`. Browsers from other sites are refused; the native app sends no origin and is allowed. | any origin |
+| `FDC_API_KEY` | `food-search`: a free key from api.data.gov (USDA FoodData Central, about 1,000 requests an hour). Without it the app still searches its bundled foods, and people can enter their own free key under Nutrition → Settings. Optional limits: `FOOD_SEARCH_PER_MINUTE` (20 per user), `FOOD_SEARCH_PER_DAY` (500 per user), `FOOD_SEARCH_UPSTREAM_PER_MINUTE` (15). | — |
 | `ANTHROPIC_API_KEY` | The assistant (Anthropic). Leave it unset for no assistant at all (and no cost). | — |
 | `OPENAI_API_KEY`, `AI_OPENAI_MODEL` | The assistant (OpenAI), optional. | — |
 | `AI_DAILY_REQUEST_LIMIT` | Assistant calls per signed-in user per day. | 300 |
@@ -135,17 +141,10 @@ Secrets and variables → Actions → Variables → New repository variable**:
 - `EXPO_PUBLIC_SUPABASE_URL` = the Project URL;
 - `EXPO_PUBLIC_SUPABASE_ANON_KEY` = the anon or publishable key.
 
-The Pages build step (in `.github/workflows/`, maintained with the PWA work) must pass them to
-`expo export`:
-
-```yaml
-      - name: Build web app
-        working-directory: forge
-        env:
-          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
-        run: npx expo export --platform web --output-dir dist
-```
+The workflow `.github/workflows/deploy-forge-pages.yml` already passes both variables to the
+build (`scripts/build-pwa.mjs`), and the build adds the project's host to the page's
+Content-Security-Policy (`connect-src`) by itself. Run the workflow again after adding or
+changing them.
 
 These values end up in the public JavaScript bundle, which is expected. Never add the service
 role / secret key, the database password or an AI key to GitHub, `.env` files or the app.
@@ -156,9 +155,6 @@ Optional variables:
   `https://ferrebeejayden.github.io/forge/` (invite links are `<base>/invite/<code>`).
 
 For local development, put the same two variables in `forge/.env.local`. It is not committed.
-
-Also add the Supabase host to the site's Content-Security-Policy `connect-src` (see
-`docs/qa/findings-social-security.md`, "CSP meta tag").
 
 ### 7. Check it
 

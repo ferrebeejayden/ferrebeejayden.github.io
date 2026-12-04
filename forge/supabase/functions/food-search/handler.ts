@@ -13,7 +13,7 @@ const CACHE_TTL_MS = 10 * 60 * 1000;
 const CACHE_MAX = 300;
 const UPSTREAM_TIMEOUT_MS = 8000;
 
-export type ErrorCode = 'bad_request' | 'unauthorized' | 'rate_limited' | 'not_configured' | 'upstream' | 'too_large';
+export type ErrorCode = 'bad_request' | 'unauthorized' | 'forbidden' | 'rate_limited' | 'not_configured' | 'upstream' | 'too_large';
 
 export interface Deps {
   /** FoodData Central API key (secret FDC_API_KEY). */
@@ -27,16 +27,22 @@ export interface Deps {
   perDay: number;
   /** Upstream calls per instance per minute, protecting the shared key (FDC allows ~1,000/hour). */
   upstreamPerMinute: number;
+  /**
+   * Secret ALLOWED_ORIGINS, same rule as the other functions (`_shared/http.ts`): when set,
+   * browsers on other sites are refused; native apps send no Origin and are unaffected.
+   */
+  allowedOrigins?: string[];
 }
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, content-type, x-client-info, apikey',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
-
-const json = (body: unknown, status = 200, extra: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json', ...extra } });
-const fail = (status: number, code: ErrorCode, error: string, retry?: number) => json({ error, code, ...(retry ? { retry_after_sec: retry } : {}) }, status, retry ? { 'Retry-After': String(retry) } : {});
+function corsFor(req: Request, allowed: string[]): Record<string, string> {
+  const origin = req.headers.get('Origin');
+  return {
+    'Access-Control-Allow-Origin': !allowed.length ? '*' : origin && allowed.includes(origin) ? origin : allowed[0],
+    'Access-Control-Allow-Headers': 'authorization, content-type, x-client-info, apikey',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    ...(allowed.length ? { Vary: 'Origin' } : {}),
+  };
+}
 
 export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
   const hits = new Map<string, number[]>();
@@ -60,7 +66,14 @@ export function createHandler(deps: Deps): (req: Request) => Promise<Response> {
     return null;
   }
 
+  const allowed = (deps.allowedOrigins ?? []).map((o) => o.trim().replace(/\/$/, '')).filter(Boolean);
+
   return async (req: Request): Promise<Response> => {
+    const CORS = corsFor(req, allowed);
+    const json = (body: unknown, status = 200, extra: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json', ...extra } });
+    const fail = (status: number, code: ErrorCode, error: string, retry?: number) => json({ error, code, ...(retry ? { retry_after_sec: retry } : {}) }, status, retry ? { 'Retry-After': String(retry) } : {});
+    const origin = req.headers.get('Origin');
+    if (allowed.length && origin && !allowed.includes(origin)) return fail(403, 'forbidden', 'This site may not use the food search');
     if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
     if (req.method !== 'POST') return fail(405, 'bad_request', 'POST only');
 

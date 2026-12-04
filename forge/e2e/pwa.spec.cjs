@@ -237,7 +237,7 @@ async function startWorkoutAndLogSet(page) {
   await page.waitForURL(/\/forge\/workout/);
   await page.getByText('Add exercises', { exact: true }).first().click();
   await page.getByLabel('Search exercises').fill('bench press');
-  await page.getByText('Barbell Bench Press', { exact: true }).first().click();
+  await page.getByText('Bench Press (Barbell)', { exact: true }).first().click();
   await page.getByText('Add 1', { exact: true }).click();
   await page
     .getByLabel(/^Weight in /)
@@ -260,7 +260,7 @@ async function workoutStillThere(page) {
     .inputValue();
   const r = await page.getByLabel('Reps', { exact: true }).first().inputValue();
   assert(w === '135' && r === '8', `set values after reload: ${w} × ${r}`);
-  return `Barbell Bench Press 135 lb × 8, 1/3 sets`;
+  return `Bench Press (Barbell) 135 lb × 8, 1/3 sets`;
 }
 
 async function logBanana(page) {
@@ -604,12 +604,12 @@ async function deepLinks(browser) {
   });
 
   await check('pixel', 'deep link to a detail route with an id (no service worker)', async () => {
-    const id = await exerciseId('Barbell Bench Press');
+    const id = await exerciseId('Bench Press (Barbell)');
     const p = await noSw.newPage();
     await p.goto(URL0 + `/forge/exercises/${id}`).catch(() => {});
     await p.waitForURL((u) => u.pathname === `/forge/exercises/${id}`, { timeout: 30_000 });
     await appReady(p);
-    await p.getByText('Barbell Bench Press').first().waitFor({ timeout: 20_000 });
+    await p.getByText('Bench Press (Barbell)').first().waitFor({ timeout: 20_000 });
     await shot(p, 'pixel', '22-deep-link-exercise');
     await p.close();
     return `/forge/exercises/${id}`;
