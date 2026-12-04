@@ -1,61 +1,121 @@
 import { Pressable, View } from 'react-native';
+import { useShallow } from 'zustand/react/shallow';
 
 import { formatDuration } from '@/core/dates';
 import { overtimeMs, progress, remainingMs } from '@/core/training/timer';
 import { useNow } from '@/hooks/useNow';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useRestTimer } from '@/state/timer';
-import { Icon, ProgressBar, Row, Text } from '@/ui/primitives';
+import { useWorkout } from '@/state/workout';
+import { Icon, ProgressBar, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 
-/** Rest timer dock (−30s · countdown · +30s), matching the active-workout mockup. */
+const EFFORT: { label: string; a11y: string; value: number | 'failure' }[] = [
+  { label: 'F', a11y: 'To failure', value: 'failure' },
+  { label: '0', a11y: '0 reps in reserve', value: 0 },
+  { label: '1', a11y: '1 rep in reserve', value: 1 },
+  { label: '2', a11y: '2 reps in reserve', value: 2 },
+  { label: '3', a11y: '3 reps in reserve', value: 3 },
+  { label: '4+', a11y: '4 or more reps in reserve', value: 4 },
+];
+
+/**
+ * Compact rest timer: −30s · countdown · +30s · skip, plus one-tap effort (failure / reps in
+ * reserve) and undo for the set that started it.
+ */
 export function RestTimerPanel() {
   const { c } = useTheme();
   const prefs = usePrefs();
   const timer = useRestTimer((s) => s.timer);
   const { adjust, skip, pause, resume, restart } = useRestTimer.getState();
   const now = useNow(250, !!timer);
+  const last = useWorkout(
+    useShallow((s) => {
+      const e = timer?.exerciseLogId ? s.draft?.exercises.find((x) => x.id === timer.exerciseLogId) : null;
+      const set = e && timer?.setId ? e.sets.find((x) => x.id === timer.setId) : null;
+      return { exId: e?.id ?? null, setId: set?.completed ? set.id : null, rir: set?.rir ?? null, failure: set?.setType === 'failure', warmup: set?.setType === 'warmup' };
+    }),
+  );
+  const lastSet = last.exId && last.setId ? { ...last, exId: last.exId, setId: last.setId } : null;
   if (!timer) return null;
   const rem = remainingMs(timer, now);
   const over = overtimeMs(timer, now);
   const finished = rem <= 0 && timer.pausedRemainingMs == null;
   const paused = timer.pausedRemainingMs != null;
-  const display = finished ? (prefs.timer_count_up ? `+${formatDuration(Math.floor(over / 1000))}` : '00:00') : formatDuration(Math.ceil(rem / 1000));
+  const display = finished ? (prefs.timer_count_up ? `+${formatDuration(Math.floor(over / 1000))}` : '0:00') : formatDuration(Math.ceil(rem / 1000));
+  const selected = lastSet ? (lastSet.failure ? 'failure' : lastSet.rir != null ? Math.min(4, lastSet.rir) : null) : null;
 
   return (
-    <View style={{ backgroundColor: c.surface2, borderRadius: radius.xl, padding: space.md, gap: space.sm }} accessibilityLiveRegion="polite">
-      <Row justify="space-between">
-        <Text variant="overline" tone={finished ? 'accent' : 'muted'}>
-          {finished ? 'Rest complete' : paused ? 'Rest paused' : 'Rest'}
-        </Text>
-        <Text variant="caption" tone="muted" numberOfLines={1} style={{ flex: 1, textAlign: 'right', marginLeft: space.sm }}>
-          {timer.reason ?? timer.label}
-        </Text>
-      </Row>
-      <Row justify="space-between">
-        <TimerButton label="−30s" a11y="Subtract 30 seconds" onPress={() => adjust(-30)} disabled={finished} />
-        <Pressable onPress={() => (finished ? restart() : paused ? resume() : pause())} accessibilityRole="button" accessibilityLabel={`${display}. ${paused ? 'Resume' : finished ? 'Restart' : 'Pause'} timer`} style={{ alignItems: 'center', minWidth: 130 }}>
-          <Text variant="metricLarge" style={{ color: finished ? c.accent : c.text, fontSize: 44, lineHeight: 50 }}>
-            {display}
-          </Text>
-          <Row gap={4}>
-            <Icon name={finished ? 'refresh' : paused ? 'play' : 'pause'} size={12} color={c.textMuted} />
-            <Text variant="caption" tone="muted">
-              {finished ? 'Restart' : paused ? 'Resume' : 'Pause'}
+    <View style={{ backgroundColor: c.surface2, borderRadius: radius.lg, paddingHorizontal: space.sm, paddingVertical: space.xs, gap: space.xs }} accessibilityLiveRegion="polite">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        <TimerButton label="−30" a11y="Subtract 30 seconds" onPress={() => adjust(-30)} disabled={finished} />
+        <Pressable
+          onPress={() => (finished ? restart() : paused ? resume() : pause())}
+          accessibilityRole="button"
+          accessibilityLabel={`Rest ${finished ? 'complete' : paused ? 'paused' : ''} ${display}. ${paused ? 'Resume' : finished ? 'Restart' : 'Pause'} timer`}
+          style={{ flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center' }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+            <Text variant="metricLarge" style={{ color: finished ? c.accent : c.text, fontSize: 30, lineHeight: 34 }}>
+              {display}
             </Text>
-          </Row>
-        </Pressable>
-        <TimerButton label="+30s" a11y="Add 30 seconds" onPress={() => adjust(30)} />
-      </Row>
-      <Row gap={space.sm}>
-        <ProgressBar value={finished ? 1 : progress(timer, now)} style={{ flex: 1 }} height={4} />
-        <Pressable onPress={skip} accessibilityRole="button" accessibilityLabel={finished ? 'Dismiss timer' : 'Skip rest'} hitSlop={10} style={{ paddingHorizontal: space.sm, minHeight: 32, justifyContent: 'center' }}>
-          <Text variant="smallStrong" tone="accent">
-            {finished ? 'Dismiss' : 'Skip'}
+            <Icon name={finished ? 'refresh' : paused ? 'play' : 'pause'} size={13} color={c.textMuted} />
+          </View>
+          <Text variant="caption" tone={finished ? 'accent' : 'muted'} numberOfLines={1}>
+            {finished ? 'Rest complete — ' : paused ? 'Paused · ' : ''}
+            {timer.reason ?? timer.label}
           </Text>
         </Pressable>
-      </Row>
+        <TimerButton label="+30" a11y="Add 30 seconds" onPress={() => adjust(30)} />
+        <Pressable onPress={skip} accessibilityRole="button" accessibilityLabel={finished ? 'Dismiss timer' : 'Skip rest'} style={{ minWidth: 52, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+          <Text variant="smallStrong" tone="accent">
+            {finished ? 'Done' : 'Skip'}
+          </Text>
+        </Pressable>
+      </View>
+      <ProgressBar value={finished ? 1 : progress(timer, now)} height={3} />
+      {lastSet && !lastSet.warmup && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <Pressable
+            onPress={() => {
+              useWorkout.getState().completeSet(lastSet.exId, lastSet.setId);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Undo: untick the set just logged"
+            style={({ pressed }) => ({ height: 44, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: pressed ? c.surface3 : c.surface, flexDirection: 'row', alignItems: 'center', gap: 4 })}
+          >
+            <Icon name="arrow-undo" size={16} color={c.textMuted} />
+          </Pressable>
+          <Text variant="caption" tone="muted" style={{ marginHorizontal: 2 }} accessibilityElementsHidden importantForAccessibility="no">
+            RIR
+          </Text>
+          {EFFORT.map((e) => {
+            const on = selected === e.value;
+            return (
+              <Pressable
+                key={String(e.value)}
+                onPress={() => useWorkout.getState().setEffort(lastSet.exId, lastSet.setId, on ? null : e.value)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`Last set: ${e.a11y}`}
+                style={({ pressed }) => ({
+                  flex: 1,
+                  height: 44,
+                  borderRadius: radius.md,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: on ? (e.value === 'failure' ? c.danger : c.accent) : pressed ? c.surface3 : c.surface,
+                })}
+              >
+                <Text variant="smallStrong" style={{ color: on ? c.onAccent : e.value === 'failure' ? c.danger : c.text }} tabular>
+                  {e.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
     </View>
   );
 }
@@ -63,7 +123,13 @@ export function RestTimerPanel() {
 function TimerButton({ label, a11y, onPress, disabled }: { label: string; a11y: string; onPress: () => void; disabled?: boolean }) {
   const { c } = useTheme();
   return (
-    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={a11y} style={({ pressed }) => ({ width: 72, height: 48, borderRadius: radius.lg, backgroundColor: pressed ? c.surface3 : c.surface, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 })}>
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={a11y}
+      style={({ pressed }) => ({ width: 52, height: 48, borderRadius: radius.md, backgroundColor: pressed ? c.surface3 : c.surface, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 })}
+    >
       <Text variant="bodyStrong" tabular>
         {label}
       </Text>

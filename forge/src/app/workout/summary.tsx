@@ -4,9 +4,10 @@ import { Share } from 'react-native';
 
 import { formatDuration } from '@/core/dates';
 import { PR_LABELS } from '@/core/training/prs';
-import { fromKg, trimNumber } from '@/core/units';
+import { fromKg } from '@/core/units';
 import { getSession, updateSessionMeta } from '@/db/repos/sessions';
 import { templateFromSession } from '@/db/repos/templates';
+import { prValueText, sessionText } from '@/features/workout/format';
 import { SessionView } from '@/features/workout/SessionView';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -16,6 +17,27 @@ import { Button, Card, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
+/** Share sheet where there is one; otherwise copy to the clipboard (desktop browsers). */
+async function shareText(message: string, title: string) {
+  try {
+    await Share.share({ message, title });
+    return;
+  } catch {
+    // Web without navigator.share rejects.
+  }
+  const clip = typeof navigator !== 'undefined' ? (navigator as { clipboard?: { writeText?: (t: string) => Promise<void> } }).clipboard : undefined;
+  if (clip?.writeText) {
+    try {
+      await clip.writeText(message);
+      toast('Workout summary copied');
+      return;
+    } catch {
+      // fall through
+    }
+  }
+  toast('Sharing isn’t available in this browser');
+}
+
 export default function WorkoutSummary() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { c } = useTheme();
@@ -23,15 +45,18 @@ export default function WorkoutSummary() {
   const u = prefs.unit_weight;
   const d = useLive(() => getSession(id), [id], ['workout_sessions', 'sets', 'personal_records']);
   const [notes, setNotes] = useState(d?.session.notes ?? '');
+  const [templateId, setTemplateId] = useState<string | null>(null);
   if (!d) return null;
   const s = d.session;
-  const sets = d.logs.reduce((n, l) => n + l.sets.filter((x) => x.set_type !== 'warmup').length, 0);
-  const vol = `${Math.round(fromKg(d.volumeKg, u)).toLocaleString()} ${u}`;
+  const sets = d.logs.reduce((n, l) => n + l.sets.filter((x) => x.completed && x.set_type !== 'warmup').length, 0);
+  const vol = Math.round(fromKg(d.volumeKg, u)).toLocaleString();
 
-  const share = () =>
-    Share.share({
-      message: [`${s.name} — ${formatDuration(s.duration_sec ?? 0)}`, ...d.logs.map((l) => `${l.exercise_name}: ${l.sets.filter((x) => x.set_type !== 'warmup').map((x) => (x.weight_kg != null ? `${trimNumber(fromKg(x.weight_kg, u), 1)}×${x.reps ?? ''}` : `${x.reps ?? ''}`)).join(', ')}`), d.prs.length ? `🏆 ${d.prs.length} PR${d.prs.length > 1 ? 's' : ''}` : ''].filter(Boolean).join('\n'),
-    }).catch(() => {});
+  const saveTemplate = () => {
+    const tid = templateFromSession(id, s.template_id ? `${s.name} (as done)` : undefined);
+    if (!tid) return;
+    setTemplateId(tid);
+    toast('Saved as a template', { label: 'Open', onPress: () => router.push({ pathname: '/templates/[id]', params: { id: tid } }) });
+  };
 
   return (
     <Screen
@@ -39,7 +64,7 @@ export default function WorkoutSummary() {
       subtitle={s.name}
       footer={
         <Row gap={space.sm}>
-          <Button title="Share" icon="share-outline" variant="secondary" onPress={share} />
+          <Button title="Share" icon="share-outline" variant="secondary" onPress={() => void shareText(sessionText(d, u, prefs.unit_distance), s.name)} />
           <Button
             title="Done"
             onPress={() => {
@@ -51,10 +76,10 @@ export default function WorkoutSummary() {
         </Row>
       }
     >
-      <Row gap={space.sm}>
+      <Row gap={space.sm} align="stretch">
         <StatTile label="Duration" value={formatDuration(s.duration_sec ?? 0)} style={{ flex: 1 }} />
-        <StatTile label="Volume" value={vol} style={{ flex: 1 }} />
-        <StatTile label="Sets" value={String(sets)} style={{ flex: 1 }} />
+        <StatTile label="Volume" value={vol} sub={u} style={{ flex: 1 }} />
+        <StatTile label="Working sets" value={String(sets)} style={{ flex: 1 }} />
       </Row>
       {d.prs.length > 0 && (
         <Card style={{ backgroundColor: c.accentDim }}>
@@ -67,33 +92,51 @@ export default function WorkoutSummary() {
           <Stack gap={4} style={{ marginTop: space.sm }}>
             {d.prs.slice(0, 8).map((p) => (
               <Text key={p.id} variant="small">
-                {d.logs.find((l) => l.exercise_id === p.exercise_id)?.exercise_name} · {PR_LABELS[p.kind]}: {p.kind === 'reps' || p.kind === 'reps_at_weight' ? `${p.reps} reps` : `${trimNumber(fromKg(p.value, u), 1)} ${u}`}
+                {d.logs.find((l) => l.exercise_id === p.exercise_id)?.exercise_name} · {PR_LABELS[p.kind]}: {prValueText(p, u, prefs.unit_distance)}
               </Text>
             ))}
+            {d.prs.length > 8 && (
+              <Text variant="caption" tone="muted">
+                +{d.prs.length - 8} more in the list below
+              </Text>
+            )}
           </Stack>
         </Card>
       )}
+      <Card level={2}>
+        <Row gap={space.sm} align="flex-start">
+          <Icon name="bookmark-outline" size={20} color={c.accent} />
+          <Stack gap={space.xs} style={{ flex: 1 }}>
+            <Text variant="bodyStrong">{templateId ? 'Saved as a template' : s.template_id ? 'Save what you did as a new template' : 'Do this workout again?'}</Text>
+            <Text variant="small" tone="muted">
+              {templateId ? 'Find it under Training › Templates. Your original template is unchanged.' : 'Keeps these exercises, set counts, rep ranges and rest. Start it from Training next time.'}
+            </Text>
+            {templateId ? (
+              <Button title="Open template" variant="tonal" size="sm" onPress={() => router.push({ pathname: '/templates/[id]', params: { id: templateId } })} />
+            ) : (
+              <Button title="Save as template" icon="bookmark-outline" variant="tonal" size="sm" onPress={saveTemplate} />
+            )}
+          </Stack>
+        </Row>
+      </Card>
       <Stack gap={space.xs}>
         <Text variant="smallStrong">How did it feel?</Text>
         <Row gap={space.xs}>
           {[1, 2, 3, 4, 5].map((r) => (
-            <Button key={r} title={['😫', '😕', '🙂', '💪', '🔥'][r - 1]} variant={s.rating === r ? 'tonal' : 'secondary'} size="sm" onPress={() => updateSessionMeta(id, { rating: r })} style={{ flex: 1 }} />
+            <Button
+              key={r}
+              title={['😫', '😕', '🙂', '💪', '🔥'][r - 1]}
+              accessibilityLabel={`Rating ${r} of 5`}
+              variant={s.rating === r ? 'tonal' : 'secondary'}
+              size="sm"
+              onPress={() => updateSessionMeta(id, { rating: r })}
+              style={{ flex: 1 }}
+            />
           ))}
         </Row>
       </Stack>
-      <TextField label="Notes" value={notes} onChangeText={setNotes} multiline placeholder="Energy, sleep, anything notable" />
+      <TextField label="Notes" value={notes} onChangeText={setNotes} onBlur={() => notes !== (s.notes ?? '') && updateSessionMeta(id, { notes: notes || null })} multiline placeholder="Energy, sleep, anything notable" />
       <SessionView detail={d} />
-      {!s.template_id && (
-        <Button
-          title="Save as template"
-          icon="bookmark-outline"
-          variant="tonal"
-          onPress={() => {
-            const tid = templateFromSession(id);
-            if (tid) toast('Saved as a template');
-          }}
-        />
-      )}
     </Screen>
   );
 }

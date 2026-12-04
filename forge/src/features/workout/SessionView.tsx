@@ -1,5 +1,6 @@
 import { View } from 'react-native';
 
+import { loadUnitLabel } from '@/core/training/load';
 import { PR_LABELS } from '@/core/training/prs';
 import { SET_TYPE_LABELS } from '@/core/types';
 import { fromKg, trimNumber } from '@/core/units';
@@ -31,14 +32,18 @@ export function SessionView({ detail }: { detail: SessionDetail }) {
           </Row>
           {Object.keys(l.settings).length > 0 && (
             <Text variant="caption" tone="muted">
-              {Object.entries(l.settings).map(([k, v]) => `${settingLabel(k)}: ${v}`).join(' · ')}
+              {Object.entries(l.settings)
+                .map(([k, v]) => `${settingLabel(k)}: ${v}`)
+                .join(' · ')}
             </Text>
           )}
           <View style={{ marginTop: space.sm, gap: 4 }}>
             {l.sets.map((s, i) => {
               const prs = prBySet.get(s.id);
-              const w = s.weight_kg != null ? `${trimNumber(fromKg(s.weight_kg, u), 2)} ${u}` : null;
-              const main = l.metric === 'duration' ? formatTimeInput(s.duration_sec) : [w, s.reps != null ? `${s.reps} reps` : null, s.duration_sec ? formatTimeInput(s.duration_sec) : null].filter(Boolean).join(' × ');
+              const w = s.weight_kg != null ? `${trimNumber(fromKg(s.weight_kg, u), 2)} ${loadUnitLabel(l.load_type, u)}` : null;
+              const sides = s.left_reps != null || s.right_reps != null;
+              const reps = sides ? `L ${s.left_reps ?? '–'} / R ${s.right_reps ?? '–'} reps` : s.reps != null ? `${s.reps} reps` : null;
+              const main = l.metric === 'duration' ? formatTimeInput(s.duration_sec) : [w, reps, s.duration_sec ? formatTimeInput(s.duration_sec) : null].filter(Boolean).join(' × ');
               return (
                 <Row key={s.id} gap={space.sm}>
                   <Text variant="smallStrong" tone={s.set_type === 'warmup' ? 'warning' : 'muted'} style={{ width: 26 }} tabular>

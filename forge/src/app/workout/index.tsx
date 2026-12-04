@@ -1,28 +1,27 @@
-import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Pressable, ScrollView, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatDuration } from '@/core/dates';
-import { draftStats, incompleteFilledSets } from '@/core/workout';
+import { currentSet, draftStats, incompleteFilledSets } from '@/core/workout';
 import { listGyms } from '@/db/repos/gyms';
 import { openExercisePicker } from '@/features/exercises/picker';
+import { CurrentSetDock } from '@/features/workout/CurrentSetDock';
 import { ExerciseCard } from '@/features/workout/ExerciseCard';
 import { QuickLogBar } from '@/features/workout/QuickLogBar';
 import { RestTimerPanel } from '@/features/workout/RestTimerPanel';
+import { useScreenAwake } from '@/features/workout/useScreenAwake';
 import { useLive } from '@/hooks/useLive';
 import { useNow } from '@/hooks/useNow';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useRestTimer } from '@/state/timer';
 import { useWorkout } from '@/state/workout';
 import { confirm, Sheet, SwitchRow, TextField, toast } from '@/ui/inputs';
-import { EmptyState } from '@/ui/layout';
+import { EmptyState, ListRow } from '@/ui/layout';
 import { Button, Chip, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
-
-const KEEP_AWAKE_TAG = 'active-workout';
 
 export default function ActiveWorkout() {
   const { c } = useTheme();
@@ -35,19 +34,45 @@ export default function ActiveWorkout() {
   const now = useNow(1000, !!draft);
   const [finishOpen, setFinishOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [reorderOpen, setReorderOpen] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
   const gyms = useLive(listGyms, [], ['gyms']);
-
-  useEffect(() => {
-    if (!prefs.keep_awake) return;
-    void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
-    return () => void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
-  }, [prefs.keep_awake]);
+  useScreenAwake(prefs.keep_awake && !!draft);
 
   const supersets = useMemo(() => {
     const letters = new Map<number, string>();
     for (const e of draft?.exercises ?? []) if (e.supersetGroup != null && !letters.has(e.supersetGroup)) letters.set(e.supersetGroup, String.fromCharCode(65 + letters.size));
     return letters;
   }, [draft?.exercises]);
+
+  const cur = useMemo(() => (draft ? currentSet(draft) : null), [draft]);
+
+  // ── Keep the current set in view after each tick (no scrolling back and forth). ──
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollY = useRef(0);
+  const viewH = useRef(0);
+  const cardY = useRef(new Map<string, number>());
+  const rowY = useRef<{ setId: string; y: number } | null>(null);
+  const lastCur = useRef<string | null>(null);
+  const bringIntoView = useCallback(
+    (force = false) => {
+      const ref = rowY.current;
+      if (!ref || !cur || ref.setId !== cur.setId) return;
+      const y = (cardY.current.get(cur.exId) ?? 0) + ref.y;
+      const top = scrollY.current;
+      const bottom = top + viewH.current;
+      if (force || y < top + 8 || y + 60 > bottom - 8) scroll.current?.scrollTo({ y: Math.max(0, y - viewH.current * 0.3), animated: true });
+    },
+    [cur],
+  );
+  useEffect(() => {
+    const id = cur?.setId ?? null;
+    if (lastCur.current && id && id !== lastCur.current) setTimeout(() => bringIntoView(), 60);
+    lastCur.current = id;
+  }, [cur?.setId, bringIntoView]);
+  const onCurrentRowLayout = useCallback((setId: string, y: number) => {
+    rowY.current = { setId, y };
+  }, []);
 
   if (!draft) {
     return (
@@ -60,46 +85,96 @@ export default function ActiveWorkout() {
   const st = draftStats(draft);
   const elapsed = Math.max(0, Math.floor((now - draft.startedAt) / 1000));
   const w = useWorkout.getState();
+  const gymName = gyms.find((g) => g.id === draft.gymId)?.name ?? null;
 
   const addExercises = () => openExercisePicker({ multi: true, title: 'Add exercises', onPick: (r) => w.addExercises(r.ids, { asSuperset: r.superset }) });
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
       {/* Header */}
-      <Row justify="space-between" style={{ paddingHorizontal: space.md, paddingVertical: space.xs }}>
+      <Row justify="space-between" style={{ paddingHorizontal: space.sm, paddingVertical: space.xs }}>
         <IconButton name="chevron-down" label="Minimise workout" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} size={26} />
-        <Pressable onPress={() => setDetailsOpen(true)} style={{ flex: 1, alignItems: 'center' }} accessibilityRole="button" accessibilityLabel="Workout details">
+        <Pressable onPress={() => setDetailsOpen(true)} style={{ flex: 1, alignItems: 'center', minHeight: 44, justifyContent: 'center' }} accessibilityRole="button" accessibilityLabel="Workout details, gym and notes">
           <Text variant="bodyStrong" numberOfLines={1}>
             {draft.name}
           </Text>
-          <Text variant="caption" tone="muted" tabular>
+          <Text variant="caption" tone="muted" tabular numberOfLines={1}>
             {mode === 'edit' ? 'Editing · ' : ''}
-            {formatDuration(elapsed)} · {st.done}/{st.sets} sets
+            {formatDuration(elapsed)} · {st.done}/{st.sets} sets{gymName ? ` · ${gymName}` : ''}
           </Text>
         </Pressable>
-        <Row gap={space.xs}>
-          <IconButton name="arrow-undo" label="Undo" disabled={!canUndo} onPress={() => {
-            const l = useWorkout.getState().undo();
-            if (l) toast(`Undid: ${l}`);
-          }} />
+        <Row gap={space.xxs}>
+          <IconButton name="chatbubble-ellipses-outline" label="Log by typing or voice" color={logOpen ? c.accent : undefined} onPress={() => setLogOpen((v) => !v)} />
+          <IconButton
+            name="arrow-undo"
+            label="Undo"
+            disabled={!canUndo}
+            onPress={() => {
+              const l = useWorkout.getState().undo();
+              if (l) toast(`Undid: ${l}`);
+            }}
+          />
           <Button title={mode === 'edit' ? 'Save' : 'Finish'} size="sm" onPress={() => setFinishOpen(true)} />
         </Row>
       </Row>
 
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: space.md, gap: space.md, paddingBottom: space.xxxl * 3 }}>
-        {draft.exercises.length === 0 && <EmptyState icon="add-circle-outline" title="Add your first exercise" message="Search the library or create your own. Your sets are saved as you go — even if the app closes." action="Add exercises" onAction={addExercises} />}
+      <ScrollView
+        ref={scroll}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
+        onLayout={(e) => (viewH.current = e.nativeEvent.layout.height)}
+        onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={64}
+        contentContainerStyle={{ padding: space.md, gap: space.md, paddingBottom: space.xxxl * 2 }}
+      >
+        {draft.exercises.length === 0 && (
+          <EmptyState
+            icon="add-circle-outline"
+            title="Add your first exercise"
+            message="Search the library or create your own. Your sets are saved as you go — even if the app or tab closes."
+            action="Add exercises"
+            onAction={addExercises}
+          />
+        )}
         {draft.exercises.map((e, i) => {
           const next = draft.exercises[i + 1];
           const first = e.supersetGroup != null ? draft.exercises.find((x) => x.supersetGroup === e.supersetGroup) : null;
           const nextInGroup = e.supersetGroup != null ? (next?.supersetGroup === e.supersetGroup ? next : first !== e ? first : null) : null;
-          return <ExerciseCard key={e.id} ex={e} index={i} count={draft.exercises.length} gymId={draft.gymId} before={draft.startedAt} supersetLetter={e.supersetGroup != null ? supersets.get(e.supersetGroup) ?? null : null} supersetNextName={nextInGroup && nextInGroup !== e ? nextInGroup.name : null} />;
+          const isCur = cur?.exId === e.id;
+          return (
+            <View key={e.id} onLayout={(ev: LayoutChangeEvent) => cardY.current.set(e.id, ev.nativeEvent.layout.y)}>
+              <ExerciseCard
+                ex={e}
+                index={i}
+                count={draft.exercises.length}
+                gymId={draft.gymId}
+                before={draft.startedAt}
+                supersetLetter={e.supersetGroup != null ? (supersets.get(e.supersetGroup) ?? null) : null}
+                supersetNextName={nextInGroup && nextInGroup !== e ? nextInGroup.name : null}
+                currentSetId={isCur ? cur!.setId : null}
+                onCurrentRowLayout={isCur ? onCurrentRowLayout : undefined}
+                onReorder={() => setReorderOpen(true)}
+              />
+            </View>
+          );
         })}
-        {draft.exercises.length > 0 && <Button title="Add exercises" icon="add" variant="tonal" onPress={addExercises} full />}
+        {draft.exercises.length > 0 && (
+          <Row gap={space.sm}>
+            <Button title="Add exercises" icon="add" variant="tonal" onPress={addExercises} style={{ flex: 1 }} />
+            {draft.exercises.length > 1 && <Button title="Reorder" icon="reorder-three" variant="secondary" onPress={() => setReorderOpen(true)} />}
+          </Row>
+        )}
         <Button
           title={mode === 'edit' ? 'Discard changes' : 'Discard workout'}
           variant="ghost"
           onPress={async () => {
-            const ok = await confirm({ title: mode === 'edit' ? 'Discard changes?' : 'Discard workout?', message: mode === 'edit' ? 'The saved workout stays as it was.' : 'All sets in this workout will be deleted. This can’t be undone.', confirm: 'Discard', destructive: true });
+            const ok = await confirm({
+              title: mode === 'edit' ? 'Discard changes?' : 'Discard workout?',
+              message: mode === 'edit' ? 'The saved workout stays as it was.' : 'All sets in this workout will be deleted. This can’t be undone.',
+              confirm: 'Discard',
+              destructive: true,
+            });
             if (!ok) return;
             useWorkout.getState().discard();
             router.replace('/');
@@ -107,31 +182,48 @@ export default function ActiveWorkout() {
         />
       </ScrollView>
 
-      <View style={{ paddingHorizontal: space.md, paddingBottom: Math.max(insets.bottom, space.sm), paddingTop: space.xs, gap: space.sm, backgroundColor: c.bg }}>
+      {/* Bottom dock: rest timer + current set, within thumb reach. */}
+      <View style={{ paddingHorizontal: space.md, paddingBottom: Math.max(insets.bottom, space.sm), paddingTop: space.xs, gap: space.xs, backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.border }}>
         {timerActive && <RestTimerPanel />}
-        <QuickLogBar />
+        {logOpen ? <QuickLogBar onClose={() => setLogOpen(false)} onFinish={() => setFinishOpen(true)} /> : <CurrentSetDock draft={draft} cur={cur} compact={timerActive} onShowRow={() => bringIntoView(true)} />}
       </View>
 
       <FinishSheet visible={finishOpen} onClose={() => setFinishOpen(false)} />
+
+      <Sheet visible={reorderOpen} onClose={() => setReorderOpen(false)} title="Reorder exercises">
+        <Stack gap={space.xs}>
+          {draft.exercises.map((e, i) => (
+            <Row key={e.id} gap={space.xs} style={{ minHeight: 52 }}>
+              <Text variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>
+                {i + 1}. {e.name}
+              </Text>
+              <IconButton name="arrow-up" label={`Move ${e.name} up`} disabled={i === 0} onPress={() => w.moveExercise(e.id, -1)} />
+              <IconButton name="arrow-down" label={`Move ${e.name} down`} disabled={i === draft.exercises.length - 1} onPress={() => w.moveExercise(e.id, 1)} />
+            </Row>
+          ))}
+          <Button title="Done" onPress={() => setReorderOpen(false)} style={{ marginTop: space.sm }} />
+        </Stack>
+      </Sheet>
 
       <Sheet visible={detailsOpen} onClose={() => setDetailsOpen(false)} title="Workout details">
         <Stack gap={space.md}>
           <TextField label="Name" value={draft.name} onChangeText={(v) => w.update({ name: v })} />
           <TextField label="Notes" value={draft.notes ?? ''} onChangeText={(v) => w.update({ notes: v || null })} multiline placeholder="How did it go?" />
-          {gyms.length > 0 && (
-            <Stack gap={space.xs}>
-              <Text variant="smallStrong">Gym</Text>
+          <Stack gap={space.xs}>
+            <Text variant="smallStrong">Gym</Text>
+            {gyms.length > 0 ? (
               <Row gap={space.xs} wrap>
                 {gyms.map((g) => (
-                  <Chip key={g.id} label={g.name} selected={draft.gymId === g.id} onPress={() => w.update({ gymId: g.id })} />
+                  <Chip key={g.id} label={g.name} selected={draft.gymId === g.id} onPress={() => w.update({ gymId: g.id })} style={{ minHeight: 44 }} />
                 ))}
-                <Chip label="None" selected={!draft.gymId} onPress={() => w.update({ gymId: null })} />
+                <Chip label="None" selected={!draft.gymId} onPress={() => w.update({ gymId: null })} style={{ minHeight: 44 }} />
               </Row>
-              <Text variant="caption" tone="muted">
-                Equipment settings and previous numbers are kept separately for each gym.
-              </Text>
-            </Stack>
-          )}
+            ) : null}
+            <ListRow icon="business-outline" title={gyms.length ? 'Manage gyms & machines' : 'Add a gym'} dense onPress={() => (setDetailsOpen(false), router.push('/gyms'))} />
+            <Text variant="caption" tone="muted">
+              Machines, seat settings and previous numbers are kept separately for each gym. Changing the gym re-picks machines for exercises you haven’t started.
+            </Text>
+          </Stack>
           <SwitchRow label="Deload session" value={draft.isDeload} onChange={(v) => w.update({ isDeload: v })} hint="Marks this as a lighter week; progression suggestions account for it." />
         </Stack>
       </Sheet>
@@ -171,11 +263,11 @@ function FinishSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
         ) : (
           <>
             <Text tone="muted">
-              {st.done} of {st.sets} sets completed.
-              {pending > 0 ? ` ${pending} set${pending > 1 ? 's have' : ' has'} values but isn’t ticked.` : ''}
+              {st.done} set{st.done === 1 ? '' : 's'} logged.
+              {pending > 0 ? ` ${pending} set${pending > 1 ? 's have' : ' has'} numbers typed but isn’t ticked.` : st.sets > st.done ? ' Unticked planned sets are simply left out — that’s fine.' : ''}
             </Text>
-            {pending > 0 && <Button title={`Complete ${pending} and finish`} onPress={() => finish({ completeFilled: true })} />}
-            <Button title={pending > 0 ? 'Finish, discard unticked sets' : mode === 'edit' ? 'Save workout' : 'Finish workout'} variant={pending > 0 ? 'secondary' : 'primary'} onPress={() => finish({})} />
+            {pending > 0 && <Button title={`Log ${pending} and finish`} onPress={() => finish({ completeFilled: true })} />}
+            <Button title={pending > 0 ? 'Finish without them' : mode === 'edit' ? 'Save workout' : 'Finish workout'} variant={pending > 0 ? 'secondary' : 'primary'} onPress={() => finish({})} />
           </>
         )}
         <Button title="Keep training" variant="ghost" onPress={onClose} />

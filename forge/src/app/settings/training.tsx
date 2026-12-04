@@ -1,12 +1,14 @@
 import { useState } from 'react';
+import { Platform } from 'react-native';
 
 import { formatDuration } from '@/core/dates';
 import { fromKg, STANDARD_PLATES_KG, STANDARD_PLATES_LB, toKg, trimNumber } from '@/core/units';
 import { updatePreferences } from '@/db/repos/settings';
+import { notificationState, requestNotificationPermission, unlockRestAudio, playRestBeep, vibrate, type WebNotificationState } from '@/services/restAlert';
 import { usePrefs } from '@/hooks/usePrefs';
 import { NumberField, Segmented, Stepper, SwitchRow } from '@/ui/inputs';
 import { Group, Screen, Section } from '@/ui/layout';
-import { Chip, Row, Text } from '@/ui/primitives';
+import { Button, Chip, Row, Stack, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
 const EXTRA_PLATES_LB = [100, 55, 1.25, 0.5];
@@ -40,17 +42,18 @@ export default function TrainingSettings() {
         <Group>
           <SwitchRow label="Start timer when a set is ticked" value={p.auto_rest_timer} onChange={(v) => updatePreferences({ auto_rest_timer: v })} />
           <SwitchRow label="Count up after rest ends" hint="Shows how long you've been resting past the target." value={p.timer_count_up} onChange={(v) => updatePreferences({ timer_count_up: v })} />
-          <SwitchRow label="Keep screen awake during workouts" value={p.keep_awake} onChange={(v) => updatePreferences({ keep_awake: v })} />
+          <SwitchRow
+            label="Keep screen on during workouts"
+            hint={Platform.OS === 'web' ? 'Uses the browser’s screen wake lock while the workout is open (Chrome, Edge, Safari 16.4+). It is re-requested when you come back to the tab.' : undefined}
+            value={p.keep_awake}
+            onChange={(v) => updatePreferences({ keep_awake: v })}
+          />
         </Group>
+        {Platform.OS === 'web' && <WebRestAlerts />}
       </Section>
 
       <Section title="Barbell & plates" hint="Used by the plate calculator and warm-up generator.">
-        <NumberField
-          label={`Bar weight (${u})`}
-          value={bar}
-          onChangeValue={setBar}
-          onBlur={() => bar != null && bar >= 0 && updatePreferences({ bar_weight_kg: toKg(bar, u) })}
-        />
+        <NumberField label={`Bar weight (${u})`} value={bar} onChangeValue={setBar} onBlur={() => bar != null && bar >= 0 && updatePreferences({ bar_weight_kg: toKg(bar, u) })} />
         <Text variant="smallStrong">Plates available (per side)</Text>
         <Row gap={space.xs} wrap>
           {all.map((pl) => {
@@ -76,5 +79,59 @@ export default function TrainingSettings() {
         </Text>
       </Section>
     </Screen>
+  );
+}
+
+/** Browser rest alerts: what works, and a button to allow notifications. */
+function WebRestAlerts() {
+  const [perm, setPerm] = useState<WebNotificationState>(() => notificationState());
+  return (
+    <Stack gap={space.xs}>
+      <Text variant="smallStrong">Rest alerts in the browser</Text>
+      <Text variant="caption" tone="muted">
+        When rest ends Forge beeps (sound on) and vibrates where the phone supports it (Android). If Forge is open in another tab or behind another app and the browser is still running it, a notification is shown. iPhone
+        and iPad pause web apps in the background, so there the alert comes when you return to Forge — the timer itself stays correct.
+      </Text>
+      <Row gap={space.sm} wrap>
+        {perm === 'default' && (
+          <Button
+            title="Allow rest notifications"
+            size="sm"
+            variant="tonal"
+            onPress={async () => {
+              unlockRestAudio();
+              setPerm(await requestNotificationPermission());
+            }}
+          />
+        )}
+        <Button
+          title="Test alert"
+          size="sm"
+          variant="secondary"
+          onPress={() => {
+            unlockRestAudio();
+            setTimeout(() => {
+              playRestBeep();
+              vibrate();
+            }, 150);
+          }}
+        />
+      </Row>
+      {perm === 'granted' && (
+        <Text variant="caption" tone="success">
+          Notifications allowed.
+        </Text>
+      )}
+      {perm === 'denied' && (
+        <Text variant="caption" tone="warning">
+          Notifications are blocked for this site — change it in the browser’s site settings.
+        </Text>
+      )}
+      {perm === 'unsupported' && (
+        <Text variant="caption" tone="faint">
+          This browser doesn’t offer notifications here (on iPhone they need Forge added to the Home Screen, iOS 16.4+).
+        </Text>
+      )}
+    </Stack>
   );
 }
