@@ -18,6 +18,7 @@ import { setHapticsEnabled } from '@/services/haptics';
 import { maybeAutoSync } from '@/services/health';
 import { initPwa } from '@/services/pwa';
 import { configureNotifications, handleNotificationTaps } from '@/services/notifications';
+import { preloadRoutes } from '@/services/preloadRoutes';
 import { startAutoSync } from '@/services/sync';
 import { GestureRoot } from '@/ui/GestureRoot';
 import { DialogHost, ToastHost } from '@/ui/inputs';
@@ -78,6 +79,8 @@ function AppShell() {
     };
   }, []);
   useEffect(() => setHapticsEnabled(prefs.haptics), [prefs.haptics]);
+  // Web: load the main screens' code once start-up is done, so first visits don't wait on it.
+  useEffect(() => void preloadRoutes(), []);
   // Health imports (throttled inside) and optional cloud sync: at launch and when returning to the app.
   useEffect(() => {
     void maybeAutoSync();
