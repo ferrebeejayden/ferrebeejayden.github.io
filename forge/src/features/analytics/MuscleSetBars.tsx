@@ -22,12 +22,12 @@ export function MuscleSetBars({ rows, secondaryWeight = 0.5, band = [10, 20] as 
   return (
     <View style={{ gap: 10 }}>
       <Row gap={space.md}>
-        <View style={{ width: 92 }} />
+        <View style={{ width: 88 }} />
         <View style={{ flex: 1 }} />
-        <Text variant="caption" tone="faint" style={{ width: 34, textAlign: 'right' }}>
+        <Text variant="caption" tone="faint" numberOfLines={1} style={{ width: 44, textAlign: 'right' }}>
           Direct
         </Text>
-        <Text variant="caption" tone="faint" style={{ width: 30, textAlign: 'right' }}>
+        <Text variant="caption" tone="faint" numberOfLines={1} style={{ width: 40, textAlign: 'right' }}>
           Sec.
         </Text>
       </Row>
@@ -35,7 +35,7 @@ export function MuscleSetBars({ rows, secondaryWeight = 0.5, band = [10, 20] as 
         const eff = r.direct + r.secondary * secondaryWeight;
         return (
           <Row key={r.label} gap={space.md} accessible accessibilityLabel={`${r.label}: ${trimNumber(r.direct, 1)} direct sets, ${trimNumber(r.secondary, 1)} secondary sets, about ${trimNumber(eff, 1)} effective sets`}>
-            <Text variant="small" style={{ width: 92 }} numberOfLines={1}>
+            <Text variant="small" style={{ width: 88 }} numberOfLines={1}>
               {r.label}
             </Text>
             <View style={{ flex: 1, height: 12, borderRadius: 6, backgroundColor: c.surface3, overflow: 'hidden', flexDirection: 'row' }}>
@@ -43,10 +43,10 @@ export function MuscleSetBars({ rows, secondaryWeight = 0.5, band = [10, 20] as 
               <View style={{ width: pct(r.direct), height: 12, backgroundColor: c.accent }} />
               <View style={{ width: pct(r.secondary * secondaryWeight), height: 12, backgroundColor: c.accent, opacity: 0.4 }} />
             </View>
-            <Text variant="smallStrong" tabular style={{ width: 34, textAlign: 'right' }}>
+            <Text variant="smallStrong" tabular numberOfLines={1} style={{ width: 44, textAlign: 'right' }}>
               {trimNumber(r.direct, 1)}
             </Text>
-            <Text variant="small" tone="muted" tabular style={{ width: 30, textAlign: 'right' }}>
+            <Text variant="small" tone="muted" tabular numberOfLines={1} style={{ width: 40, textAlign: 'right' }}>
               {trimNumber(r.secondary, 1)}
             </Text>
           </Row>

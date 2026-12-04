@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { formatDay } from '@/core/dates';
-import type { LogStats, MetricDelta } from '@/core/training/compare';
+import type { MetricDelta } from '@/core/training/compare';
 import { fromKg, trimNumber, type WeightUnit } from '@/core/units';
 import { sessionComparison, type ComparisonRef, type ExerciseComparison } from '@/db/repos/analytics';
 import { useLive } from '@/hooks/useLive';
@@ -13,56 +13,7 @@ import { Badge, Card, Divider, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
-const sideTag = (s: LogStats) => (s.topSide === 'left' ? ' (L)' : s.topSide === 'right' ? ' (R)' : '');
-
-/** "100 kg × 5", "20 kg/side × 8", "BW + 10 kg × 6", "25 kg assist × 8", "12 reps". */
-export function topSetText(s: LogStats, u: WeightUnit): string {
-  if (s.topReps == null && s.topWeightKg == null) return '—';
-  const reps = s.topReps != null ? `${s.topReps}` : '';
-  const w = s.topWeightKg != null ? trimNumber(fromKg(s.topWeightKg, u), 2) : null;
-  let main: string;
-  switch (s.loadType) {
-    case 'none':
-      return `${reps} reps${sideTag(s)}`;
-    case 'bodyweight_added':
-      main = w && s.topWeightKg! > 0 ? `BW + ${w} ${u}` : 'BW';
-      break;
-    case 'assisted':
-      main = w && s.topWeightKg! > 0 ? `${w} ${u} assist` : 'BW';
-      break;
-    case 'per_side':
-      main = `${w ?? 0} ${u}/side`;
-      break;
-    case 'per_dumbbell':
-      main = `${w ?? 0} ${u} each`;
-      break;
-    default:
-      main = `${w ?? 0} ${u}`;
-  }
-  return `${main}${reps ? ` × ${reps}` : ''}${sideTag(s)}`;
-}
-
-const signed = (v: number, digits = 1) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${trimNumber(Math.abs(v), digits)}`;
-
-/** Short change text for one metric ("+2.5 kg", "+3", "+4%"). */
-export function deltaText(d: MetricDelta, u: WeightUnit): string {
-  if (d.direction == null || d.diff == null) return '—';
-  if (d.direction === 'same') return 'same';
-  switch (d.key) {
-    case 'top': {
-      if (Math.abs(d.diff) >= 0.125) return `${signed(fromKg(d.diff, u))} ${u}`;
-      return d.direction === 'up' ? 'more reps' : 'fewer reps';
-    }
-    case 'e1rm':
-      return `${signed(fromKg(d.diff, u))} ${u}`;
-    case 'volume':
-      return d.pct != null ? `${signed(d.pct * 100, 0)}%` : `${signed(fromKg(d.diff, u), 0)} ${u}`;
-    case 'duration':
-      return `${signed(d.diff / 60, 0)} min`;
-    default:
-      return signed(d.diff, 1);
-  }
-}
+import { deltaText, e1rmText, topSetText } from './compareText';
 
 function DeltaPill({ d, u }: { d: MetricDelta; u: WeightUnit }) {
   const { c } = useTheme();
@@ -103,7 +54,7 @@ function RefLine({ label, r, u }: { label: string; r: ComparisonRef; u: WeightUn
       <Text variant="caption" tone="muted">
         {label} {formatDay(r.date)}
         {where ? ` · ${where}` : ''}: {topSetText(r.stats, u)}
-        {r.stats.bestE1rm > 0 ? ` · est. 1RM ${trimNumber(fromKg(r.stats.bestE1rm, u), 1)} ${u}` : ''}
+        {e1rmText(r.stats, u, false)}
       </Text>
     </Pressable>
   );
@@ -121,7 +72,7 @@ function ExerciseRow({ e, u }: { e: ExerciseComparison; u: WeightUnit }) {
       </Row>
       <Text variant="caption" tone="muted" tabular>
         Today: {topSetText(cur, u)}
-        {cur.bestE1rm > 0 ? ` · est. 1RM ${trimNumber(fromKg(cur.bestE1rm, u), 1)} ${u}${cur.e1rmLowConfidence ? ' (low confidence)' : ''}` : ''}
+        {e1rmText(cur, u)}
         {e.equipmentName ? ` · ${e.equipmentName}` : ''}
       </Text>
       {e.previous && (

@@ -53,6 +53,11 @@ describe('filter model', () => {
     });
     expect(resolveRange({ ...DEFAULT_FILTERS, period: 'custom', from: null, to: null }, T, '2025-01-01')).toMatchObject({ from: '2025-01-01', to: T });
   });
+  it('labels show the year only when it is not the current one', () => {
+    expect(resolveRange({ ...DEFAULT_FILTERS, period: 'custom', from: '2025-01-01', to: '2025-12-31' }, T, null).label).toBe('Wed, Jan 1, 2025 – Wed, Dec 31, 2025');
+    expect(resolveRange({ ...DEFAULT_FILTERS, period: 'custom', from: '2026-06-01', to: '2026-06-30' }, T, null).label).toBe('Mon, Jun 1 – Tue, Jun 30');
+    expect(resolveRange({ ...DEFAULT_FILTERS, period: 'all' }, T, '2023-01-15').label).toBe('All time (since Sun, Jan 15, 2023)');
+  });
   it('a specific variation wins over its family; counting and clearing', () => {
     const f = { ...DEFAULT_FILTERS, gymId: 'g', family: 'bench-press', exerciseId: 'bench-press-dumbbell' };
     expect(dimensionFilters(f)).toMatchObject({ gymId: 'g', family: null, exerciseId: 'bench-press-dumbbell' });

@@ -187,6 +187,8 @@ export function plateauAdvice(ex: CoachExercise, o: { unit: WeightUnit; availabl
     'Check recovery: sleep, food and total weekly sets all limit progress.',
   ];
   const recent = pts.slice(-6);
+  const windowStart = pts[Math.max(0, pts.length - 9)];
+  const since = `${Math.min(9, pts.length)} sessions since ${formatDay(dayKey(windowStart.at))}`;
   return {
     id: `plateau:${ex.exerciseId}`,
     category: 'plateau',
@@ -194,8 +196,8 @@ export function plateauAdvice(ex: CoachExercise, o: { unit: WeightUnit; availabl
     title: r.status === 'regressing' ? `${ex.name}: est. 1RM is down ${trimNumber(Math.abs(r.changePct ?? 0), 1)}%` : `${ex.name}: progress has stalled`,
     detail:
       r.status === 'regressing'
-        ? 'Your recent best sets are weaker than before. Fatigue or recovery is the most common reason — a lighter week often fixes it.'
-        : 'Your best est. 1RM has barely moved. Pick one change below rather than all of them.',
+        ? `Your last 3 sessions are weaker than the ones before (${since}). Fatigue or recovery is the most common reason — a lighter week often fixes it.`
+        : `Your best est. 1RM has barely moved over your last ${since}. If you want to change something, pick one option rather than all of them.`,
     reasoning: [
       `Best est. 1RM in the last 3 sessions vs the up-to-6 sessions before: ${(r.changePct ?? 0) >= 0 ? '+' : ''}${trimNumber(r.changePct ?? 0, 1)}% (plateau = under +1%, down = −3% or worse).`,
       ...(o.sleepShort ? ['Your recent sleep is below your goal, which can hold strength back.'] : []),

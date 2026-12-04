@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 
-import { addDays, dayKey, diffDays, formatDay, formatDuration, MONTHS_SHORT, startOfDayMs, today } from '@/core/dates';
+import { addDays, dayKey, diffDays, formatDay, formatMinutes, MONTHS_SHORT, startOfDayMs, today } from '@/core/dates';
 import { trendWeight } from '@/core/nutrition/adaptive';
 import type { TrendStatus } from '@/core/training/stats';
 import { MUSCLE_LABELS, MUSCLES, type MuscleId } from '@/core/types';
@@ -11,7 +11,7 @@ import { effectiveSets, exerciseSeries, filterOptions, SECONDARY_SET_WEIGHT } fr
 import { weighIns } from '@/db/repos/body';
 import { useCoachSummary } from '@/features/coach/useCoach';
 import { DateRangeSheet, FilterBar } from '@/features/analytics/FilterBar';
-import { activeFilterCount, clearDimensions, DEFAULT_FILTERS, loadFilters, PERIOD_OPTIONS, saveFilters, toAnalytics, type PeriodKey, type ProgressFilters } from '@/features/analytics/filters';
+import { activeFilterCount, clearDimensions, dayLabel, DEFAULT_FILTERS, loadFilters, PERIOD_OPTIONS, saveFilters, toAnalytics, type PeriodKey, type ProgressFilters } from '@/features/analytics/filters';
 import { MuscleSetBars } from '@/features/analytics/MuscleSetBars';
 import { loadProgress } from '@/features/analytics/progressData';
 import { useMuscleColors } from '@/features/exercises/useMuscleColors';
@@ -179,7 +179,7 @@ export default function Progress() {
           )}
           <Row gap={space.sm}>
             <StatTile style={{ flex: 1 }} label="Workouts" value={String(data.cur.workouts)} sub={delta(data.cur.workouts, data.prev?.workouts)} />
-            <StatTile style={{ flex: 1 }} label="Time" value={formatDuration(data.cur.seconds)} sub={data.cur.workouts ? `avg ${formatDuration(data.cur.seconds / data.cur.workouts)}` : undefined} />
+            <StatTile style={{ flex: 1 }} label="Time" value={formatMinutes(data.cur.seconds / 60)} sub={data.cur.workouts ? `avg ${formatMinutes(data.cur.seconds / data.cur.workouts / 60)}` : undefined} />
           </Row>
           <Row gap={space.sm}>
             <StatTile style={{ flex: 1 }} label={`Volume (${u})`} value={showVol(data.cur.volumeKg)} sub={delta(data.cur.volumeKg, data.prev?.volumeKg)} />
@@ -206,7 +206,7 @@ export default function Progress() {
                 />
                 <BarChart bars={bars} height={150} formatValue={(v) => (trendMetric === 'volume' ? compact(v) : trimNumber(v, 1))} />
                 <Text variant="caption" tone="faint">
-                  {formatDay(range.from)} → {formatDay(range.to)}
+                  {dayLabel(range.from, t)} → {dayLabel(range.to, t)}
                 </Text>
               </Stack>
             </Card>
@@ -254,11 +254,16 @@ export default function Progress() {
               </Text>
             </Card>
             {neglected.length > 0 && (
-              <Group>
-                {neglected.map((n) => (
-                  <ListRow key={n.m} dense title={MUSCLE_LABELS[n.m]} value={n.days == null ? 'Not trained yet' : `${n.days} days ago`} />
-                ))}
-              </Group>
+              <>
+                <Text variant="caption" tone="faint">
+                  Longest since a direct set (muscle as a primary mover{filters.gymId || filters.programId ? ', with these filters' : ''}):
+                </Text>
+                <Group>
+                  {neglected.map((n) => (
+                    <ListRow key={n.m} dense title={MUSCLE_LABELS[n.m]} value={n.days == null ? 'No direct sets yet' : `${n.days} days ago`} />
+                  ))}
+                </Group>
+              </>
             )}
           </Section>
 
@@ -285,7 +290,7 @@ export default function Progress() {
                     series={[{ points: strengthSeries, color: c.accent, name: metric }]}
                     height={170}
                     formatX={fmtMonth}
-                    formatTooltip={(p) => `${metric === 'e1rm' ? 'est. ' : ''}${trimNumber(p.y ?? 0, 1)} ${u} · ${formatDay(dayKey(p.x))}`}
+                    formatTooltip={(p) => `${metric === 'e1rm' ? 'est. ' : ''}${trimNumber(p.y ?? 0, 1)} ${u} · ${dayLabel(dayKey(p.x), t)}`}
                     emptyText="Log this exercise at least twice in this range to see a trend"
                   />
                   {metric === 'e1rm' && (

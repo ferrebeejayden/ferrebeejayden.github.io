@@ -72,6 +72,11 @@ export interface ResolvedRange {
   label: string;
 }
 
+/** "Wed, Jan 1" in the current year, "Wed, Jan 1, 2025" otherwise. */
+export function dayLabel(key: DayKey, todayKey: DayKey): string {
+  return key.slice(0, 4) === todayKey.slice(0, 4) ? formatDay(key) : `${formatDay(key)}, ${key.slice(0, 4)}`;
+}
+
 /** Concrete dates for the period. `firstDay` = first logged workout (for "All" / open-ended ranges). */
 export function resolveRange(f: ProgressFilters, todayKey: DayKey, firstDay: DayKey | null): ResolvedRange {
   let from: DayKey;
@@ -87,12 +92,7 @@ export function resolveRange(f: ProgressFilters, todayKey: DayKey, firstDay: Day
   }
   const days = diffDays(from, to) + 1;
   const prev = f.period === 'all' ? null : { from: addDays(from, -days), to: addDays(from, -1) };
-  const label =
-    f.period === 'all'
-      ? `All time (since ${formatDay(from)})`
-      : f.period === 'custom'
-        ? `${formatDay(from)} – ${formatDay(to)}${from.slice(0, 4) !== to.slice(0, 4) ? ` (${from.slice(0, 4)}–${to.slice(0, 4)})` : ''}`
-        : `Last ${days} days`;
+  const label = f.period === 'all' ? `All time (since ${dayLabel(from, todayKey)})` : f.period === 'custom' ? `${dayLabel(from, todayKey)} – ${dayLabel(to, todayKey)}` : `Last ${days} days`;
   return { from, to, days, prev, label };
 }
 

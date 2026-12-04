@@ -9,6 +9,7 @@ import { logMeasurement } from '@/db/repos/body';
 import { invalidateExerciseIndex, saveCustomExercise } from '@/db/repos/exercises';
 import { saveEquipment, saveGym } from '@/db/repos/gyms';
 import { updatePreferences } from '@/db/repos/settings';
+import { deltaText, e1rmText, topSetText } from '@/features/analytics/compareText';
 
 import { freshDb } from './helpers/db';
 import { logSession } from './helpers/training';
@@ -87,6 +88,38 @@ describe('compare (pure)', () => {
     expect(machineKey({ equipmentId: null, gymId: 'g', loadType: 'stack', equipment: 'cable' })).toBe('gym:g');
     expect(machineKey({ equipmentId: null, gymId: 'g', loadType: 'per_side', equipment: 'machine_plate' })).toBe('gym:g');
     expect(machineKey({ equipmentId: null, gymId: 'g', loadType: 'total', equipment: 'barbell' })).toBeNull();
+  });
+});
+
+describe('comparison text', () => {
+  it('top set per load type', () => {
+    expect(topSetText(st({ topWeightKg: 100, topReps: 5 }), 'kg')).toBe('100 kg × 5');
+    expect(topSetText(st({ loadType: 'per_side', topWeightKg: 20, topReps: 8 }), 'kg')).toBe('20 kg/side × 8');
+    expect(topSetText(st({ loadType: 'per_dumbbell', topWeightKg: 22.5, topReps: 10, topSide: 'left' }), 'kg')).toBe('22.5 kg each × 10 (L)');
+    expect(topSetText(st({ loadType: 'bodyweight_added', topWeightKg: 10, topReps: 6 }), 'kg')).toBe('BW + 10 kg × 6');
+    expect(topSetText(st({ loadType: 'bodyweight_added', topWeightKg: 0, topReps: 12 }), 'kg')).toBe('BW × 12');
+    expect(topSetText(st({ loadType: 'assisted', topWeightKg: 25, topReps: 8 }), 'kg')).toBe('25 kg assist × 8');
+    expect(topSetText(st({ loadType: 'none', topWeightKg: null, topReps: 15 }), 'kg')).toBe('15 reps');
+    expect(topSetText(st({ topWeightKg: 100, topReps: 5 }), 'lb')).toBe('220.46 lb × 5');
+  });
+
+  it('est. 1RM says what it covers', () => {
+    expect(e1rmText(st({ bestE1rm: 116.7 }), 'kg')).toBe(' · est. 1RM 116.7 kg');
+    expect(e1rmText(st({ loadType: 'per_dumbbell', bestE1rm: 62.9, e1rmLowConfidence: true }), 'kg')).toBe(' · est. 1RM 62.9 kg (both dumbbells) (low confidence)');
+    expect(e1rmText(st({ loadType: 'per_dumbbell', bestE1rm: 31, topSide: 'right' }), 'kg')).toBe(' · est. 1RM 31 kg');
+    expect(e1rmText(st({ loadType: 'bodyweight_added', bestE1rm: 113.1 }), 'kg')).toBe(' · est. 1RM 113.1 kg (incl. body weight)');
+    expect(e1rmText(st({ bestE1rm: 0 }), 'kg')).toBe('');
+    expect(e1rmText(st({ bestE1rm: 90, e1rmLowConfidence: true }), 'kg', false)).toBe(' · est. 1RM 90 kg');
+  });
+
+  it('delta text', () => {
+    const by = (cur: Partial<LogStats>, prev: Partial<LogStats> = {}) => Object.fromEntries(compareLogs(st(cur), st(prev)).map((x) => [x.key, deltaText(x, 'kg')]));
+    expect(by({ topLoadKg: 102.5, topWeightKg: 102.5 }).top).toBe('+2.5 kg');
+    expect(by({ topReps: 6 }).top).toBe('more reps');
+    expect(by({ volumeKg: 2200 }).volume).toBe('+10%');
+    expect(by({ reps: 18 }).reps).toBe('−2');
+    expect(by({}).sets).toBe('same');
+    expect(by({ loadType: 'per_side' }).top).toBe('—');
   });
 });
 

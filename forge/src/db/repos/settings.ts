@@ -29,7 +29,19 @@ export interface Profile {
   onboarded_at: number | null;
 }
 
-export type WidgetId = 'today_workout' | 'nutrition' | 'quick_stats' | 'weight_trend' | 'readiness' | 'consistency' | 'upcoming' | 'habits' | 'prs' | 'insight' | 'week_summary' | 'coach';
+export type WidgetId =
+  | 'today_workout'
+  | 'nutrition'
+  | 'quick_stats'
+  | 'weight_trend'
+  | 'readiness'
+  | 'consistency'
+  | 'upcoming'
+  | 'habits'
+  | 'prs'
+  | 'insight'
+  | 'week_summary'
+  | 'coach';
 
 export interface WidgetConfig {
   id: WidgetId;

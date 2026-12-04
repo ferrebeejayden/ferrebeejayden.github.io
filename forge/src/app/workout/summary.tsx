@@ -31,19 +31,7 @@ export default function WorkoutSummary() {
 
   const share = () =>
     Share.share({
-      message: [
-        `${s.name} — ${formatDuration(s.duration_sec ?? 0)}`,
-        ...d.logs.map(
-          (l) =>
-            `${l.exercise_name}: ${l.sets
-              .filter((x) => x.set_type !== 'warmup')
-              .map((x) => (x.weight_kg != null ? `${trimNumber(fromKg(x.weight_kg, u), 1)}×${x.reps ?? ''}` : `${x.reps ?? ''}`))
-              .join(', ')}`,
-        ),
-        d.prs.length ? `🏆 ${d.prs.length} PR${d.prs.length > 1 ? 's' : ''}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n'),
+      message: [`${s.name} — ${formatDuration(s.duration_sec ?? 0)}`, ...d.logs.map((l) => `${l.exercise_name}: ${l.sets.filter((x) => x.set_type !== 'warmup').map((x) => (x.weight_kg != null ? `${trimNumber(fromKg(x.weight_kg, u), 1)}×${x.reps ?? ''}` : `${x.reps ?? ''}`)).join(', ')}`), d.prs.length ? `🏆 ${d.prs.length} PR${d.prs.length > 1 ? 's' : ''}` : ''].filter(Boolean).join('\n'),
     }).catch(() => {});
 
   return (
@@ -80,8 +68,7 @@ export default function WorkoutSummary() {
           <Stack gap={4} style={{ marginTop: space.sm }}>
             {d.prs.slice(0, 8).map((p) => (
               <Text key={p.id} variant="small">
-                {d.logs.find((l) => l.exercise_id === p.exercise_id)?.exercise_name} · {PR_LABELS[p.kind]}:{' '}
-                {p.kind === 'reps' || p.kind === 'reps_at_weight' ? `${p.reps} reps` : `${trimNumber(fromKg(p.value, u), 1)} ${u}`}
+                {d.logs.find((l) => l.exercise_id === p.exercise_id)?.exercise_name} · {PR_LABELS[p.kind]}: {p.kind === 'reps' || p.kind === 'reps_at_weight' ? `${p.reps} reps` : `${trimNumber(fromKg(p.value, u), 1)} ${u}`}
               </Text>
             ))}
           </Stack>
