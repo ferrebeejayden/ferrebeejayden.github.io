@@ -40,7 +40,8 @@ export type WidgetId =
   | 'habits'
   | 'prs'
   | 'insight'
-  | 'week_summary';
+  | 'week_summary'
+  | 'coach';
 
 export interface WidgetConfig {
   id: WidgetId;
@@ -59,6 +60,7 @@ export const DEFAULT_DASHBOARD: WidgetConfig[] = [
   { id: 'habits', visible: true, size: 'full' },
   { id: 'prs', visible: true, size: 'compact' },
   { id: 'week_summary', visible: true, size: 'compact' },
+  { id: 'coach', visible: true, size: 'full' },
   { id: 'insight', visible: false, size: 'full' },
 ];
 
@@ -74,6 +76,7 @@ export const WIDGET_LABELS: Record<WidgetId, string> = {
   prs: 'Personal records',
   insight: 'AI insight',
   week_summary: 'Weekly summary',
+  coach: 'Coach suggestions',
 };
 
 export interface NotificationPrefs {

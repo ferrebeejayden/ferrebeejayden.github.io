@@ -45,6 +45,7 @@ export interface Point {
   label?: string;
 }
 
+/** Round tick values that cover [min, max] — the last tick is always ≥ max so no point is clipped. */
 function niceTicks(min: number, max: number, count = 3): number[] {
   if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
   if (min === max) {
@@ -57,7 +58,10 @@ function niceTicks(min: number, max: number, count = 3): number[] {
   const mag = Math.pow(10, Math.floor(Math.log10(step0)));
   const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= step0) ?? step0;
   const out: number[] = [];
-  for (let v = Math.floor(min / step) * step; v <= max + step * 0.001; v += step) out.push(Number(v.toFixed(6)));
+  for (let v = Math.floor(min / step) * step; out.length < 50; v += step) {
+    out.push(Number(v.toFixed(6)));
+    if (v >= max - step * 0.001) break;
+  }
   return out;
 }
 

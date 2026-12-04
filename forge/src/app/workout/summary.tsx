@@ -7,6 +7,7 @@ import { PR_LABELS } from '@/core/training/prs';
 import { fromKg, trimNumber } from '@/core/units';
 import { getSession, updateSessionMeta } from '@/db/repos/sessions';
 import { templateFromSession } from '@/db/repos/templates';
+import { SessionComparison } from '@/features/analytics/SessionComparison';
 import { SessionView } from '@/features/workout/SessionView';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -82,6 +83,7 @@ export default function WorkoutSummary() {
         </Row>
       </Stack>
       <TextField label="Notes" value={notes} onChangeText={setNotes} multiline placeholder="Energy, sleep, anything notable" />
+      <SessionComparison sessionId={id} />
       <SessionView detail={d} />
       {!s.template_id && (
         <Button

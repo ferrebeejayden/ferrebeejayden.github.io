@@ -3,7 +3,9 @@ import { useMemo, useState } from 'react';
 
 import { dayKey, formatDay } from '@/core/dates';
 import { PR_LABELS, type PrKind } from '@/core/training/prs';
+import { filteredPrs, filterOptions } from '@/db/repos/analytics';
 import { listPrs } from '@/db/repos/sessions';
+import { activeFilterCount, dimensionFilters, filterChips, loadFilters } from '@/features/analytics/filters';
 import { prValueText } from '@/features/workout/format';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -20,7 +22,12 @@ export default function Records() {
   const prefs = usePrefs();
   const [kind, setKind] = useState<PrKind | 'all'>('all');
   const [query, setQuery] = useState('');
-  const prs = useLive(() => listPrs({ limit: 500 }), [], ['personal_records']);
+  // Uses the Progress screen's gym / program / equipment / exercise filters (not its dates).
+  const saved = useLive(() => loadFilters(), [], ['kv:progress.filters']);
+  const [useFilters, setUseFilters] = useState(true);
+  const filtered = useFilters && activeFilterCount(saved) > 0;
+  const chips = useLive(() => (activeFilterCount(saved) ? filterChips(saved, filterOptions()).filter((x) => x.value) : []), [saved], ['gyms', 'programs']);
+  const prs = useLive(() => (filtered ? filteredPrs(dimensionFilters(saved), 500) : listPrs({ limit: 500 })), [filtered, saved], ['personal_records', 'workout_sessions']);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return prs.filter((p) => (kind === 'all' || p.kind === kind) && (!q || (p.exercise_name ?? '').toLowerCase().includes(q)));
@@ -29,7 +36,22 @@ export default function Records() {
 
   return (
     <Screen back title="Personal records">
-      {prs.length === 0 ? (
+      {chips.length > 0 && (
+        <Row gap={space.xs} wrap>
+          <Text variant="caption" tone="muted">
+            {filtered ? 'Filtered:' : 'Filters off:'}
+          </Text>
+          {chips.map((ch) => (
+            <Text key={ch.key} variant="caption" tone={filtered ? 'default' : 'faint'}>
+              {ch.value}
+            </Text>
+          ))}
+          <Chip label={filtered ? 'Show all' : 'Apply filters'} onPress={() => setUseFilters(!useFilters)} />
+        </Row>
+      )}
+      {prs.length === 0 && filtered ? (
+        <EmptyState icon="funnel-outline" title="No records match these filters" message="Filters come from the Progress screen." action="Show all records" onAction={() => setUseFilters(false)} />
+      ) : prs.length === 0 ? (
         <EmptyState icon="trophy-outline" title="No records yet" message="Records are detected automatically when you beat a previous best — from your second session of an exercise onward." />
       ) : (
         <>

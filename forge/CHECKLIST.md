@@ -110,8 +110,11 @@ Each item from the PRD ([docs/01-PRD.md](docs/01-PRD.md)) and its status on this
 |---|---|
 | e1RM, top set, volume, sets, hard sets, weekly sets per muscle, frequency, RIR/RPE, duration, consistency, plateaus | Done |
 | Front and back muscle heat map | Done |
-| Filters | Partial: period, exercise and muscle. Gym and program filters are not built yet |
+| Filters | Done: period presets and custom dates, gym, program, equipment, exercise family or single variant; combined and saved on the device (records too) |
 | Estimated values labelled "est." | Done |
+| Direct vs secondary sets per muscle (10–20 guide band) | Done |
+| Session comparison (previous same-template session, last time per exercise, machine-aware) | Done |
+| Offline rule-based coach (Coach screen + Home widget, reasoning and inputs shown) | Done |
 
 ## E13–E14 Nutrition targets & adaptive coaching
 
