@@ -549,8 +549,9 @@ function HeightFtIn({ cm, onChange }: { cm: number | null; onChange: (cm: number
   };
   return (
     <Row gap={space.sm} align="flex-start">
-      <NumberField label="Height" value={ft} onChangeValue={(v) => update(v, inch)} decimals={0} keyboardType="number-pad" suffix="ft" containerStyle={{ flex: 1 }} />
-      <NumberField label=" " value={inch} onChangeValue={(v) => update(ft, v)} decimals={1} suffix="in" containerStyle={{ flex: 1 }} />
+      <NumberField label="Height" accessibilityLabel="Height, feet" value={ft} onChangeValue={(v) => update(v, inch)} decimals={0} keyboardType="number-pad" suffix="ft" containerStyle={{ flex: 1 }} />
+      {/* The visible label sits over the feet box only; screen readers still need to hear "inches". */}
+      <NumberField label=" " accessibilityLabel="Height, inches" value={inch} onChangeValue={(v) => update(ft, v)} decimals={1} suffix="in" containerStyle={{ flex: 1 }} />
     </Row>
   );
 }
