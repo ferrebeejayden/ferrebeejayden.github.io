@@ -1,14 +1,15 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ExerciseBrowser } from '@/features/exercises/ExerciseBrowser';
-import { hasPendingPick, resolvePick } from '@/features/exercises/picker';
+import { hasPendingPick, resolvePick, takeCreatedExercise } from '@/features/exercises/picker';
+import { toast } from '@/ui/inputs';
 import { ScreenHeader } from '@/ui/layout';
 import { Button, Row } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { space } from '@/ui/tokens';
+import { space, touch } from '@/ui/tokens';
 
 export default function PickExercise() {
   const { c } = useTheme();
@@ -27,10 +28,28 @@ export default function PickExercise() {
     resolvePick({ ids, superset });
   };
 
+  // Back from "New": a single pick uses the new exercise right away; multi-select adds it to the selection.
+  useFocusEffect(
+    useCallback(() => {
+      const id = takeCreatedExercise();
+      if (!id) return;
+      if (multi) {
+        setSel((s) => (s.includes(id) ? s : [...s, id]));
+        toast('New exercise selected');
+      } else if (hasPendingPick()) setTimeout(() => done([id]), 0);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [multi]),
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top || space.md }}>
       <View style={{ paddingHorizontal: space.lg }}>
-        <ScreenHeader close title={p.title || (multi ? 'Add exercises' : 'Choose exercise')} large={false} right={<Button title="New" icon="add" size="sm" variant="ghost" onPress={() => router.push('/exercises/edit')} />} />
+        <ScreenHeader
+          close
+          title={p.title || (multi ? 'Add exercises' : 'Choose exercise')}
+          large={false}
+          right={<Button title="New" icon="add" size="sm" variant="ghost" style={{ height: touch.min }} onPress={() => router.push({ pathname: '/exercises/edit', params: { from: 'pick' } })} />}
+        />
       </View>
       <ExerciseBrowser
         selectable

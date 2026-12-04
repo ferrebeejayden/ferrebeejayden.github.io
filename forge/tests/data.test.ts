@@ -145,8 +145,10 @@ describe('workout import', () => {
     expect(parseWorkoutCsv('foo,bar\n1,2', { weightUnit: 'kg' })).toHaveProperty('error');
   });
   it('maps "Name (Equipment)" names onto the library and keeps unknown ones', () => {
-    expect(matchExercise('Bench Press (Barbell)')?.name).toBe('Barbell Bench Press');
-    expect(matchExercise('Bench Press (Dumbbell)')?.name).toBe('Dumbbell Bench Press');
+    expect(matchExercise('Bench Press (Barbell)')?.name).toBe('Bench Press (Barbell)');
+    expect(matchExercise('Barbell Bench Press')?.id).toBe('bench-press-barbell');
+    expect(matchExercise('Bench Press (Dumbbell)')?.name).toBe('Bench Press (Dumbbell)');
+    expect(matchExercise('Incline Bench Press (Dumbbell)')?.id).toBe('incline-press-dumbbell');
     expect(matchExercise('Zercher Wobble Thing')).toBeNull();
   });
   it('imports once, computes PRs, and never duplicates on re-import', () => {

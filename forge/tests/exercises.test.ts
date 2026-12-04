@@ -1,22 +1,11 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import {
-  EQUIPMENT,
-  EXERCISE_CATEGORIES,
-  LOAD_TYPES,
-  MOVEMENT_PATTERNS,
-  MUSCLES,
-  TRACKING_METRICS,
-  type EquipmentType,
-  type ExerciseCategory,
-  type ExerciseDef,
-} from '@/core/types';
+import { LEGACY_NAMES } from '@/data/exercises/legacyNames';
+import { EQUIPMENT, EXERCISE_CATEGORIES, LOAD_TYPES, MOVEMENT_PATTERNS, MUSCLES, TRACKING_METRICS, type EquipmentType, type ExerciseCategory, type ExerciseDef } from '@/core/types';
 import { REHAB_NOTE } from '@/data/exercises/builder';
-import {
-  EXERCISES,
-  EXERCISE_LIBRARY_PROBLEMS,
-  EXERCISE_LIBRARY_VERSION,
-  getExerciseDef,
-} from '@/data/exercises';
+import { EXERCISES, EXERCISE_LIBRARY_PROBLEMS, EXERCISE_LIBRARY_VERSION, getExerciseDef } from '@/data/exercises';
 
 const ID_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const normalize = (text: string) =>
@@ -36,8 +25,7 @@ function countBy<K extends string>(key: (e: ExerciseDef) => K): Map<K, number> {
   return counts;
 }
 
-const isNonEmptyStringArray = (value: unknown): boolean =>
-  Array.isArray(value) && value.every((s) => typeof s === 'string' && s.trim().length > 0);
+const isNonEmptyStringArray = (value: unknown): boolean => Array.isArray(value) && value.every((s) => typeof s === 'string' && s.trim().length > 0);
 
 describe('exercise library: shape', () => {
   it('builds without authoring problems', () => {
@@ -45,7 +33,7 @@ describe('exercise library: shape', () => {
   });
 
   it('has a library version', () => {
-    expect(EXERCISE_LIBRARY_VERSION).toBe(1);
+    expect(EXERCISE_LIBRARY_VERSION).toBe(2);
   });
 
   it('has between 800 and 1200 entries', () => {
@@ -162,26 +150,14 @@ describe('exercise library: coaching text', () => {
 
   it('avoids medical claims', () => {
     const CLAIM = /\b(cures?|heals?|healing|prevents? injur\w*|injury[- ]proof|guarantee[sd]?|fix(es)? (your )?(pain|posture))\b/i;
-    const bad = EXERCISES.filter((e) =>
-      [e.name, ...e.aliases, ...e.instructions, ...e.cues, ...e.mistakes].some((text) => CLAIM.test(text)),
-    ).map((e) => e.id);
+    const bad = EXERCISES.filter((e) => [e.name, ...e.aliases, ...e.instructions, ...e.cues, ...e.mistakes].some((text) => CLAIM.test(text))).map((e) => e.id);
     expect(bad).toEqual([]);
   });
 });
 
 describe('exercise library: prescriptions', () => {
   it('has a sensible rep range', () => {
-    expect(
-      offenders(
-        (e) =>
-          e.repRange.length !== 2 ||
-          !Number.isInteger(e.repRange[0]) ||
-          !Number.isInteger(e.repRange[1]) ||
-          e.repRange[0] < 1 ||
-          e.repRange[0] > e.repRange[1] ||
-          e.repRange[1] > 50,
-      ),
-    ).toEqual([]);
+    expect(offenders((e) => e.repRange.length !== 2 || !Number.isInteger(e.repRange[0]) || !Number.isInteger(e.repRange[1]) || e.repRange[0] < 1 || e.repRange[0] > e.repRange[1] || e.repRange[1] > 50)).toEqual([]);
   });
 
   it('has rest between 0 and 600 seconds', () => {
@@ -194,12 +170,8 @@ describe('exercise library: tracking', () => {
     const unloaded = new Set(['reps_only', 'duration', 'distance_duration']);
     expect(offenders((e) => unloaded.has(e.metric) && e.loadType !== 'none')).toEqual([]);
     expect(offenders((e) => !unloaded.has(e.metric) && e.loadType === 'none')).toEqual([]);
-    expect(
-      offenders((e) => (e.loadType === 'bodyweight_added' || e.loadType === 'assisted') && e.metric !== 'weight_reps'),
-    ).toEqual([]);
-    expect(
-      offenders((e) => e.loadType === 'per_dumbbell' && e.equipment !== 'dumbbell' && e.equipment !== 'kettlebell'),
-    ).toEqual([]);
+    expect(offenders((e) => (e.loadType === 'bodyweight_added' || e.loadType === 'assisted') && e.metric !== 'weight_reps')).toEqual([]);
+    expect(offenders((e) => e.loadType === 'per_dumbbell' && e.equipment !== 'dumbbell' && e.equipment !== 'kettlebell')).toEqual([]);
   });
 
   it('applies the load-type defaults for each kind of equipment', () => {
@@ -231,30 +203,14 @@ describe('exercise library: tracking', () => {
   });
 
   it('logs plain bodyweight and band work as reps without load', () => {
-    const bad = EXERCISES.filter(
-      (e) =>
-        (e.equipment === 'bodyweight' || e.equipment === 'band') &&
-        e.metric === 'weight_reps' &&
-        e.loadType !== 'bodyweight_added' &&
-        e.loadType !== 'assisted',
-    ).map((e) => e.id);
+    const bad = EXERCISES.filter((e) => (e.equipment === 'bodyweight' || e.equipment === 'band') && e.metric === 'weight_reps' && e.loadType !== 'bodyweight_added' && e.loadType !== 'assisted').map((e) => e.id);
     expect(bad).toEqual([]);
   });
 
   it('uses unloaded duration/distance metrics for cardio, stretching and mobility', () => {
-    expect(
-      offenders(
-        (e) =>
-          e.category === 'cardio' &&
-          !['distance_duration', 'duration', 'weight_distance', 'reps_only'].includes(e.metric),
-      ),
-    ).toEqual([]);
+    expect(offenders((e) => e.category === 'cardio' && !['distance_duration', 'duration', 'weight_distance', 'reps_only'].includes(e.metric))).toEqual([]);
     expect(offenders((e) => e.category === 'stretching' && e.metric !== 'duration')).toEqual([]);
-    expect(
-      offenders(
-        (e) => e.category === 'mobility' && !['duration', 'reps_only', 'distance_duration', 'weight_duration'].includes(e.metric),
-      ),
-    ).toEqual([]);
+    expect(offenders((e) => e.category === 'mobility' && !['duration', 'reps_only', 'distance_duration', 'weight_duration'].includes(e.metric))).toEqual([]);
     expect(offenders((e) => e.equipment === 'sled' && e.metric !== 'weight_distance')).toEqual([]);
   });
 
@@ -289,23 +245,32 @@ describe('exercise library: alternatives', () => {
     }).map((e) => e.id);
     expect(bad).toEqual([]);
   });
+
+  it('offers common swaps before technique variants', () => {
+    const alts = (id: string) => getExerciseDef(id)!.alternatives;
+    expect(alts('bench-press-dumbbell').slice(0, 2)).toEqual(['bench-press-barbell', 'bench-press-selectorized']);
+    expect(alts('bench-press-barbell')[0]).toBe('bench-press-dumbbell');
+    expect(alts('bench-press-barbell-paused')[0]).toBe('bench-press-barbell');
+    expect(alts('hip-thrust-selectorized')[0]).toBe('hip-thrust-barbell');
+  });
 });
 
 describe('exercise library: required content', () => {
-  it('includes every incline press variant with the exact id and name', () => {
-    const required: [string, string, EquipmentType][] = [
-      ['incline-press-dumbbell', 'Incline Dumbbell Press', 'dumbbell'],
-      ['incline-press-barbell', 'Incline Barbell Press', 'barbell'],
-      ['incline-press-smith', 'Incline Smith Machine Press', 'smith_machine'],
-      ['incline-press-plate-loaded', 'Incline Plate-Loaded Press', 'machine_plate'],
-      ['incline-press-mts', 'Incline MTS Press', 'mts'],
-      ['incline-press-selectorized', 'Incline Selectorized Machine Press', 'machine_selectorized'],
-      ['incline-press-hammer-strength', 'Hammer Strength Incline Press', 'hammer_strength'],
+  it('includes every incline press variant with the exact id and name (and its v1 name as an alias)', () => {
+    const required: [string, string, string, EquipmentType][] = [
+      ['incline-press-dumbbell', 'Incline Bench Press (Dumbbell)', 'Incline Dumbbell Press', 'dumbbell'],
+      ['incline-press-barbell', 'Incline Bench Press (Barbell)', 'Incline Barbell Press', 'barbell'],
+      ['incline-press-smith', 'Incline Bench Press (Smith Machine)', 'Incline Smith Machine Press', 'smith_machine'],
+      ['incline-press-plate-loaded', 'Incline Chest Press (Plate-Loaded)', 'Incline Plate-Loaded Press', 'machine_plate'],
+      ['incline-press-mts', 'Incline Chest Press (MTS)', 'Incline MTS Press', 'mts'],
+      ['incline-press-selectorized', 'Incline Chest Press (Machine)', 'Incline Selectorized Machine Press', 'machine_selectorized'],
+      ['incline-press-hammer-strength', 'Incline Chest Press (Hammer Strength)', 'Hammer Strength Incline Press', 'hammer_strength'],
     ];
-    for (const [id, name, equipment] of required) {
+    for (const [id, name, v1Name, equipment] of required) {
       const def = getExerciseDef(id);
       expect(def, id).toBeDefined();
       expect(def?.name).toBe(name);
+      expect(def?.aliases).toContain(v1Name);
       expect(def?.equipment).toBe(equipment);
       expect(def?.family).toBe('incline-press');
       expect(def?.pattern).toBe('incline_push');
@@ -367,5 +332,59 @@ describe('getExerciseDef', () => {
   it('returns undefined for unknown ids', () => {
     expect(getExerciseDef('not-a-real-exercise')).toBeUndefined();
     expect(getExerciseDef('')).toBeUndefined();
+  });
+});
+
+describe('exercise library: upgrades keep old references working', () => {
+  const v1Ids: string[] = JSON.parse(readFileSync(path.join(__dirname, 'fixtures/exercise-ids-v1.json'), 'utf8'));
+
+  it('still contains every id shipped in library version 1', () => {
+    expect(v1Ids.length).toBe(962);
+    expect(v1Ids.filter((id) => !getExerciseDef(id))).toEqual([]);
+  });
+
+  it('keeps every renamed v1 name as an alias of the same id', () => {
+    // An alias, or the new name itself once punctuation is ignored ("Hip Adduction Machine" → "Hip Adduction (Machine)").
+    const bad = Object.entries(LEGACY_NAMES).filter(([id, old]) => {
+      const def = getExerciseDef(id);
+      return !def || ![def.name, ...def.aliases].map(normalize).includes(normalize(old));
+    });
+    expect(bad).toEqual([]);
+    expect(Object.keys(LEGACY_NAMES).length).toBeGreaterThan(500);
+  });
+
+  it('names loaded variants "Movement (Equipment)"', () => {
+    const malformed = EXERCISES.filter((e) => /[()]/.test(e.name) && !/^[^()]+ \([^()]+\)$/.test(e.name)).map((e) => e.name);
+    expect(malformed).toEqual([]);
+    // The old "Equipment Movement" order is gone for the common implements.
+    const oldStyle = EXERCISES.filter((e) => /^(Barbell|Dumbbell|Cable|Smith Machine|Selectorized Machine|Plate-Loaded|EZ-Bar) /.test(e.name) && e.name !== 'Dumbbell Swing').map((e) => e.name);
+    expect(oldStyle).toEqual([]);
+    expect(getExerciseDef('bench-press-barbell')?.name).toBe('Bench Press (Barbell)');
+    expect(getExerciseDef('chest-fly-pec-deck')?.name).toBe('Pec Deck (Machine)');
+  });
+
+  it('gives "Movement (Equipment)" names an equipment-first alias for speech and imports', () => {
+    expect(getExerciseDef('bench-press-dumbbell')?.aliases).toContain('Dumbbell Bench Press');
+    expect(getExerciseDef('lateral-raise-dumbbell')?.aliases.map((a) => a.toLowerCase())).toContain('dumbbell lateral raise');
+    expect(getExerciseDef('hip-thrust-selectorized')?.aliases.map((a) => a.toLowerCase())).toContain('machine hip thrust');
+  });
+
+  it('resolves hidden duplicates to a visible canonical entry that tracks the same way', () => {
+    for (const e of EXERCISES.filter((x) => x.canonicalId)) {
+      const canonical = getExerciseDef(e.canonicalId!);
+      expect(canonical, e.id).toBeDefined();
+      expect(canonical?.canonicalId).toBeUndefined();
+      expect([canonical?.metric, canonical?.loadType]).toEqual([e.metric, e.loadType]);
+    }
+    const hidden = new Set(EXERCISES.filter((x) => x.canonicalId).map((x) => x.id));
+    expect(EXERCISES.filter((e) => e.alternatives.some((a) => hidden.has(a))).map((e) => e.id)).toEqual([]);
+  });
+
+  it('passes the library audit script', () => {
+    const run = spawnSync(process.execPath, [path.join(__dirname, '../scripts/audit-exercises.cjs'), '--json'], { encoding: 'utf8' });
+    const summary = JSON.parse(run.stdout);
+    expect(summary.hard).toEqual({});
+    expect(summary.info.mustHave).toMatch(/^(\d+)\/\1$/);
+    expect(run.status).toBe(0);
   });
 });

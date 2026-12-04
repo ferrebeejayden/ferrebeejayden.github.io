@@ -30,12 +30,12 @@ export const STRONGMAN: FamilySpec[] = [
     mistakes: ['Shrugging the shoulders up', ...CARRY_MISTAKES],
     related: ['suitcase-carry', 'front-rack-carry', 'trap-bar-deadlift'],
     variants: [
-      v('dumbbell', "Dumbbell Farmer's Carry", 'dumbbell', 'Set a pair of dumbbells beside your feet, hinge down and grip each one in the middle of the handle.'),
-      v('kettlebell', "Kettlebell Farmer's Carry", 'kettlebell', 'Set a pair of kettlebells beside your feet, hinge down and grip each handle firmly.'),
-      v('trap-bar', "Trap Bar Farmer's Carry", 'trap_bar', 'Load a trap bar on the floor, step inside it and grip the handles in the middle.', {
+      v('dumbbell', "Farmer's Carry (Dumbbell)", 'dumbbell', 'Set a pair of dumbbells beside your feet, hinge down and grip each one in the middle of the handle.'),
+      v('kettlebell', "Farmer's Carry (Kettlebell)", 'kettlebell', 'Set a pair of kettlebells beside your feet, hinge down and grip each handle firmly.'),
+      v('trap-bar', "Farmer's Carry (Trap Bar)", 'trap_bar', 'Load a trap bar on the floor, step inside it and grip the handles in the middle.', {
         aliases: ['Trap bar carry', 'Hex bar carry'],
       }),
-      v('handles', "Farmer's Carry with Handles", 'other', 'Load the farmer handles evenly, stand between them and grip each one at its balance point.', {
+      v('handles', "Farmer's Carry (Handles)", 'other', 'Load the farmer handles evenly, stand between them and grip each one at its balance point.', {
         level: 'intermediate',
         loadType: 'per_side',
         aliases: ['Farmer handles', 'Strongman farmers walk'],
@@ -64,8 +64,8 @@ export const STRONGMAN: FamilySpec[] = [
     mistakes: ['Leaning away from the load', ...CARRY_MISTAKES],
     related: ['farmers-carry', 'side-bend', 'side-plank'],
     variants: [
-      v('dumbbell', 'Dumbbell Suitcase Carry', 'dumbbell', 'Set a dumbbell beside one foot, hinge down and grip it in the middle of the handle.'),
-      v('kettlebell', 'Kettlebell Suitcase Carry', 'kettlebell', 'Set a kettlebell beside one foot, hinge down and grip the handle firmly.'),
+      v('dumbbell', 'Suitcase Carry (Dumbbell)', 'dumbbell', 'Set a dumbbell beside one foot, hinge down and grip it in the middle of the handle.'),
+      v('kettlebell', 'Suitcase Carry (Kettlebell)', 'kettlebell', 'Set a kettlebell beside one foot, hinge down and grip the handle firmly.'),
     ],
   }),
 
@@ -88,11 +88,11 @@ export const STRONGMAN: FamilySpec[] = [
     mistakes: ['Leaning back to balance the load', 'Letting the elbows drop', 'Holding the breath for the whole carry'],
     related: ['farmers-carry', 'zercher-carry', 'goblet-squat'],
     variants: [
-      v('kettlebell', 'Kettlebell Front Rack Carry', 'kettlebell', 'Clean a pair of kettlebells into the front rack so they rest on the outside of your forearms.', {
+      v('kettlebell', 'Front Rack Carry (Kettlebell)', 'kettlebell', 'Clean a pair of kettlebells into the front rack so they rest on the outside of your forearms.', {
         aliases: ['Double kettlebell rack carry'],
       }),
-      v('dumbbell', 'Dumbbell Front Rack Carry', 'dumbbell', 'Lift a pair of dumbbells to your shoulders with one end of each resting lightly on them.'),
-      v('barbell', 'Barbell Front Rack Carry', 'barbell', 'Unrack a barbell in the front rack position with the bar on your front delts and elbows high.', {
+      v('dumbbell', 'Front Rack Carry (Dumbbell)', 'dumbbell', 'Lift a pair of dumbbells to your shoulders with one end of each resting lightly on them.'),
+      v('barbell', 'Front Rack Carry (Barbell)', 'barbell', 'Unrack a barbell in the front rack position with the bar on your front delts and elbows high.', {
         level: 'advanced',
         aliases: ['Front rack barbell walk'],
       }),
@@ -118,15 +118,15 @@ export const STRONGMAN: FamilySpec[] = [
     mistakes: ['Arching the lower back', 'Letting the arm drift forward', 'Using a load you cannot lock out'],
     related: ['farmers-carry', 'shoulder-press', 'turkish-get-up'],
     variants: [
-      v('kettlebell', 'Single-Arm Kettlebell Overhead Carry', 'kettlebell', 'Clean and press a kettlebell overhead with one arm so it rests on the back of your forearm.', {
+      v('kettlebell', 'Single-Arm Overhead Carry (Kettlebell)', 'kettlebell', 'Clean and press a kettlebell overhead with one arm so it rests on the back of your forearm.', {
         unilateral: true,
         aliases: ['Kettlebell waiter walk'],
       }),
-      v('dumbbell', 'Single-Arm Dumbbell Overhead Carry', 'dumbbell', 'Press a dumbbell overhead with one arm and lock it out.', {
+      v('dumbbell', 'Single-Arm Overhead Carry (Dumbbell)', 'dumbbell', 'Press a dumbbell overhead with one arm and lock it out.', {
         unilateral: true,
         aliases: ['Dumbbell waiter walk'],
       }),
-      v('barbell', 'Barbell Overhead Carry', 'barbell', 'Press or jerk a barbell overhead and lock it out with a shoulder-width or wider grip.', {
+      v('barbell', 'Overhead Carry (Barbell)', 'barbell', 'Press or jerk a barbell overhead and lock it out with a shoulder-width or wider grip.', {
         level: 'advanced',
         aliases: ['Overhead barbell walk'],
       }),
@@ -168,11 +168,7 @@ export const STRONGMAN: FamilySpec[] = [
     level: 'advanced',
     metric: 'weight_distance',
     ...CARRY,
-    steps: [
-      'Brace hard and stand up to lift the yoke off the floor.',
-      'Walk forward with short, quick steps, keeping the yoke level.',
-      'Stop under control and squat down to set the yoke on the floor.',
-    ],
+    steps: ['Brace hard and stand up to lift the yoke off the floor.', 'Walk forward with short, quick steps, keeping the yoke level.', 'Stop under control and squat down to set the yoke on the floor.'],
     cues: ['Brace before you lift', 'Keep your eyes forward', 'Quick, short steps'],
     mistakes: ['Letting the yoke swing side to side', 'Overstriding'],
     related: ['back-squat', 'farmers-carry', 'zercher-carry'],
@@ -192,11 +188,7 @@ export const STRONGMAN: FamilySpec[] = [
     category: 'strongman',
     metric: 'weight_distance',
     ...CARRY,
-    steps: [
-      'Stand tall with the sandbag secured in the position described.',
-      'Walk forward with short steps, keeping your torso upright and braced.',
-      'Stop and lower the sandbag to the floor under control.',
-    ],
+    steps: ['Stand tall with the sandbag secured in the position described.', 'Walk forward with short steps, keeping your torso upright and braced.', 'Stop and lower the sandbag to the floor under control.'],
     cues: ['Brace your midsection', 'Keep the bag tight to you', 'Short steps'],
     mistakes: ['Letting the bag slip down', 'Leaning back excessively'],
     related: ['zercher-carry', 'sandbag-lift', 'farmers-carry'],
@@ -267,11 +259,7 @@ export const STRONGMAN: FamilySpec[] = [
       v('lap', 'Atlas Stone Lap', 'other', 'Place the stone between your feet with your stance a little wider than hip-width.', {
         level: 'intermediate',
         aliases: ['Stone to lap'],
-        steps: [
-          'Hinge over the stone and wrap your arms around it, hands low on the far side.',
-          'Roll the stone up onto your lap by extending your hips partway.',
-          'Lower it back to the floor under control.',
-        ],
+        steps: ['Hinge over the stone and wrap your arms around it, hands low on the far side.', 'Roll the stone up onto your lap by extending your hips partway.', 'Lower it back to the floor under control.'],
       }),
     ],
   }),
@@ -286,11 +274,7 @@ export const STRONGMAN: FamilySpec[] = [
     level: 'advanced',
     metric: 'weight_distance',
     ...CARRY,
-    steps: [
-      'Hinge down, grip the keg and lift it to your chest or shoulder.',
-      'Walk forward with short steps, keeping it tight to your body.',
-      'Stop and lower it to the floor under control.',
-    ],
+    steps: ['Hinge down, grip the keg and lift it to your chest or shoulder.', 'Walk forward with short steps, keeping it tight to your body.', 'Stop and lower it to the floor under control.'],
     cues: ['Keep the keg high and tight', 'Brace hard', 'Short steps'],
     mistakes: ['Letting the keg slip down the torso', 'Twisting while walking'],
     related: ['sandbag-carry', 'zercher-carry'],
@@ -360,11 +344,7 @@ export const STRONGMAN: FamilySpec[] = [
     level: 'advanced',
     unilateral: true,
     ...EVENT,
-    steps: [
-      'Bring the dumbbell to your shoulder, resting one end on it.',
-      'Dip and drive the dumbbell overhead with your legs and arm together.',
-      'Lock it out, then lower it to the shoulder under control.',
-    ],
+    steps: ['Bring the dumbbell to your shoulder, resting one end on it.', 'Dip and drive the dumbbell overhead with your legs and arm together.', 'Lock it out, then lower it to the shoulder under control.'],
     cues: ['Lean slightly away from the bell', 'Drive with the legs', 'Lock it out fully'],
     mistakes: ['Pressing with a soft lockout', 'Letting the bell drift forward'],
     related: ['shoulder-press', 'log-press', 'push-press'],
@@ -383,11 +363,7 @@ export const STRONGMAN: FamilySpec[] = [
     mechanic: 'compound',
     category: 'strongman',
     ...EVENT,
-    steps: [
-      'Stand facing the handles with them at shoulder height and your elbows under your hands.',
-      'Press the handles up until your arms are straight overhead.',
-      'Lower them back to shoulder height under control.',
-    ],
+    steps: ['Stand facing the handles with them at shoulder height and your elbows under your hands.', 'Press the handles up until your arms are straight overhead.', 'Lower them back to shoulder height under control.'],
     cues: ['Brace your midsection', 'Press straight up', 'Keep your elbows under the handles'],
     mistakes: ['Leaning back to finish the rep', 'Cutting the range short'],
     related: ['landmine-press', 'shoulder-press', 'log-press'],
@@ -491,11 +467,7 @@ export const STRONGMAN: FamilySpec[] = [
     metric: 'weight_distance',
     ...CARRY,
     aliases: ['Sled drag'],
-    steps: [
-      'Take up the slack in the strap or rope until you feel the sled.',
-      'Move the sled with steady, powerful steps in the direction described.',
-      'Continue for the planned distance, then stop under control.',
-    ],
+    steps: ['Take up the slack in the strap or rope until you feel the sled.', 'Move the sled with steady, powerful steps in the direction described.', 'Continue for the planned distance, then stop under control.'],
     cues: ['Keep tension on the strap', 'Stay braced', 'Steady steps'],
     mistakes: ['Jerking the strap', 'Leaning too far back or forward'],
     related: ['sled-push', 'farmers-carry', 'seated-cable-row'],
@@ -512,11 +484,7 @@ export const STRONGMAN: FamilySpec[] = [
         primary: ['lats', 'upper_back', 'biceps'],
         secondary: ['forearms', 'abs', 'glutes'],
         aliases: ['Rope sled pull', 'Sled rope pull'],
-        steps: [
-          'Brace in a half squat with the rope in both hands.',
-          'Pull the rope toward you one hand over the other, bringing the sled in.',
-          'Keep pulling until the sled reaches you.',
-        ],
+        steps: ['Brace in a half squat with the rope in both hands.', 'Pull the rope toward you one hand over the other, bringing the sled in.', 'Keep pulling until the sled reaches you.'],
       }),
     ],
   }),

@@ -256,7 +256,7 @@ const tokens = (s: string) =>
     .filter((t) => t && !['the', 'with', 'and', 'on'].includes(t))
     .map((t) => (t.length > 3 && t.endsWith('s') ? t.slice(0, -1) : t));
 
-/** Strong/Hevy name exercises "Bench Press (Barbell)"; Forge says "Barbell Bench Press". */
+/** Strong/Hevy name exercises "Bench Press (Barbell)" (Forge uses the same order since library v2; v1 names are aliases). */
 export function matchExercise(name: string): { id: string; name: string } | null {
   const want = new Set(tokens(name));
   if (!want.size) return null;
