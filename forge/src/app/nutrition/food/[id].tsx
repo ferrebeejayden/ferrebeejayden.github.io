@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 
 import { formatDay, today } from '@/core/dates';
 import { checkableAllergies, checkableDiets } from '@/core/nutrition/diet';
@@ -179,7 +179,8 @@ export default function FoodDetailScreen() {
           />
           <IconButton name="add" label="Increase amount" bg={c.surface2} onPress={() => setQuantity(Number((q + stepFor(unit)).toFixed(2)))} />
         </Row>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }} keyboardShouldPersistTaps="handled">
+        {/* Wraps instead of scrolling sideways, so a long serving name ("1 breast, bone and skin removed") is never cut off. */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
           {options.map((o) => (
             <Chip
               key={o.unit}
@@ -189,7 +190,7 @@ export default function FoodDetailScreen() {
               accessibilityLabel={`Unit ${o.label}`}
             />
           ))}
-        </ScrollView>
+        </View>
         <Text variant="caption" tone="muted" tabular>
           {valid
             ? `${quantityLabel(q, unitOpt.unit)} = ${formatGrams(grams)}${unitOpt.approx ? ' (assumes 1 g per ml — weigh it for accuracy)' : unitOpt.derived ? ' (worked out from the food’s other volume serving)' : ''}`

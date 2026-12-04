@@ -34,6 +34,11 @@ export function trimNumber(v: number, maxDecimals = 2): string {
   return s.includes('.') ? s.replace(/\.?0+$/, '') : s;
 }
 
+/** "1 weigh-in", "3 weigh-ins", "1,204 entries" (pass `many` when adding "s" is wrong). */
+export function countOf(n: number, one: string, many = `${one}s`): string {
+  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
+}
+
 /** Displays a stored kg value in the user's unit with sensible precision. */
 export function displayWeight(kg: number | null | undefined, u: WeightUnit, decimals = 2): string {
   if (kg == null) return '—';

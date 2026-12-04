@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { dayKey, formatClock, today, type DayKey } from '@/core/dates';
+import { dayKey, formatClock, relativeDay, today, type DayKey } from '@/core/dates';
 import { atMinutes, minutesOfDay } from '@/core/health/sleep';
 import { isDeviceSource } from '@/core/health/source';
 import { displayWeight, parseDecimal, parseWeightInput, trimNumber } from '@/core/units';
-import { BODY_FAT_METHOD_LABELS, BODY_FAT_METHODS, deleteMeasurement, logMeasurement, updateMeasurement, validateMeasurement, type Measurement } from '@/db/repos/body';
+import { BODY_FAT_METHOD_LABELS, BODY_FAT_METHODS, deleteMeasurement, latestMeasurement, logMeasurement, updateMeasurement, validateMeasurement, type Measurement } from '@/db/repos/body';
 import { DayStepper, Note, SourceBadge } from '@/features/health/ui';
 import { usePrefs } from '@/hooks/usePrefs';
 import { haptic } from '@/services/haptics';
@@ -34,6 +34,10 @@ function WeightForm({ onClose, entry, initialKind, initialDate }: { onClose: () 
   const [notes, setNotes] = useState(entry?.notes ?? '');
   const [error, setError] = useState<string | null>(null);
   const unit = kind === 'weight' ? u : '%';
+  // The last reading is the placeholder (not a made-up number), with its date as a hint.
+  const [latest] = useState(() => (entry ? null : { weight: latestMeasurement('weight'), body_fat: latestMeasurement('body_fat') }));
+  const last = latest?.[kind] ?? null;
+  const lastText = last ? (kind === 'weight' ? displayWeight(last.value, u, 1) : trimNumber(last.value, 1)) : null;
 
   const parse = () => (kind === 'weight' ? parseWeightInput(text, u) : parseDecimal(text));
   const save = () => {
@@ -115,7 +119,8 @@ function WeightForm({ onClose, entry, initialKind, initialDate }: { onClose: () 
             keyboardType="decimal-pad"
             suffix={unit}
             autoFocus={!entry}
-            placeholder={kind === 'weight' ? (u === 'kg' ? '72.4' : '160.2') : '18.5'}
+            placeholder={lastText ?? '0.0'}
+            hint={last && lastText ? `Last: ${lastText} ${unit} · ${relativeDay(last.date)}` : undefined}
             error={error}
             style={{ fontSize: 22, fontVariant: ['tabular-nums'] }}
             returnKeyType="done"

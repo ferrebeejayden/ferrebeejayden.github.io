@@ -278,7 +278,7 @@ export function Chip({
         haptic('selection');
         onPress?.();
       }}
-      style={{ minHeight: touch.min, marginVertical: -4, justifyContent: 'center', borderRadius: radius.pill }}
+      style={{ minHeight: touch.min, marginVertical: -4, justifyContent: 'center', borderRadius: radius.pill, maxWidth: '100%' }}
     >
       {({ pressed }) => (
         <View
@@ -288,6 +288,9 @@ export function Chip({
               alignItems: 'center',
               gap: 6,
               minHeight: 36,
+              // Short labels ("1", "g") still get a 44 pt wide target.
+              minWidth: touch.min,
+              justifyContent: 'center',
               paddingHorizontal: 14,
               borderRadius: radius.pill,
               backgroundColor: selected ? c.accent : c.surface2,
@@ -299,7 +302,7 @@ export function Chip({
           ]}
         >
           {icon && <Icon name={icon} size={15} color={selected ? c.onAccent : c.textMuted} />}
-          <Text variant="smallStrong" color={selected ? c.onAccent : c.text}>
+          <Text variant="smallStrong" color={selected ? c.onAccent : c.text} style={{ flexShrink: 1 }}>
             {label}
           </Text>
         </View>

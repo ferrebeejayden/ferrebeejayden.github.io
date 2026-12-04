@@ -21,7 +21,7 @@ import { confirm, NumberField, Segmented, Sheet, Stepper, SwitchRow, TextField, 
 import { ListRow } from '@/ui/layout';
 import { Badge, Button, Card, Chip, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { radius, space } from '@/ui/tokens';
+import { radius, space, touch } from '@/ui/tokens';
 
 import { fieldsFor, showWeight } from './format';
 import { COL, SetRow, setTypeColor, type PrevLike } from './SetRow';
@@ -160,7 +160,12 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
   return (
     <Card padded={space.md} style={supersetLetter ? { borderLeftWidth: 3, borderLeftColor: c.accent } : undefined}>
       <Row justify="space-between" align="flex-start">
-        <Pressable style={{ flex: 1, gap: 2 }} onPress={() => router.push({ pathname: '/exercises/[id]', params: { id: ex.exerciseId } })} accessibilityRole="button" accessibilityLabel={`${ex.name} details`}>
+        <Pressable
+          style={{ flex: 1, gap: 2, minHeight: touch.min, justifyContent: 'center' }}
+          onPress={() => router.push({ pathname: '/exercises/[id]', params: { id: ex.exerciseId } })}
+          accessibilityRole="button"
+          accessibilityLabel={`${ex.name} details`}
+        >
           <Row gap={space.xs}>
             {supersetLetter && <Badge label={`Superset ${supersetLetter}`} />}
             {allDone && <Icon name="checkmark-circle" size={16} color={c.accent} />}
@@ -180,27 +185,31 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
             onPress={() => setMachineOpen(true)}
             accessibilityRole="button"
             accessibilityLabel={ex.equipmentName ? `Machine ${ex.equipmentName}. Change machine` : 'Choose machine'}
-            style={({ pressed }) => [chipStyle(c), { opacity: pressed ? 0.8 : 1 }]}
+            style={({ pressed }) => [chipHit, { opacity: pressed ? 0.8 : 1 }]}
           >
-            <Icon name="hardware-chip-outline" size={14} color={ex.equipmentName ? c.accent : c.textMuted} />
-            <Text variant="small" style={{ color: ex.equipmentName ? c.text : c.textMuted, flexShrink: 1 }} numberOfLines={1}>
-              {ex.equipmentName ?? 'Choose machine'}
-            </Text>
-            <Icon name="chevron-down" size={12} color={c.textMuted} />
+            <View style={chipStyle(c)}>
+              <Icon name="hardware-chip-outline" size={14} color={ex.equipmentName ? c.accent : c.textMuted} />
+              <Text variant="small" style={{ color: ex.equipmentName ? c.text : c.textMuted, flexShrink: 1 }} numberOfLines={1}>
+                {ex.equipmentName ?? 'Choose machine'}
+              </Text>
+              <Icon name="chevron-down" size={12} color={c.textMuted} />
+            </View>
           </Pressable>
         )}
         <Pressable
           onPress={() => setSettingsOpen(true)}
           accessibilityRole="button"
           accessibilityLabel={settingsText ? `Setup: ${settingsText}. Edit` : 'Add machine setup, like seat or pad positions'}
-          style={({ pressed }) => [chipStyle(c), { opacity: pressed ? 0.8 : 1, flexShrink: 1 }]}
+          style={({ pressed }) => [chipHit, { opacity: pressed ? 0.8 : 1, flexShrink: 1 }]}
         >
-          <Icon name="options-outline" size={14} color={settingsText ? c.accent : c.textMuted} />
-          <Text variant="small" style={{ color: settingsText ? c.text : c.textMuted, flexShrink: 1 }} numberOfLines={2}>
-            {settingsText || 'Setup'}
-          </Text>
+          <View style={chipStyle(c)}>
+            <Icon name="options-outline" size={14} color={settingsText ? c.accent : c.textMuted} />
+            <Text variant="small" style={{ color: settingsText ? c.text : c.textMuted, flexShrink: 1 }} numberOfLines={2}>
+              {settingsText || 'Setup'}
+            </Text>
+          </View>
         </Pressable>
-        <View style={[chipStyle(c), { backgroundColor: 'transparent', borderColor: 'transparent', paddingHorizontal: 2 }]}>
+        <View style={[chipHit, chipStyle(c), { backgroundColor: 'transparent', borderColor: 'transparent', paddingHorizontal: 2 }]}>
           <Text variant="caption" tone="muted">
             {LOAD_TYPE_LABELS[ex.loadType]}
           </Text>
@@ -248,7 +257,7 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
           </Text>
         ))}
         {showRir && (
-          <Text variant="overline" tone="faint" style={{ flex: COL.rir, textAlign: 'center' }}>
+          <Text variant="overline" tone="faint" style={{ width: COL.rir, textAlign: 'center' }}>
             RIR
           </Text>
         )}
@@ -364,6 +373,9 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
     </Card>
   );
 });
+
+/** Chips look 36 pt tall but take a full 44 pt touch target (hitSlop does nothing on web). */
+const chipHit = { minHeight: touch.min, justifyContent: 'center' as const, maxWidth: '100%' as const };
 
 const chipStyle = (c: ReturnType<typeof useTheme>['c']) => ({
   flexDirection: 'row' as const,

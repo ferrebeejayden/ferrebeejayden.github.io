@@ -224,7 +224,7 @@ export function EntryRow({ entry, onPress, onLongPress }: { entry: FoodEntry; on
         <Text variant="body" numberOfLines={1}>
           {entry.name}
         </Text>
-        <Text variant="caption" tone="muted" numberOfLines={1} tabular>
+        <Text variant="caption" tone="muted" numberOfLines={2} tabular>
           {amount}
           {entry.brand ? ` · ${entry.brand}` : ''} · {macroLine(entry.nutrients)}
         </Text>
@@ -346,7 +346,7 @@ export function FoodRow({
           </Text>
           <Row gap={6}>
             {food.favorite && <Icon name="star" size={12} color={c.warning} />}
-            <Text variant="caption" tone="muted" numberOfLines={1} tabular style={{ flexShrink: 1 }}>
+            <Text variant="caption" tone="muted" numberOfLines={2} tabular style={{ flexShrink: 1 }}>
               {food.brand ? `${food.brand} · ` : ''}
               {quantityLabel(p.quantity, p.unit)} · {formatKcal(p.n.kcal)} kcal · {macroLine(p.n)}
             </Text>

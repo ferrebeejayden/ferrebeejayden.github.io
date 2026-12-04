@@ -157,7 +157,8 @@ export function ExerciseBrowser({ selectable, multi, selected = [], onToggle, on
             onChangeText={setQuery}
             placeholder={`Search ${index.length} exercises`}
             placeholderTextColor={c.textFaint}
-            style={{ flex: 1, color: c.text, fontSize: 16 }}
+            // Fill the 44 pt bar so a tap anywhere on it focuses the field.
+            style={{ flex: 1, alignSelf: 'stretch', minWidth: 0, color: c.text, fontSize: 16 }}
             autoCorrect={false}
             returnKeyType="search"
             accessibilityLabel="Search exercises"

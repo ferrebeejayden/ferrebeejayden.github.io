@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { parseWorkoutCsv, type ImportResult } from '@/core/data/importers';
 import { dayKey, formatDay, today } from '@/core/dates';
-import type { WeightUnit } from '@/core/units';
+import { countOf, type WeightUnit } from '@/core/units';
 import { wipeLocalCopies } from '@/db/open';
 import { backupSummary, bodyCsv, deleteAllData, exportBackup, nutritionCsv, parseBackup, planImport, restoreBackup, runImport, workoutsCsv, type Backup, type ImportPlan } from '@/db/repos/backup';
 import { deleteAllPhotoFiles } from '@/features/body/photoStore';
@@ -142,7 +142,7 @@ export default function DataSettings() {
               {pending.name} · made {formatDay(dayKey(summary.exportedAt), 'long')}
             </Text>
             <Text variant="body">
-              {summary.workouts} workouts · {summary.foodEntries} food entries · {summary.weighIns} weigh-ins ({summary.rows.toLocaleString()} items in total)
+              {countOf(summary.workouts, 'workout')} · {countOf(summary.foodEntries, 'food entry', 'food entries')} · {countOf(summary.weighIns, 'weigh-in')} ({countOf(summary.rows, 'item')} in total)
             </Text>
             <Text variant="caption" tone="faint">
               Items you changed on this device after the backup was made are kept.

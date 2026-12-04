@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native';
 import { CATEGORY_LABELS, type CoachPriority, type Recommendation } from '@/core/coach/types';
 import { Badge, Card, Icon, Row, Stack, Text, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { space } from '@/ui/tokens';
+import { inlineTarget, space, type as typography } from '@/ui/tokens';
 
 const PRIORITY: Record<CoachPriority, { label: string; tone: 'danger' | 'warning' | 'accent' | 'muted' }> = {
   high: { label: 'Look at this', tone: 'danger' },
@@ -69,7 +69,7 @@ export function RecommendationCard({ r, defaultOpen = false }: { r: Recommendati
             ))}
           </Stack>
         )}
-        <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" aria-expanded={open} hitSlop={8}>
+        <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" aria-expanded={open} style={inlineTarget(typography.smallStrong.lineHeight)}>
           <Row gap={4}>
             <Text variant="smallStrong" tone="accent">
               {open ? 'Hide reasoning' : `Why? ${r.inputs.length ? `Reasoning & ${r.inputs.length} input${r.inputs.length > 1 ? 's' : ''}` : 'Reasoning'}`}
@@ -106,7 +106,7 @@ export function RecommendationCard({ r, defaultOpen = false }: { r: Recommendati
           </Stack>
         )}
         {r.exerciseId && (
-          <Pressable onPress={() => router.push({ pathname: '/exercises/[id]', params: { id: r.exerciseId! } })} accessibilityRole="link" hitSlop={8}>
+          <Pressable onPress={() => router.push({ pathname: '/exercises/[id]', params: { id: r.exerciseId! } })} accessibilityRole="link" style={inlineTarget(typography.caption.lineHeight)}>
             <Text variant="caption" tone="accent">
               Open exercise history
             </Text>

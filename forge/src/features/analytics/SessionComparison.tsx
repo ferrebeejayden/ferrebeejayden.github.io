@@ -11,7 +11,7 @@ import { usePrefs } from '@/hooks/usePrefs';
 import { Section } from '@/ui/layout';
 import { Badge, Card, Divider, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { space } from '@/ui/tokens';
+import { inlineTarget, space, type as typography } from '@/ui/tokens';
 
 import { deltaText, e1rmText, topSetText } from './compareText';
 
@@ -50,7 +50,12 @@ function Deltas({ deltas, u }: { deltas: MetricDelta[]; u: WeightUnit }) {
 function RefLine({ label, r, u }: { label: string; r: ComparisonRef; u: WeightUnit }) {
   const where = [r.equipmentName, r.gymName].filter(Boolean).join(' · ');
   return (
-    <Pressable onPress={() => router.push({ pathname: '/history/[id]', params: { id: r.sessionId } })} accessibilityRole="link" accessibilityLabel={`${label} ${formatDay(r.date)}, open that workout`}>
+    <Pressable
+      onPress={() => router.push({ pathname: '/history/[id]', params: { id: r.sessionId } })}
+      accessibilityRole="link"
+      accessibilityLabel={`${label} ${formatDay(r.date)}, open that workout`}
+      style={inlineTarget(typography.caption.lineHeight)}
+    >
       <Text variant="caption" tone="muted">
         {label} {formatDay(r.date)}
         {where ? ` · ${where}` : ''}: {topSetText(r.stats, u)}
@@ -120,7 +125,7 @@ export function SessionComparison({ sessionId }: { sessionId: string }) {
               </Row>
               {t.previous ? (
                 <>
-                  <Pressable onPress={() => router.push({ pathname: '/history/[id]', params: { id: t.previous!.sessionId } })} accessibilityRole="link">
+                  <Pressable onPress={() => router.push({ pathname: '/history/[id]', params: { id: t.previous!.sessionId } })} accessibilityRole="link" style={inlineTarget(typography.caption.lineHeight)}>
                     <Text variant="caption" tone="muted">
                       vs {formatDay(t.previous.date)} · {Math.round(fromKg(t.prior?.volumeKg ?? 0, u)).toLocaleString()} {u} · {trimNumber(t.prior?.sets ?? 0, 1)} sets
                     </Text>
@@ -142,7 +147,7 @@ export function SessionComparison({ sessionId }: { sessionId: string }) {
             </View>
           ))}
           {cmp.exercises.length > shown.length && (
-            <Pressable onPress={() => setAll(true)} accessibilityRole="button" hitSlop={8}>
+            <Pressable onPress={() => setAll(true)} accessibilityRole="button" style={inlineTarget(typography.smallStrong.lineHeight)}>
               <Row gap={4}>
                 <Text variant="smallStrong" tone="accent">
                   Show all {cmp.exercises.length} exercises

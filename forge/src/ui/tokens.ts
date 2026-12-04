@@ -132,3 +132,13 @@ export type TypeVariant = keyof typeof type;
 
 /** Minimum touch target (pt). Workout controls use `large`. */
 export const touch = { min: 44, large: 52 } as const;
+
+/**
+ * Style for a text link set among other text: a full 44 pt touch target (hitSlop does nothing on
+ * the web) whose negative margins keep the layout as tight as the text alone.
+ */
+export function inlineTarget(lineHeight: number) {
+  // Padding (not minHeight) so text that wraps to more lines still takes exactly its own height.
+  const extra = Math.max(0, touch.min - lineHeight) / 2;
+  return { paddingVertical: extra, marginVertical: -extra, alignSelf: 'flex-start' as const };
+}
