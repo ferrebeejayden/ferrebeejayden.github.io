@@ -1,16 +1,17 @@
 /** Building blocks shared by the Friends screens (src/app/social/*, src/app/invite/[code]). */
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { formatDay } from '@/core/dates';
 import { displayWeight, fromKg, type WeightUnit } from '@/core/units';
 import { EmailSignIn } from '@/features/account/EmailSignIn';
-import { Card, Chip, IconButton, Row, Stack, Text, Button } from '@/ui/primitives';
+import { mixColor } from '@/ui/color';
+import { Card, Chip, Icon, IconButton, Row, Stack, Text, Button } from '@/ui/primitives';
 import { EmptyState } from '@/ui/layout';
 import { TextField, toast } from '@/ui/inputs';
 import { useTheme } from '@/ui/theme';
-import { radius, space } from '@/ui/tokens';
+import { radius, space, touch } from '@/ui/tokens';
 
 import { socialApi } from './api';
 import { rememberSettings } from './autopost';
@@ -140,17 +141,36 @@ export function ProfileForm({ initial, submitLabel, onSaved }: { initial?: Publi
         <Text variant="smallStrong" tone="muted">
           Avatar colour
         </Text>
-        <Row gap={space.sm} wrap>
-          {AVATAR_COLORS.map((k) => (
-            <IconButton
-              key={k}
-              name={color === k ? 'checkmark' : 'ellipse'}
-              label={`${k}${color === k ? ', selected' : ''}`}
-              color={color === k ? '#0B0C0E' : AVATAR_HEX[k]}
-              bg={color === k ? AVATAR_HEX[k] : c.surface2}
-              onPress={() => setColor(k)}
-            />
-          ))}
+        <Row gap={space.xs} wrap accessibilityRole="radiogroup" accessibilityLabel="Avatar colour">
+          {AVATAR_COLORS.map((k) => {
+            const on = color === k;
+            return (
+              <Pressable
+                key={k}
+                onPress={() => setColor(k)}
+                accessibilityRole="radio"
+                aria-checked={on}
+                accessibilityLabel={k}
+                style={{ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' }}
+              >
+                {/* A filled swatch with a darker rim, so pale colours stand out on a light background (3:1). */}
+                <View
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 17,
+                    backgroundColor: AVATAR_HEX[k],
+                    borderWidth: on ? 2.5 : 1.5,
+                    borderColor: on ? c.text : mixColor(AVATAR_HEX[k], '#000000', 0.45),
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {on && <Icon name="checkmark" size={18} color="#0B0C0E" />}
+                </View>
+              </Pressable>
+            );
+          })}
         </Row>
       </Stack>
       <TextField
@@ -288,7 +308,7 @@ export function PostCard({ item, unit, onKudos, onMenu }: { item: FeedItem; unit
         <Row gap={space.md}>
           <Avatar profile={item.author} size={36} />
           <Stack gap={0} style={{ flex: 1 }}>
-            <Text variant="smallStrong" numberOfLines={1}>
+            <Text variant="smallStrong" numberOfLines={2}>
               {who}
               <Text variant="small" tone="muted">
                 {p.kind === 'workout' ? ' finished a workout' : ' set a PR'}
@@ -351,6 +371,9 @@ export function PostCard({ item, unit, onKudos, onMenu }: { item: FeedItem; unit
 export const volumeText = (kg: number, u: WeightUnit) => `${Math.round(fromKg(kg, u)).toLocaleString('en-US')} ${u}`;
 
 export const METRIC_LABEL = { workouts: 'Most workouts', sets: 'Most sets', volume: 'Most volume' } as const;
+
+/** A challenge's dates as people read them ("Fri, Nov 27 – Fri, Dec 25"), not "2026-11-27 → 2026-12-25". */
+export const challengeDates = (ch: { starts_on: string; ends_on: string }) => `${formatDay(ch.starts_on)} – ${formatDay(ch.ends_on)}`;
 
 /** Today as YYYY-MM-DD in local time, plus `days`. */
 export function isoDay(days = 0): string {

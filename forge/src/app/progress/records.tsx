@@ -72,6 +72,7 @@ export default function Records() {
                 iconColor={c.accent}
                 title={p.exercise_name ?? 'Exercise'}
                 subtitle={`${PR_LABELS[p.kind]} · ${formatDay(dayKey(p.achieved_at), 'short')}`}
+                subtitleLines={3}
                 value={prValueText(p, prefs.unit_weight, prefs.unit_distance)}
                 onPress={() => router.push({ pathname: '/history/[id]', params: { id: p.session_id } })}
               />

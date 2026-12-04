@@ -1,5 +1,5 @@
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActiveWorkoutBar } from '@/features/workout/ActiveWorkoutBar';
@@ -10,6 +10,12 @@ import { Icon, Text, type IconName } from './primitives';
 import { useTheme } from './theme';
 import { radius } from './tokens';
 import { insetFocus } from './web';
+
+/**
+ * The bar is slightly see-through; on the web, blur what scrolls under it (as iOS does) so text
+ * behind it doesn't ghost through. Native keeps the plain translucent fill.
+ */
+const webBlur = Platform.OS === 'web' ? ({ backdropFilter: 'saturate(180%) blur(20px)' } as unknown as ViewStyle) : null;
 
 const ICONS: Record<string, [IconName, IconName]> = {
   index: ['home-outline', 'home'],
@@ -28,7 +34,7 @@ export function TabBar({ state, descriptors, navigateToTab, emitter }: BottomTab
         <ActiveWorkoutBar />
       </View>
       {/* The bar's background spans the window; its tabs stay in the centred content column on wide screens. */}
-      <View style={{ height: TAB_BAR_HEIGHT + insets.bottom, paddingBottom: insets.bottom, backgroundColor: c.tabBar, borderTopWidth: 1, borderTopColor: c.border }}>
+      <View style={[{ height: TAB_BAR_HEIGHT + insets.bottom, paddingBottom: insets.bottom, backgroundColor: c.tabBar, borderTopWidth: 1, borderTopColor: c.border }, webBlur]}>
         <View accessibilityRole="tablist" style={[{ flex: 1, flexDirection: 'row' }, contentColumn]}>
           {state.routes.map((route, i) => {
             const focused = state.index === i;

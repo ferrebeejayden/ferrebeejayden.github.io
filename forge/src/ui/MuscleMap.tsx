@@ -16,7 +16,21 @@ import { Platform, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { G, Path, Text as SvgText } from 'react-native-svg';
 import { MUSCLE_LABELS, MUSCLES, type MuscleId } from '@/core/types';
 import { mixColor } from './color';
-import { BACK_MUSCLES, BACK_OUTLINE, BACK_UNTRACKED, FIGURE_HEIGHT, FIGURE_WIDTH, FRONT_MUSCLES, FRONT_OUTLINE, FRONT_UNTRACKED, MUSCLE_MAP_STYLE as STYLE, type MuscleMapSide, type MusclePath } from './muscleMapPaths';
+import {
+  BACK_MUSCLES,
+  BACK_OUTLINE,
+  BACK_UNTRACKED,
+  FIGURE_HEIGHT,
+  FIGURE_WIDTH,
+  FRONT_MUSCLES,
+  FRONT_OUTLINE,
+  FRONT_UNTRACKED,
+  MUSCLE_MAP_STYLE as STYLE,
+  muscleLabelMetrics,
+  type MuscleLabelMetrics,
+  type MuscleMapSide,
+  type MusclePath,
+} from './muscleMapPaths';
 
 export type MuscleMapView = MuscleMapSide | 'both';
 
@@ -85,9 +99,12 @@ function sidesOf(view: MuscleMapView): MuscleMapSide[] {
 /** Rendered height for a given width (same maths the component uses). */
 export function getMuscleMapHeight(width: number, view: MuscleMapView = 'both', showLabels = view === 'both'): number {
   const vbW = FIGURE_WIDTH * sidesOf(view).length;
-  const vbH = FIGURE_HEIGHT + (showLabels ? STYLE.labelHeight : 0);
+  const vbH = FIGURE_HEIGHT + (showLabels ? muscleLabelMetrics(width, sidesOf(view).length).height : 0);
   return (width * vbH) / vbW;
 }
+
+/** SVG text falls back to a serif font on the web unless told otherwise. */
+const labelFont = Platform.OS === 'web' ? 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' : undefined;
 
 /** Fill colour for every muscle (pure; exported for reuse in legends and tests). */
 export function resolveMuscleFills(opts: {
@@ -166,6 +183,7 @@ const Figure = memo(function Figure({
   outline,
   labelColor,
   showLabel,
+  label,
   onPressMuscle,
 }: {
   side: MuscleMapSide;
@@ -176,6 +194,7 @@ const Figure = memo(function Figure({
   outline: string;
   labelColor: string;
   showLabel: boolean;
+  label: MuscleLabelMetrics;
   onPressMuscle?: (m: MuscleId) => void;
 }) {
   const fig = FIGURES[side];
@@ -193,16 +212,7 @@ const Figure = memo(function Figure({
         ))}
       </G>
       {showLabel && (
-        <SvgText
-          fontFamily={Platform.OS === 'web' ? 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' : undefined}
-          x={FIGURE_WIDTH / 2}
-          y={STYLE.labelBaseline}
-          fill={labelColor}
-          fontSize={STYLE.labelFontSize}
-          fontWeight="600"
-          letterSpacing={0.6}
-          textAnchor="middle"
-        >
+        <SvgText x={FIGURE_WIDTH / 2} y={label.baseline} fill={labelColor} fontFamily={labelFont} fontSize={label.fontSize} fontWeight="600" letterSpacing={0.6} textAnchor="middle">
           {fig.label}
         </SvgText>
       )}
@@ -214,20 +224,33 @@ export function MuscleMap({ intensities, primary, secondary, view = 'both', widt
   const labels = showLabels ?? view === 'both';
   const sides = sidesOf(view);
   const vbW = FIGURE_WIDTH * sides.length;
-  const vbH = FIGURE_HEIGHT + (labels ? STYLE.labelHeight : 0);
   const w = width ?? DEFAULT_WIDTH[view];
+  const label = useMemo(() => muscleLabelMetrics(w, sides.length), [w, sides.length]);
+  const vbH = FIGURE_HEIGHT + (labels ? label.height : 0);
   const h = (w * vbH) / vbW;
 
-  const { base, accent, outline, secondary: secondaryColor, background, body, label } = colors;
+  const { base, accent, outline, secondary: secondaryColor, background, body, label: labelTint } = colors;
   const fills = useMemo(() => resolveMuscleFills({ intensities, primary, secondary, colors: { base, accent, secondary: secondaryColor } }), [intensities, primary, secondary, base, accent, secondaryColor]);
   const bodyFill = useMemo(() => body ?? mixColor(background ?? DEFAULT_BACKGROUND, base, STYLE.bodyMix), [body, background, base]);
-  const labelColor = useMemo(() => label ?? mixColor(base, '#9aa0a8', 0.85), [label, base]);
+  const labelColor = useMemo(() => labelTint ?? mixColor(base, '#9aa0a8', 0.85), [labelTint, base]);
   const a11yLabel = useMemo(() => accessibilityLabel ?? describe(intensities, primary, secondary), [accessibilityLabel, intensities, primary, secondary]);
 
   return (
     <Svg width={w} height={h} viewBox={`0 0 ${vbW} ${vbH}`} style={style} accessible accessibilityRole="image" accessibilityLabel={a11yLabel}>
       {sides.map((side, i) => (
-        <Figure key={side} side={side} offsetX={i * FIGURE_WIDTH} fills={fills} bodyFill={bodyFill} baseFill={base} outline={outline} labelColor={labelColor} showLabel={labels} onPressMuscle={onPressMuscle} />
+        <Figure
+          key={side}
+          side={side}
+          offsetX={i * FIGURE_WIDTH}
+          fills={fills}
+          bodyFill={bodyFill}
+          baseFill={base}
+          outline={outline}
+          labelColor={labelColor}
+          showLabel={labels}
+          label={label}
+          onPressMuscle={onPressMuscle}
+        />
       ))}
     </Svg>
   );

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseColor } from '@/ui/color';
-import { ACCENTS, palette, type AccentKey, type ThemeMode } from '@/ui/tokens';
+import { ACCENTS, badgeColors, palette, type AccentKey, type ThemeMode } from '@/ui/tokens';
 
 /** WCAG 2.x relative luminance / contrast ratio. */
 function lum(hex: string): number {
@@ -58,6 +58,17 @@ describe('theme tokens meet WCAG AA contrast', () => {
         if (a < 4.5) fails.push(`${mode}/${accent} onAccent on accent: ${a.toFixed(2)}`);
         if (t < 4.5) fails.push(`${mode}/${accent} accent on accentDim: ${t.toFixed(2)}`);
       }
+    expect(fails).toEqual([]);
+  });
+
+  it('badge text is ≥ 4.5:1 on its tint for every tone', () => {
+    const fails: string[] = [];
+    for (const mode of MODES)
+      for (const accent of ACCENT_KEYS)
+        for (const [tone, [bg, fg]] of Object.entries(badgeColors(palette(mode, accent)))) {
+          const r = contrast(fg, bg);
+          if (r < 4.5) fails.push(`${mode}/${accent} ${tone} ${fg} on ${bg}: ${r.toFixed(2)}`);
+        }
     expect(fails).toEqual([]);
   });
 

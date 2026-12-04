@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { formatMinutes } from '@/core/dates';
 import { MUSCLE_LABELS } from '@/core/types';
-import { formatFluid, fromKg, trimNumber } from '@/core/units';
+import { countOf, formatFluid, fromKg, trimNumber } from '@/core/units';
 import { buildReport, periodBounds, reportCsv, reportText, shiftAnchor, type ReportPeriod } from '@/features/reports/report';
 import { prValueText } from '@/features/workout/format';
 import { useLive } from '@/hooks/useLive';
@@ -138,7 +138,7 @@ export default function ReportScreen() {
               style={{ flex: 1 }}
               label="Change"
               value={r.body.changeKg == null ? '—' : `${r.body.changeKg >= 0 ? '+' : ''}${trimNumber(fromKg(r.body.changeKg, u), 1)}`}
-              sub={`${u} · ${r.body.weighIns} weigh-ins`}
+              sub={`${u} · ${countOf(r.body.weighIns, 'weigh-in')}`}
             />
           </Row>
         ) : (
@@ -150,18 +150,18 @@ export default function ReportScreen() {
 
       <Section title="Recovery & activity">
         <Row gap={space.sm}>
-          <StatTile style={{ flex: 1 }} label="Avg sleep" value={r.sleep.avgMin == null ? '—' : formatMinutes(Math.round(r.sleep.avgMin))} sub={r.sleep.nights ? `${r.sleep.nights} nights` : 'not logged'} />
+          <StatTile style={{ flex: 1 }} label="Avg sleep" value={r.sleep.avgMin == null ? '—' : formatMinutes(Math.round(r.sleep.avgMin))} sub={r.sleep.nights ? countOf(r.sleep.nights, 'night') : 'not logged'} />
           <StatTile
             style={{ flex: 1 }}
             label="Avg steps"
             value={r.activity.avgSteps == null ? '—' : Math.round(r.activity.avgSteps).toLocaleString()}
-            sub={r.activity.daysWithSteps ? `${r.activity.daysWithSteps} days` : 'not logged'}
+            sub={r.activity.daysWithSteps ? countOf(r.activity.daysWithSteps, 'day') : 'not logged'}
           />
           <StatTile
             style={{ flex: 1 }}
             label="Avg water"
             value={r.activity.avgWaterMl == null ? '—' : formatFluid(r.activity.avgWaterMl, prefs.unit_fluid)}
-            sub={r.activity.waterDays ? `${r.activity.waterDays} days` : 'not logged'}
+            sub={r.activity.waterDays ? countOf(r.activity.waterDays, 'day') : 'not logged'}
           />
         </Row>
         {r.sleep.shortNights > 0 && (

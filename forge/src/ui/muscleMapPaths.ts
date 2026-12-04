@@ -39,6 +39,24 @@ export const MUSCLE_MAP_STYLE = {
   labelBaseline: FIGURE_HEIGHT + 15,
 } as const;
 
+/** Smallest on-screen caption size (px): a map drawn small scales its "Front" / "Back" up to it. */
+export const MIN_LABEL_PX = 11;
+
+export interface MuscleLabelMetrics {
+  /** Caption font size, band height and baseline, all in viewBox units. */
+  fontSize: number;
+  height: number;
+  baseline: number;
+}
+
+/** Caption metrics for `figures` figures drawn `width` px wide in total. */
+export function muscleLabelMetrics(width: number, figures: number): MuscleLabelMetrics {
+  const s = MUSCLE_MAP_STYLE;
+  const px = width > 0 && figures > 0 ? width / (FIGURE_WIDTH * figures) : 1;
+  const k = Math.max(1, MIN_LABEL_PX / (s.labelFontSize * px));
+  return { fontSize: s.labelFontSize * k, height: s.labelHeight * k, baseline: FIGURE_HEIGHT + (s.labelBaseline - FIGURE_HEIGHT) * k };
+}
+
 // ---------------------------------------------------------------------------------
 // Geometry helpers
 // ---------------------------------------------------------------------------------
@@ -63,8 +81,7 @@ function num(v: number): string {
 function shape(points: readonly Pt[]): string {
   const p = points.map((pt) => ({ x: pt[0] + SHIFT, y: pt[1], s: pt[2] ?? 1 }));
   const n = p.length;
-  const len = (a: { x: number; y: number }, b: { x: number; y: number }) =>
-    Math.max(1e-3, Math.sqrt(Math.hypot(a.x - b.x, a.y - b.y)));
+  const len = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(1e-3, Math.sqrt(Math.hypot(a.x - b.x, a.y - b.y)));
   let d = `M${num(p[0].x)} ${num(p[0].y)}`;
   for (let i = 0; i < n; i++) {
     const p0 = p[(i - 1 + n) % n];
@@ -80,9 +97,7 @@ function shape(points: readonly Pt[]): string {
     const c1y = (d1 * d1 * p2.y - d2 * d2 * p0.y + (2 * d1 * d1 + 3 * d1 * d2 + d2 * d2) * p1.y) / k1;
     const c2x = (d3 * d3 * p1.x - d2 * d2 * p3.x + (2 * d3 * d3 + 3 * d3 * d2 + d2 * d2) * p2.x) / k2;
     const c2y = (d3 * d3 * p1.y - d2 * d2 * p3.y + (2 * d3 * d3 + 3 * d3 * d2 + d2 * d2) * p2.y) / k2;
-    d +=
-      `C${num(p1.x + (c1x - p1.x) * p1.s)} ${num(p1.y + (c1y - p1.y) * p1.s)} ` +
-      `${num(p2.x + (c2x - p2.x) * p2.s)} ${num(p2.y + (c2y - p2.y) * p2.s)} ${num(p2.x)} ${num(p2.y)}`;
+    d += `C${num(p1.x + (c1x - p1.x) * p1.s)} ${num(p1.y + (c1y - p1.y) * p1.s)} ` + `${num(p2.x + (c2x - p2.x) * p2.s)} ${num(p2.y + (c2y - p2.y) * p2.s)} ${num(p2.x)} ${num(p2.y)}`;
   }
   return `${d}Z`;
 }
@@ -286,16 +301,7 @@ const FOOT_BACK: Pt[] = [
 ];
 
 function silhouette(head: readonly Pt[], foot: readonly Pt[]): string[] {
-  return [
-    ...both(LEG),
-    ...both(foot),
-    ...both(ARM),
-    ...both(HAND),
-    symmetric(TORSO),
-    symmetric(NECK),
-    ...both(EAR),
-    symmetric(head),
-  ];
+  return [...both(LEG), ...both(foot), ...both(ARM), ...both(HAND), symmetric(TORSO), symmetric(NECK), ...both(EAR), symmetric(head)];
 }
 
 export const FRONT_OUTLINE: string[] = silhouette(HEAD_FRONT, FOOT_FRONT);

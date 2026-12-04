@@ -5,7 +5,7 @@ import { relativeDay } from '@/core/dates';
 import { kvGet } from '@/db/helpers';
 import { socialApi } from '@/features/social/api';
 import type { Challenge, ChallengeMetric, FeedItem, PublicProfile } from '@/features/social/types';
-import { Avatar, ErrorCard, isoDay, METRIC_LABEL, PostCard, SocialGate, useResult } from '@/features/social/ui';
+import { Avatar, challengeDates, ErrorCard, isoDay, METRIC_LABEL, PostCard, SocialGate, useResult } from '@/features/social/ui';
 import { usePrefs } from '@/hooks/usePrefs';
 import { confirm, Segmented, Sheet, TextField, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
@@ -235,7 +235,7 @@ function Challenges() {
       key={ch.id}
       icon="trophy-outline"
       title={ch.title}
-      subtitle={`${METRIC_LABEL[ch.metric]} · ${ch.starts_on} → ${ch.ends_on} · ${ch.members} joined${ch.joined ? ' · you’re in' : ''}`}
+      subtitle={`${METRIC_LABEL[ch.metric]} · ${challengeDates(ch)} · ${ch.members} joined${ch.joined ? ' · you’re in' : ''}`}
       onPress={() => router.push({ pathname: '/social/challenge/[id]', params: { id: ch.id } })}
     />
   );

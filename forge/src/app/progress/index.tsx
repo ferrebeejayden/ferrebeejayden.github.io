@@ -23,7 +23,7 @@ import { EmptyState, Group, ListRow, Screen, Section, StatTile } from '@/ui/layo
 import { MuscleMap } from '@/ui/MuscleMap';
 import { Badge, Card, Chip, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { space } from '@/ui/tokens';
+import { inlineTarget, space, type as typography } from '@/ui/tokens';
 
 type StrengthMetric = 'e1rm' | 'top' | 'volume';
 type TrendMetric = 'hardSets' | 'volume' | 'workouts';
@@ -121,25 +121,61 @@ export default function Progress() {
 
   const nFilters = activeFilterCount(filters);
   const anyHistory = options.families.length > 0 || weights.length > 0;
+  // No workout ever logged: periods and filters have nothing to act on, so they stay hidden.
+  const noWorkouts = options.families.length === 0 && data.cur.workouts === 0;
   const noMatch = data.cur.workouts === 0 && (data.prev?.workouts ?? 0) === 0;
 
   const pickPeriod = (p: PeriodKey) => (p === 'custom' ? setDates(true) : setFilters({ ...filters, period: p }));
 
-  return (
-    <Screen back title="Progress">
-      <Segmented options={PERIOD_OPTIONS} value={filters.period} onChange={pickPeriod} />
-      <FilterBar filters={filters} options={options} onChange={setFilters} />
-      <Row justify="space-between">
-        <Text variant="caption" tone="muted" style={{ flex: 1 }}>
-          {range.label}
-          {nFilters ? ` · ${nFilters} filter${nFilters > 1 ? 's' : ''}` : ''}
-        </Text>
-        {filters.period === 'custom' && (
-          <Text variant="caption" tone="accent" onPress={() => setDates(true)} accessibilityRole="button">
-            Edit dates
+  const bodyWeight = (
+    <Section title="Body weight" action="Details" onAction={() => router.push('/body')} hint={nFilters ? 'Not affected by gym or exercise filters.' : undefined}>
+      <Card>
+        {trend.length >= 2 ? (
+          <Stack gap={space.sm}>
+            <LineChart
+              series={[
+                { points: trend.map((p) => ({ x: startOfDayMs(p.date), y: p.raw == null ? null : fromKg(p.raw, u) })), color: c.textFaint, dotsOnly: true, name: 'Scale' },
+                { points: trend.map((p) => ({ x: startOfDayMs(p.date), y: fromKg(p.trend, u) })), color: c.accent, name: 'Trend' },
+              ]}
+              height={170}
+              formatX={fmtMonth}
+              formatTooltip={(p, s) => `${s.name}: ${trimNumber(p.y ?? 0, 1)} ${u}`}
+            />
+            <Legend
+              items={[
+                { label: 'Scale weight', color: c.textFaint },
+                { label: 'Trend (smoothed)', color: c.accent },
+              ]}
+            />
+          </Stack>
+        ) : (
+          <Text variant="small" tone="muted">
+            Log your weight on a few mornings to see a smoothed trend.
           </Text>
         )}
-      </Row>
+      </Card>
+    </Section>
+  );
+
+  return (
+    <Screen back title="Progress">
+      {!noWorkouts && (
+        <>
+          <Segmented options={PERIOD_OPTIONS} value={filters.period} onChange={pickPeriod} />
+          <FilterBar filters={filters} options={options} onChange={setFilters} />
+          <Row justify="space-between">
+            <Text variant="caption" tone="muted" style={{ flex: 1 }}>
+              {range.label}
+              {nFilters ? ` · ${nFilters} filter${nFilters > 1 ? 's' : ''}` : ''}
+            </Text>
+            {filters.period === 'custom' && (
+              <Text variant="caption" tone="accent" onPress={() => setDates(true)} accessibilityRole="button" style={inlineTarget(typography.caption.lineHeight)}>
+                Edit dates
+              </Text>
+            )}
+          </Row>
+        </>
+      )}
       <DateRangeSheet
         visible={dates}
         onClose={() => setDates(false)}
@@ -152,7 +188,25 @@ export default function Progress() {
       />
 
       {!anyHistory && data.cur.workouts === 0 ? (
-        <EmptyState icon="stats-chart-outline" title="Your progress shows up here" message="Finish a workout or log your weight and charts will start to fill in." />
+        <EmptyState
+          icon="stats-chart-outline"
+          title="Your progress shows up here"
+          message="Finish a workout or log your weight and charts will start to fill in."
+          action="Start a workout"
+          onAction={() => router.push('/training')}
+        />
+      ) : options.families.length === 0 && data.cur.workouts === 0 ? (
+        // Weigh-ins but no workouts yet: no empty charts and rows of zeros, just the next step.
+        <>
+          <EmptyState
+            icon="barbell-outline"
+            title="No workouts yet"
+            message="Finish your first workout and your volume, hard sets and strength trends show up here."
+            action="Start a workout"
+            onAction={() => router.push('/training')}
+          />
+          {bodyWeight}
+        </>
       ) : noMatch && (nFilters > 0 || filters.period !== DEFAULT_FILTERS.period) ? (
         <EmptyState
           icon="funnel-outline"
@@ -341,33 +395,7 @@ export default function Progress() {
             </Section>
           )}
 
-          <Section title="Body weight" action="Details" onAction={() => router.push('/body')} hint={nFilters ? 'Not affected by gym or exercise filters.' : undefined}>
-            <Card>
-              {trend.length >= 2 ? (
-                <Stack gap={space.sm}>
-                  <LineChart
-                    series={[
-                      { points: trend.map((p) => ({ x: startOfDayMs(p.date), y: p.raw == null ? null : fromKg(p.raw, u) })), color: c.textFaint, dotsOnly: true, name: 'Scale' },
-                      { points: trend.map((p) => ({ x: startOfDayMs(p.date), y: fromKg(p.trend, u) })), color: c.accent, name: 'Trend' },
-                    ]}
-                    height={170}
-                    formatX={fmtMonth}
-                    formatTooltip={(p, s) => `${s.name}: ${trimNumber(p.y ?? 0, 1)} ${u}`}
-                  />
-                  <Legend
-                    items={[
-                      { label: 'Scale weight', color: c.textFaint },
-                      { label: 'Trend (smoothed)', color: c.accent },
-                    ]}
-                  />
-                </Stack>
-              ) : (
-                <Text variant="small" tone="muted">
-                  Log your weight on a few mornings to see a smoothed trend.
-                </Text>
-              )}
-            </Card>
-          </Section>
+          {bodyWeight}
         </>
       )}
 

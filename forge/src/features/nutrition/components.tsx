@@ -30,9 +30,12 @@ export const MACROS: { key: MacroKey; label: string; short: string }[] = [
   { key: 'fiber', label: 'Fiber', short: 'Fib' },
 ];
 
-/** "P 32 · C 45 · F 12" — letters carry the meaning, not colour. */
+/**
+ * "P 32 · C 45 · F 12" — letters carry the meaning, not colour. Non-breaking spaces keep each
+ * letter with its number when the line wraps (never "F" at the end of one line and "4.1" below).
+ */
 export function macroLine(n: Pick<Nutrients, 'protein' | 'carbs' | 'fat'>): string {
-  return `P ${formatMacro(n.protein)} · C ${formatMacro(n.carbs)} · F ${formatMacro(n.fat)}`;
+  return `P ${formatMacro(n.protein)} · C ${formatMacro(n.carbs)} · F ${formatMacro(n.fat)}`;
 }
 
 export function entryAmount(e: Pick<FoodEntry, 'foodId' | 'quantity' | 'unit'>): string {
@@ -224,7 +227,7 @@ export function EntryRow({ entry, onPress, onLongPress }: { entry: FoodEntry; on
         <Text variant="body" numberOfLines={1}>
           {entry.name}
         </Text>
-        <Text variant="caption" tone="muted" numberOfLines={1} tabular>
+        <Text variant="caption" tone="muted" numberOfLines={2} tabular>
           {amount}
           {entry.brand ? ` · ${entry.brand}` : ''} · {macroLine(entry.nutrients)}
         </Text>
@@ -263,7 +266,7 @@ export function MealCard({
             {name}
           </Text>
           <Text variant="caption" tone="muted" tabular numberOfLines={1}>
-            {entries.length ? `${formatKcal(totals.kcal)} kcal · ${macroLine(totals)}` : 'Nothing logged'}
+            {entries.length ? `${formatKcal(totals.kcal)}\u00a0kcal · ${macroLine(totals)}` : 'Nothing logged'}
           </Text>
         </View>
         <IconButton name="ellipsis-horizontal" label={`${name} options`} onPress={onMore} color={c.textMuted} />
@@ -341,14 +344,16 @@ export function FoodRow({
         })}
       >
         <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="body" numberOfLines={2}>
+          {/* Three lines: reference names put what tells them apart last ("…, meat only, cooked, roasted"). */}
+          <Text variant="body" numberOfLines={3}>
             {food.name}
           </Text>
           <Row gap={6}>
             {food.favorite && <Icon name="star" size={12} color={c.warning} />}
-            <Text variant="caption" tone="muted" numberOfLines={1} tabular style={{ flexShrink: 1 }}>
+            <Text variant="caption" tone="muted" numberOfLines={2} tabular style={{ flexShrink: 1 }}>
               {food.brand ? `${food.brand} · ` : ''}
-              {quantityLabel(p.quantity, p.unit)} · {formatKcal(p.n.kcal)} kcal · {macroLine(p.n)}
+              {quantityLabel(p.quantity, p.unit)} · {formatKcal(p.n.kcal)}
+              {'\u00a0'}kcal · {macroLine(p.n)}
             </Text>
           </Row>
           {note ? (
@@ -411,7 +416,7 @@ export function ActionRow({
           </View>
         )}
         <View style={{ flex: 1, gap: 1 }}>
-          <Text variant="bodyStrong" numberOfLines={1}>
+          <Text variant="bodyStrong" numberOfLines={2}>
             {title}
           </Text>
           {subtitle && (

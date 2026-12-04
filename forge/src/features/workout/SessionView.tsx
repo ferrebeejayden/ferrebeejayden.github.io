@@ -51,7 +51,8 @@ export function SessionView({ detail }: { detail: SessionDetail }) {
                   </Text>
                   <Text variant="small" tabular style={{ flex: 1 }}>
                     {main || '—'}
-                    {s.rir != null ? `  @ ${s.rir} RIR` : s.rpe != null ? `  RPE ${s.rpe}` : ''}
+                    {/* Non-breaking spaces keep "@ 1 RIR" together when the line wraps next to a PR badge. */}
+                    {s.rir != null ? `  @\u00a0${s.rir}\u00a0RIR` : s.rpe != null ? `  RPE\u00a0${s.rpe}` : ''}
                   </Text>
                   {prs && (
                     <Row gap={4}>

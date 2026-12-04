@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { type ReactNode } from 'react';
+import { router, useIsFocused } from 'expo-router';
+import { useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, View, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,6 +8,7 @@ import { useWorkout } from '@/state/workout';
 
 import { Button, Icon, IconButton, Row, Text, type IconName } from './primitives';
 import { useTheme } from './theme';
+import { useToastBottom } from './toastHooks';
 import { radius, space, touch } from './tokens';
 import { insetFocus, useWebKeyboard } from './web';
 
@@ -49,6 +50,11 @@ export function Screen({ title, subtitle, overline, back, close, onBack, right, 
   const keyboard = useWebKeyboard();
   const workoutActive = useWorkout((s) => !!s.draft);
   const bottomPad = (tabBar ? TAB_BAR_HEIGHT + space.lg + (workoutActive ? 64 : 0) : space.xl) + insets.bottom;
+  // Toasts sit above the tab bar (and the "workout in progress" bar) or this screen's footer.
+  const focused = useIsFocused();
+  const [footerH, setFooterH] = useState(0);
+  const tabBarTop = tabBar ? TAB_BAR_HEIGHT + insets.bottom + (workoutActive ? 64 : 0) : 0;
+  useToastBottom(Math.max(tabBarTop, footer ? footerH + keyboard.inset : 0), focused);
   const header = (title || back || close || right) && <ScreenHeader title={title} subtitle={subtitle} overline={overline} back={back} close={close} onBack={onBack} right={right} large={largeTitle} />;
   const body = scroll ? (
     <ScrollView
@@ -74,6 +80,7 @@ export function Screen({ title, subtitle, overline, back, close, onBack, right, 
         {body}
         {footer && (
           <View
+            onLayout={(e) => setFooterH(e.nativeEvent.layout.height)}
             style={{
               paddingTop: space.sm,
               paddingBottom: (keyboard.inset ? space.sm : Math.max(insets.bottom, space.md)) + (tabBar ? TAB_BAR_HEIGHT : 0),
@@ -285,7 +292,7 @@ export function EmptyState({ icon = 'sparkles-outline', title, message, action, 
 /** react-native-web ignores adjustsFontSizeToFit, so long values ("1:02:33") would be cut off in narrow tiles. */
 function webMetricFit(value: string) {
   if (Platform.OS !== 'web' || value.length <= 5) return undefined;
-  return value.length <= 7 ? { fontSize: 22, lineHeight: 28 } : { fontSize: 18, lineHeight: 24 };
+  return value.length <= 7 ? { fontSize: 20, lineHeight: 28 } : { fontSize: 18, lineHeight: 24 };
 }
 
 export function StatTile({
@@ -309,7 +316,8 @@ export function StatTile({
   const { c } = useTheme();
   const inner = (
     <>
-      <Text variant="small" tone="muted" numberOfLines={1}>
+      {/* Labels may wrap ("Week streak" in a row of three on a 360 pt phone); tiles in a row stretch to match. */}
+      <Text variant="small" tone="muted" numberOfLines={2}>
         {label}
       </Text>
       <Text variant="metric" color={accent ? c.accent : c.text} numberOfLines={1} adjustsFontSizeToFit style={webMetricFit(value)}>
@@ -322,7 +330,7 @@ export function StatTile({
       )}
     </>
   );
-  const s: StyleProp<ViewStyle> = [{ flex: 1, backgroundColor: c.surface2, borderRadius: radius.lg, padding: space.md, gap: 2, minHeight: 84 }, style];
+  const s: StyleProp<ViewStyle> = [{ flex: 1, alignSelf: 'stretch', backgroundColor: c.surface2, borderRadius: radius.lg, padding: space.md, gap: 2, minHeight: 84 }, style];
   if (onPress)
     return (
       <Pressable accessibilityRole="button" accessibilityLabel={`${label} ${value}${sub ? `, ${sub}` : ''}`} onPress={onPress} style={({ pressed }) => [s, pressed && { opacity: 0.85 }]}>

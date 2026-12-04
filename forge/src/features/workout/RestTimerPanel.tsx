@@ -9,7 +9,7 @@ import { useRestTimer } from '@/state/timer';
 import { useWorkout } from '@/state/workout';
 import { Icon, ProgressBar, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { radius, space } from '@/ui/tokens';
+import { radius, space, touch } from '@/ui/tokens';
 
 const EFFORT: { label: string; a11y: string; value: number | 'failure' }[] = [
   { label: 'F', a11y: 'To failure', value: 'failure' },
@@ -49,11 +49,24 @@ export function RestTimerPanel() {
   return (
     <View style={{ backgroundColor: c.surface2, borderRadius: radius.lg, paddingHorizontal: space.sm, paddingVertical: space.xs, gap: space.xs }} accessibilityLiveRegion="polite">
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        {/* Undo sits with the timer so the effort row below keeps six full 44 pt buttons, even at 360 px. */}
+        {lastSet && (
+          <Pressable
+            onPress={() => {
+              useWorkout.getState().completeSet(lastSet.exId, lastSet.setId);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Undo: untick the set just logged"
+            style={({ pressed }) => ({ width: touch.min, height: 48, borderRadius: radius.md, backgroundColor: pressed ? c.surface3 : c.surface, alignItems: 'center', justifyContent: 'center' })}
+          >
+            <Icon name="arrow-undo" size={18} color={c.textMuted} />
+          </Pressable>
+        )}
         <TimerButton label="−30" a11y="Subtract 30 seconds" onPress={() => adjust(-30)} disabled={finished} />
         <Pressable
           onPress={() => (finished ? restart() : paused ? resume() : pause())}
           accessibilityRole="button"
-          accessibilityLabel={`Rest ${finished ? 'complete' : paused ? 'paused' : ''} ${display}. ${paused ? 'Resume' : finished ? 'Restart' : 'Pause'} timer`}
+          accessibilityLabel={`Rest ${finished ? 'complete' : paused ? 'paused' : ''} ${display}. ${timer.reason ?? timer.label}. ${paused ? 'Resume' : finished ? 'Restart' : 'Pause'} timer`}
           style={{ flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center' }}
         >
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
@@ -62,10 +75,6 @@ export function RestTimerPanel() {
             </Text>
             <Icon name={finished ? 'refresh' : paused ? 'play' : 'pause'} size={13} color={c.textMuted} />
           </View>
-          <Text variant="caption" tone={finished ? 'accent' : 'muted'} numberOfLines={1}>
-            {finished ? 'Rest complete — ' : paused ? 'Paused · ' : ''}
-            {timer.reason ?? timer.label}
-          </Text>
         </Pressable>
         <TimerButton label="+30" a11y="Add 30 seconds" onPress={() => adjust(30)} />
         <Pressable onPress={skip} accessibilityRole="button" accessibilityLabel={finished ? 'Dismiss timer' : 'Skip rest'} style={{ minWidth: 52, height: 48, alignItems: 'center', justifyContent: 'center' }}>
@@ -74,19 +83,14 @@ export function RestTimerPanel() {
           </Text>
         </Pressable>
       </View>
+      {/* Full width so "Next: <exercise> · Set 2" isn't cut off between the buttons. */}
+      <Text variant="caption" tone={finished ? 'accent' : 'muted'} numberOfLines={1} center style={{ marginTop: -2 }} accessibilityElementsHidden importantForAccessibility="no">
+        {finished ? 'Rest complete — ' : paused ? 'Paused · ' : ''}
+        {timer.reason ?? timer.label}
+      </Text>
       <ProgressBar value={finished ? 1 : progress(timer, now)} height={3} />
       {lastSet && !lastSet.warmup && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <Pressable
-            onPress={() => {
-              useWorkout.getState().completeSet(lastSet.exId, lastSet.setId);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Undo: untick the set just logged"
-            style={({ pressed }) => ({ height: 44, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: pressed ? c.surface3 : c.surface, flexDirection: 'row', alignItems: 'center', gap: 4 })}
-          >
-            <Icon name="arrow-undo" size={16} color={c.textMuted} />
-          </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
           <Text variant="caption" tone="muted" style={{ marginHorizontal: 2 }} accessibilityElementsHidden importantForAccessibility="no">
             RIR
           </Text>

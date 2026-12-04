@@ -3,7 +3,7 @@
  * household servings), live grams and kcal. Used by the recipe and meal-plan editors.
  */
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
+import { View } from 'react-native';
 
 import { formatGrams, formatKcal, gramsFor, isBasicUnit, quantityLabel, scaleNutrients, unitOptions, type Serving } from '@/core/nutrition/servings';
 import type { Nutrients } from '@/core/types';
@@ -72,7 +72,7 @@ function AmountEditor({
   return (
     <Stack gap={space.md}>
       <NumberField label="Amount" value={quantity} onChangeValue={setQuantity} decimals={2} autoFocus selectTextOnFocus suffix={isBasicUnit(opt.unit) ? opt.unit : undefined} />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }} keyboardShouldPersistTaps="handled">
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {options.map((o) => (
           <Chip
             key={o.unit}
@@ -91,7 +91,7 @@ function AmountEditor({
             }}
           />
         ))}
-      </ScrollView>
+      </View>
       <Text variant="small" tone="muted" tabular>
         {valid ? `${quantityLabel(q, opt.unit)} = ${formatGrams(grams)} · ${formatKcal(scaleNutrients(per100, grams).kcal)} kcal` : 'Enter an amount'}
       </Text>

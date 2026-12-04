@@ -68,7 +68,8 @@ export default function WorkoutSummary() {
       <Row gap={space.sm} align="stretch">
         <StatTile label="Duration" value={formatDuration(s.duration_sec ?? 0)} style={{ flex: 1 }} />
         <StatTile label="Volume" value={vol} sub={u} style={{ flex: 1 }} />
-        <StatTile label="Working sets" value={String(sets)} style={{ flex: 1 }} />
+        {/* "Sets / working" like "Volume / kg": a two-line label would push this value below the others. */}
+        <StatTile label="Sets" value={String(sets)} sub="working" style={{ flex: 1 }} />
       </Row>
       {d.prs.length > 0 && (
         <Card style={{ backgroundColor: c.accentDim }}>

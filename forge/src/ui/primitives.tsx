@@ -5,7 +5,7 @@ import { ActivityIndicator, Platform, Pressable, Text as RNText, View, type Pres
 import { haptic } from '@/services/haptics';
 
 import { useTheme } from './theme';
-import { radius, space, touch, type, type TypeVariant } from './tokens';
+import { badgeColors, radius, space, touch, type, type BadgeTone, type TypeVariant } from './tokens';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -228,17 +228,9 @@ export function IconButton({
   );
 }
 
-export function Badge({ label, tone = 'accent', style }: { label: string; tone?: 'accent' | 'muted' | 'danger' | 'warning' | 'success' | 'info'; style?: StyleProp<ViewStyle> }) {
+export function Badge({ label, tone = 'accent', style }: { label: string; tone?: BadgeTone; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme();
-  const map = {
-    accent: [c.accentDim, c.accent],
-    muted: [c.surface3, c.textMuted],
-    danger: [c.mode === 'light' ? '#FBE3E3' : '#3A1E1E', c.danger],
-    warning: [c.mode === 'light' ? '#FBEFD8' : '#3A311B', c.warning],
-    success: [c.mode === 'light' ? '#DDF3E2' : '#1D3522', c.success],
-    info: [c.mode === 'light' ? '#E1EAFC' : '#1D2A44', c.info],
-  } as const;
-  const [bg, fg] = map[tone];
+  const [bg, fg] = badgeColors(c)[tone];
   return (
     <View style={[{ backgroundColor: bg, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' }, style]}>
       <Text variant="caption" color={fg} weight="700">
@@ -278,7 +270,7 @@ export function Chip({
         haptic('selection');
         onPress?.();
       }}
-      style={{ minHeight: touch.min, marginVertical: -4, justifyContent: 'center', borderRadius: radius.pill }}
+      style={{ minHeight: touch.min, marginVertical: -4, justifyContent: 'center', borderRadius: radius.pill, maxWidth: '100%' }}
     >
       {({ pressed }) => (
         <View
@@ -288,6 +280,9 @@ export function Chip({
               alignItems: 'center',
               gap: 6,
               minHeight: 36,
+              // Short labels ("1", "g") still get a 44 pt wide target.
+              minWidth: touch.min,
+              justifyContent: 'center',
               paddingHorizontal: 14,
               borderRadius: radius.pill,
               backgroundColor: selected ? c.accent : c.surface2,
@@ -299,7 +294,7 @@ export function Chip({
           ]}
         >
           {icon && <Icon name={icon} size={15} color={selected ? c.onAccent : c.textMuted} />}
-          <Text variant="smallStrong" color={selected ? c.onAccent : c.text}>
+          <Text variant="smallStrong" color={selected ? c.onAccent : c.text} style={{ flexShrink: 1 }}>
             {label}
           </Text>
         </View>

@@ -11,7 +11,7 @@ import { canComplete, filledSet, useWorkout } from '@/state/workout';
 import { toast } from '@/ui/inputs';
 import { Icon, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { radius, space } from '@/ui/tokens';
+import { radius, space, touch } from '@/ui/tokens';
 
 import { formatTimeInput, prevText, showWeight } from './format';
 import { setTypeColor } from './SetRow';
@@ -73,7 +73,8 @@ export function CurrentSetDock({ draft, cur, compact, onShowRow }: { draft: Work
           onPress={onShowRow}
           accessibilityRole="button"
           accessibilityLabel={`Current: ${ex.name}, ${o.warmup ? 'warm-up' : 'set'} ${o.n} of ${o.of}. Show in list`}
-          style={{ minHeight: 28, justifyContent: 'center' }}
+          // 44 pt touch target without making the dock taller: it reaches into the dock's top padding and the gap below.
+          style={{ minHeight: touch.min, marginTop: -space.xs, marginBottom: -8, justifyContent: 'center' }}
         >
           <Text variant="small" numberOfLines={1}>
             <Text variant="smallStrong" style={{ color: typeColor ?? c.accent }}>
@@ -134,7 +135,8 @@ function StepGroup({ value, unit, onMinus, onPlus, a11y, flex }: { value: string
         <Text variant="h3" tabular numberOfLines={1} style={{ fontSize: 20 }}>
           {value}
         </Text>
-        <Text variant="caption" tone="muted" numberOfLines={1} style={{ fontSize: 10, lineHeight: 12 }}>
+        {/* Two lines fit the 56 pt button height: "kg each" or "reps each side" wraps on narrow phones instead of being cut. */}
+        <Text variant="caption" tone="muted" numberOfLines={2} center style={{ fontSize: 10, lineHeight: 12 }}>
           {unit}
         </Text>
       </View>

@@ -94,7 +94,7 @@ export default function CheckinScreen() {
   const nextDate = last ? addDays(last.weekEnd, 8) : null;
 
   return (
-    <Screen back title="Weekly check-in" largeTitle={false}>
+    <Screen back title="Weekly check-in">
       <Text variant="small" tone="muted">
         Once a week, Forge compares what you logged with how your trend weight moved, estimates what you actually burn, and suggests a small, capped change to your calories.
       </Text>

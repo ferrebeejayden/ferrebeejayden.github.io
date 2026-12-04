@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, View, type LayoutChangeEvent } from 'react-native';
+import { Pressable, ScrollView, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatDuration } from '@/core/dates';
@@ -18,14 +18,17 @@ import { usePrefs } from '@/hooks/usePrefs';
 import { useRestTimer } from '@/state/timer';
 import { useWorkout } from '@/state/workout';
 import { confirm, Sheet, SwitchRow, TextField, toast } from '@/ui/inputs';
-import { EmptyState, ListRow } from '@/ui/layout';
+import { EmptyState, ListRow, Screen } from '@/ui/layout';
 import { Button, Chip, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
+import { useToastBottom } from '@/ui/toastHooks';
 import { space } from '@/ui/tokens';
 
 export default function ActiveWorkout() {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  // 360 pt phones leave ~140 pt between the header buttons: a 14 pt title fits "Evening Workout".
+  const narrow = useWindowDimensions().width < 375;
   const prefs = usePrefs();
   const draft = useWorkout((s) => s.draft);
   const mode = useWorkout((s) => s.meta.mode);
@@ -38,6 +41,9 @@ export default function ActiveWorkout() {
   const [logOpen, setLogOpen] = useState(false);
   const gyms = useLive(listGyms, [], ['gyms']);
   useScreenAwake(prefs.keep_awake && !!draft);
+  // Toasts sit above the dock (rest timer, effort/undo row, current set), never on it.
+  const [dockH, setDockH] = useState(0);
+  useToastBottom(draft ? dockH : null, useIsFocused());
 
   const supersets = useMemo(() => {
     const letters = new Map<number, string>();
@@ -76,9 +82,17 @@ export default function ActiveWorkout() {
 
   if (!draft) {
     return (
-      <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top, padding: space.lg }}>
-        <EmptyState icon="barbell-outline" title="No active workout" message="Start a workout from the Training tab." action="Go back" onAction={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-      </View>
+      <Screen close scroll={false}>
+        <View style={{ flex: 1, justifyContent: 'center', paddingBottom: space.xxxl * 2 }}>
+          <EmptyState
+            icon="barbell-outline"
+            title="No workout in progress"
+            message="Start today’s planned workout, a template or an empty workout from Training."
+            action="Go to Training"
+            onAction={() => router.replace('/training')}
+          />
+        </View>
+      </Screen>
     );
   }
 
@@ -94,13 +108,19 @@ export default function ActiveWorkout() {
       {/* Header */}
       <Row justify="space-between" style={{ paddingHorizontal: space.sm, paddingVertical: space.xs }}>
         <IconButton name="chevron-down" label="Minimise workout" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} size={26} />
-        <Pressable onPress={() => setDetailsOpen(true)} style={{ flex: 1, alignItems: 'center', minHeight: 44, justifyContent: 'center' }} accessibilityRole="button" accessibilityLabel="Workout details, gym and notes">
-          <Text variant="bodyStrong" numberOfLines={1}>
+        <Pressable
+          onPress={() => setDetailsOpen(true)}
+          style={{ flex: 1, alignItems: 'center', minHeight: 44, justifyContent: 'center' }}
+          accessibilityRole="button"
+          accessibilityLabel={`Workout details, gym and notes${gymName ? `. Gym: ${gymName}` : ''}`}
+        >
+          <Text variant={narrow ? 'smallStrong' : 'bodyStrong'} numberOfLines={1}>
             {draft.name}
           </Text>
+          {/* Timer and progress only: the gym is in Workout details (it was cut off on phones). */}
           <Text variant="caption" tone="muted" tabular numberOfLines={1}>
             {mode === 'edit' ? 'Editing · ' : ''}
-            {formatDuration(elapsed)} · {st.done}/{st.sets} sets{gymName ? ` · ${gymName}` : ''}
+            {formatDuration(elapsed)} · {st.done}/{st.sets} sets
           </Text>
         </Pressable>
         <Row gap={space.xxs}>
@@ -183,7 +203,10 @@ export default function ActiveWorkout() {
       </ScrollView>
 
       {/* Bottom dock: rest timer + current set, within thumb reach. */}
-      <View style={{ paddingHorizontal: space.md, paddingBottom: Math.max(insets.bottom, space.sm), paddingTop: space.xs, gap: space.xs, backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.border }}>
+      <View
+        onLayout={(e) => setDockH(e.nativeEvent.layout.height)}
+        style={{ paddingHorizontal: space.md, paddingBottom: Math.max(insets.bottom, space.sm), paddingTop: space.xs, gap: space.xs, backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.border }}
+      >
         {timerActive && <RestTimerPanel />}
         {logOpen ? <QuickLogBar onClose={() => setLogOpen(false)} onFinish={() => setFinishOpen(true)} /> : <CurrentSetDock draft={draft} cur={cur} compact={timerActive} onShowRow={() => bringIntoView(true)} />}
       </View>

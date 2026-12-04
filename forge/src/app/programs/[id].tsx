@@ -160,18 +160,21 @@ export default function ProgramDetail() {
       )}
 
       <Button title="Share with friends" icon="people-outline" variant="secondary" onPress={() => router.push({ pathname: '/social/share', params: { kind: 'program', id } })} />
-      <Button
-        title="Delete program"
-        variant="ghost"
-        icon="trash-outline"
-        onPress={async () => {
-          if (!(await confirm({ title: 'Delete program?', message: 'Planned days are removed; completed workouts are kept.', confirm: 'Delete', destructive: true }))) return;
-          deleteProgram(id);
-          toast('Program deleted');
-          if (router.canGoBack()) router.back();
-          else router.replace('/training');
-        }}
-      />
+      <Group>
+        <ListRow
+          icon="trash-outline"
+          title="Delete program"
+          subtitle="Completed workouts are kept."
+          destructive
+          onPress={async () => {
+            if (!(await confirm({ title: 'Delete program?', message: 'Planned days are removed; completed workouts are kept.', confirm: 'Delete', destructive: true }))) return;
+            deleteProgram(id);
+            toast('Program deleted');
+            if (router.canGoBack()) router.back();
+            else router.replace('/training');
+          }}
+        />
+      </Group>
 
       <Sheet visible={starting} onClose={() => setStarting(false)} title={p.status === 'draft' ? 'Start program' : 'Start from week 1'}>
         <Stack gap={space.sm}>

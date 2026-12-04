@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { parseWorkoutCsv, type ImportResult } from '@/core/data/importers';
 import { dayKey, formatDay, today } from '@/core/dates';
-import type { WeightUnit } from '@/core/units';
+import { countOf, type WeightUnit } from '@/core/units';
 import { wipeLocalCopies } from '@/db/open';
 import { backupSummary, bodyCsv, deleteAllData, exportBackup, nutritionCsv, parseBackup, planImport, restoreBackup, runImport, workoutsCsv, type Backup, type ImportPlan } from '@/db/repos/backup';
 import { deleteAllPhotoFiles } from '@/features/body/photoStore';
@@ -83,6 +83,7 @@ export default function DataSettings() {
             icon="archive-outline"
             title="Full backup (JSON)"
             subtitle="Everything except photos. Restore it here or on another device."
+            subtitleLines={3}
             onPress={() => share(`forge-backup-${stamp}.json`, JSON.stringify(exportBackup()), 'application/json')}
           />
           <ListRow
@@ -98,7 +99,7 @@ export default function DataSettings() {
 
       <Section title="Import">
         <Group>
-          <ListRow icon="refresh-circle-outline" title="Restore a Forge backup" subtitle="Merges with what’s here; the newest version of each item wins" onPress={() => pick('backup')} />
+          <ListRow icon="refresh-circle-outline" title="Restore a Forge backup" subtitle="Merges with what’s here; the newest version of each item wins" subtitleLines={3} onPress={() => pick('backup')} />
           <ListRow icon="swap-horizontal-outline" title="Import workouts from Strong or Hevy" subtitle="CSV export from the other app (Settings → Export data)" onPress={() => pick('workouts')} />
         </Group>
         <Text variant="smallStrong">Weight unit in the file</Text>
@@ -142,7 +143,7 @@ export default function DataSettings() {
               {pending.name} · {pending.result.format === 'strong' ? 'Strong' : pending.result.format === 'hevy' ? 'Hevy' : 'Forge'} export
             </Text>
             <Text variant="body">
-              {pending.plan.workouts.length} workouts found, {formatDay(dayKey(pending.plan.workouts[0].startedAt), 'short')} –{' '}
+              {countOf(pending.plan.workouts.length, 'workout')} found, {formatDay(dayKey(pending.plan.workouts[0].startedAt), 'short')} –{' '}
               {formatDay(dayKey(pending.plan.workouts[pending.plan.workouts.length - 1].startedAt), 'short')}
               {pending.plan.duplicates ? ` · ${pending.plan.duplicates} already imported` : ''}
             </Text>

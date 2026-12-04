@@ -69,9 +69,17 @@ export function WaterQuickAdd({ date = today(), onCustom }: { date?: DayKey; onC
         {quickAddMl(u)
           .slice(0, 2)
           .map((q) => (
-            <Button key={q.label} title={`+ ${q.label}`} variant="tonal" style={{ flex: 1 }} accessibilityLabel={`Add ${q.label} of water`} onPress={() => addWater({ amountMl: q.ml, date }, u)} />
+            // Tighter side padding so three buttons fit "+ 250 ml" on a 360 pt phone.
+            <Button
+              key={q.label}
+              title={`+ ${q.label}`}
+              variant="tonal"
+              style={{ flex: 1, paddingHorizontal: space.sm }}
+              accessibilityLabel={`Add ${q.label} of water`}
+              onPress={() => addWater({ amountMl: q.ml, date }, u)}
+            />
           ))}
-        {onCustom && <Button title="Custom" variant="secondary" style={{ flex: 1 }} onPress={onCustom} />}
+        {onCustom && <Button title="Custom" variant="secondary" style={{ flex: 1, paddingHorizontal: space.sm }} onPress={onCustom} />}
       </Row>
       {logs.length > 0 && <Button title="Undo last" icon="arrow-undo-outline" variant="ghost" onPress={() => undoLast(date, u)} />}
     </Card>

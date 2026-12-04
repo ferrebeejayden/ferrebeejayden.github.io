@@ -130,5 +130,41 @@ export const type = {
 } as const;
 export type TypeVariant = keyof typeof type;
 
+export type BadgeTone = 'accent' | 'muted' | 'danger' | 'warning' | 'success' | 'info';
+
+/** Badge [background, text] per tone; every pair is ≥ 4.5:1 (tests/contrast.test.ts). */
+export function badgeColors(c: Palette): Record<BadgeTone, readonly [string, string]> {
+  const light = c.mode === 'light';
+  return {
+    accent: [c.accentDim, c.accent],
+    muted: [c.surface3, c.textMuted],
+    danger: [light ? '#FDEEEE' : '#3A1E1E', c.danger],
+    warning: [light ? '#FBEFD8' : '#3A311B', c.warning],
+    success: [light ? '#E4F6E8' : '#1D3522', c.success],
+    info: [light ? '#E1EAFC' : '#1D2A44', c.info],
+  };
+}
+
 /** Minimum touch target (pt). Workout controls use `large`. */
 export const touch = { min: 44, large: 52 } as const;
+
+/**
+ * Whether equal-width segments of a `Segmented` control `width` px wide fit every label (14 px
+ * semibold, about 7.6 px a character, plus 20 px of padding per segment). When they don't, the
+ * control sizes segments by their labels instead of truncating the longest.
+ */
+export function segmentsFit(width: number, labels: string[]): boolean {
+  if (!labels.length) return true;
+  const longest = Math.max(...labels.map((l) => l.length));
+  return width / labels.length >= longest * 7.6 + 20;
+}
+
+/**
+ * Style for a text link set among other text: a full 44 pt touch target (hitSlop does nothing on
+ * the web) whose negative margins keep the layout as tight as the text alone.
+ */
+export function inlineTarget(lineHeight: number) {
+  // Padding (not minHeight) so text that wraps to more lines still takes exactly its own height.
+  const extra = Math.max(0, touch.min - lineHeight) / 2;
+  return { paddingVertical: extra, marginVertical: -extra, alignSelf: 'flex-start' as const };
+}

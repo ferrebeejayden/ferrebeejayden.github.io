@@ -337,14 +337,19 @@ export default function Assistant() {
             <Stack gap={space.sm}>
               <Row gap={space.sm}>
                 <Icon name="cloud-offline-outline" color={c.warning} />
-                <Text variant="h3">Assistant not configured</Text>
+                <Text variant="h3">Assistant isn’t available</Text>
               </Row>
               <Text variant="small" tone="muted">
-                This build has no assistant server. AI keys are never stored in the app, so the assistant needs Forge's backend (EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY).
+                The assistant runs on Forge’s online service, and this version of the app isn’t connected to it. Your logs stay on this device.
               </Text>
               <Text variant="small" tone="muted">
                 Everything else works offline, including quick logging in a workout (“70 for 8”).
               </Text>
+              {__DEV__ && (
+                <Text variant="caption" tone="faint">
+                  Developers: set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to enable it. AI keys are never stored in the app.
+                </Text>
+              )}
             </Stack>
           </Card>
         ) : !prefs.ai_enabled ? (

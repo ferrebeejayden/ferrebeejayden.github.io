@@ -18,6 +18,8 @@ import { space } from '@/ui/tokens';
 const TABLES = ['cardio_sessions', 'preferences', 'body_measurements'];
 const WEEKS = 8;
 
+const noBreak = (part: string) => part.replace(/ /g, '\u00a0');
+
 export default function CardioList() {
   const prefs = usePrefs();
   const t = today();
@@ -71,7 +73,9 @@ export default function CardioList() {
                 <ListRow
                   key={s.id}
                   title={CARDIO_LABELS[s.activity] ?? s.activity}
-                  subtitle={sub}
+                  // Wrap only between items, never inside one ("11:32 /km" stays on one line).
+                  subtitle={sub.split(' · ').map(noBreak).join(' · ')}
+                  subtitleLines={4}
                   value={formatMinutes(s.duration_sec / 60)}
                   right={<SourceBadge source={s.source} />}
                   onPress={() => router.push(`/health/cardio/${s.id}`)}

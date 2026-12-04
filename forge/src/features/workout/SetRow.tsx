@@ -1,5 +1,5 @@
-import { memo, useEffect, useRef, useState } from 'react';
-import { Pressable, TextInput, View, type TextInputProps } from 'react-native';
+import { memo, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Platform, Pressable, TextInput, View, type TextInputProps } from 'react-native';
 
 import type { LoadType, SetType, TrackingMetric } from '@/core/types';
 import { parseDecimal, type DistanceUnit, type WeightUnit } from '@/core/units';
@@ -43,8 +43,20 @@ export interface SetRowProps {
   onLabelPress: () => void;
 }
 
-/** Column widths (fixed px for set/check, flex for the rest). Per-side reps take room from Previous. */
-export const COL = { set: 44, prev: 1.3, prevSplit: 1, field: 1, split: 1.5, rir: 0.7, check: 52 };
+/** Column widths (fixed px for set/RIR/check, so each is a full touch target; flex for the rest). Per-side reps take room from Previous. */
+export const COL = { set: 44, prev: 1.3, prevSplit: 1, field: 1, split: 1.5, rir: 44, check: 52 };
+
+type InputRef = ComponentRef<typeof TextInput>;
+
+/**
+ * Moves the keyboard through a row's fields (weight → reps → RIR): "Next" on all but the last,
+ * "Done" on the last. `ref` registers the input, `onNext` focuses the following one.
+ */
+interface CellNav {
+  ref: (el: InputRef | null) => void;
+  last: boolean;
+  onNext: () => void;
+}
 
 /** Colour for a set type, so warm-up / drop / failure / AMRAP read at a glance. */
 export function setTypeColor(t: SetType, c: Palette): string | null {
@@ -70,6 +82,24 @@ export const SetRow = memo(function SetRow({ set, label, a11yName, previous, def
   const done = set.completed;
   const typeColor = setTypeColor(set.setType, c);
   const prevLine = previousLine(previous, metric, unit, distUnit);
+  const inputs = useRef<(InputRef | null)[]>([]);
+  const inputCount = fields.reduce((n, f) => n + (f === 'reps' && splitSides ? 2 : 1), 0) + (showRir ? 1 : 0);
+  const nav = (i: number): CellNav => ({
+    ref: (el) => {
+      inputs.current[i] = el;
+    },
+    last: i >= inputCount - 1,
+    onNext: () => inputs.current[i + 1]?.focus(),
+  });
+  // Field order across the row, so each cell knows where "Next" goes.
+  const order = (f: Field, side?: 'L' | 'R') => {
+    let i = 0;
+    for (const g of fields) {
+      if (g === f) return i + (side === 'R' ? 1 : 0);
+      i += g === 'reps' && splitSides ? 2 : 1;
+    }
+    return i;
+  };
 
   const copyPrevious = () => {
     if (!previous) return;
@@ -139,6 +169,7 @@ export const SetRow = memo(function SetRow({ set, label, a11yName, previous, def
                 decimals={0}
                 done={done}
                 label={`${a11yName} left reps`}
+                nav={nav(order('reps', 'L'))}
                 onChange={(v) => onChange({ leftReps: v == null ? null : Math.max(0, Math.round(v)) })}
               />
             </View>
@@ -149,19 +180,28 @@ export const SetRow = memo(function SetRow({ set, label, a11yName, previous, def
                 decimals={0}
                 done={done}
                 label={`${a11yName} right reps`}
+                nav={nav(order('reps', 'R'))}
                 onChange={(v) => onChange({ rightReps: v == null ? null : Math.max(0, Math.round(v)) })}
               />
             </View>
           </View>
         ) : (
           <View key={f} style={{ flex: COL.field }}>
-            <Cell field={f} set={set} defaults={defaults} unit={unit} distUnit={distUnit} done={done} onChange={onChange} loadType={loadType} a11yName={a11yName} />
+            <Cell field={f} set={set} defaults={defaults} unit={unit} distUnit={distUnit} done={done} onChange={onChange} loadType={loadType} a11yName={a11yName} nav={nav(order(f))} />
           </View>
         ),
       )}
       {showRir && (
-        <View style={{ flex: COL.rir }}>
-          <NumCell value={set.rir} placeholder="RIR" decimals={1} done={done} onChange={(v) => onChange({ rir: v == null ? null : Math.max(0, Math.min(10, v)) })} label={`${a11yName} reps in reserve`} />
+        <View style={{ width: COL.rir }}>
+          <NumCell
+            value={set.rir}
+            placeholder="RIR"
+            decimals={1}
+            done={done}
+            onChange={(v) => onChange({ rir: v == null ? null : Math.max(0, Math.min(10, v)) })}
+            label={`${a11yName} reps in reserve`}
+            nav={nav(inputCount - 1)}
+          />
         </View>
       )}
       <Pressable
@@ -213,6 +253,7 @@ function Cell({
   onChange,
   loadType,
   a11yName,
+  nav,
 }: {
   field: Field;
   set: DraftSet;
@@ -223,6 +264,7 @@ function Cell({
   onChange: (p: Partial<DraftSet>) => void;
   loadType: LoadType;
   a11yName: string;
+  nav: CellNav;
 }) {
   switch (field) {
     case 'weight':
@@ -233,6 +275,7 @@ function Cell({
           inputMode="decimal"
           done={done}
           label={`${a11yName} weight in ${unit}`}
+          nav={nav}
           onCommit={(t) => onChange({ weightKg: readWeight(parseDecimal(t), unit) })}
         />
       );
@@ -245,6 +288,7 @@ function Cell({
           done={done}
           onChange={(v) => onChange({ reps: v == null ? null : Math.max(0, Math.round(v)) })}
           label={`${a11yName} reps`}
+          nav={nav}
         />
       );
     case 'time':
@@ -255,6 +299,7 @@ function Cell({
           inputMode="decimal"
           done={done}
           label={`${a11yName} time, minutes and seconds`}
+          nav={nav}
           onCommit={(t) => onChange({ durationSec: parseTime(t) })}
         />
       );
@@ -266,13 +311,30 @@ function Cell({
           inputMode="decimal"
           done={done}
           label={`${a11yName} distance in ${distUnit}`}
+          nav={nav}
           onCommit={(t) => onChange({ distanceM: readDistance(parseDecimal(t), distUnit) })}
         />
       );
   }
 }
 
-function NumCell({ value, placeholder, decimals, done, onChange, label }: { value: number | null; placeholder: string; decimals: number; done: boolean; onChange: (v: number | null) => void; label: string }) {
+function NumCell({
+  value,
+  placeholder,
+  decimals,
+  done,
+  onChange,
+  label,
+  nav,
+}: {
+  value: number | null;
+  placeholder: string;
+  decimals: number;
+  done: boolean;
+  onChange: (v: number | null) => void;
+  label: string;
+  nav: CellNav;
+}) {
   return (
     <TextCell
       value={value == null ? '' : String(decimals ? Number(value.toFixed(decimals)) : value)}
@@ -281,6 +343,7 @@ function NumCell({ value, placeholder, decimals, done, onChange, label }: { valu
       done={done}
       label={label}
       onCommit={(t) => onChange(parseDecimal(t))}
+      nav={nav}
     />
   );
 }
@@ -292,7 +355,23 @@ const KEYBOARD: Record<'decimal' | 'numeric', TextInputProps['keyboardType']> = 
  * Numeric keyboards on every platform: `keyboardType` (native) and `inputMode` (web), and a
  * 16 px font so iOS Safari doesn't zoom the page on focus.
  */
-function TextCell({ value, placeholder, inputMode, done, label, onCommit }: { value: string; placeholder: string; inputMode: 'decimal' | 'numeric'; done: boolean; label: string; onCommit: (text: string) => void }) {
+function TextCell({
+  value,
+  placeholder,
+  inputMode,
+  done,
+  label,
+  onCommit,
+  nav,
+}: {
+  value: string;
+  placeholder: string;
+  inputMode: 'decimal' | 'numeric';
+  done: boolean;
+  label: string;
+  onCommit: (text: string) => void;
+  nav: CellNav;
+}) {
   const { c } = useTheme();
   const [text, setText] = useState(value);
   const [focus, setFocus] = useState(false);
@@ -306,6 +385,7 @@ function TextCell({ value, placeholder, inputMode, done, label, onCommit }: { va
   }, [value, focus]);
   return (
     <TextInput
+      ref={nav.ref}
       value={text}
       onChangeText={(t) => {
         // Only digits and one decimal separator ("62,5" and "62.5" both work).
@@ -323,8 +403,11 @@ function TextCell({ value, placeholder, inputMode, done, label, onCommit }: { va
       keyboardType={KEYBOARD[inputMode]}
       inputMode={inputMode}
       selectTextOnFocus
-      returnKeyType="done"
-      enterKeyHint="done"
+      returnKeyType={nav.last ? 'done' : 'next'}
+      enterKeyHint={nav.last ? 'done' : 'next'}
+      onSubmitEditing={nav.last ? undefined : nav.onNext}
+      // Keep the keyboard up while "Next" moves to the following field.
+      {...(Platform.OS === 'web' ? { blurOnSubmit: nav.last } : { submitBehavior: nav.last ? ('blurAndSubmit' as const) : ('submit' as const) })}
       autoComplete="off"
       autoCorrect={false}
       accessibilityLabel={label}

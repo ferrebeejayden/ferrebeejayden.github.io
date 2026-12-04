@@ -2,6 +2,7 @@
 import { useMemo } from 'react';
 
 import { dayKey, formatDay } from '@/core/dates';
+import { countOf } from '@/core/units';
 import { backupSummary, newerOnDevice, type Backup } from '@/db/repos/backup';
 import { Stack, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
@@ -17,7 +18,7 @@ export function RestoreBackupDetails({ backup, name }: { backup: Backup; name: s
         {name} · made {formatDay(dayKey(summary.exportedAt), 'long')}
       </Text>
       <Text variant="body">
-        {summary.workouts} workouts · {summary.foodEntries} food entries · {summary.weighIns} weigh-ins ({summary.rows.toLocaleString()} items in total)
+        {countOf(summary.workouts, 'workout')} · {countOf(summary.foodEntries, 'food entry', 'food entries')} · {countOf(summary.weighIns, 'weigh-in')} ({countOf(summary.rows, 'item')} in total)
       </Text>
       {newer ? (
         <Text variant="small" tone="warning">

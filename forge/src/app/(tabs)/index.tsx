@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useMemo, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 
 import { addDays, dayKey, formatDay, formatMinutes, relativeDay, startOfDayMs, startOfWeek, WEEKDAY_LETTER, weekday } from '@/core/dates';
 import { weeklyRate } from '@/core/health/weight';
@@ -108,6 +108,7 @@ function NutritionWidget({ date, compact }: { date: string; compact?: boolean })
   const { c } = useTheme();
   const totals = useLive(() => dayTotals(date), [date], ['food_entries']);
   const { target, dayType, split } = useDayTargets(date);
+  const narrow = useWindowDimensions().width < 375;
   const kcalTarget = target?.kcal ?? 0;
   const left = kcalTarget - totals.kcal;
   const macros = [
@@ -185,7 +186,8 @@ function NutritionWidget({ date, compact }: { date: string; compact?: boolean })
         </Row>
         <Row gap={space.sm}>
           <Button title="Log food" icon="add" size="sm" onPress={() => nutritionNav.search({ date })} style={{ flex: 1 }} />
-          <Button title="Scan" icon="barcode-outline" size="sm" variant="secondary" onPress={() => nutritionNav.scan({ date })} />
+          {/* On narrow phones (360 pt) Scan drops its word so "Log food" isn't cut off. */}
+          <Button title={narrow ? undefined : 'Scan'} accessibilityLabel="Scan a barcode" icon="barcode-outline" size="sm" variant="secondary" onPress={() => nutritionNav.scan({ date })} />
           <Button title="Quick add" size="sm" variant="secondary" onPress={() => nutritionNav.quickAdd({ date })} />
         </Row>
       </Stack>

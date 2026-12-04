@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { socialApi } from '@/features/social/api';
 import { rememberSettings } from '@/features/social/autopost';
-import { Avatar, ErrorCard, METRIC_LABEL, SocialGate, useResult, volumeText } from '@/features/social/ui';
+import { Avatar, challengeDates, ErrorCard, METRIC_LABEL, SocialGate, useResult, volumeText } from '@/features/social/ui';
 import { usePrefs } from '@/hooks/usePrefs';
 import { confirm, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
@@ -61,7 +61,7 @@ function ChallengeBody({ id, meId, userId }: { id: string; meId: string; userId:
         <Stack gap={space.xs}>
           <Text variant="h2">{ch.title}</Text>
           <Text variant="small" tone="muted">
-            {METRIC_LABEL[ch.metric]} · {ch.starts_on} → {ch.ends_on}
+            {METRIC_LABEL[ch.metric]} · {challengeDates(ch)}
           </Text>
           <Text variant="small" tone="muted">
             Started by {ch.owner_id === meId ? 'you' : (ch.owner?.display_name ?? 'a friend')} · {ch.members} joined
