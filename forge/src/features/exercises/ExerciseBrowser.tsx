@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, TextInput, View } from 'react-native';
 
 import { EQUIPMENT, EQUIPMENT_LABELS, MUSCLE_GROUPS, MUSCLE_LABELS, type EquipmentType, type MuscleId } from '@/core/types';
@@ -30,7 +30,9 @@ export interface ExerciseBrowserProps {
 
 const GROUPS = Object.keys(MUSCLE_GROUPS) as (keyof typeof MUSCLE_GROUPS)[];
 
-export function ExerciseBrowser({ selectable, multi, selected = [], onToggle, onOpen, replacing, header, footerPad = 120, initialMuscle }: ExerciseBrowserProps) {
+const NONE: string[] = [];
+
+export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, onOpen, replacing, header, footerPad = 120, initialMuscle }: ExerciseBrowserProps) {
   const { c } = useTheme();
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<keyof typeof MUSCLE_GROUPS | null>(() =>
@@ -85,66 +87,9 @@ export function ExerciseBrowser({ selectable, multi, selected = [], onToggle, on
 
   const activeFilters = equipment.length + (scope !== 'all' ? 1 : 0) + (sort !== 'relevance' ? 1 : 0) + (showArchived ? 1 : 0);
 
-  const renderItem = ({ item }: { item: ExerciseIndexItem }) => {
-    const sel = selected.includes(item.id);
-    return (
-      <Pressable
-        onPress={() => (selectable ? onToggle?.(item.id) : onOpen?.(item.id))}
-        onLongPress={() => onOpen?.(item.id)}
-        accessibilityRole={selectable ? 'checkbox' : 'button'}
-        aria-checked={selectable ? sel : undefined}
-        accessibilityLabel={`${item.name}, ${EQUIPMENT_LABELS[item.equipment]}, ${item.primary.map((m) => MUSCLE_LABELS[m]).join(', ')}${item.archived ? ', archived' : ''}`}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: space.md,
-          minHeight: touch.large,
-          paddingVertical: space.sm,
-          paddingLeft: space.sm,
-          borderRadius: radius.md,
-          backgroundColor: sel ? c.accentDim : pressed ? c.surface2 : 'transparent',
-          opacity: item.archived ? 0.7 : 1,
-        })}
-      >
-        <View style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
-          <Text variant="smallStrong" tone="muted">
-            {item.name
-              .replace(/[^A-Za-z ]/g, '')
-              .split(' ')
-              .filter(Boolean)
-              .slice(0, 2)
-              .map((w) => w[0])
-              .join('')
-              .toUpperCase()}
-          </Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          {/* Two lines so "Movement (Equipment)" names are not cut off on phones. */}
-          <Text variant="bodyStrong" numberOfLines={2}>
-            {item.name}
-          </Text>
-          <Text variant="caption" tone="muted" numberOfLines={1}>
-            {item.primary.map((m) => MUSCLE_LABELS[m]).join(', ')} · {EQUIPMENT_LABELS[item.equipment]}
-            {!item.isBuiltin ? ' · Custom' : ''}
-            {item.archived ? ' · Archived' : ''}
-            {item.uses ? ` · ${item.uses}×` : ''}
-          </Text>
-        </View>
-        <Pressable
-          onPress={() => {
-            haptic('selection');
-            toggleFavorite(item.id);
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={item.favorite ? `Unfavourite ${item.name}` : `Favourite ${item.name}`}
-          style={({ pressed }) => ({ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center', borderRadius: touch.min / 2, opacity: pressed ? 0.6 : 1 })}
-        >
-          <Icon name={item.favorite ? 'star' : 'star-outline'} size={20} color={item.favorite ? c.accent : c.textFaint} />
-        </Pressable>
-        {selectable && <Icon name={sel ? 'checkmark-circle' : multi ? 'ellipse-outline' : 'add-circle-outline'} size={24} color={sel ? c.accent : c.textFaint} style={{ marginRight: space.sm }} />}
-      </Pressable>
-    );
-  };
+  const press = (id: string) => (selectable ? onToggle?.(id) : onOpen?.(id));
+  const longPress = (id: string) => onOpen?.(id);
+  const renderItem = ({ item }: { item: ExerciseIndexItem }) => <ExerciseRow item={item} sel={selected.includes(item.id)} selectable={selectable} multi={multi} onPress={press} onLongPress={longPress} />;
 
   const head = (
     <Stack gap={space.sm} style={{ paddingBottom: space.sm }}>
@@ -283,3 +228,77 @@ export function ExerciseBrowser({ selectable, multi, selected = [], onToggle, on
 export function SelectedBadge({ n }: { n: number }) {
   return n ? <Badge label={`${n} selected`} /> : null;
 }
+
+interface ExerciseRowProps {
+  item: ExerciseIndexItem;
+  sel: boolean;
+  selectable?: boolean;
+  multi?: boolean;
+  onPress: (id: string) => void;
+  onLongPress: (id: string) => void;
+}
+
+/**
+ * One exercise in the list. Memoised: a keystroke re-renders the list, and rows whose exercise,
+ * selection and handlers are unchanged are skipped instead of rebuilt.
+ */
+const ExerciseRow = memo(function ExerciseRow({ item, sel, selectable, multi, onPress, onLongPress }: ExerciseRowProps) {
+  const { c } = useTheme();
+  return (
+    <Pressable
+      onPress={() => onPress(item.id)}
+      onLongPress={() => onLongPress(item.id)}
+      accessibilityRole={selectable ? 'checkbox' : 'button'}
+      aria-checked={selectable ? sel : undefined}
+      accessibilityLabel={`${item.name}, ${EQUIPMENT_LABELS[item.equipment]}, ${item.primary.map((m) => MUSCLE_LABELS[m]).join(', ')}${item.archived ? ', archived' : ''}`}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.md,
+        minHeight: touch.large,
+        paddingVertical: space.sm,
+        paddingLeft: space.sm,
+        borderRadius: radius.md,
+        backgroundColor: sel ? c.accentDim : pressed ? c.surface2 : 'transparent',
+        opacity: item.archived ? 0.7 : 1,
+      })}
+    >
+      <View style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+        <Text variant="smallStrong" tone="muted">
+          {item.name
+            .replace(/[^A-Za-z ]/g, '')
+            .split(' ')
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((w) => w[0])
+            .join('')
+            .toUpperCase()}
+        </Text>
+      </View>
+      <View style={{ flex: 1 }}>
+        {/* Two lines so "Movement (Equipment)" names are not cut off on phones. */}
+        <Text variant="bodyStrong" numberOfLines={2}>
+          {item.name}
+        </Text>
+        <Text variant="caption" tone="muted" numberOfLines={1}>
+          {item.primary.map((m) => MUSCLE_LABELS[m]).join(', ')} · {EQUIPMENT_LABELS[item.equipment]}
+          {!item.isBuiltin ? ' · Custom' : ''}
+          {item.archived ? ' · Archived' : ''}
+          {item.uses ? ` · ${item.uses}×` : ''}
+        </Text>
+      </View>
+      <Pressable
+        onPress={() => {
+          haptic('selection');
+          toggleFavorite(item.id);
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={item.favorite ? `Unfavourite ${item.name}` : `Favourite ${item.name}`}
+        style={({ pressed }) => ({ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center', borderRadius: touch.min / 2, opacity: pressed ? 0.6 : 1 })}
+      >
+        <Icon name={item.favorite ? 'star' : 'star-outline'} size={20} color={item.favorite ? c.accent : c.textFaint} />
+      </Pressable>
+      {selectable && <Icon name={sel ? 'checkmark-circle' : multi ? 'ellipse-outline' : 'add-circle-outline'} size={24} color={sel ? c.accent : c.textFaint} style={{ marginRight: space.sm }} />}
+    </Pressable>
+  );
+});
