@@ -27,7 +27,8 @@ export function SupplementRow({ item, date, onEdit }: { item: SupplementDay; dat
     doseText(s),
     scheduled ? `${taken}/${due} taken` : taken ? `${taken} taken` : 'Not scheduled today',
     s.times.length ? s.times.map((t) => formatClockMin(hmToMinutes(t))).join(', ') : null,
-    streak.current > 1 ? `${streak.current}-day streak` : null,
+    // Non-breaking hyphen and space keep "5-day streak" on one line when the subtitle wraps.
+    streak.current > 1 ? `${streak.current}\u2011day\u00a0streak` : null,
   ]
     .filter(Boolean)
     .join(' · ');

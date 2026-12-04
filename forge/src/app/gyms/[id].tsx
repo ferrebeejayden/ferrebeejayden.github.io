@@ -58,16 +58,21 @@ export default function GymDetail() {
         )}
       </Section>
 
-      <Button
-        title="Delete gym"
-        variant="ghost"
-        onPress={async () => {
-          if (!(await confirm({ title: 'Delete gym?', message: 'Workout history is kept. Saved settings for this gym will no longer be suggested.', confirm: 'Delete', destructive: true }))) return;
-          deleteGym(id);
-          if (prefs.active_gym_id === id) updatePreferences({ active_gym_id: null });
-          router.back();
-        }}
-      />
+      {/* Same destructive row as Delete workout / template / exercise (it was an accent-coloured link). */}
+      <Group>
+        <ListRow
+          icon="trash-outline"
+          title="Delete gym"
+          subtitle="Workout history is kept."
+          destructive
+          onPress={async () => {
+            if (!(await confirm({ title: 'Delete gym?', message: 'Workout history is kept. Saved settings for this gym will no longer be suggested.', confirm: 'Delete', destructive: true }))) return;
+            deleteGym(id);
+            if (prefs.active_gym_id === id) updatePreferences({ active_gym_id: null });
+            router.back();
+          }}
+        />
+      </Group>
 
       <Sheet visible={!!edit} onClose={() => setEdit(null)} title={edit?.id ? 'Edit equipment' : 'Add equipment'}>
         {edit && (

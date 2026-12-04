@@ -430,6 +430,7 @@ function ExerciseMenu({
           icon="swap-horizontal"
           title="Replace exercise"
           subtitle="Machine taken? Swap it — you choose what happens to logged sets"
+          subtitleLines={3}
           onPress={() => {
             close();
             onReplace();

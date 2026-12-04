@@ -72,7 +72,7 @@ export default function NutritionSettingsScreen() {
   };
 
   return (
-    <Screen back title="Nutrition settings" largeTitle={false}>
+    <Screen back title="Nutrition settings">
       <Section title="Targets">
         <Group>
           <ListRow

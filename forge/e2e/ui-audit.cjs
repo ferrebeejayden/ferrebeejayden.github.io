@@ -19,6 +19,8 @@
  *   --shots docs/screenshots   curated set: routes with `shot` are also written to
  *                              <shots>/<theme>/<shot>.jpg (iphone13) and, for routes marked
  *                              `android`, <shots>/android/<shot>-<theme>.jpg (small)
+ *   --shots-only               visit only the routes in the curated set (fast screenshot refresh:
+ *                              --viewports iphone13,small --dpr 2 --shots docs/screenshots --shots-only)
  *   --scroll 2                 extra screens scrolled through per route for contrast/truncation
  *   --weeks 6 --sessions 0     demo data size (see seed.cjs)
  *
@@ -394,7 +396,7 @@ const ROUTES = [
   { id: 'health-import', group: 'health', path: '/health/import' },
 
   // Friends (needs a build with EXPO_PUBLIC_SOCIAL_STUB=1; otherwise these show "needs the server")
-  { id: 'friends-setup', group: 'friends', path: '/social' },
+  { id: 'friends-setup', group: 'friends', path: '/social', shot: '41a-friends-setup' },
   { id: 'friends-feed', group: 'friends', path: '/social', shot: '41-friends-feed', prepare: (p) => friendsProfile(p) },
   {
     id: 'friends-list',
@@ -594,7 +596,10 @@ async function measureAll(page, vp, passes) {
   return m;
 }
 
-async function runRoutes({ browser, server, vp, routes, themes, a, outdir, results, empty }) {
+async function runRoutes({ browser, server, vp, routes: all, themes, a, outdir, results, empty }) {
+  // --shots-only: just the curated set (iPhone 13, plus the routes marked `android` at 360 × 800).
+  const routes = a['shots-only'] ? all.filter((r) => r.shot && (vp === 'iphone13' || (vp === 'small' && r.android))) : all;
+  if (!routes.length) return;
   const dpr = a.dpr ? Number(a.dpr) : undefined;
   const ctx = await newContext(browser, vp, { colorScheme: 'dark', dpr });
   const { page, errors } = await newPage(ctx, vp);
@@ -665,7 +670,7 @@ async function main() {
   const a = args(process.argv.slice(2));
   const [dist, outdir] = a._;
   if (!dist || !outdir) {
-    console.error('usage: node e2e/ui-audit.cjs <dist> <outdir> [--port 8208] [--base /] [--viewports …] [--themes dark,light] [--routes …] [--groups …] [--dpr 2] [--jpeg 80] [--shots dir] [--full]');
+    console.error('usage: node e2e/ui-audit.cjs <dist> <outdir> [--port 8208] [--base /] [--viewports …] [--themes dark,light] [--routes …] [--groups …] [--dpr 2] [--jpeg 80] [--shots dir] [--shots-only] [--full]');
     process.exit(2);
   }
   const vps = String(a.viewports || Object.keys(VIEWPORTS).join(',')).split(',');

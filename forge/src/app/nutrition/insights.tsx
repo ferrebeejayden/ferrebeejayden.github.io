@@ -53,7 +53,7 @@ export default function InsightsScreen() {
   const change = trend.length >= 2 ? trend[trend.length - 1].trend - trend[0].trend : null;
 
   return (
-    <Screen back title="Nutrition insights" largeTitle={false}>
+    <Screen back title="Nutrition insights">
       <Segmented options={PERIODS} value={period} onChange={setPeriod} />
 
       {s.averages.days === 0 ? (

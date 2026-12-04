@@ -23,7 +23,7 @@ import { EmptyState, Group, ListRow, Screen, Section, StatTile } from '@/ui/layo
 import { MuscleMap } from '@/ui/MuscleMap';
 import { Badge, Card, Chip, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { space } from '@/ui/tokens';
+import { inlineTarget, space, type as typography } from '@/ui/tokens';
 
 type StrengthMetric = 'e1rm' | 'top' | 'volume';
 type TrendMetric = 'hardSets' | 'volume' | 'workouts';
@@ -121,6 +121,8 @@ export default function Progress() {
 
   const nFilters = activeFilterCount(filters);
   const anyHistory = options.families.length > 0 || weights.length > 0;
+  // No workout ever logged: periods and filters have nothing to act on, so they stay hidden.
+  const noWorkouts = options.families.length === 0 && data.cur.workouts === 0;
   const noMatch = data.cur.workouts === 0 && (data.prev?.workouts ?? 0) === 0;
 
   const pickPeriod = (p: PeriodKey) => (p === 'custom' ? setDates(true) : setFilters({ ...filters, period: p }));
@@ -157,19 +159,23 @@ export default function Progress() {
 
   return (
     <Screen back title="Progress">
-      <Segmented options={PERIOD_OPTIONS} value={filters.period} onChange={pickPeriod} />
-      <FilterBar filters={filters} options={options} onChange={setFilters} />
-      <Row justify="space-between">
-        <Text variant="caption" tone="muted" style={{ flex: 1 }}>
-          {range.label}
-          {nFilters ? ` · ${nFilters} filter${nFilters > 1 ? 's' : ''}` : ''}
-        </Text>
-        {filters.period === 'custom' && (
-          <Text variant="caption" tone="accent" onPress={() => setDates(true)} accessibilityRole="button">
-            Edit dates
-          </Text>
-        )}
-      </Row>
+      {!noWorkouts && (
+        <>
+          <Segmented options={PERIOD_OPTIONS} value={filters.period} onChange={pickPeriod} />
+          <FilterBar filters={filters} options={options} onChange={setFilters} />
+          <Row justify="space-between">
+            <Text variant="caption" tone="muted" style={{ flex: 1 }}>
+              {range.label}
+              {nFilters ? ` · ${nFilters} filter${nFilters > 1 ? 's' : ''}` : ''}
+            </Text>
+            {filters.period === 'custom' && (
+              <Text variant="caption" tone="accent" onPress={() => setDates(true)} accessibilityRole="button" style={inlineTarget(typography.caption.lineHeight)}>
+                Edit dates
+              </Text>
+            )}
+          </Row>
+        </>
+      )}
       <DateRangeSheet
         visible={dates}
         onClose={() => setDates(false)}

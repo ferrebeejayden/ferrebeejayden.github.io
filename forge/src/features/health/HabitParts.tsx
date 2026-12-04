@@ -34,7 +34,7 @@ export function HabitRow({ item, date, onEdit }: { item: HabitDay; date: DayKey;
   const { c } = useTheme();
   const { habit: h, value, done, streak, scheduled } = item;
   const counted = h.target > 1;
-  const sub = [counted ? `${value}/${h.target}${h.unit ? ` ${h.unit}` : ''}` : done ? 'Done' : scheduled ? 'Not done yet' : 'Not scheduled today', streak.current > 0 ? `${streak.current}-day streak` : null]
+  const sub = [counted ? `${value}/${h.target}${h.unit ? ` ${h.unit}` : ''}` : done ? 'Done' : scheduled ? 'Not done yet' : 'Not scheduled today', streak.current > 0 ? `${streak.current}\u2011day\u00a0streak` : null]
     .filter(Boolean)
     .join(' · ');
   const toggle = () => {

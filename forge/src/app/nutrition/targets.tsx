@@ -170,7 +170,7 @@ export default function TargetsScreen() {
       : [];
 
   return (
-    <Screen back title="Targets" largeTitle={false} footer={<Button title="Save targets" full onPress={save} disabled={errors.length > 0} />}>
+    <Screen back title="Targets" footer={<Button title="Save targets" full onPress={save} disabled={errors.length > 0} />}>
       {set.all && (
         <Card>
           <Stack gap={space.xs}>

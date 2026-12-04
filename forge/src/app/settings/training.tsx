@@ -37,8 +37,9 @@ export default function TrainingSettings() {
             ? 'Smart rest suggests longer rests for heavy compound sets and shorter rests for isolation, warm-ups and supersets. You can always adjust or skip.'
             : 'Every set uses your default rest unless the exercise has its own rest time.'}
         </Text>
-        <Stepper label="Default rest" value={p.default_rest_sec} step={15} min={15} max={600} format={(v) => formatDuration(v)} onChange={(v) => updatePreferences({ default_rest_sec: v })} />
-        <Stepper label="Warm-up rest" value={p.warmup_rest_sec} step={15} min={0} max={300} format={(v) => formatDuration(v)} onChange={(v) => updatePreferences({ warmup_rest_sec: v })} />
+        {/* Visible labels: two bare "02:00" / "01:00" steppers did not say which rest they set. */}
+        <Stepper showLabel label="Default rest" value={p.default_rest_sec} step={15} min={15} max={600} format={(v) => formatDuration(v)} onChange={(v) => updatePreferences({ default_rest_sec: v })} />
+        <Stepper showLabel label="Warm-up rest" value={p.warmup_rest_sec} step={15} min={0} max={300} format={(v) => formatDuration(v)} onChange={(v) => updatePreferences({ warmup_rest_sec: v })} />
         <Group>
           <SwitchRow label="Start timer when a set is ticked" value={p.auto_rest_timer} onChange={(v) => updatePreferences({ auto_rest_timer: v })} />
           <SwitchRow label="Count up after rest ends" hint="Shows how long you've been resting past the target." value={p.timer_count_up} onChange={(v) => updatePreferences({ timer_count_up: v })} />

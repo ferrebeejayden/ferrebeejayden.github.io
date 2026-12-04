@@ -372,6 +372,9 @@ export const volumeText = (kg: number, u: WeightUnit) => `${Math.round(fromKg(kg
 
 export const METRIC_LABEL = { workouts: 'Most workouts', sets: 'Most sets', volume: 'Most volume' } as const;
 
+/** A challenge's dates as people read them ("Fri, Nov 27 – Fri, Dec 25"), not "2026-11-27 → 2026-12-25". */
+export const challengeDates = (ch: { starts_on: string; ends_on: string }) => `${formatDay(ch.starts_on)} – ${formatDay(ch.ends_on)}`;
+
 /** Today as YYYY-MM-DD in local time, plus `days`. */
 export function isoDay(days = 0): string {
   const d = new Date();
