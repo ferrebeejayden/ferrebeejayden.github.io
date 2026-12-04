@@ -12,6 +12,8 @@ export function dayKey(d: Date | number = new Date()): DayKey {
 }
 
 export function parseDay(key: DayKey): Date {
+  // Fast path for the usual 'YYYY-MM-DD' (called per day in multi-year trends and charts).
+  if (key.length === 10 && key.charCodeAt(4) === 45 && key.charCodeAt(7) === 45) return new Date(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8));
   const [y, m, d] = key.split('-').map(Number);
   return new Date(y, m - 1, d);
 }
