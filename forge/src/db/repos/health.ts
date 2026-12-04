@@ -3,11 +3,10 @@
  * them and provides the summaries consumed by the Home dashboard and the training engine.
  */
 import { today, type DayKey } from '@/core/dates';
-import { trendWeight } from '@/core/nutrition/adaptive';
 import type { ReadinessAdvice, ReadinessConfidence } from '@/core/health/readiness';
 import type { MuscleId } from '@/core/types';
 
-import { latestMeasurement, weighIns } from './body';
+import { latestMeasurement, weightTrendThrough } from './body';
 import { getPreferences } from './settings';
 import { latestMetric, effectiveMetric } from './health/activity';
 import { listWater, waterTotal } from './health/hydration';
@@ -65,8 +64,7 @@ export function todaySummary(date: DayKey = today()): TodaySummary {
   const pr = getPreferences().health_priority;
   const steps = effectiveMetric(date, date, 'steps', pr).get(date) ?? null;
   // Full history, like the Weight screen, so the trend (an EMA) shows the same number everywhere.
-  const w = weighIns(undefined, date);
-  const trend = w.length ? trendWeight(w, 0.1, date) : [];
+  const trend = weightTrendThrough(date);
   const night = sleepForDate(date, pr);
   const weight = latestMeasurement('weight', date);
   const rhr = latestMetric('resting_hr', date, 1, pr);

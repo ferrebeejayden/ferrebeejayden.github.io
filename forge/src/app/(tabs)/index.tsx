@@ -4,11 +4,10 @@ import { Pressable, View } from 'react-native';
 
 import { addDays, dayKey, formatDay, formatMinutes, relativeDay, startOfDayMs, startOfWeek, WEEKDAY_LETTER, weekday } from '@/core/dates';
 import { weeklyRate } from '@/core/health/weight';
-import { trendWeight } from '@/core/nutrition/adaptive';
 import { PR_LABELS } from '@/core/training/prs';
 import { weeklyStreaks } from '@/core/training/stats';
 import { formatFluid, fromKg, trimNumber } from '@/core/units';
-import { weighIns } from '@/db/repos/body';
+import { weighIns, weightTrendThrough } from '@/db/repos/body';
 import { habitsForDay, HEALTH_TABLES, todayReadiness, todaySummary } from '@/db/repos/health';
 import { dailyTotals, dayTotals } from '@/db/repos/nutrition';
 import { calendarRange, listScheduled } from '@/db/repos/programs';
@@ -345,8 +344,7 @@ function WeightWidget({ date, compact }: { date: string; compact?: boolean }) {
   const prefs = usePrefs();
   const u = prefs.unit_weight;
   // Full history, like Health and Weight, so the smoothed trend shows the same number everywhere.
-  const w = useLive(() => weighIns(undefined, date), [date], ['body_measurements']);
-  const trend = useMemo(() => trendWeight(w, 0.1, date), [w, date]);
+  const { w, trend } = useLive(() => ({ w: weighIns(undefined, date), trend: weightTrendThrough(date) }), [date], ['body_measurements']);
   if (w.length < 2) return null;
   const rate = weeklyRate(trend);
   const last30 = trend.filter((p) => p.date >= addDays(date, -30));
