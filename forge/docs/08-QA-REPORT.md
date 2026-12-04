@@ -200,8 +200,8 @@ of them is a physical-device test.
 | 1 | New user completes onboarding | 6 | pass (5 s) | pass (6 s) | Fresh profile opens on onboarding; calorie target on Home equals the plan; starting weight shown in lb; a default gym is created |
 | 2 | Creates a gym and custom machine | 3 | pass (2 s) | pass (2 s) | "Iron Works" made the active gym; a custom selectorized chest press with its brand and 10 lb steps |
 | 3 | Creates a Push workout | 3 | pass (4 s) | pass (4 s) | Template with 4 exercises saved; Training offers "Start Push" |
-| 4 | Logs warm-up and working sets | 6 | pass (4 s) | pass (5 s) | Starts at the active gym with 12 sets; 3 warm-ups ramp to 135 lb; machine and seat setup saved; header counts warm-ups |
-| 5 | Closes and reopens mid-workout | 42 | pass (8 s) | pass (8 s) | Every set, typed-but-unticked value and the rest timer survive: (A) reload, (B) tab closed and reopened, (C) **browser process killed with SIGKILL right after typing**, (D) browser closed, (E) offline reload |
+| 4 | Logs warm-up and working sets | 6 | pass (5 s) | pass (5 s) | Starts at the active gym with 12 sets; 3 warm-ups ramp to 135 lb; machine and seat setup saved; header counts warm-ups |
+| 5 | Closes and reopens mid-workout | 42 | pass (8 s) | pass (9 s) | Every set, typed-but-unticked value and the rest timer survive: (A) reload, (B) tab closed and reopened, (C) **browser process killed with SIGKILL right after typing**, (D) browser closed, (E) offline reload |
 | 6 | Finishes the workout | 7 | pass (3 s) | pass (3 s) | "Log 1 and finish" for a typed set; volume = Σ weight × reps (dumbbells ×2); 12 working sets; duration from the clock; share copies text |
 | 7 | Repeats it days later | 5 | pass (3 s) | pass (3 s) | Calendar shows Monday's workout and Thursday as today; "Repeat last workout" says 3 days ago; cards say "Last: 3 days ago" |
 | 8 | Previous performance and machine settings | 4 | pass (1 s) | pass (1 s) | Monday's working sets in the Previous column; the machine used last time at this gym is preselected; the seat and backrest setup is pre-filled |
@@ -209,8 +209,8 @@ of them is a physical-device test.
 | 10 | Logs meals, water, steps, sleep, weight | 7 | pass (16 s) | pass (15 s) | Day total = Σ grams × kcal of 9 foods + a quick add; water, steps, sleep (7 h 45 min) and weight on Home |
 | 11 | Weekly nutrition check-in | 10 | pass (20 s) | pass (19 s) | A week of logged meals and weigh-ins; 8 of 8 days counted; trend in lb; target changes by at most 150 kcal (2,740 → 2,590); applied and used on Home |
 | 12 | Exports and restores data | 16 | pass (14 s) | pass (14 s) | Full backup downloads; a fresh device restores it from Welcome; profile, settings, foods, weights, workouts, sets, machine setup and gym all come back |
-| 13 | Shares a template with a friend | 7 | pass (14 s) | pass (15 s) | Two browsers: invite, accept, share, the friend imports a copy and none of the sender's workouts come with it |
-| 14 | Installs the PWA | 7 | pass (5 s) | pass (5 s) | Manifest and service worker; no installability errors; iPhone install guide; offline cold start with all data; "Installed app" in standalone mode |
+| 13 | Shares a template with a friend | 7 | pass (15 s) | pass (14 s) | Two browsers: invite, accept, share, the friend imports a copy and none of the sender's workouts come with it |
+| 14 | Installs the PWA | 7 | pass (6 s) | pass (5 s) | Manifest and service worker; no installability errors; iPhone install guide; offline cold start with all data; "Installed app" in standalone mode |
 
 **What the journeys found and fixed** (also in section 2):
 - Killing the browser within about 150 ms of typing lost that change. The workout draft and

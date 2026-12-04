@@ -5,9 +5,9 @@
     "iphone": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
     "pixel": "Pixel 7 — Chromium mobile emulation (not a physical device)"
   },
-  "build": "20261204.215509-08279ff",
+  "build": "20261204.230508-33c12ca",
   "playwright": "1.63.0",
-  "generatedAt": "2026-12-04T22:01:11.770Z",
+  "generatedAt": "2026-12-04T23:21:16.605Z",
   "story": "Mon 2026-11-16 → Fri 2026-11-27, America/New_York, clock moved with Playwright clock API",
   "command": "node e2e/journeys.cjs --out <dir> --keep-build <dir> --dsf 2 --curate docs/qa/journeys",
   "passed": 28,
@@ -19,7 +19,7 @@
       "iphone": {
         "result": "pass",
         "assertions": 6,
-        "seconds": 6,
+        "seconds": 5,
         "screenshot": "docs/qa/journeys/iphone-01-plan.jpg"
       },
       "pixel": {
@@ -51,13 +51,13 @@
       "iphone": {
         "result": "pass",
         "assertions": 3,
-        "seconds": 5,
+        "seconds": 4,
         "screenshot": "docs/qa/journeys/iphone-03-template.jpg"
       },
       "pixel": {
         "result": "pass",
         "assertions": 3,
-        "seconds": 5,
+        "seconds": 4,
         "screenshot": "docs/qa/journeys/pixel-03-template.jpg"
       }
     },
@@ -67,13 +67,13 @@
       "iphone": {
         "result": "pass",
         "assertions": 6,
-        "seconds": 6,
+        "seconds": 5,
         "screenshot": "docs/qa/journeys/iphone-04-sets-logged.jpg"
       },
       "pixel": {
         "result": "pass",
         "assertions": 6,
-        "seconds": 6,
+        "seconds": 5,
         "screenshot": "docs/qa/journeys/pixel-04-sets-logged.jpg"
       }
     },
@@ -83,13 +83,13 @@
       "iphone": {
         "result": "pass",
         "assertions": 42,
-        "seconds": 11,
+        "seconds": 8,
         "screenshot": "docs/qa/journeys/iphone-05-c-after-kill.jpg"
       },
       "pixel": {
         "result": "pass",
         "assertions": 42,
-        "seconds": 11,
+        "seconds": 9,
         "screenshot": "docs/qa/journeys/pixel-05-c-after-kill.jpg"
       }
     },
@@ -99,13 +99,13 @@
       "iphone": {
         "result": "pass",
         "assertions": 7,
-        "seconds": 4,
+        "seconds": 3,
         "screenshot": "docs/qa/journeys/iphone-06-summary.jpg"
       },
       "pixel": {
         "result": "pass",
         "assertions": 7,
-        "seconds": 4,
+        "seconds": 3,
         "screenshot": "docs/qa/journeys/pixel-06-summary.jpg"
       }
     },
@@ -147,13 +147,13 @@
       "iphone": {
         "result": "pass",
         "assertions": 4,
-        "seconds": 6,
+        "seconds": 5,
         "screenshot": "docs/qa/journeys/iphone-09-progression.jpg"
       },
       "pixel": {
         "result": "pass",
         "assertions": 4,
-        "seconds": 6,
+        "seconds": 5,
         "screenshot": "docs/qa/journeys/pixel-09-progression.jpg"
       }
     },
@@ -163,13 +163,13 @@
       "iphone": {
         "result": "pass",
         "assertions": 7,
-        "seconds": 20,
+        "seconds": 16,
         "screenshot": "docs/qa/journeys/iphone-10-food-day.jpg"
       },
       "pixel": {
         "result": "pass",
         "assertions": 7,
-        "seconds": 20,
+        "seconds": 15,
         "screenshot": "docs/qa/journeys/pixel-10-food-day.jpg"
       }
     },
@@ -179,13 +179,13 @@
       "iphone": {
         "result": "pass",
         "assertions": 10,
-        "seconds": 25,
+        "seconds": 20,
         "screenshot": "docs/qa/journeys/iphone-11-checkin.jpg"
       },
       "pixel": {
         "result": "pass",
         "assertions": 10,
-        "seconds": 26,
+        "seconds": 19,
         "screenshot": "docs/qa/journeys/pixel-11-checkin.jpg"
       }
     },
@@ -195,13 +195,13 @@
       "iphone": {
         "result": "pass",
         "assertions": 16,
-        "seconds": 18,
+        "seconds": 14,
         "screenshot": "docs/qa/journeys/iphone-12-restore-newer-kept.jpg"
       },
       "pixel": {
         "result": "pass",
         "assertions": 16,
-        "seconds": 19,
+        "seconds": 14,
         "screenshot": "docs/qa/journeys/pixel-12-restore-newer-kept.jpg"
       }
     },
@@ -211,13 +211,13 @@
       "iphone": {
         "result": "pass",
         "assertions": 7,
-        "seconds": 18,
+        "seconds": 15,
         "screenshot": "docs/qa/journeys/iphone-13-shared-template.jpg"
       },
       "pixel": {
         "result": "pass",
         "assertions": 7,
-        "seconds": 17,
+        "seconds": 14,
         "screenshot": "docs/qa/journeys/pixel-13-shared-template.jpg"
       }
     },
@@ -227,13 +227,13 @@
       "iphone": {
         "result": "pass",
         "assertions": 7,
-        "seconds": 8,
+        "seconds": 6,
         "screenshot": "docs/qa/journeys/iphone-14-installed-offline.jpg"
       },
       "pixel": {
         "result": "pass",
         "assertions": 7,
-        "seconds": 8,
+        "seconds": 5,
         "screenshot": "docs/qa/journeys/pixel-14-installed-offline.jpg"
       }
     }
