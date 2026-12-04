@@ -24,6 +24,7 @@ import { Persister } from './persister';
 import { migrateSafely, type SafeMigrateResult } from './safeMigrate';
 import { createSqlJsDb, type SqlJsDb } from './sqljs';
 import { backupKey, claimAndLoad, deleteBackups, diffChunks, getBackup, headerUserVersion, listBackups, openIdb, putBackup, readSnapshot, restoreSnapshot, writeSnapshot, type BackupInfo } from './webStore';
+import { trackWrites } from './writeTracking';
 import { writerLock } from './writerLock';
 
 export const DB_NAME = 'forge.db';
@@ -113,19 +114,9 @@ export async function openAppDb(): Promise<Db> {
   persister = p;
   persistState.set({ recoveredFrom: loaded.recoveredFrom ?? null });
 
-  // Persist after every statement that writes; sql.js has no hooks so run/exec are wrapped.
-  const run = database.run.bind(database);
-  const exec = database.exec.bind(database);
-  database.run = (s, params) => {
-    const r = run(s, params);
-    p.markDirty();
-    return r;
-  };
-  database.exec = (s) => {
-    exec(s);
-    p.markDirty();
-  };
-  database.onWrite = () => p.markDirty();
+  // Persist after every statement that may have written; sql.js has no hooks so run/exec are
+  // wrapped. Statements that changed nothing don't schedule a save (see writeTracking.ts).
+  trackWrites(database, () => p.markDirty());
 
   lock.setBeforeRelease(() => p.flushNow());
   lock.subscribe((s) => {
