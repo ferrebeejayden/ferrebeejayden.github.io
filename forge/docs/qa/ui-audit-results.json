@@ -1,0 +1,3475 @@
+{
+  "kind": "Chromium mobile emulation (Playwright 1.63, touch + mobile user agent, DPR 1). Not physical devices.",
+  "tool": "forge/e2e/ui-audit.cjs",
+  "command": "node e2e/ui-audit.cjs dist out --base /forge/ --viewports se,iphone13,promax,pixel7,small --dpr 1 --jpeg 70",
+  "build": "scripts/build-pwa.mjs --base /forge with EXPO_PUBLIC_SOCIAL_STUB=1 (Friends demo world)",
+  "viewports": {
+    "se": "iPhone SE (375x667)",
+    "iphone13": "iPhone 13/14 (390x844)",
+    "promax": "iPhone Pro Max (430x932)",
+    "pixel7": "Pixel 7 (412x915)",
+    "small": "Small Android (360x800)"
+  },
+  "themes": ["dark", "light"],
+  "data": "Demo backup restored through Settings > Export & import (6 weeks of training, nutrition, body, health, recipes, a meal plan), plus a fresh empty profile for empty states.",
+  "checks": {
+    "overflowScreens": "document wider than the viewport (horizontal scroll)",
+    "offscreenElements": "elements past the left/right edge",
+    "smallTargets": "buttons, links, tabs, switches and fields smaller than 44x44 CSS px",
+    "contrast": "text below WCAG AA (4.5:1, or 3:1 for large text and icons) against its rendered background",
+    "truncated": "text cut off with an ellipsis or by a line clamp",
+    "ariaState": "tabs, switches, radios and checkboxes without aria-selected / aria-checked",
+    "safeArea": "controls inside the emulated status bar / home indicator bands",
+    "inputs": "inputs under 16 px (iOS zoom) or numeric fields without a numeric keyboard",
+    "toastOverlap": "a toast covering a button, link or field"
+  },
+  "before": {
+    "toastOverlapSplit": {
+      "fixedControls": 57,
+      "scrollingContent": 64
+    },
+    "label": "Baseline: commit 3780fde, measured with the final audit script",
+    "generated": "2026-12-04T22:08:07.466Z",
+    "screens": 118,
+    "checks": 1180,
+    "totals": {
+      "overflowScreens": 0,
+      "offscreenElements": 0,
+      "smallTargets": 2678,
+      "smallTargetsDistinct": 267,
+      "contrast": 40,
+      "contrastDistinct": 8,
+      "truncated": 652,
+      "truncatedDistinct": 109,
+      "ariaState": 0,
+      "safeArea": 0,
+      "inputs": 0,
+      "toastOverlap": 121,
+      "consoleErrors": 0,
+      "navigationErrors": 0
+    },
+    "byViewport": {
+      "se": {
+        "checks": 236,
+        "overflowScreens": 0,
+        "smallTargets": 606,
+        "contrast": 8,
+        "truncated": 160
+      },
+      "iphone13": {
+        "checks": 236,
+        "overflowScreens": 0,
+        "smallTargets": 522,
+        "contrast": 8,
+        "truncated": 111
+      },
+      "promax": {
+        "checks": 236,
+        "overflowScreens": 0,
+        "smallTargets": 264,
+        "contrast": 8,
+        "truncated": 48
+      },
+      "pixel7": {
+        "checks": 236,
+        "overflowScreens": 0,
+        "smallTargets": 540,
+        "contrast": 8,
+        "truncated": 56
+      },
+      "small": {
+        "checks": 236,
+        "overflowScreens": 0,
+        "smallTargets": 746,
+        "contrast": 8,
+        "truncated": 277
+      }
+    },
+    "distinct": {
+      "overflowScreens": [],
+      "offscreen": [],
+      "smallTargets": [
+        {
+          "item": "button \"Add machine setup, like seat or pad positions\" 81x36",
+          "hits": 450,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Set 1 reps in reserve\" 36x44",
+          "hits": 90,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Set 2 reps in reserve\" 36x44",
+          "hits": 90,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Choose machine\" 171x36",
+          "hits": 90,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Set 3 reps in reserve\" 36x44",
+          "hits": 78,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Undo: untick the set just logged\" 36x44",
+          "hits": 70,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Set 1 reps in reserve\" 42x44",
+          "hits": 63,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Set 2 reps in reserve\" 42x44",
+          "hits": 63,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Set 1 reps in reserve\" 33x44",
+          "hits": 63,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Set 2 reps in reserve\" 33x44",
+          "hits": 63,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Set 3 reps in reserve\" 42x44",
+          "hits": 57,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Set 3 reps in reserve\" 33x44",
+          "hits": 57,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Set 1 reps in reserve\" 39x44",
+          "hits": 54,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Set 2 reps in reserve\" 39x44",
+          "hits": 54,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Set 3 reps in reserve\" 39x44",
+          "hits": 42,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Set 1 reps in reserve\" 38x44",
+          "hits": 36,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Set 2 reps in reserve\" 38x44",
+          "hits": 36,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Set 3 reps in reserve\" 38x44",
+          "hits": 36,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Set 1 reps in reserve\" 43x44",
+          "hits": 27,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "input \"Set 2 reps in reserve\" 43x44",
+          "hits": 27,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "input \"Set 1 reps in reserve\" 34x44",
+          "hits": 27,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "input \"Set 2 reps in reserve\" 34x44",
+          "hits": 27,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "input \"Set 3 reps in reserve\" 43x44",
+          "hits": 21,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "input \"Set 3 reps in reserve\" 34x44",
+          "hits": 21,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "input \"Search exercises\" 248x20",
+          "hits": 20,
+          "screens": ["exercises", "exercises-filters", "exercises-search", "workout-picker"],
+          "viewports": ["se", "iphone13", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Warm-up 1 reps in reserve\" 36x44",
+          "hits": 18,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Warm-up 1 reps in reserve\" 39x44",
+          "hits": 18,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Last set: To failure\" 41x44",
+          "hits": 14,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Last set: 0 reps in reserve\" 41x44",
+          "hits": 14,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Last set: 1 rep in reserve\" 41x44",
+          "hits": 14,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Last set: 2 reps in reserve\" 41x44",
+          "hits": 14,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Last set: 3 reps in reserve\" 41x44",
+          "hits": 14,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Last set: 4 or more reps in reserve\" 41x44",
+          "hits": 14,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Last set: To failure\" 39x44",
+          "hits": 14,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Last set: 0 reps in reserve\" 39x44",
+          "hits": 14,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Last set: 1 rep in reserve\" 39x44",
+          "hits": 14,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Last set: 2 reps in reserve\" 39x44",
+          "hits": 14,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Last set: 3 reps in reserve\" 39x44",
+          "hits": 14,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Last set: 4 or more reps in reserve\" 39x44",
+          "hits": 14,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"1\" 36x44",
+          "hits": 10,
+          "screens": ["workout-set-sheet"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"2\" 39x44",
+          "hits": 10,
+          "screens": ["workout-set-sheet"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"3\" 39x44",
+          "hits": 10,
+          "screens": ["workout-set-sheet"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Unit g\" 39x44",
+          "hits": 10,
+          "screens": ["food-detail"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Bent-Over Row (Barbell) details\" 275x26",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["se"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Bent-Over Row (Barbell) details\" 273x26",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Bent-Over Row (Barbell) details\" 290x26",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Bent-Over Row (Barbell) details\" 288x26",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Bent-Over Row (Barbell) details\" 330x26",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Seated Shoulder Press (Dumbbell) details\" 330x26",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Bent-Over Row (Barbell) details\" 328x26",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Seated Shoulder Press (Dumbbell) details\" 328x26",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "input \"Warm-up 1 reps in reserve\" 43x44",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Bent-Over Row (Barbell) details\" 312x26",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Seated Shoulder Press (Dumbbell) details\" 312x26",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "input \"Warm-up 1 reps in reserve\" 42x44",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Bent-Over Row (Barbell) details\" 310x26",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Seated Shoulder Press (Dumbbell) details\" 310x26",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "input \"Warm-up 1 reps in reserve\" 34x44",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Bent-Over Row (Barbell) details\" 260x26",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "input \"Warm-up 1 reps in reserve\" 33x44",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Bent-Over Row (Barbell) details\" 258x26",
+          "hits": 9,
+          "screens": ["workout", "workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-set-sheet", "workout-toast"],
+          "viewports": ["small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 6 inputs \" 319x19",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["se"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Open exercise history\" 319x16",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["se"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 6 inputs \" 317x19",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"Open exercise history\" 317x16",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 6 inputs \" 334x19",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["iphone13"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Open exercise history\" 334x16",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["iphone13"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 6 inputs \" 332x19",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"Open exercise history\" 332x16",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 6 inputs \" 374x19",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Open exercise history\" 374x16",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 6 inputs \" 372x19",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"Open exercise history\" 372x16",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 6 inputs \" 356x19",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Open exercise history\" 356x16",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 6 inputs \" 354x19",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"Open exercise history\" 354x16",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 6 inputs \" 304x19",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Open exercise history\" 304x16",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 6 inputs \" 302x19",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"Open exercise history\" 302x16",
+          "hits": 7,
+          "screens": ["coach"],
+          "viewports": ["small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 275x43",
+          "hits": 6,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["se"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 273x43",
+          "hits": 6,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 290x43",
+          "hits": 6,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["iphone13"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 288x43",
+          "hits": 6,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        },
+        {
+          "item": "input \"Search exercises\" 260x20",
+          "hits": 6,
+          "screens": ["exercises", "exercises-filters", "workout-picker"],
+          "viewports": ["iphone13"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 330x43",
+          "hits": 6,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 328x43",
+          "hits": 6,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "input \"Search exercises\" 300x20",
+          "hits": 6,
+          "screens": ["exercises", "exercises-filters", "workout-picker"],
+          "viewports": ["promax"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 312x43",
+          "hits": 6,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 310x43",
+          "hits": 6,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "input \"Search exercises\" 282x20",
+          "hits": 6,
+          "screens": ["exercises", "exercises-filters", "workout-picker"],
+          "viewports": ["pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 260x43",
+          "hits": 6,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 258x43",
+          "hits": 6,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"Last time Thu, Nov 19, open that workout\" 319x32",
+          "hits": 4,
+          "screens": ["history-detail"],
+          "viewports": ["se"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Last time Thu, Nov 19, open that workout\" 317x32",
+          "hits": 4,
+          "screens": ["history-detail"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 4 inputs \" 319x19",
+          "hits": 4,
+          "screens": ["coach", "empty-coach"],
+          "viewports": ["se"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 4 inputs \" 317x19",
+          "hits": 4,
+          "screens": ["coach", "empty-coach"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning \" 319x19",
+          "hits": 4,
+          "screens": ["empty-coach"],
+          "viewports": ["se"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning \" 317x19",
+          "hits": 4,
+          "screens": ["empty-coach"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"Last time Thu, Nov 19, open that workout\" 334x32",
+          "hits": 4,
+          "screens": ["history-detail"],
+          "viewports": ["iphone13"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Last time Thu, Nov 19, open that workout\" 332x32",
+          "hits": 4,
+          "screens": ["history-detail"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 4 inputs \" 334x19",
+          "hits": 4,
+          "screens": ["coach", "empty-coach"],
+          "viewports": ["iphone13"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 4 inputs \" 332x19",
+          "hits": 4,
+          "screens": ["coach", "empty-coach"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning \" 334x19",
+          "hits": 4,
+          "screens": ["empty-coach"],
+          "viewports": ["iphone13"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning \" 332x19",
+          "hits": 4,
+          "screens": ["empty-coach"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 4 inputs \" 374x19",
+          "hits": 4,
+          "screens": ["coach", "empty-coach"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 4 inputs \" 372x19",
+          "hits": 4,
+          "screens": ["coach", "empty-coach"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning \" 374x19",
+          "hits": 4,
+          "screens": ["empty-coach"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning \" 372x19",
+          "hits": 4,
+          "screens": ["empty-coach"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 4 inputs \" 356x19",
+          "hits": 4,
+          "screens": ["coach", "empty-coach"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 4 inputs \" 354x19",
+          "hits": 4,
+          "screens": ["coach", "empty-coach"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning \" 356x19",
+          "hits": 4,
+          "screens": ["empty-coach"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning \" 354x19",
+          "hits": 4,
+          "screens": ["empty-coach"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Monday, Dec 21\" 42x42",
+          "hits": 4,
+          "screens": ["empty-training", "training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Tuesday, Dec 22\" 42x42",
+          "hits": 4,
+          "screens": ["empty-training", "training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Wednesday, Dec 23\" 42x42",
+          "hits": 4,
+          "screens": ["empty-training", "training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Thursday, Dec 24\" 42x42",
+          "hits": 4,
+          "screens": ["empty-training", "training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Friday, Dec 25\" 42x42",
+          "hits": 4,
+          "screens": ["empty-training", "training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Saturday, Dec 26\" 42x42",
+          "hits": 4,
+          "screens": ["empty-training", "training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Sunday, Dec 27\" 42x42",
+          "hits": 4,
+          "screens": ["empty-training", "training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Monday, Dec 28\" 42x42",
+          "hits": 4,
+          "screens": ["empty-training", "training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Tuesday, Dec 29\" 42x42",
+          "hits": 4,
+          "screens": ["empty-training", "training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Wednesday, Dec 30\" 42x42",
+          "hits": 4,
+          "screens": ["empty-training", "training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Thursday, Dec 31\" 42x42",
+          "hits": 4,
+          "screens": ["empty-training", "training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Friday, Jan 1\" 42x42",
+          "hits": 4,
+          "screens": ["empty-training", "training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Saturday, Jan 2\" 42x42",
+          "hits": 4,
+          "screens": ["empty-training", "training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Sunday, Jan 3\" 42x42",
+          "hits": 4,
+          "screens": ["empty-training", "training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "link \"Last time Thu, Nov 19, open that workout\" 304x32",
+          "hits": 4,
+          "screens": ["history-detail"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Last time Thu, Nov 19, open that workout\" 302x32",
+          "hits": 4,
+          "screens": ["history-detail"],
+          "viewports": ["small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 4 inputs \" 304x19",
+          "hits": 4,
+          "screens": ["coach", "empty-coach"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 4 inputs \" 302x19",
+          "hits": 4,
+          "screens": ["coach", "empty-coach"],
+          "viewports": ["small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning \" 304x19",
+          "hits": 4,
+          "screens": ["empty-coach"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning \" 302x19",
+          "hits": 4,
+          "screens": ["empty-coach"],
+          "viewports": ["small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 275x26",
+          "hits": 3,
+          "screens": ["workout", "workout-rest", "workout-toast"],
+          "viewports": ["se"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 273x26",
+          "hits": 3,
+          "screens": ["workout", "workout-rest", "workout-toast"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 290x26",
+          "hits": 3,
+          "screens": ["workout", "workout-rest", "workout-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 288x26",
+          "hits": 3,
+          "screens": ["workout", "workout-rest", "workout-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 330x26",
+          "hits": 3,
+          "screens": ["workout", "workout-rest", "workout-toast"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 328x26",
+          "hits": 3,
+          "screens": ["workout", "workout-rest", "workout-toast"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"Last time Thu, Nov 19, open that workout\" 374x16",
+          "hits": 3,
+          "screens": ["history-detail"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Last time Thu, Nov 19, open that workout\" 372x16",
+          "hits": 3,
+          "screens": ["history-detail"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 312x26",
+          "hits": 3,
+          "screens": ["workout", "workout-rest", "workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 310x26",
+          "hits": 3,
+          "screens": ["workout", "workout-rest", "workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"Last time Thu, Nov 19, open that workout\" 354x32",
+          "hits": 3,
+          "screens": ["history-detail"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 260x26",
+          "hits": 3,
+          "screens": ["workout", "workout-rest", "workout-toast"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Bench Press (Barbell) details\" 258x26",
+          "hits": 3,
+          "screens": ["workout", "workout-rest", "workout-toast"],
+          "viewports": ["small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Current: Bench Press (Barbell), warm-up 1 of 1. Show in list\" 351x28",
+          "hits": 2,
+          "screens": ["workout"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Current: Bench Press (Barbell), set 2 of 3. Show in list\" 351x28",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "link \"Last time Mon, Nov 30, open that workout\" 319x32",
+          "hits": 2,
+          "screens": ["history-detail", "workout-summary"],
+          "viewports": ["se"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Last time Mon, Nov 30, open that workout\" 317x32",
+          "hits": 2,
+          "screens": ["history-detail", "workout-summary"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 3 inputs \" 319x19",
+          "hits": 2,
+          "screens": ["coach"],
+          "viewports": ["se"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 3 inputs \" 317x19",
+          "hits": 2,
+          "screens": ["coach"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Current: Bench Press (Barbell), warm-up 1 of 1. Show in list\" 366x28",
+          "hits": 2,
+          "screens": ["workout"],
+          "viewports": ["iphone13"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Current: Bench Press (Barbell), set 2 of 3. Show in list\" 366x28",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "link \"Last time Mon, Nov 30, open that workout\" 334x32",
+          "hits": 2,
+          "screens": ["history-detail", "workout-summary"],
+          "viewports": ["iphone13"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Last time Mon, Nov 30, open that workout\" 332x32",
+          "hits": 2,
+          "screens": ["history-detail", "workout-summary"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 3 inputs \" 334x19",
+          "hits": 2,
+          "screens": ["coach"],
+          "viewports": ["iphone13"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 3 inputs \" 332x19",
+          "hits": 2,
+          "screens": ["coach"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Current: Bench Press (Barbell), warm-up 1 of 1. Show in list\" 406x28",
+          "hits": 2,
+          "screens": ["workout"],
+          "viewports": ["promax"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Current: Bench Press (Barbell), set 2 of 3. Show in list\" 406x28",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["promax"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "input \"Search exercises\" 264x20",
+          "hits": 2,
+          "screens": ["exercises-search"],
+          "viewports": ["promax"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 3 inputs \" 374x19",
+          "hits": 2,
+          "screens": ["coach"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 3 inputs \" 372x19",
+          "hits": 2,
+          "screens": ["coach"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Current: Bench Press (Barbell), warm-up 1 of 1. Show in list\" 388x28",
+          "hits": 2,
+          "screens": ["workout"],
+          "viewports": ["pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Current: Bench Press (Barbell), set 2 of 3. Show in list\" 388x28",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "link \"Last time Mon, Nov 30, open that workout\" 356x32",
+          "hits": 2,
+          "screens": ["history-detail", "workout-summary"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Last time Mon, Nov 30, open that workout\" 354x32",
+          "hits": 2,
+          "screens": ["history-detail", "workout-summary"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"Last time Thu, Nov 19, open that workout\" 356x32",
+          "hits": 2,
+          "screens": ["history-detail"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Last time Thu, Nov 19, open that workout\" 356x16",
+          "hits": 2,
+          "screens": ["history-detail"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 3 inputs \" 356x19",
+          "hits": 2,
+          "screens": ["coach"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 3 inputs \" 354x19",
+          "hits": 2,
+          "screens": ["coach"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Monday, Nov 30, Completed\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Tuesday, Dec 1, Completed\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Wednesday, Dec 2, Rest day\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Thursday, Dec 3, Completed\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Friday, Dec 4, Planned, today\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Saturday, Dec 5, Rest day\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Sunday, Dec 6, Rest day\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Monday, Dec 7, Planned\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Tuesday, Dec 8, Planned\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Wednesday, Dec 9, Rest day\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Thursday, Dec 10, Planned\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Friday, Dec 11, Planned\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Saturday, Dec 12, Rest day\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Sunday, Dec 13, Rest day\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Monday, Dec 14, Planned\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Tuesday, Dec 15, Planned\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Wednesday, Dec 16, Rest day\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Thursday, Dec 17, Planned\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Friday, Dec 18, Planned\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Saturday, Dec 19, Rest day\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Sunday, Dec 20, Rest day\" 42x42",
+          "hits": 2,
+          "screens": ["training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Current: Bench Press (Barbell), warm-up 1 of 1. Show in list\" 336x28",
+          "hits": 2,
+          "screens": ["workout"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Current: Bench Press (Barbell), set 2 of 3. Show in list\" 336x28",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "link \"Last time Mon, Nov 30, open that workout\" 304x32",
+          "hits": 2,
+          "screens": ["history-detail", "workout-summary"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Last time Mon, Nov 30, open that workout\" 302x32",
+          "hits": 2,
+          "screens": ["history-detail", "workout-summary"],
+          "viewports": ["small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 3 inputs \" 304x19",
+          "hits": 2,
+          "screens": ["coach"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 3 inputs \" 302x19",
+          "hits": 2,
+          "screens": ["coach"],
+          "viewports": ["small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Monday, Nov 30\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Tuesday, Dec 1\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Wednesday, Dec 2\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Thursday, Dec 3\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Friday, Dec 4, today\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Saturday, Dec 5\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Sunday, Dec 6\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Monday, Dec 7\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Tuesday, Dec 8\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Wednesday, Dec 9\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Thursday, Dec 10\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Friday, Dec 11\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Saturday, Dec 12\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Sunday, Dec 13\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Monday, Dec 14\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Tuesday, Dec 15\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Wednesday, Dec 16\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Thursday, Dec 17\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Friday, Dec 18\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Saturday, Dec 19\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "button \"Sunday, Dec 20\" 42x42",
+          "hits": 2,
+          "screens": ["empty-training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "link \"vs Mon, Nov 30 · 6,562 kg · 15 sets\" 319x16",
+          "hits": 1,
+          "screens": ["workout-summary"],
+          "viewports": ["se"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"vs Mon, Nov 30 · 6,562 kg · 15 sets\" 317x16",
+          "hits": 1,
+          "screens": ["workout-summary"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"vs Thu, Nov 19 · 6,697 kg · 15 sets\" 319x16",
+          "hits": 1,
+          "screens": ["history-detail"],
+          "viewports": ["se"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"vs Thu, Nov 19 · 6,697 kg · 15 sets\" 317x16",
+          "hits": 1,
+          "screens": ["history-detail"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 9 inputs \" 319x19",
+          "hits": 1,
+          "screens": ["coach"],
+          "viewports": ["se"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 9 inputs \" 317x19",
+          "hits": 1,
+          "screens": ["coach"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 2 inputs \" 319x19",
+          "hits": 1,
+          "screens": ["empty-coach"],
+          "viewports": ["se"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 2 inputs \" 317x19",
+          "hits": 1,
+          "screens": ["empty-coach"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"vs Mon, Nov 30 · 6,562 kg · 15 sets\" 334x16",
+          "hits": 1,
+          "screens": ["workout-summary"],
+          "viewports": ["iphone13"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"vs Mon, Nov 30 · 6,562 kg · 15 sets\" 332x16",
+          "hits": 1,
+          "screens": ["workout-summary"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"vs Thu, Nov 19 · 6,697 kg · 15 sets\" 334x16",
+          "hits": 1,
+          "screens": ["history-detail"],
+          "viewports": ["iphone13"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"vs Thu, Nov 19 · 6,697 kg · 15 sets\" 332x16",
+          "hits": 1,
+          "screens": ["history-detail"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 9 inputs \" 334x19",
+          "hits": 1,
+          "screens": ["coach"],
+          "viewports": ["iphone13"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 9 inputs \" 332x19",
+          "hits": 1,
+          "screens": ["coach"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 2 inputs \" 334x19",
+          "hits": 1,
+          "screens": ["empty-coach"],
+          "viewports": ["iphone13"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 2 inputs \" 332x19",
+          "hits": 1,
+          "screens": ["empty-coach"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"vs Mon, Nov 30 · 6,562 kg · 15 sets\" 374x16",
+          "hits": 1,
+          "screens": ["workout-summary"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Last time Mon, Nov 30, open that workout\" 374x16",
+          "hits": 1,
+          "screens": ["workout-summary"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"vs Mon, Nov 30 · 6,562 kg · 15 sets\" 372x16",
+          "hits": 1,
+          "screens": ["workout-summary"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"Last time Mon, Nov 30, open that workout\" 372x16",
+          "hits": 1,
+          "screens": ["workout-summary"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"vs Thu, Nov 19 · 6,697 kg · 15 sets\" 374x16",
+          "hits": 1,
+          "screens": ["history-detail"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Last time Mon, Nov 30, open that workout\" 374x32",
+          "hits": 1,
+          "screens": ["history-detail"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"Last time Thu, Nov 19, open that workout\" 374x32",
+          "hits": 1,
+          "screens": ["history-detail"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"vs Thu, Nov 19 · 6,697 kg · 15 sets\" 372x16",
+          "hits": 1,
+          "screens": ["history-detail"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"Last time Mon, Nov 30, open that workout\" 372x32",
+          "hits": 1,
+          "screens": ["history-detail"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"Last time Thu, Nov 19, open that workout\" 372x32",
+          "hits": 1,
+          "screens": ["history-detail"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 9 inputs \" 374x19",
+          "hits": 1,
+          "screens": ["coach"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 9 inputs \" 372x19",
+          "hits": 1,
+          "screens": ["coach"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 2 inputs \" 374x19",
+          "hits": 1,
+          "screens": ["empty-coach"],
+          "viewports": ["promax"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 2 inputs \" 372x19",
+          "hits": 1,
+          "screens": ["empty-coach"],
+          "viewports": ["promax"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"vs Mon, Nov 30 · 6,562 kg · 15 sets\" 356x16",
+          "hits": 1,
+          "screens": ["workout-summary"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"vs Mon, Nov 30 · 6,562 kg · 15 sets\" 354x16",
+          "hits": 1,
+          "screens": ["workout-summary"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"vs Thu, Nov 19 · 6,697 kg · 15 sets\" 356x16",
+          "hits": 1,
+          "screens": ["history-detail"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"vs Thu, Nov 19 · 6,697 kg · 15 sets\" 354x16",
+          "hits": 1,
+          "screens": ["history-detail"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"Last time Thu, Nov 19, open that workout\" 354x16",
+          "hits": 1,
+          "screens": ["history-detail"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 9 inputs \" 356x19",
+          "hits": 1,
+          "screens": ["coach"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 9 inputs \" 354x19",
+          "hits": 1,
+          "screens": ["coach"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 2 inputs \" 356x19",
+          "hits": 1,
+          "screens": ["empty-coach"],
+          "viewports": ["pixel7"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 2 inputs \" 354x19",
+          "hits": 1,
+          "screens": ["empty-coach"],
+          "viewports": ["pixel7"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"vs Mon, Nov 30 · 6,562 kg · 15 sets\" 304x16",
+          "hits": 1,
+          "screens": ["workout-summary"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"vs Mon, Nov 30 · 6,562 kg · 15 sets\" 302x16",
+          "hits": 1,
+          "screens": ["workout-summary"],
+          "viewports": ["small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "link \"vs Thu, Nov 19 · 6,697 kg · 15 sets\" 304x16",
+          "hits": 1,
+          "screens": ["history-detail"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "link \"vs Thu, Nov 19 · 6,697 kg · 15 sets\" 302x16",
+          "hits": 1,
+          "screens": ["history-detail"],
+          "viewports": ["small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 9 inputs \" 304x19",
+          "hits": 1,
+          "screens": ["coach"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 9 inputs \" 302x19",
+          "hits": 1,
+          "screens": ["coach"],
+          "viewports": ["small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 2 inputs \" 304x19",
+          "hits": 1,
+          "screens": ["empty-coach"],
+          "viewports": ["small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "button \"Why? Reasoning & 2 inputs \" 302x19",
+          "hits": 1,
+          "screens": ["empty-coach"],
+          "viewports": ["small"],
+          "themes": ["light"]
+        }
+      ],
+      "contrast": [
+        {
+          "item": "\"[icon] \" 2.11:1 (needs 3:1) rgb(122, 167, 255) on rgb(240,241,244)",
+          "hits": 5,
+          "screens": ["friends-setup"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"[icon] \" 2.04:1 (needs 3:1) rgb(181, 155, 255) on rgb(240,241,244)",
+          "hits": 5,
+          "screens": ["friends-setup"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"[icon] \" 2.09:1 (needs 3:1) rgb(255, 126, 182) on rgb(240,241,244)",
+          "hits": 5,
+          "screens": ["friends-setup"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"[icon] \" 1.56:1 (needs 3:1) rgb(255, 180, 92) on rgb(240,241,244)",
+          "hits": 5,
+          "screens": ["friends-setup"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"[icon] \" 1.36:1 (needs 3:1) rgb(94, 230, 200) on rgb(240,241,244)",
+          "hits": 5,
+          "screens": ["friends-setup"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"[icon] \" 2.02:1 (needs 3:1) rgb(255, 138, 128) on rgb(240,241,244)",
+          "hits": 5,
+          "screens": ["friends-setup"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"[icon] \" 1.21:1 (needs 3:1) rgb(255, 217, 102) on rgb(240,241,244)",
+          "hits": 5,
+          "screens": ["friends-setup"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"Works offline\" 4.46:1 (needs 4.5:1) rgb(28, 125, 53) on rgb(221,243,226)",
+          "hits": 5,
+          "screens": ["settings-install"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["light"]
+        }
+      ],
+      "truncated": [
+        {
+          "item": "Next: Bench Press (Barbell) · Set 3",
+          "hits": 36,
+          "screens": ["workout-details", "workout-exercise-menu", "workout-finish", "workout-quicklog", "workout-rest-toast", "workout-set-sheet"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "1 breast, bone and skin removed · 284 kcal · P 53 · C 0 · F",
+          "hits": 30,
+          "screens": ["empty-food-search", "food-search", "food-search-results"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Chicken, broiler or fryers, breast, skinless, boneless, meat",
+          "hits": 30,
+          "screens": ["empty-food-search", "food-search", "food-search-results"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "1 thigh, bone and skin removed · 93 kcal · P 13 · C 0 · F 4.",
+          "hits": 20,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "1 wing, bone and skin removed · 43 kcal · P 6.4 · C 0 · F 1.",
+          "hits": 20,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Glutes, Hamstrings, Lower back · Barbell · 5×",
+          "hits": 16,
+          "screens": ["exercises", "workout-picker"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Pork, fresh, loin, tenderloin, separable lean only, cooked,",
+          "hits": 16,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "KG EACH",
+          "hits": 15,
+          "screens": ["workout", "workout-quicklog", "workout-rest", "workout-rest-toast", "workout-toast"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Dates",
+          "hits": 14,
+          "screens": ["empty-progress", "progress", "progress-charts", "progress-filter"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Hamstrings · Selectorized machine · 11×",
+          "hits": 12,
+          "screens": ["exercises", "exercises-filters", "workout-picker"],
+          "viewports": ["se", "iphone13", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Quads, Glutes · Plate-loaded machine · 5×",
+          "hits": 12,
+          "screens": ["exercises", "workout-picker"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Bench Press (Barbell), Bent-Over Row (Barbell), Seated Shoul",
+          "hits": 10,
+          "screens": ["training"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Back Squat (Barbell), Romanian Deadlift (Barbell), Seated Le",
+          "hits": 10,
+          "screens": ["training"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Incline Bench Press (Dumbbell), Wide-Grip Lat Pulldown (Cabl",
+          "hits": 10,
+          "screens": ["training"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Deadlift (Barbell), 45-Degree Leg Press (Plate-Loaded), Seat",
+          "hits": 10,
+          "screens": ["training"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Incline Dumbbell Press · Wide-Grip Lat Pulldown · Seated Dum",
+          "hits": 10,
+          "screens": ["history"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Barbell Bench Press · Barbell Bent-Over Row · Seated Dumbbel",
+          "hits": 10,
+          "screens": ["history"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Lats, Upper back, Quads, Glutes · Cardio machine",
+          "hits": 10,
+          "screens": ["exercises-search"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Turkey, ground, 93% lean, 7% fat, pan-broiled crumbles",
+          "hits": 10,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Beef, ground, 80% lean meat / 20% fat, patty, cooked",
+          "hits": 10,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Beef, ground, 85% lean meat / 15% fat, patty, cooked",
+          "hits": 10,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Beef, ground, 90% lean meat / 10% fat, patty, cooked",
+          "hits": 10,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Beef, ground, 93% lean meat / 7% fat, crumbles, cooked",
+          "hits": 10,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "20261204.203720-3780fde",
+          "hits": 10,
+          "screens": ["settings-install"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Browsers may clear data of sites that aren’t installed (Safa",
+          "hits": 10,
+          "screens": ["settings-install"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "+ 250 ml",
+          "hits": 8,
+          "screens": ["empty-health", "health"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "+ 500 ml",
+          "hits": 8,
+          "screens": ["empty-health", "health"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Wed, Dec 2 · 2.6 km · 11:32 /km · 128 bpm avg · 270 kcal (es",
+          "hits": 8,
+          "screens": ["cardio"],
+          "viewports": ["se", "iphone13", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Your best est. 1RM has barely moved over your last 6 session",
+          "hits": 7,
+          "screens": ["home", "home-workout-toast"],
+          "viewports": ["iphone13", "promax", "pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Volume (kg)",
+          "hits": 7,
+          "screens": ["empty-progress", "progress", "progress-charts", "progress-filter"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:01 · 0/16 sets · City Gym",
+          "hits": 6,
+          "screens": ["workout"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Next: Bench Press (Barbell) · Set 2",
+          "hits": 6,
+          "screens": ["workout-rest"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:05 · 2/16 sets · City Gym",
+          "hits": 6,
+          "screens": ["workout-rest"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:09 · 2/16 sets · City Gym",
+          "hits": 6,
+          "screens": ["workout-toast"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Chicken breast, deli, rotisserie seasoned, sliced, prepackag",
+          "hits": 6,
+          "screens": ["food-search-results"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Chicken breast tenders, breaded, cooked, microwaved",
+          "hits": 6,
+          "screens": ["food-search-results"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Sun, Nov 29 · 5 km · 5:36 /km · 152 bpm avg · 252 kcal (est.",
+          "hits": 6,
+          "screens": ["cardio"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Chicken, rotisserie, original seasoning, breast, meat and sk",
+          "hits": 6,
+          "screens": ["food-search-results"],
+          "viewports": ["iphone13", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Log food",
+          "hits": 6,
+          "screens": ["empty-home", "home", "home-workout-toast"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 151 kcal · P 31 · C 0 · F 3.2",
+          "hits": 6,
+          "screens": ["empty-food-search", "food-search", "food-search-results"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:13 · 3/15 sets · City Gym",
+          "hits": 5,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:22 · 3/15 sets · City Gym",
+          "hits": 4,
+          "screens": ["workout-exercise-menu", "workout-set-sheet"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Machine taken? Swap it — you choose what happens to logged s",
+          "hits": 4,
+          "screens": ["workout-exercise-menu"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Apply & remember",
+          "hits": 4,
+          "screens": ["workout-exercise-menu"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Quads · Selectorized machine · 11×",
+          "hits": 4,
+          "screens": ["workout-picker"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Hamstrings, Glutes · Barbell · 6×",
+          "hits": 4,
+          "screens": ["workout-picker"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Upper back, Lats · Selectorized machine",
+          "hits": 4,
+          "screens": ["exercises-search"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Lats, Upper back · Selectorized machine",
+          "hits": 4,
+          "screens": ["exercises-search"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Send it to a friend or another device. They can import it in",
+          "hits": 4,
+          "screens": ["exercise-detail"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Most reps at weight · Fri, Dec 4",
+          "hits": 4,
+          "screens": ["records"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 134 kcal · P 15 · C 1.8 · F 7.7",
+          "hits": 4,
+          "screens": ["food-search-results"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 187 kcal · P 33 · C 0.5 · F 4.7",
+          "hits": 4,
+          "screens": ["food-search-results"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Chicken, rotisserie, original seasoning, breast, meat only",
+          "hits": 4,
+          "screens": ["food-search-results"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Weight, body fat, measurements, steps, energy, heart rate, H",
+          "hits": 4,
+          "screens": ["connections"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:19 · 3/15 sets · City Gym",
+          "hits": 4,
+          "screens": ["workout-set-sheet"],
+          "viewports": ["iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:29 · 3/15 sets · City Gym",
+          "hits": 4,
+          "screens": ["workout-details"],
+          "viewports": ["iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Week streak",
+          "hits": 4,
+          "screens": ["empty-training", "training"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 213 kcal · P 27 · C 0 · F 12",
+          "hits": 4,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 270 kcal · P 26 · C 0 · F 18",
+          "hits": 4,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 250 kcal · P 26 · C 0 · F 15",
+          "hits": 4,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 217 kcal · P 26 · C 0 · F 12",
+          "hits": 4,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 209 kcal · P 29 · C 0 · F 9.5",
+          "hits": 4,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 187 kcal · P 30 · C 0 · F 6.7",
+          "hits": 4,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 143 kcal · P 26 · C 0 · F 3.5",
+          "hits": 4,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 548 kcal · P 36 · C 1.4 · F 43",
+          "hits": 4,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 206 kcal · P 22 · C 0 · F 12",
+          "hits": 4,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:02 · 0/16 sets · City Gym",
+          "hits": 3,
+          "screens": ["workout"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "00:04 · 2/16 sets · City Gym",
+          "hits": 3,
+          "screens": ["workout-rest"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "00:06 · 2/16 sets · City Gym",
+          "hits": 3,
+          "screens": ["workout-rest"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "00:08 · 2/16 sets · City Gym",
+          "hits": 3,
+          "screens": ["workout-toast"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "00:10 · 2/16 sets · City Gym",
+          "hits": 3,
+          "screens": ["workout-toast"],
+          "viewports": ["se", "iphone13", "small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "Chicken rice bowl (meal prep)",
+          "hits": 3,
+          "screens": ["recipes"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:00 · 0/16 sets · City Gym",
+          "hits": 2,
+          "screens": ["workout"],
+          "viewports": ["se", "iphone13"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "00:14 · 3/15 sets · City Gym",
+          "hits": 2,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:21 · 3/15 sets · City Gym",
+          "hits": 2,
+          "screens": ["workout-set-sheet"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:25 · 3/15 sets · City Gym",
+          "hits": 2,
+          "screens": ["workout-exercise-menu", "workout-quicklog"],
+          "viewports": ["se", "iphone13"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:27 · 3/15 sets · City Gym",
+          "hits": 2,
+          "screens": ["workout-quicklog"],
+          "viewports": ["se", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:31 · 3/15 sets · City Gym",
+          "hits": 2,
+          "screens": ["workout-details"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:38 · 3/15 sets · City Gym",
+          "hits": 2,
+          "screens": ["workout-finish"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:12 · 3/15 sets · City Gym",
+          "hits": 2,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["iphone13", "small"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "00:23 · 3/15 sets · City Gym",
+          "hits": 2,
+          "screens": ["workout-exercise-menu"],
+          "viewports": ["iphone13", "small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "00:26 · 3/15 sets · City Gym",
+          "hits": 2,
+          "screens": ["workout-quicklog"],
+          "viewports": ["iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:35 · 3/15 sets · City Gym",
+          "hits": 2,
+          "screens": ["workout-finish"],
+          "viewports": ["iphone13"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Lats, Upper back · Barbell · 6×",
+          "hits": 2,
+          "screens": ["workout-picker"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:36 · 3/15 sets · City Gym",
+          "hits": 2,
+          "screens": ["workout-finish"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Working sets",
+          "hits": 2,
+          "screens": ["workout-summary"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Upper back, Lats · Suspension trainer",
+          "hits": 2,
+          "screens": ["exercises-search"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "2h 32m",
+          "hits": 2,
+          "screens": ["report"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "7h 19m",
+          "hits": 2,
+          "screens": ["report"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 79 kcal · P 17 · C 2.2 · F 0.4",
+          "hits": 2,
+          "screens": ["food-search-results"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 98 kcal · P 17 · C 2.9 · F 1.9",
+          "hits": 2,
+          "screens": ["food-search-results"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Chicken, breast, meat and skin, cooked, stewed",
+          "hits": 2,
+          "screens": ["food-search-results"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 184 kcal · P 27 · C 0 · F 7.4",
+          "hits": 2,
+          "screens": ["food-search-results"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Chicken, breast, meat and skin, cooked, roasted",
+          "hits": 2,
+          "screens": ["food-search-results"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 197 kcal · P 30 · C 0 · F 7.8",
+          "hits": 2,
+          "screens": ["food-search-results"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 252 kcal · P 16 · C 18 · F 13",
+          "hits": 2,
+          "screens": ["food-search-results"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 144 kcal · P 28 · C 0 · F 3.6",
+          "hits": 2,
+          "screens": ["food-search-results"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 137 kcal · P 28 · C 0 · F 2.8",
+          "hits": 2,
+          "screens": ["food-search-results"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 184 kcal · P 28 · C 0 · F 8.2",
+          "hits": 2,
+          "screens": ["food-search-results"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "100 g · 157 kcal · P 32 · C 0 · F 3.2",
+          "hits": 2,
+          "screens": ["food-search-results"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Wed, Nov 25 · 135 bpm avg · 360 kcal (est.)",
+          "hits": 2,
+          "screens": ["cardio"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Sam Rivera finished a workout",
+          "hits": 2,
+          "screens": ["friends-feed"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "1 person",
+          "hits": 2,
+          "screens": ["friends-invite"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Everything except photos. Restore it here or on another devi",
+          "hits": 2,
+          "screens": ["settings-data"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Evening Workout",
+          "hits": 2,
+          "screens": ["empty-workout-started"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "00:15 · 3/15 sets · City Gym",
+          "hits": 1,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "00:24 · 3/15 sets · City Gym",
+          "hits": 1,
+          "screens": ["workout-exercise-menu"],
+          "viewports": ["se"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "00:28 · 3/15 sets · City Gym",
+          "hits": 1,
+          "screens": ["workout-quicklog"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "Merges with what’s here; the newest version of each item win",
+          "hits": 1,
+          "screens": ["settings-data"],
+          "viewports": ["small"],
+          "themes": ["light"]
+        }
+      ],
+      "toastOverlap": [
+        {
+          "item": "\"Last set: To failure\" under toast \"Set removed Undo\"",
+          "hits": 10,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Last set: 0 reps in reserve\" under toast \"Set removed Undo\"",
+          "hits": 10,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Last set: 1 rep in reserve\" under toast \"Set removed Undo\"",
+          "hits": 10,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Last set: 2 reps in reserve\" under toast \"Set removed Undo\"",
+          "hits": 10,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Resume Upper A\" under toast \"Added 250 ml Undo\"",
+          "hits": 10,
+          "screens": ["home-workout-toast"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Rest 02:29. Pause timer\" under toast \"Set removed Undo\"",
+          "hits": 4,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["iphone13", "promax"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Last time 62.5 × 10 @1. Tap to copy\" under toast \"Set removed Undo\"",
+          "hits": 4,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["promax", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Set 1 weight in kg\" under toast \"Set removed Undo\"",
+          "hits": 4,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["promax", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Set 1 reps\" under toast \"Set removed Undo\"",
+          "hits": 4,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["promax", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Water 1.33 L, Manual · Goal 2.5 L\" under toast \"Added 250 ml Undo\"",
+          "hits": 4,
+          "screens": ["home-workout-toast"],
+          "viewports": ["promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Weight 84.4 kg, Manual · Trend 84.9 kg (est.)\" under toast \"Added 250 ml Undo\"",
+          "hits": 4,
+          "screens": ["home-workout-toast"],
+          "viewports": ["promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Last time 62.5 × 8 @2. Tap to copy\" under toast \"Set removed Undo\"",
+          "hits": 3,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["se", "promax"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Set 2 weight in kg\" under toast \"Set removed Undo\"",
+          "hits": 3,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["se", "promax"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Set 2 reps\" under toast \"Set removed Undo\"",
+          "hits": 3,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["se", "promax"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Add 250 ml of water\" under toast \"Added 250 ml Undo\"",
+          "hits": 3,
+          "screens": ["home-workout-toast"],
+          "viewports": ["promax", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Add a set to Bench Press (Barbell)\" under toast \"Undid: Complete set\"",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Remove the last unticked set of Bench Press (Barbe\" under toast \"Undid: Complet",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Add warm-up sets\" under toast \"Undid: Complete set\"",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Remove the last unticked set of Bench Press (Barbell)\" under toast \"Undid: Comp",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Add 30 seconds\" under toast \"Set removed Undo\"",
+          "hits": 2,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Last time 62.5 × 10 @1. Tap to copy\" under toast \"Undid: Complete set\"",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Set 1 weight in kg\" under toast \"Undid: Complete set\"",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Set 1 reps\" under toast \"Undid: Complete set\"",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Last time 62.5 × 8 @1. Tap to copy\" under toast \"Set removed Undo\"",
+          "hits": 2,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Set 3 weight in kg\" under toast \"Set removed Undo\"",
+          "hits": 2,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Set 3 reps\" under toast \"Set removed Undo\"",
+          "hits": 2,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Add machine setup, like seat or pad positions\" under toast \"Undid: Complete set",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Set 1 reps in reserve\" under toast \"Set removed Undo\"",
+          "hits": 2,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Set 2 reps in reserve\" under toast \"Set removed Undo\"",
+          "hits": 1,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["se"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "\"Nutrition: 1023 of 2300 calories\" under toast \"Added 250 ml Undo\"",
+          "hits": 1,
+          "screens": ["home-workout-toast"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"Log food\" under toast \"Added 250 ml Undo\"",
+          "hits": 1,
+          "screens": ["home-workout-toast"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"Scan\" under toast \"Added 250 ml Undo\"",
+          "hits": 1,
+          "screens": ["home-workout-toast"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"Quick add\" under toast \"Added 250 ml Undo\"",
+          "hits": 1,
+          "screens": ["home-workout-toast"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"Bent-Over Row (Barbell) details\" under toast \"Undid: Complete set\"",
+          "hits": 1,
+          "screens": ["workout-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"Rest 02:30. Pause timer\" under toast \"Set removed Undo\"",
+          "hits": 1,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["dark"]
+        },
+        {
+          "item": "\"Steps 4,200, Manual · Goal 9,000\" under toast \"Added 250 ml Undo\"",
+          "hits": 1,
+          "screens": ["home-workout-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"Sleep 7h 05m, Manual · Goal 8h\" under toast \"Added 250 ml Undo\"",
+          "hits": 1,
+          "screens": ["home-workout-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["light"]
+        }
+      ],
+      "consoleErrors": []
+    }
+  },
+  "after": {
+    "toastOverlapSplit": {
+      "fixedControls": 0,
+      "scrollingContent": 46
+    },
+    "label": "After: commit e255784 (all fixes on this branch), same script, options and data",
+    "generated": "2026-12-04T22:34:49.364Z",
+    "screens": 118,
+    "checks": 1180,
+    "totals": {
+      "overflowScreens": 0,
+      "offscreenElements": 0,
+      "smallTargets": 0,
+      "smallTargetsDistinct": 0,
+      "contrast": 0,
+      "contrastDistinct": 0,
+      "truncated": 77,
+      "truncatedDistinct": 9,
+      "ariaState": 0,
+      "safeArea": 0,
+      "inputs": 0,
+      "toastOverlap": 46,
+      "consoleErrors": 0,
+      "navigationErrors": 0
+    },
+    "byViewport": {
+      "se": {
+        "checks": 236,
+        "overflowScreens": 0,
+        "smallTargets": 0,
+        "contrast": 0,
+        "truncated": 12
+      },
+      "iphone13": {
+        "checks": 236,
+        "overflowScreens": 0,
+        "smallTargets": 0,
+        "contrast": 0,
+        "truncated": 13
+      },
+      "promax": {
+        "checks": 236,
+        "overflowScreens": 0,
+        "smallTargets": 0,
+        "contrast": 0,
+        "truncated": 14
+      },
+      "pixel7": {
+        "checks": 236,
+        "overflowScreens": 0,
+        "smallTargets": 0,
+        "contrast": 0,
+        "truncated": 16
+      },
+      "small": {
+        "checks": 236,
+        "overflowScreens": 0,
+        "smallTargets": 0,
+        "contrast": 0,
+        "truncated": 22
+      }
+    },
+    "distinct": {
+      "overflowScreens": [],
+      "offscreen": [],
+      "smallTargets": [],
+      "contrast": [],
+      "truncated": [
+        {
+          "item": "Bench Press (Barbell), Bent-Over Row (Barbell), Seated Shoul",
+          "hits": 10,
+          "screens": ["training"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Back Squat (Barbell), Romanian Deadlift (Barbell), Seated Le",
+          "hits": 10,
+          "screens": ["training"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Incline Bench Press (Dumbbell), Wide-Grip Lat Pulldown (Cabl",
+          "hits": 10,
+          "screens": ["training"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Deadlift (Barbell), 45-Degree Leg Press (Plate-Loaded), Seat",
+          "hits": 10,
+          "screens": ["training"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Incline Dumbbell Press · Wide-Grip Lat Pulldown · Seated Dum",
+          "hits": 10,
+          "screens": ["history"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Barbell Bench Press · Barbell Bent-Over Row · Seated Dumbbel",
+          "hits": 10,
+          "screens": ["history"],
+          "viewports": ["se", "iphone13", "promax", "pixel7", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Your best est. 1RM has barely moved over your last 6 session",
+          "hits": 7,
+          "screens": ["home", "home-workout-toast"],
+          "viewports": ["iphone13", "promax", "pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Chicken, broiler or fryers, breast, skinless, boneless, meat",
+          "hits": 6,
+          "screens": ["empty-food-search", "food-search", "food-search-results"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "Pork, fresh, loin, tenderloin, separable lean only, cooked,",
+          "hits": 4,
+          "screens": ["empty-food-search", "food-search"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        }
+      ],
+      "toastOverlap": [
+        {
+          "item": "\"Bent-Over Row (Barbell) details\" under toast \"Undid: Complete set\"",
+          "hits": 4,
+          "screens": ["workout-toast"],
+          "viewports": ["iphone13", "small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Water 1.33 L, Manual · Goal 2.5 L\" under toast \"Added 250 ml Undo\"",
+          "hits": 4,
+          "screens": ["home-workout-toast"],
+          "viewports": ["promax", "pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Weight 84.4 kg, Manual · Trend 84.9 kg (est.)\" under toast \"Added 250 ml Undo\"",
+          "hits": 4,
+          "screens": ["home-workout-toast"],
+          "viewports": ["promax", "pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Steps 4,200, Manual · Goal 9,000\" under toast \"Added 250 ml Undo\"",
+          "hits": 3,
+          "screens": ["home-workout-toast"],
+          "viewports": ["iphone13", "promax", "small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"Sleep 7h 05m, Manual · Goal 8h\" under toast \"Added 250 ml Undo\"",
+          "hits": 3,
+          "screens": ["home-workout-toast"],
+          "viewports": ["iphone13", "promax", "small"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"Add a set to Bench Press (Barbell)\" under toast \"Undid: Complete set\"",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Remove the last unticked set of Bench Press (Barbe\" under toast \"Undid: Complet",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Add warm-up sets\" under toast \"Undid: Complete set\"",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Remove the last unticked set of Bench Press (Barbell)\" under toast \"Undid: Comp",
+          "hits": 2,
+          "screens": ["workout-toast"],
+          "viewports": ["se"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Bent-Over Row (Barbell) details\" under toast \"Set removed Undo\"",
+          "hits": 2,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["iphone13"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Add 250 ml of water\" under toast \"Added 250 ml Undo\"",
+          "hits": 2,
+          "screens": ["home-workout-toast"],
+          "viewports": ["promax"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Last time 62.5 × 10 @1. Tap to copy\" under toast \"Set removed Undo\"",
+          "hits": 2,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Set 1 weight in kg\" under toast \"Set removed Undo\"",
+          "hits": 2,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Set 1 reps\" under toast \"Set removed Undo\"",
+          "hits": 2,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["pixel7"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Add machine setup, like seat or pad positions\" under toast \"Set removed Undo\"",
+          "hits": 2,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["small"],
+          "themes": ["dark", "light"]
+        },
+        {
+          "item": "\"Add a set to Bench Press (Barbell)\" under toast \"Set removed Undo\"",
+          "hits": 1,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"Remove the last unticked set of Bench Press (Barbe\" under toast \"Set removed Un",
+          "hits": 1,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"Add warm-up sets\" under toast \"Set removed Undo\"",
+          "hits": 1,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"Remove the last unticked set of Bench Press (Barbell)\" under toast \"Set removed",
+          "hits": 1,
+          "screens": ["workout-rest-toast"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"Nutrition: 1023 of 2300 calories\" under toast \"Added 250 ml Undo\"",
+          "hits": 1,
+          "screens": ["home-workout-toast"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"Log food\" under toast \"Added 250 ml Undo\"",
+          "hits": 1,
+          "screens": ["home-workout-toast"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"Scan a barcode\" under toast \"Added 250 ml Undo\"",
+          "hits": 1,
+          "screens": ["home-workout-toast"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        },
+        {
+          "item": "\"Quick add\" under toast \"Added 250 ml Undo\"",
+          "hits": 1,
+          "screens": ["home-workout-toast"],
+          "viewports": ["se"],
+          "themes": ["light"]
+        }
+      ],
+      "consoleErrors": []
+    }
+  },
+  "baselineFirstPass": {
+    "label": "Baseline 3780fde, first pass with the audit script before the stricter truncation check (multi-line clamps, sheets)",
+    "totals": {
+      "overflowScreens": 0,
+      "offscreenElements": 0,
+      "smallTargets": 2678,
+      "smallTargetsDistinct": 267,
+      "contrast": 40,
+      "contrastDistinct": 8,
+      "truncated": 420,
+      "truncatedDistinct": 76,
+      "ariaState": 0,
+      "safeArea": 0,
+      "inputs": 0,
+      "toastOverlap": 122,
+      "consoleErrors": 0,
+      "navigationErrors": 0
+    },
+    "byViewport": {
+      "se": {
+        "checks": 236,
+        "overflowScreens": 0,
+        "smallTargets": 606,
+        "contrast": 8,
+        "truncated": 102
+      },
+      "iphone13": {
+        "checks": 236,
+        "overflowScreens": 0,
+        "smallTargets": 522,
+        "contrast": 8,
+        "truncated": 66
+      },
+      "promax": {
+        "checks": 236,
+        "overflowScreens": 0,
+        "smallTargets": 264,
+        "contrast": 8,
+        "truncated": 22
+      },
+      "pixel7": {
+        "checks": 236,
+        "overflowScreens": 0,
+        "smallTargets": 540,
+        "contrast": 8,
+        "truncated": 24
+      },
+      "small": {
+        "checks": 236,
+        "overflowScreens": 0,
+        "smallTargets": 746,
+        "contrast": 8,
+        "truncated": 206
+      }
+    }
+  },
+  "change": {
+    "overflowScreens": {
+      "before": 0,
+      "after": 0
+    },
+    "offscreenElements": {
+      "before": 0,
+      "after": 0
+    },
+    "smallTargets": {
+      "before": 2678,
+      "after": 0
+    },
+    "smallTargetsDistinct": {
+      "before": 267,
+      "after": 0
+    },
+    "contrast": {
+      "before": 40,
+      "after": 0
+    },
+    "contrastDistinct": {
+      "before": 8,
+      "after": 0
+    },
+    "truncated": {
+      "before": 652,
+      "after": 77
+    },
+    "truncatedDistinct": {
+      "before": 109,
+      "after": 9
+    },
+    "ariaState": {
+      "before": 0,
+      "after": 0
+    },
+    "safeArea": {
+      "before": 0,
+      "after": 0
+    },
+    "inputs": {
+      "before": 0,
+      "after": 0
+    },
+    "toastOverlap": {
+      "before": 121,
+      "after": 46
+    },
+    "consoleErrors": {
+      "before": 0,
+      "after": 0
+    },
+    "navigationErrors": {
+      "before": 0,
+      "after": 0
+    },
+    "toastOverlap.fixedControls": {
+      "before": 57,
+      "after": 0
+    },
+    "toastOverlap.scrollingContent": {
+      "before": 64,
+      "after": 46
+    }
+  },
+  "notes": [
+    "Hits count every screen x viewport x theme where a check fired; distinct counts group the same control or text across screens and sizes.",
+    "toastOverlap.fixedControls: a toast over the dock, rest panel, workout bar, tab bar or a footer (what the toast fix targets). toastOverlap.scrollingContent: a toast over cards or rows in the scroll view during its ~4 s, which every toast placement allows.",
+    "The baseline was measured twice: baselineFirstPass used the audit script before its stricter truncation check (multi-line clamps and sheets); \"before\" re-ran the final script on the baseline build so before and after are comparable.",
+    "Remaining truncations are by design: two-line exercise summaries on template and history cards, the Home coach teaser, food reference names longer than three lines, and similar previews that open the full text."
+  ]
+}
