@@ -34,7 +34,7 @@ async function previousCopy(url, rev) {
     const hit = await (await caches.open(n)).match(url);
     if (!hit) continue;
     const buf = await hit.clone().arrayBuffer();
-    if ((await digest(buf)).startsWith(rev)) return { buf, headers: hit.headers };
+    if ((await digest(buf)).startsWith(rev)) return { buf, headers: hit.headers, res: hit };
   }
   return null;
 }
@@ -43,8 +43,9 @@ async function fetchVerified(url, rev) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const res = await fetch(url, { cache: attempt ? 'reload' : 'no-cache', credentials: 'same-origin' });
     if (!res.ok) throw new Error(`${res.status} for ${url}`);
+    const copy = res.clone();
     const buf = await res.arrayBuffer();
-    if ((await digest(buf)).startsWith(rev)) return { buf, headers: res.headers };
+    if ((await digest(buf)).startsWith(rev)) return { buf, headers: res.headers, res: copy };
   }
   throw new Error(`Content mismatch for ${url} (deployment still propagating?)`);
 }
@@ -56,6 +57,18 @@ function responseFrom(buf, headers) {
   return new Response(buf, { status: 200, headers: h });
 }
 
+/**
+ * What goes in the cache: the verified response itself. With a copy rebuilt from its bytes (what
+ * this used to store), every repeat start in Chromium spent about 0.5 s more on the main thread
+ * at 4x CPU throttling, as if the scripts' compiled code were never reused (docs/qa/performance.md).
+ * A redirected response is still rebuilt from the verified bytes, as some browsers refuse to
+ * serve a redirected response from a service worker. Files carried over from the previous
+ * version keep whichever kind of copy that version stored.
+ */
+function toStore(got) {
+  return got.res && !got.res.redirected ? got.res : responseFrom(got.buf, got.headers);
+}
+
 async function precache() {
   const cache = await caches.open(CACHE);
   const queue = PRECACHE.slice();
@@ -65,7 +78,7 @@ async function precache() {
       const url = toUrl(rel);
       if (await cache.match(url)) continue;
       const got = (await previousCopy(url, rev)) || (await fetchVerified(url, rev));
-      await cache.put(url, responseFrom(got.buf, got.headers));
+      await cache.put(url, toStore(got));
     }
   };
   await Promise.all(Array.from({ length: 6 }, worker));
