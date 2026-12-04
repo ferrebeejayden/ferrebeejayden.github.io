@@ -1,0 +1,337 @@
+{
+  "what": "Forge user journeys 1–14, driven end to end through the UI by e2e/journeys.cjs (full per-assertion report: <out>/journeys.json).",
+  "environment": "Chromium mobile emulation (Playwright, headless Chromium) on Linux: viewport, touch, user agent and safe-area insets of the named phones. NOT physical devices and NOT Safari/WebKit.",
+  "devices": {
+    "iphone": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
+    "pixel": "Pixel 7 — Chromium mobile emulation (not a physical device)"
+  },
+  "build": "20261204.215509-08279ff",
+  "playwright": "1.63.0",
+  "generatedAt": "2026-12-04T22:01:11.770Z",
+  "story": "Mon 2026-11-16 → Fri 2026-11-27, America/New_York, clock moved with Playwright clock API",
+  "command": "node e2e/journeys.cjs --out <dir> --keep-build <dir> --dsf 2 --curate docs/qa/journeys",
+  "passed": 28,
+  "total": 28,
+  "results": [
+    {
+      "journey": 1,
+      "name": "New user completes onboarding",
+      "iphone": {
+        "result": "pass",
+        "assertions": 6,
+        "seconds": 6,
+        "screenshot": "docs/qa/journeys/iphone-01-plan.jpg"
+      },
+      "pixel": {
+        "result": "pass",
+        "assertions": 6,
+        "seconds": 6,
+        "screenshot": "docs/qa/journeys/pixel-01-plan.jpg"
+      }
+    },
+    {
+      "journey": 2,
+      "name": "User creates a gym and custom machine",
+      "iphone": {
+        "result": "pass",
+        "assertions": 3,
+        "seconds": 2,
+        "screenshot": "docs/qa/journeys/iphone-02-gym-machine.jpg"
+      },
+      "pixel": {
+        "result": "pass",
+        "assertions": 3,
+        "seconds": 2,
+        "screenshot": "docs/qa/journeys/pixel-02-gym-machine.jpg"
+      }
+    },
+    {
+      "journey": 3,
+      "name": "User creates a Push workout",
+      "iphone": {
+        "result": "pass",
+        "assertions": 3,
+        "seconds": 5,
+        "screenshot": "docs/qa/journeys/iphone-03-template.jpg"
+      },
+      "pixel": {
+        "result": "pass",
+        "assertions": 3,
+        "seconds": 5,
+        "screenshot": "docs/qa/journeys/pixel-03-template.jpg"
+      }
+    },
+    {
+      "journey": 4,
+      "name": "User logs warm-up and working sets",
+      "iphone": {
+        "result": "pass",
+        "assertions": 6,
+        "seconds": 6,
+        "screenshot": "docs/qa/journeys/iphone-04-sets-logged.jpg"
+      },
+      "pixel": {
+        "result": "pass",
+        "assertions": 6,
+        "seconds": 6,
+        "screenshot": "docs/qa/journeys/pixel-04-sets-logged.jpg"
+      }
+    },
+    {
+      "journey": 5,
+      "name": "User closes and reopens the application mid-workout",
+      "iphone": {
+        "result": "pass",
+        "assertions": 42,
+        "seconds": 11,
+        "screenshot": "docs/qa/journeys/iphone-05-c-after-kill.jpg"
+      },
+      "pixel": {
+        "result": "pass",
+        "assertions": 42,
+        "seconds": 11,
+        "screenshot": "docs/qa/journeys/pixel-05-c-after-kill.jpg"
+      }
+    },
+    {
+      "journey": 6,
+      "name": "User finishes the workout",
+      "iphone": {
+        "result": "pass",
+        "assertions": 7,
+        "seconds": 4,
+        "screenshot": "docs/qa/journeys/iphone-06-summary.jpg"
+      },
+      "pixel": {
+        "result": "pass",
+        "assertions": 7,
+        "seconds": 4,
+        "screenshot": "docs/qa/journeys/pixel-06-summary.jpg"
+      }
+    },
+    {
+      "journey": 7,
+      "name": "User repeats the workout several days later",
+      "iphone": {
+        "result": "pass",
+        "assertions": 5,
+        "seconds": 3,
+        "screenshot": "docs/qa/journeys/iphone-07-calendar.jpg"
+      },
+      "pixel": {
+        "result": "pass",
+        "assertions": 5,
+        "seconds": 3,
+        "screenshot": "docs/qa/journeys/pixel-07-calendar.jpg"
+      }
+    },
+    {
+      "journey": 8,
+      "name": "Previous performance and machine settings appear correctly",
+      "iphone": {
+        "result": "pass",
+        "assertions": 4,
+        "seconds": 1,
+        "screenshot": "docs/qa/journeys/iphone-08-previous-and-setup.jpg"
+      },
+      "pixel": {
+        "result": "pass",
+        "assertions": 4,
+        "seconds": 1,
+        "screenshot": "docs/qa/journeys/pixel-08-previous-and-setup.jpg"
+      }
+    },
+    {
+      "journey": 9,
+      "name": "User receives a progression recommendation",
+      "iphone": {
+        "result": "pass",
+        "assertions": 4,
+        "seconds": 6,
+        "screenshot": "docs/qa/journeys/iphone-09-progression.jpg"
+      },
+      "pixel": {
+        "result": "pass",
+        "assertions": 4,
+        "seconds": 6,
+        "screenshot": "docs/qa/journeys/pixel-09-progression.jpg"
+      }
+    },
+    {
+      "journey": 10,
+      "name": "User logs meals, water, steps, sleep, and weight",
+      "iphone": {
+        "result": "pass",
+        "assertions": 7,
+        "seconds": 20,
+        "screenshot": "docs/qa/journeys/iphone-10-food-day.jpg"
+      },
+      "pixel": {
+        "result": "pass",
+        "assertions": 7,
+        "seconds": 20,
+        "screenshot": "docs/qa/journeys/pixel-10-food-day.jpg"
+      }
+    },
+    {
+      "journey": 11,
+      "name": "User completes a weekly nutrition check-in",
+      "iphone": {
+        "result": "pass",
+        "assertions": 10,
+        "seconds": 25,
+        "screenshot": "docs/qa/journeys/iphone-11-checkin.jpg"
+      },
+      "pixel": {
+        "result": "pass",
+        "assertions": 10,
+        "seconds": 26,
+        "screenshot": "docs/qa/journeys/pixel-11-checkin.jpg"
+      }
+    },
+    {
+      "journey": 12,
+      "name": "User exports and restores their data",
+      "iphone": {
+        "result": "pass",
+        "assertions": 16,
+        "seconds": 18,
+        "screenshot": "docs/qa/journeys/iphone-12-restore-newer-kept.jpg"
+      },
+      "pixel": {
+        "result": "pass",
+        "assertions": 16,
+        "seconds": 19,
+        "screenshot": "docs/qa/journeys/pixel-12-restore-newer-kept.jpg"
+      }
+    },
+    {
+      "journey": 13,
+      "name": "User shares a workout template with a friend",
+      "iphone": {
+        "result": "pass",
+        "assertions": 7,
+        "seconds": 18,
+        "screenshot": "docs/qa/journeys/iphone-13-shared-template.jpg"
+      },
+      "pixel": {
+        "result": "pass",
+        "assertions": 7,
+        "seconds": 17,
+        "screenshot": "docs/qa/journeys/pixel-13-shared-template.jpg"
+      }
+    },
+    {
+      "journey": 14,
+      "name": "User installs the PWA on a supported mobile browser",
+      "iphone": {
+        "result": "pass",
+        "assertions": 7,
+        "seconds": 8,
+        "screenshot": "docs/qa/journeys/iphone-14-installed-offline.jpg"
+      },
+      "pixel": {
+        "result": "pass",
+        "assertions": 7,
+        "seconds": 8,
+        "screenshot": "docs/qa/journeys/pixel-14-installed-offline.jpg"
+      }
+    }
+  ],
+  "bugsFixed": [
+    {
+      "journey": 5,
+      "bug": "Killing the browser process within ~150 ms of typing a weight or ticking a set lost that change.",
+      "cause": "The workout draft and rest timer were mirrored only to localStorage, which Chromium writes to disk lazily; the database save is debounced.",
+      "fix": "Each mirror write also goes to a small IndexedDB database (forge-mirror) that start-up reads before restoring the workout (web only).",
+      "commit": "5ec5bdf"
+    },
+    {
+      "journey": 5,
+      "foundBy": "reviewing everything that reads the crash-safety mirror while fixing the J5 kill loss (unit test, not a journey step)",
+      "bug": "Delete all data brought the in-progress workout back on the next start.",
+      "cause": "The delete handler cleared the workout only in memory, leaving the crash-safety mirrors and rest timer.",
+      "fix": "Discard the workout through the workout store, which clears both.",
+      "commit": "07fa889"
+    },
+    {
+      "journey": 1,
+      "bug": "Onboarding height inches field had no accessible name (label was a space).",
+      "cause": "Unlabelled TextField.",
+      "fix": "Labels \"Height, feet\" and \"Height, inches\".",
+      "commit": "2366d2b"
+    },
+    {
+      "journey": 12,
+      "bug": "Restoring a backup on a new device silently kept the new profile and settings: calorie target, units and goals stayed at the fresh defaults.",
+      "cause": "There was no restore before onboarding, and the profile/settings made during setup were newer than the backup, so last-writer-wins skipped them without saying so.",
+      "fix": "Welcome screen offers \"Restore from a backup\" before setup; the restore sheet names items on the device that are newer and will be kept.",
+      "commit": "b13dda0"
+    },
+    {
+      "journey": 11,
+      "bug": "Weekly check-in showed trend weights and the goal without a unit (\"185.1 → 185.5\", \"Goal 192\").",
+      "cause": "Unit missing from the formatted strings.",
+      "fix": "Append the weight unit.",
+      "commit": "578d557"
+    },
+    {
+      "journey": 11,
+      "bug": "With pounds selected, the check-in explanation gave weight changes in kg (\"Trend weight changed +0.35 kg a week … 7,700 kcal per kg\") next to \"Rate +0.76 lb/week\".",
+      "cause": "The explanation text was always written in kg.",
+      "fix": "weeklyCheckin takes the weight unit from settings and writes changes (and the kcal-per-unit rule) in it.",
+      "commit": "08279ff"
+    },
+    {
+      "journey": 6,
+      "bug": "Closing the phone share sheet on the workout summary copied the summary to the clipboard and said \"Workout summary copied\".",
+      "cause": "The summary screen had its own share fallback that treated a cancelled share as a failure.",
+      "fix": "Use the shared share helper (as workout history does), which treats closing the sheet as cancelled.",
+      "commit": "18e2a3d"
+    }
+  ],
+  "limitations": [
+    "All devices are Chromium mobile emulation on Linux (viewport, touch, user agent, safe-area insets). There is no WebKit/Safari engine here, so iOS storage rules, Safari layout quirks and the iOS Home Screen app container are not covered.",
+    "J5 \"browser killed\" sends SIGKILL to the Chromium process group, so no pagehide/unload handler runs. That is the closest equivalent on Linux, not the same as iOS or Android ending a backgrounded browser or Home Screen app.",
+    "Installed mode in J14 is emulated: an init script makes matchMedia(\"(display-mode: standalone)\") match (and sets navigator.standalone on the iPhone profile), because headless Chromium ignores display-mode emulation. The browser install prompt itself cannot be shown headless; installability is shown by the manifest, an active service worker and Chromium reporting no installability errors.",
+    "The story clock (Playwright clock API) runs in the pages; the service worker keeps real time. The service worker only caches files, so dates in the app are not affected.",
+    "Friends uses the in-memory social world shared by two browsers (stub build). The Supabase path is not exercised end to end; its row-level security is tested against PostgreSQL 16 by `npm run test:db`. Templates have no share path without the Friends backend; the backend-free share path is the plain-text workout summary (J6).",
+    "Harness timing, not seen by people: typing into a sheet within about 0.4 s of picking a machine lets the closing picker's focus trap pull focus to its backdrop, so the keystrokes are lost. The suite waits for the picker to close (J4).",
+    "Workout detail does not name the gym the workout was done at (sessions store it). J12 compares the restored workout by its sets, machine setup and volume, and the gym on the Gyms screen.",
+    "Training days picked in onboarding do not put planned workouts on the calendar, so finished workouts show as unplanned \"Workout\" days."
+  ],
+  "manualPhysicalDeviceChecks": [
+    {
+      "device": "iPhone, Safari (iOS 16.4 or later), physical device",
+      "steps": [
+        "Open https://<owner>.github.io/forge/ in Safari (not inside another app). Wait for Home or the Welcome screen.",
+        "Profile → Install & offline: the card says \"Running in your browser\" and shows \"Add Forge to your Home Screen\" with the Share steps.",
+        "Tap Share (in the ··· menu next to the address bar on iOS 26) → Add to Home Screen → keep \"Open as Web App\" on → Add. Check the icon and the name \"Forge\".",
+        "Open Forge from the Home Screen icon: no Safari bars, the header clears the notch and the tab bar clears the home indicator. Profile → Install & offline says \"Installed app\" and \"Works offline\".",
+        "The Home Screen app starts empty (iOS stores it apart from Safari). If you used Safari first: Profile → Export & import → Full backup there, then Welcome → \"Restore from a backup\" in the Home Screen app. Check workouts, foods, weights and settings.",
+        "Start a workout, tick two sets, type a weight and reps into the next set without ticking it, let the rest timer run. Within a second, swipe up to the app switcher and swipe Forge away. Reopen: the workout, ticked sets, typed values and the rest timer (counting from when it started) come back.",
+        "Repeat with the phone locked for 5 minutes mid rest, and once after restarting the phone.",
+        "Turn on Airplane Mode, swipe Forge away, open it from the icon: Home opens with all data, history works, and a set logged offline is there after reopening.",
+        "Export a full backup: it saves to Files (or the share sheet opens). Restore it from Files with Profile → Export & import → Restore a Forge backup.",
+        "Finish a workout and tap Share: the iOS share sheet opens with the text summary."
+      ]
+    },
+    {
+      "device": "Android phone, Chrome (current), physical device",
+      "steps": [
+        "Open https://<owner>.github.io/forge/ in Chrome. Wait for Home or the Welcome screen.",
+        "Install: accept Chrome's install banner, or Profile → Install & offline → \"Install app\", or ⋮ → \"Add to Home screen\" → Install. Check the launcher icon and name.",
+        "Open Forge from the launcher: its own window with no address bar, splash screen with the icon. Profile → Install & offline says \"Installed app\" and \"Works offline\". Data entered in the Chrome tab is there (same storage).",
+        "Start a workout, tick two sets, type into the next set without ticking, let the rest timer run. Within a second, open Recents and swipe Forge away. Reopen: workout, ticked sets, typed values and the rest timer come back.",
+        "Repeat with Settings → Apps → Chrome → Force stop mid-workout, and with Developer options → \"Don't keep activities\" on while switching apps.",
+        "Turn on Airplane mode, swipe Forge away, open it from the launcher: Home opens with all data and history.",
+        "Export a full backup (it lands in Downloads), uninstall Forge or clear its site data, reinstall, and use Welcome → \"Restore from a backup\" to bring everything back.",
+        "Finish a workout and tap Share: the Android share sheet opens with the text summary."
+      ]
+    }
+  ],
+  "consoleErrors": {
+    "iphone": [],
+    "pixel": []
+  }
+}

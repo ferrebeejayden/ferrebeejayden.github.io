@@ -7,6 +7,7 @@ import type { WeightUnit } from '@/core/units';
 import { wipeLocalCopies } from '@/db/open';
 import { backupSummary, bodyCsv, deleteAllData, exportBackup, nutritionCsv, parseBackup, planImport, restoreBackup, runImport, workoutsCsv, type Backup, type ImportPlan } from '@/db/repos/backup';
 import { deleteAllPhotoFiles } from '@/features/body/photoStore';
+import { RestoreBackupDetails } from '@/features/settings/RestoreBackupDetails';
 import { usePrefs } from '@/hooks/usePrefs';
 import { pickTextFile, saveAndShare } from '@/services/files';
 import { useAssistant } from '@/state/assistant';
@@ -74,8 +75,6 @@ export default function DataSettings() {
     }
   };
 
-  const summary = pending?.kind === 'backup' ? backupSummary(pending.backup) : null;
-
   return (
     <Screen back title="Export & import">
       <Section title="Export" hint="Your data, in open formats. Files are created on this device and shared only where you choose.">
@@ -136,19 +135,7 @@ export default function DataSettings() {
           />
         }
       >
-        {pending?.kind === 'backup' && summary && (
-          <Stack gap={space.xs}>
-            <Text variant="small" tone="muted">
-              {pending.name} · made {formatDay(dayKey(summary.exportedAt), 'long')}
-            </Text>
-            <Text variant="body">
-              {summary.workouts} workouts · {summary.foodEntries} food entries · {summary.weighIns} weigh-ins ({summary.rows.toLocaleString()} items in total)
-            </Text>
-            <Text variant="caption" tone="faint">
-              Items you changed on this device after the backup was made are kept.
-            </Text>
-          </Stack>
-        )}
+        {pending?.kind === 'backup' && <RestoreBackupDetails backup={pending.backup} name={pending.name} />}
         {pending?.kind === 'workouts' && (
           <Stack gap={space.xs}>
             <Text variant="small" tone="muted">
@@ -195,7 +182,9 @@ export default function DataSettings() {
             disabled={confirmText.trim().toUpperCase() !== 'DELETE'}
             onPress={async () => {
               if (!(await confirm({ title: 'This cannot be undone', message: 'Workouts, food log, body data, settings and everything else on this device will be erased.', confirm: 'Delete', destructive: true }))) return;
-              useWorkout.setState({ draft: null, undoStack: [] });
+              // discard() also clears the crash-safety mirrors and the rest timer; clearing only
+              // memory let the in-progress workout come back on the next start.
+              useWorkout.getState().discard();
               useAssistant.getState().clear();
               deleteAllData();
               deleteAllPhotoFiles();

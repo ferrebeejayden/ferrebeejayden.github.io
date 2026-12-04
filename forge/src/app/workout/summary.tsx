@@ -1,6 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Share } from 'react-native';
 
 import { formatDuration } from '@/core/dates';
 import { PR_LABELS } from '@/core/training/prs';
@@ -12,32 +11,12 @@ import { prValueText, sessionText } from '@/features/workout/format';
 import { SessionView } from '@/features/workout/SessionView';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
+import { shareMessage, shareText } from '@/services/share';
 import { TextField, toast } from '@/ui/inputs';
 import { Screen, StatTile } from '@/ui/layout';
 import { Button, Card, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
-
-/** Share sheet where there is one; otherwise copy to the clipboard (desktop browsers). */
-async function shareText(message: string, title: string) {
-  try {
-    await Share.share({ message, title });
-    return;
-  } catch {
-    // Web without navigator.share rejects.
-  }
-  const clip = typeof navigator !== 'undefined' ? (navigator as { clipboard?: { writeText?: (t: string) => Promise<void> } }).clipboard : undefined;
-  if (clip?.writeText) {
-    try {
-      await clip.writeText(message);
-      toast('Workout summary copied');
-      return;
-    } catch {
-      // fall through
-    }
-  }
-  toast('Sharing isn’t available in this browser');
-}
 
 export default function WorkoutSummary() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -65,7 +44,16 @@ export default function WorkoutSummary() {
       subtitle={s.name}
       footer={
         <Row gap={space.sm}>
-          <Button title="Share" icon="share-outline" variant="secondary" onPress={() => void shareText(sessionText(d, u, prefs.unit_distance), s.name)} />
+          <Button
+            title="Share"
+            icon="share-outline"
+            variant="secondary"
+            onPress={async () => {
+              // Same helper as the history screen: closing the share sheet is not an error and must not copy anything.
+              const msg = shareMessage(await shareText({ message: sessionText(d, u, prefs.unit_distance), title: s.name, filename: `forge-workout-${s.date}.txt` }));
+              if (msg) toast(msg);
+            }}
+          />
           <Button
             title="Done"
             onPress={() => {

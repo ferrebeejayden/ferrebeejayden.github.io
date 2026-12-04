@@ -9,7 +9,7 @@ import { estimateExpenditure, projectGoal, weeklyCheckin, type CheckinResult, ty
 import { calorieFloor, calorieTarget, macroTargets, STRATEGY_ADJUST, STRATEGY_LABELS, trainingRestSplit } from '@/core/nutrition/targets';
 import { latestBodyFat, latestWeightKg, weighIns } from '@/db/repos/body';
 import { completeDays, dailyTotals, firstLoggedDay, getCheckin, latestCheckin, latestTdeeEstimate, saveCheckin, setCheckinStatus, type Checkin } from '@/db/repos/nutrition';
-import { getActiveGoal, getProfile } from '@/db/repos/settings';
+import { getActiveGoal, getPreferences, getProfile } from '@/db/repos/settings';
 
 import { currentPlan, currentTargetSet, saveTargetSet, targetsFor, type MacroSet, type TargetRow } from './plan';
 
@@ -65,7 +65,7 @@ export function previewCheckin(to: DayKey = addDays(today(), -1), windowDays = C
   // Safety limits (≤ 25 % deficit, ≤ ~1 %/week, floor) are applied to the NEW estimate.
   const targetFor = weightKg ? (tdee: number) => calorieTarget({ tdee, bmr: bmr || floorKcal, sex, weightKg, strategy, customAdjust: goal?.custom_adjust_kcal }) : undefined;
 
-  const result = weeklyCheckin({ priorTdee, currentTargetKcal: targets.kcal, goalAdjustment, estimate, floorKcal, targetFor, goalLabel: STRATEGY_LABELS[strategy].label });
+  const result = weeklyCheckin({ priorTdee, currentTargetKcal: targets.kcal, goalAdjustment, estimate, floorKcal, targetFor, goalLabel: STRATEGY_LABELS[strategy].label, weightUnit: getPreferences().unit_weight });
   const warnings = [...(result.warnings ?? [])];
   if (result.recommendedKcal <= floorKcal) warnings.push(`${floorKcal} kcal is the lowest target Forge suggests for you. Going lower should only happen with medical supervision.`);
   const goalKg = goal?.target_weight_kg ?? null;
