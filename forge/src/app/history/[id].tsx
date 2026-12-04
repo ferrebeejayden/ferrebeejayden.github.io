@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 
 import { formatClock, formatDay, formatDuration } from '@/core/dates';
 import { fromKg } from '@/core/units';
+import { getGym } from '@/db/repos/gyms';
 import { deleteSession, getSession } from '@/db/repos/sessions';
 import { templateFromSession } from '@/db/repos/templates';
 import { SessionComparison } from '@/features/analytics/SessionComparison';
@@ -20,6 +21,8 @@ export default function SessionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const prefs = usePrefs();
   const d = useLive(() => getSession(id), [id], ['workout_sessions', 'sets', 'exercise_logs', 'personal_records']);
+  const gymId = d?.session.gym_id ?? null;
+  const gymName = useLive(() => (gymId ? (getGym(gymId)?.name ?? null) : null), [gymId], ['gyms']);
   if (!d)
     return (
       <Screen back title="Workout">
@@ -35,7 +38,7 @@ export default function SessionDetailScreen() {
     return false;
   };
   return (
-    <Screen back title={s.name} subtitle={`${formatDay(s.date, 'long')} · ${formatClock(s.started_at)}`}>
+    <Screen back title={s.name} subtitle={[formatDay(s.date, 'long'), formatClock(s.started_at), gymName].filter(Boolean).join(' · ')}>
       <Row gap={space.sm}>
         <StatTile label="Duration" value={formatDuration(s.duration_sec ?? 0)} style={{ flex: 1 }} />
         <StatTile label="Volume" value={`${Math.round(fromKg(d.volumeKg, prefs.unit_weight)).toLocaleString()}`} sub={prefs.unit_weight} style={{ flex: 1 }} />
