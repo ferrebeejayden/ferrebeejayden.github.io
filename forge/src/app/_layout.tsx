@@ -3,7 +3,6 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, View } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { subscribe } from '@/db/bus';
@@ -20,6 +19,7 @@ import { maybeAutoSync } from '@/services/health';
 import { initPwa } from '@/services/pwa';
 import { configureNotifications, handleNotificationTaps } from '@/services/notifications';
 import { startAutoSync } from '@/services/sync';
+import { GestureRoot } from '@/ui/GestureRoot';
 import { DialogHost, ToastHost } from '@/ui/inputs';
 import { ThemeProvider, useTheme } from '@/ui/theme';
 
@@ -95,13 +95,13 @@ function AppShell() {
     };
   }, []);
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureRoot style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider pref={prefs.theme} accent={prefs.accent} textScale={prefs.text_scale} reduceMotion={prefs.reduce_motion}>
           <Navigator />
         </ThemeProvider>
       </SafeAreaProvider>
-    </GestureHandlerRootView>
+    </GestureRoot>
   );
 }
 
