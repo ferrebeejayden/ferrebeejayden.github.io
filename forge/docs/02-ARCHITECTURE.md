@@ -53,7 +53,7 @@ interface Db {
 }
 ```
 - **Native:** `openDatabaseSync('forge.db')` with WAL and `foreign_keys=ON`. The queries are small and indexed and run over JSI, so synchronous calls cost microseconds to a few milliseconds. This lets screens render real data on the first frame.
-- **Web and tests:** sql.js, compiled SQLite. On web the database is serialised to IndexedDB after writes (debounced) and loaded before first render. The same migrations run everywhere.
+- **Web and tests:** sql.js, compiled SQLite. On web the database lives in memory and is saved to IndexedDB within ~150 ms of a write (at most 1 s) and immediately on hide/close, as atomic transactions of the changed 64 KiB chunks. Only one tab writes (Web Locks + fencing), and migrations take a safety copy first. Details: [`09-DEPLOYMENT.md`](09-DEPLOYMENT.md). The same migrations run everywhere.
 
 ### Migrations
 `db/migrations.ts` holds an ordered list of `{ version, up(db) }`. `PRAGMA user_version`

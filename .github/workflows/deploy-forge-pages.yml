@@ -1,0 +1,75 @@
+# Publishes the portfolio (unchanged) plus the Forge web app at /forge/ to GitHub Pages.
+#
+# Manual only: Actions → "Deploy site + Forge to GitHub Pages" → Run workflow.
+# One-time setup (repository owner): Settings → Pages → Build and deployment → Source:
+# "GitHub Actions". Until then this workflow cannot deploy and the site keeps being served
+# from the branch as before. Full guide: forge/docs/09-DEPLOYMENT.md
+#
+# The artifact contains only the portfolio's top-level files, the exported app under forge/
+# and a 404.html that sends /forge/* deep links to the app. No app source, docs or tests.
+name: Deploy site + Forge to GitHub Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: forge
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: forge/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npx vitest run
+
+      - name: Build the PWA (base path /forge)
+        run: node scripts/build-pwa.mjs --base /forge --out dist
+        env:
+          # Optional, for account/sync only. Both values are public client settings (row-level
+          # security protects the data), so they are repository *variables*, not secrets:
+          # Settings → Secrets and variables → Actions → Variables. Empty = sync "not configured".
+          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+
+      - name: Assemble the Pages artifact
+        run: node scripts/assemble-pages.mjs --repo .. --app dist --out ../_site --base /forge
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}forge/
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

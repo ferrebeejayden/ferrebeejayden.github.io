@@ -1,5 +1,5 @@
 import { router, type Href } from 'expo-router';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { ageFromBirthDate, dayKey, formatDay } from '@/core/dates';
 import { FITNESS_GOAL_LABELS } from '@/core/types';
@@ -63,6 +63,7 @@ export default function Profile() {
         { icon: 'sparkles-outline', title: 'AI assistant', href: '/settings/ai', value: prefs.ai_enabled ? 'On' : 'Off' },
         { icon: 'cloud-outline', title: 'Backup & sync', href: '/settings/sync', value: prefs.sync_enabled ? 'On' : 'Off' },
         { icon: 'download-outline', title: 'Export & import', href: '/settings/data' },
+        { icon: 'phone-portrait-outline', title: Platform.OS === 'web' ? 'Install & offline' : 'App & storage', href: '/settings/app' },
       ],
     },
     {
