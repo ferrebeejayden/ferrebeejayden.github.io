@@ -37,8 +37,16 @@ const check = (name, ok, extra = '') => {
   const ctx = await browser.newContext({ ...devices[deviceName] });
   const page = await ctx.newPage();
   const errors = [];
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // "Failed to load resource" console lines are reported by URL from the responses instead.
+  page.on('console', (m) => m.type() === 'error' && !/^Failed to load resource/.test(m.text()) && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(String(e)));
+  const deepLinks = [];
+  page.on('response', (r) => {
+    if (r.status() < 400) return;
+    // GitHub Pages answers a deep link (/forge/social) with 404.html, which forwards to the app.
+    if (r.status() === 404 && r.request().isNavigationRequest()) return void deepLinks.push(new URL(r.url()).pathname);
+    errors.push(`${r.status()} ${r.url()}`);
+  });
   const shot = async (name) => page.screenshot({ path: `${out}/${tag}-${name}.png` });
   const text = (t) => page.getByText(t, { exact: false }).filter({ visible: true }).first();
   const wait = (ms = 500) => page.waitForTimeout(ms);
@@ -170,9 +178,9 @@ const check = (name, ok, extra = '') => {
   await page.goto(`${base}/invite/ZZZZ`);
   check('Incomplete invite link handled', await visible('incomplete', 15000));
 
-  check('No console errors', errors.length === 0, errors.slice(0, 5).join(' | '));
+  check('No console errors or failed requests', errors.length === 0, errors.length ? errors.slice(0, 5).join(' | ') : `deep links answered by 404.html: ${deepLinks.join(', ') || 'none'}`);
   await browser.close();
-  fs.writeFileSync(`${out}/${tag}-results.json`, JSON.stringify({ results, errors }, null, 2));
+  fs.writeFileSync(`${out}/${tag}-results.json`, JSON.stringify({ results, errors, deepLinks }, null, 2));
   process.exit(results.every((r) => r.ok) ? 0 : 1);
 })().catch((e) => {
   console.error(e);

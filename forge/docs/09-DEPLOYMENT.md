@@ -1,10 +1,10 @@
 # 9. Deployment: Forge as an installable web app
 
-Forge ships as a Progressive Web App (PWA) at **https://ferrebeejayden.github.io/forge/**.
-It costs $0 a month, needs no Apple Developer account, no app store and no new accounts. People
-open the link, add it to their Home Screen, and from then on it opens like an app and works
-offline. Native iOS/Android builds (docs/07) remain possible later. Nothing in this setup blocks
-them.
+Forge ships as a Progressive Web App (PWA) at **https://ferrebeejayden.github.io/forge/**,
+once you complete the one-time setup below. It is not published yet. It costs $0 a month, and
+needs no Apple Developer account, no app store and no new accounts. People open the link, add
+it to their Home Screen, and from then on it opens like an app and works offline. Native
+iOS/Android builds (docs/07) remain possible later. Nothing in this setup blocks them.
 
 Contents: [hosting decision](#1-hosting-decision) · [one-time setup](#2-one-time-setup-owner) ·
 [releasing updates](#3-releasing-an-update) · [installing](#4-installing-forge) ·

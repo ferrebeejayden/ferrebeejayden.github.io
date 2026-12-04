@@ -143,6 +143,12 @@ Supabase entries if no backend is configured.
   Results, with and without the CSP meta: iPhone 13 27/28, Pixel 7 26/28. The only failures are the shared-kit touch
   targets (#13, #14). Screenshots and results JSON are in the workstream scratch folder
   (`social/shots/`).
+
+  **Final rerun** after the mobile UI review, on the stub PWA build served like GitHub Pages
+  under `/forge/`: **28/28 on iPhone 13 and 28/28 on Pixel 7**. #13 and #14 now pass. The
+  script is in the repo as `e2e/friends.cjs`. The only 404 was the `/forge/social` deep-link
+  page load, which GitHub Pages answers with `404.html` before forwarding to the app; the
+  script now reports failed requests by URL and accepts only that case.
 - CSP: the same build served with the meta tag above showed:
   - no `securitypolicyviolation` events and no console errors;
   - onboarding rendered and the exercise library loaded from the sql.js database;

@@ -73,7 +73,7 @@ Contents:
     - 63 PWA checks;
     - your 14 journeys (28 runs on iPhone and Android profiles);
     - 9 key flows;
-    - 28 Friends checks.
+    - 28 Friends checks on each phone profile.
   - 142 screenshots.
 
 **What wasn't possible here.**
@@ -180,7 +180,63 @@ They cover:
 
 ## 4. End-to-end tests
 
-<!-- SECTION:E2E -->
+All of these run in **Chromium with phone emulation** on Linux (see the note at the top). None
+of them is a physical-device test.
+
+| Suite | Command | What it covers | Final result |
+|---|---|---|---|
+| Your 14 journeys | `node e2e/journeys.cjs --out DIR` | The journeys listed in your Phase 7 brief, driven through the UI on a story clock (Mon 16 to Fri 27 Nov), once as iPhone 13 and once as Pixel 7 | **28 of 28 runs passed** (254 checks), no console errors |
+| PWA and durability | `npm run e2e:pwa` | Install, offline, reload/close/crash/restart durability, updates, two tabs, deep links, a 33 MB database | **63 of 63 passed**: 18 on iPhone 13, 18 on Pixel 7, 19 on desktop Chromium, 4 deep-link, 4 large-database |
+| Key flows | `node e2e/flows.cjs DIST OUT --base /forge` | Taps needed for the common tasks, and whether the result survives a reload | **9 of 9 passed**, including the template-edit check that found the history-naming bug in section 2 |
+| Friends | `node e2e/friends.cjs URL OUT DEVICE` (stub backend; usage in the file) | Profile, feed, kudos, shared template import, invites, challenges, privacy defaults, deep links, touch targets | **28 of 28 on iPhone 13 and 28 of 28 on Pixel 7.** Wave 1 had 27 and 26: the touch-target failures it found (#13, #14) are fixed |
+| Mobile UI audit | `node e2e/ui-audit.cjs` | Every major screen at 5 phone sizes, light and dark | Section 5 |
+
+**Journeys, one row per requirement.** Full per-check detail is in
+[qa/journeys-results.json](qa/journeys-results.json). Key screenshots are in
+[qa/journeys/](qa/journeys/).
+
+| # | Journey | Checks | iPhone 13 | Pixel 7 | What is checked |
+|---|---|---|---|---|---|
+| 1 | New user completes onboarding | 6 | pass (5 s) | pass (6 s) | Fresh profile opens on onboarding; calorie target on Home equals the plan; starting weight shown in lb; a default gym is created |
+| 2 | Creates a gym and custom machine | 3 | pass (2 s) | pass (2 s) | "Iron Works" made the active gym; a custom selectorized chest press with its brand and 10 lb steps |
+| 3 | Creates a Push workout | 3 | pass (4 s) | pass (4 s) | Template with 4 exercises saved; Training offers "Start Push" |
+| 4 | Logs warm-up and working sets | 6 | pass (4 s) | pass (5 s) | Starts at the active gym with 12 sets; 3 warm-ups ramp to 135 lb; machine and seat setup saved; header counts warm-ups |
+| 5 | Closes and reopens mid-workout | 42 | pass (8 s) | pass (8 s) | Every set, typed-but-unticked value and the rest timer survive: (A) reload, (B) tab closed and reopened, (C) **browser process killed with SIGKILL right after typing**, (D) browser closed, (E) offline reload |
+| 6 | Finishes the workout | 7 | pass (3 s) | pass (3 s) | "Log 1 and finish" for a typed set; volume = Σ weight × reps (dumbbells ×2); 12 working sets; duration from the clock; share copies text |
+| 7 | Repeats it days later | 5 | pass (3 s) | pass (3 s) | Calendar shows Monday's workout and Thursday as today; "Repeat last workout" says 3 days ago; cards say "Last: 3 days ago" |
+| 8 | Previous performance and machine settings | 4 | pass (1 s) | pass (1 s) | Monday's working sets in the Previous column; the machine used last time at this gym is preselected; the seat and backrest setup is pre-filled |
+| 9 | Progression recommendation | 4 | pass (5 s) | pass (5 s) | Chest press hit the top of its range: one machine step up (130 → 140 lb); bench inside its range: same weight, one more rep |
+| 10 | Logs meals, water, steps, sleep, weight | 7 | pass (16 s) | pass (15 s) | Day total = Σ grams × kcal of 9 foods + a quick add; water, steps, sleep (7 h 45 min) and weight on Home |
+| 11 | Weekly nutrition check-in | 10 | pass (20 s) | pass (19 s) | A week of logged meals and weigh-ins; 8 of 8 days counted; trend in lb; target changes by at most 150 kcal (2,740 → 2,590); applied and used on Home |
+| 12 | Exports and restores data | 16 | pass (14 s) | pass (14 s) | Full backup downloads; a fresh device restores it from Welcome; profile, settings, foods, weights, workouts, sets, machine setup and gym all come back |
+| 13 | Shares a template with a friend | 7 | pass (14 s) | pass (15 s) | Two browsers: invite, accept, share, the friend imports a copy and none of the sender's workouts come with it |
+| 14 | Installs the PWA | 7 | pass (5 s) | pass (5 s) | Manifest and service worker; no installability errors; iPhone install guide; offline cold start with all data; "Installed app" in standalone mode |
+
+**What the journeys found and fixed** (also in section 2):
+- Killing the browser within about 150 ms of typing lost that change. The workout draft and
+  rest timer are now mirrored to IndexedDB on every change.
+- "Delete all data" brought the in-progress workout back on the next start.
+- A new device restoring a backup silently kept the new device's settings. Welcome now offers
+  "Restore from a backup", which brings them back.
+- The weekly check-in showed weights without a unit, and explained changes in kg to a pounds
+  user.
+- Closing the share sheet on the summary copied the text anyway.
+- The onboarding height-inches field had no accessible name.
+- Workout detail didn't name the gym the workout was done at.
+
+**Re-run on the final build** (app code as of 33c12ca; later commits change only tests and
+docs). The suite was written before the mobile UI review changed three labels:
+- the gym moved from the workout header into its details button;
+- the rest timer's label now includes the reason;
+- the summary tile became "Sets · working".
+
+The test was updated to follow them; the app was not changed. The final run is the one above.
+
+**Limits of these runs:**
+- The SIGKILL is a Linux process kill, not iOS or Android ending a backgrounded app.
+- "Installed" mode is emulated, because headless Chromium can't show the install prompt.
+- The Friends journeys use an in-memory stub backend. The real Supabase path is covered by the
+  219 PostgreSQL checks, not end to end.
 
 ## 5. Mobile UI review and screenshots
 
@@ -267,7 +323,8 @@ Full method and every run: [qa/performance.md](qa/performance.md) and
 - The Phase 7 features (offline service worker, crash-safe storage, coach, wider analytics)
   had made the app noticeably slower to start (branch point). The optimisations recovered
   most of it:
-  - repeat starts are back to the original speed;
+  - repeat starts are back to the original speed with a week of data, and 0.2 s behind with 3
+    years;
   - taps, tab switches, search, Progress and Weight are faster than the original;
   - a cold start with 3 years of data is still about 0.5 s slower than before Phase 7.
 - Memory and storage are higher.
