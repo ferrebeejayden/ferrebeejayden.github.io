@@ -8,6 +8,7 @@
  *   node e2e/perf.cjs browser --build before=<dist>@/ --build after=<dist>@/forge --work <dir> \
  *        [--runs 5] [--cpu 4] [--only startup,ui] [--scenarios warm-large,…] [--port 8460] [--out file.json]
  *   node e2e/perf.cjs report  --in browser.json --in bundle.json [--bench before=db-before.json …]
+ *   node e2e/perf.cjs report  --in docs/qa/perf-results.json        # tables for the committed results
  *
  * `report` prints Markdown tables ("median [min–max]", Δ = last column vs first) from the JSON
  * that `bundle`/`browser` write with --out and from tests/perfBench.gen.test.ts output.
@@ -757,14 +758,21 @@ function table(names, rows) {
 
 /**
  * Markdown tables from result files: `report --in browser.json --in bundle.json
- * [--bench before=db-before.json --bench after=db-after.json]`. Cells are "median [min–max]";
- * Δ compares the last column with the first.
+ * [--bench before=db-before.json --bench after=db-after.json]`, or `report --in
+ * docs/qa/perf-results.json` for the committed results. Cells are "median [min–max]"; Δ compares
+ * the last column with the first.
  */
 function report() {
   const merged = {};
+  const bench = opts('bench').map((spec) => {
+    const [name, file] = spec.split('=');
+    return [name, JSON.parse(fs.readFileSync(file, 'utf8'))];
+  });
   for (const f of opts('in')) {
     const j = JSON.parse(fs.readFileSync(f, 'utf8'));
-    for (const [name, b] of Object.entries(j.builds || {})) merged[name] = { ...(merged[name] || {}), ...b };
+    // A combined file (docs/qa/perf-results.json) holds the bundle, browser and database results.
+    for (const part of [j, j.bundle, j.browser].filter(Boolean)) for (const [name, b] of Object.entries(part.builds || {})) merged[name] = { ...(merged[name] || {}), ...b };
+    for (const [name, db] of Object.entries(j.database || {})) bench.push([name, db]);
   }
   const names = Object.keys(merged);
   const out = [];
@@ -818,10 +826,6 @@ function report() {
   const scenarios = [...new Set(names.flatMap((n) => Object.keys(merged[n].startup || {})))];
   for (const sc of scenarios) section(`Startup: ${sc}`, (b) => b.startup?.[sc]?.summary);
   section('UI (large dataset, warm)', (b) => b.ui?.summary, 1);
-  const bench = opts('bench').map((spec) => {
-    const [name, file] = spec.split('=');
-    return [name, JSON.parse(fs.readFileSync(file, 'utf8'))];
-  });
   if (bench.length) {
     const ops = [...new Set(bench.flatMap(([, j]) => Object.keys(j.ops)))];
     const c = (s) => (s && s !== 'n/a' ? cell(s, 2) : 'n/a');
