@@ -240,12 +240,12 @@ async function startWorkoutAndLogSet(page) {
   await page.getByText('Bench Press (Barbell)', { exact: true }).first().click();
   await page.getByText('Add 1', { exact: true }).click();
   await page
-    .getByLabel(/^Weight in /)
+    .getByLabel(/^Set 1 weight in /)
     .first()
     .fill('135');
-  await page.getByLabel('Reps', { exact: true }).first().fill('8');
+  await page.getByLabel('Set 1 reps', { exact: true }).first().fill('8');
   const since = await pageNow(page);
-  await page.getByRole('checkbox', { name: 'Complete set' }).first().click();
+  await page.getByRole('checkbox', { name: 'Complete Set 1', exact: true }).first().click();
   await page.getByText('1/3 sets').filter({ visible: true }).first().waitFor();
   return waitSaved(page, since);
 }
@@ -255,10 +255,10 @@ async function workoutStillThere(page) {
   await appReady(page);
   await page.getByText('1/3 sets').filter({ visible: true }).first().waitFor({ timeout: 20_000 });
   const w = await page
-    .getByLabel(/^Weight in /)
+    .getByLabel(/^Set 1 weight in /)
     .first()
     .inputValue();
-  const r = await page.getByLabel('Reps', { exact: true }).first().inputValue();
+  const r = await page.getByLabel('Set 1 reps', { exact: true }).first().inputValue();
   assert(w === '135' && r === '8', `set values after reload: ${w} × ${r}`);
   return `Bench Press (Barbell) 135 lb × 8, 1/3 sets`;
 }
