@@ -53,12 +53,13 @@ const weights = () =>
   db()
     .all<{ value: number }>("SELECT value FROM body_measurements WHERE kind = 'weight' AND deleted_at IS NULL ORDER BY value")
     .map((r) => r.value);
-import { backupSummary, deleteAllData, exportBackup, matchExercise, parseBackup, planImport, restoreBackup, runImport, workoutsCsv } from '@/db/repos/backup';
+import { backupSummary, deleteAllData, exportBackup, matchExercise, newerOnDevice, parseBackup, planImport, restoreBackup, runImport, workoutsCsv } from '@/db/repos/backup';
 import { logMeasurement } from '@/db/repos/body';
 import { invalidateExerciseIndex, seedExercises } from '@/db/repos/exercises';
 import { listSessions } from '@/db/repos/sessions';
-import { getProfile, updateProfile } from '@/db/repos/settings';
+import { getPreferences, getProfile, updatePreferences, updateProfile } from '@/db/repos/settings';
 import { EXERCISES, EXERCISE_LIBRARY_VERSION } from '@/data/exercises';
+import { newerNote } from '@/features/settings/restoreBackup';
 import { syncNow } from '@/services/sync';
 
 import { freshDb } from './helpers/db';
@@ -203,6 +204,36 @@ describe('backup and delete', () => {
     db().run('UPDATE profile SET updated_at = ? WHERE id IS NOT NULL', [now() + 1000]);
     restoreBackup(b);
     expect(getProfile().display_name).toBe('Newer');
+  });
+  it('restoring onto a fresh install (before setup) brings back the profile and settings', async () => {
+    updateProfile({ display_name: 'Jordan', onboarded_at: 1_700_000_000_000 });
+    updatePreferences({ unit_weight: 'lb', sleep_goal_min: 465 });
+    const b = parseBackup(JSON.stringify(exportBackup()));
+    if ('error' in b) throw new Error(b.error);
+    await freshDb(); // a new phone: first-run screen, nothing set up yet
+    expect(newerOnDevice(b).rows).toBe(0);
+    restoreBackup(b);
+    expect(getProfile()).toMatchObject({ display_name: 'Jordan', onboarded_at: 1_700_000_000_000 });
+    expect(getPreferences()).toMatchObject({ unit_weight: 'lb', sleep_goal_min: 465 });
+  });
+  it('says which items on this device are newer than the backup (they are kept, not replaced)', async () => {
+    updateProfile({ display_name: 'Jordan', onboarded_at: 1_700_000_000_000 });
+    logMeasurement({ kind: 'weight', value: 84 });
+    const b = parseBackup(JSON.stringify(exportBackup()));
+    if ('error' in b) throw new Error(b.error);
+    // Setting up again on the new device before restoring: newer profile and settings.
+    await freshDb();
+    updateProfile({ display_name: 'J', onboarded_at: now() });
+    updatePreferences({ unit_weight: 'kg' });
+    db().run('UPDATE profile SET updated_at = ?', [now() + 1000]);
+    db().run('UPDATE preferences SET updated_at = ?', [now() + 1000]);
+    const newer = newerOnDevice(b);
+    expect(newer).toEqual({ rows: 2, tables: ['profile', 'preferences'] });
+    expect(newerNote(newer)).toBe('2 items on this device are newer than the backup and will be kept, not replaced: your profile and settings.');
+    expect(newerNote({ rows: 0, tables: [] })).toBeNull();
+    restoreBackup(b);
+    expect(getProfile().display_name).toBe('J');
+    expect(weights()).toEqual([84]); // everything else in the backup was restored
   });
   it('refuses foreign or future files', () => {
     expect(parseBackup('{"hello":1}')).toHaveProperty('error');

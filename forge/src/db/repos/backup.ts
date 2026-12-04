@@ -260,6 +260,37 @@ export function parseBackup(text: string): (Backup & { ignored: string[] }) | { 
   return { format: BACKUP_FORMAT, version, schema, exported_at: finite(x.exported_at, 0), tables, tombstones, ignored };
 }
 
+/**
+ * Items in the backup that this device already has in a newer version: restoring keeps those
+ * (see applyRows), so the restore sheet names them instead of skipping them silently. Typically
+ * the profile and settings created by setting up a new device before restoring onto it.
+ */
+export function newerOnDevice(b: Backup): { rows: number; tables: SyncedTable[] } {
+  const latest = now() + MAX_FUTURE_MS;
+  let rows = 0;
+  const tables: SyncedTable[] = [];
+  for (const table of PORTABLE_TABLES) {
+    const list = b.tables[table];
+    if (!Array.isArray(list) || !list.length) continue;
+    const local = new Map(
+      db()
+        .all<{ id: string; updated_at: number }>(`SELECT id, updated_at FROM ${table}`)
+        .map((r) => [r.id, Number(r.updated_at)]),
+    );
+    let n = 0;
+    for (const r of list) {
+      if (!r || typeof r !== 'object' || !validId(r.id) || (table === 'exercises' && r.is_builtin)) continue;
+      const mine = local.get(r.id);
+      if (mine != null && mine > Math.min(finite(r.updated_at, 0), latest)) n++;
+    }
+    if (n) {
+      rows += n;
+      tables.push(table);
+    }
+  }
+  return { rows, tables };
+}
+
 /** Merges a backup into this device: newer rows win, nothing is deleted except recorded deletions. */
 export function restoreBackup(b: Backup) {
   const res = applyRows(b.tables as Record<string, Row[]>, b.tombstones);

@@ -9,6 +9,7 @@ import { ACTIVITY_LEVELS, FITNESS_GOAL_LABELS, FITNESS_GOALS, type ActivityLevel
 import { CM_PER_IN, fromKg, toKg, trimNumber, type DistanceUnit, type FluidUnit, type LengthUnit, type WeightUnit } from '@/core/units';
 import { batch } from '@/db/bus';
 import { db } from '@/db/driver';
+import { parseBackup, restoreBackup, type Backup } from '@/db/repos/backup';
 import { latestBodyFat, latestWeightKg, logMeasurement } from '@/db/repos/body';
 import { listGyms, saveGym } from '@/db/repos/gyms';
 import { getActiveGoal, getPreferences, getProfile, setGoal, updateGoal, updatePreferences, updateProfile, type Goal, type Preferences, type Profile } from '@/db/repos/settings';
@@ -16,7 +17,9 @@ import { Explanation } from '@/features/nutrition/components';
 import { applyPlan, computePlan, explainComputedPlan } from '@/features/nutrition/plan';
 import { DEFAULT_WATER_ML, deviceLocale, localeDefaults } from '@/features/profile/locale';
 import { ALLERGENS, DIETS, EQUIPMENT_ACCESS } from '@/features/profile/options';
-import { confirm, NumberField, OptionList, Segmented, TextField, toast } from '@/ui/inputs';
+import { RestoreBackupDetails } from '@/features/settings/RestoreBackupDetails';
+import { pickTextFile } from '@/services/files';
+import { confirm, NumberField, OptionList, Segmented, Sheet, TextField, toast } from '@/ui/inputs';
 import { Screen } from '@/ui/layout';
 import { Button, Card, Chip, Icon, ProgressBar, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -67,6 +70,38 @@ export default function Onboarding() {
   const [step, setStep] = useState(0);
   const [f, setF] = useState<Form>(start.form);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((p) => ({ ...p, [k]: v }));
+  const [restoring, setRestoring] = useState<{ backup: Backup; name: string } | null>(null);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+
+  // A new phone or browser: restore before setting up. Setting up first would create a profile,
+  // settings and targets that are newer than the backup's, so the restore would keep them.
+  const pickBackup = async () => {
+    try {
+      const file = await pickTextFile(['application/json', '*/*']);
+      if (!file) return;
+      const b = parseBackup(file.text);
+      if ('error' in b) return toast(b.error);
+      setRestoring({ backup: b, name: file.name });
+    } catch (e) {
+      toast((e as Error).message || 'Could not read that file');
+    }
+  };
+  const applyBackup = () => {
+    if (!restoring) return;
+    setRestoreBusy(true);
+    try {
+      const r = restoreBackup(restoring.backup);
+      setRestoring(null);
+      if (getProfile().onboarded_at) {
+        toast(`Restored ${r.written} items`);
+        router.replace('/');
+      } else toast(`Restored ${r.written} items. Finish setting up to continue.`);
+    } catch (e) {
+      toast((e as Error).message || 'Restore failed. Nothing was changed.');
+    } finally {
+      setRestoreBusy(false);
+    }
+  };
   const dirty = JSON.stringify(f) !== JSON.stringify(start.form);
   const cancel = async () => {
     if (dirty && !(await confirm({ title: 'Discard changes?', message: 'Your saved profile, goal and targets stay as they were.', confirm: 'Discard', destructive: true }))) return;
@@ -240,6 +275,17 @@ export default function Onboarding() {
               ))}
             </Stack>
           </Card>
+          {!redo && (
+            <Stack gap={space.xs}>
+              <Button title="Restore from a backup" icon="refresh-circle-outline" variant="secondary" onPress={() => void pickBackup()} />
+              <Text variant="caption" tone="muted" center>
+                Moving from another phone or browser? Restore your Forge backup file instead of setting up again.
+              </Text>
+            </Stack>
+          )}
+          <Sheet visible={!!restoring} onClose={() => setRestoring(null)} title="Restore backup?" footer={<Button title="Restore" loading={restoreBusy} onPress={applyBackup} />}>
+            {restoring && <RestoreBackupDetails backup={restoring.backup} name={restoring.name} />}
+          </Sheet>
         </Stack>
       )}
 
