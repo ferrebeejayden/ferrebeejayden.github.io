@@ -65,6 +65,14 @@ version and each migration runs in a transaction. Never edit a released migratio
 one. Built-in data (exercise library, reference foods) is seeded by version keys in `kv`, so
 library updates upsert built-in rows without touching user data.
 
+Version 7 (health) is additive only: `hydration_logs.source` (default `'manual'`) and
+`source_id`, `sleep_records.is_nap` (0/1; naps are kept out of nightly totals and readiness),
+and weigh-ins the assistant logged before v7 (notes "Logged via assistant") are relabelled
+`source = 'assistant'`. Health and body rows use one source vocabulary: `manual`, `assistant`,
+`file` (CSV import), `apple_health`, `health_connect`. Only the two device sources are
+read-only in the app; when several sources cover a day, the user's source priority picks one
+(assistant entries rank with manual ones).
+
 ## Backup, export and sync
 
 - **JSON backup** (`db/repos/backup.ts`): every portable table, including soft-deleted rows
@@ -77,5 +85,10 @@ library updates upsert built-in rows without touching user data.
   local row (`sync_rows`, JSON payload) with row-level security. Writes go only through
   `sync_push`, which applies last-writer-wins and assigns a server sequence used as the pull
   cursor. Progress photos and assistant conversations are not synced.
+- **Progress photos on web** are Blobs in a separate IndexedDB database (`forge-photos`); the
+  `progress_photos.uri` holds `idb:<key>`. Older rows that stored a base64 `data:` URI are
+  moved there the first time the Body or Photos screen opens: the blob is written and read
+  back before the row is updated (conditionally), so a failure leaves the row as it was.
+  Deleting a photo deletes its blob; "Delete all data" clears the store.
 - The `profile` and `preferences` singletons are created with `updated_at = 0`, so defaults
   on a new device never win against a restored or synced copy.

@@ -181,8 +181,8 @@ function Breakdown({ date }: { date: DayKey }) {
   const sleepSrc = s.sleepSources.length ? s.sleepSources : [];
   const baselineSub = (v: number | null, days: number, unit: string, from: DayKey | null) =>
     [
-      from && from !== date ? `Reading from ${from === addDays(date, -1) ? 'the day before' : longDate(from)}` : null,
-      v ? `Your 30-day baseline: ${Math.round(v)} ${unit}` : `Baseline needs readings on 5 of the last 30 days (${days} so far)`,
+      from && from !== date ? `${from === addDays(date, -1) ? 'Previous day’s reading' : `Reading from ${longDate(from)}`}` : null,
+      v ? `30-day baseline ${Math.round(v)} ${unit}` : `Baseline needs readings on 5 of the last 30 days (${days} so far)`,
     ]
       .filter(Boolean)
       .join(' · ');
