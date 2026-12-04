@@ -166,7 +166,12 @@ Samsung Internet: menu **☰ → Add page to → Home screen**.
 **Web database durability.** SQLite (sql.js) runs in memory and is saved to IndexedDB:
 - **When it saves:**
   - about 150 ms after a write, and never more than 1 s later during continuous writes;
-  - immediately when the page is hidden, closed (`pagehide`) or frozen.
+  - immediately when the page is hidden, reloaded or closed (`beforeunload`, `pagehide`) or frozen.
+- **Unload journal:** browsers drop an IndexedDB save started while a page goes away (measured
+  in Chromium). So when the page is hidden or unloads, the chunks that aren't committed yet
+  are also written synchronously to localStorage (`src/db/journal.ts`). The next start
+  applies them only if they match the stored snapshot exactly, and only after an integrity
+  check.
 - **How it saves:** each save writes only the 64 KiB chunks that changed, plus a header, in
   one IndexedDB transaction. A save either lands completely or not at all.
 - **When a save fails:** errors (for example, storage full) show a banner with Retry and are
@@ -177,7 +182,7 @@ Samsung Internet: menu **☰ → Add page to → Home screen**.
 - **Old format:** a database in the old single-key format is converted on first open. A
   copy of the old one is kept (`backup:legacy`).
 
-Measurements are in `docs/qa/findings-pwa.md`.
+Measurements are in [qa/findings-pwa.md](qa/findings-pwa.md).
 
 ## 6. Honest limitations
 
@@ -205,8 +210,9 @@ comes from platform documentation, not from a test.
 - **Nothing runs in the background.** When Forge is hidden, JavaScript stops.
   - The rest timer keeps the correct time (it is timestamp-based), but it can't alert while
     the app is closed or the screen is locked. Web push is not implemented.
-  - Saving happens when the app is hidden. In the worst case a hard kill within about 150 ms
-    of a change loses that last change *(on device, unverified)*.
+  - Saving happens when the app is hidden, and the unload journal is written at the same
+    moment. Only a kill with no hide event at all, within about 150 ms of a change, can lose
+    that last change *(behaviour on a real iPhone unverified)*.
 - **Native features stay native.** Apple Health (HealthKit), Live Activities and widgets need a
   native build. On the web, health data is entered manually or imported.
 - **Camera barcode scanning** in an installed web app depends on WebKit camera permissions
@@ -226,9 +232,10 @@ comes from platform documentation, not from a test.
   Install & offline screen shows the current status.
 - No background work: the same rest-timer and notification limits as iOS. No Health Connect
   on the web.
-- In headless Chromium the install prompt (`beforeinstallprompt`) did not fire during the test
-  (Chrome also uses engagement heuristics). On a phone, Chrome's own menu always offers
-  **Install** *(unverified on device)*.
+- With the Pixel 7 profile, Chromium fired the install prompt (`beforeinstallprompt`) and
+  the screen showed **Install app**. Accepting the prompt itself was not exercised. Chrome
+  only offers the prompt when its engagement heuristics allow it; the ⋮ menu's **Install**
+  works regardless *(unverified on device)*.
 
 **All platforms**
 - Browser storage is not a backup. Clearing site data, "Clear history" or uninstalling deletes
