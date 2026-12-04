@@ -12,7 +12,7 @@ import {
   type MuscleId,
   type TrackingMetric,
 } from '@/core/types';
-import { EXERCISES, getExerciseDef } from '@/data/exercises';
+import { builtinMeta, hiddenDuplicatesOf } from '@/data/exercises/library';
 import { POPULAR_EXERCISE_IDS } from '@/data/exercises/popular';
 
 import { batch, emit, tableVersion } from '../bus';
@@ -100,10 +100,14 @@ function writeMuscles(id: string, primary: MuscleId[], secondary: MuscleId[]) {
   for (const m of secondary) db().run('INSERT OR IGNORE INTO exercise_muscles (exercise_id, muscle, role) VALUES (?, ?, ?)', [id, m, 'secondary']);
 }
 
-/** Upserts the bundled library when its version changes. Never touches custom exercises. */
-export function seedExercises(defs: ExerciseDef[], version: number): { seeded: boolean; count: number } {
+/**
+ * Upserts the bundled library when its version changes. Never touches custom exercises.
+ * `library` may be a function so the library is only built when seeding is needed.
+ */
+export function seedExercises(library: readonly ExerciseDef[] | (() => readonly ExerciseDef[]), version: number): { seeded: boolean; count: number } {
   const current = kvGet<number>('exercise_library_version', 0);
   if (current >= version) return { seeded: false, count: 0 };
+  const defs = typeof library === 'function' ? library() : library;
   const t = now();
   db().tx(() => {
     for (const d of defs) {
@@ -250,7 +254,7 @@ export function exerciseToInput(e: Exercise): ExerciseInput {
 const BUILTIN_EDIT_ERROR = 'Built-in exercises cannot be edited. Change your preferences or duplicate it instead.';
 
 function isBuiltinId(id: string): boolean {
-  return !!getExerciseDef(id) || !!db().get<{ is_builtin: number }>('SELECT is_builtin FROM exercises WHERE id = ? AND is_builtin = 1', [id]);
+  return !!builtinMeta(id) || !!db().get<{ is_builtin: number }>('SELECT is_builtin FROM exercises WHERE id = ? AND is_builtin = 1', [id]);
 }
 
 /**
@@ -430,7 +434,7 @@ const POPULARITY = new Map(POPULAR_EXERCISE_IDS.map((id, i) => [id, 1 - (i / POP
 
 /** True for a built-in that duplicates another entry: kept for history, hidden from search and pickers. */
 export function isHiddenBuiltin(id: string): boolean {
-  return !!getExerciseDef(id)?.canonicalId;
+  return !!builtinMeta(id)?.canonicalId;
 }
 
 /**
@@ -439,8 +443,8 @@ export function isHiddenBuiltin(id: string): boolean {
  * for an exercise should query all of them.
  */
 export function exerciseIdGroup(id: string): string[] {
-  const canonical = getExerciseDef(id)?.canonicalId ?? id;
-  return [canonical, ...EXERCISES.filter((e) => e.canonicalId === canonical).map((e) => e.id)];
+  const canonical = builtinMeta(id)?.canonicalId ?? id;
+  return [canonical, ...hiddenDuplicatesOf(canonical)];
 }
 
 let cache: { key: string; all: ExerciseIndexItem[]; visible: ExerciseIndexItem[] } | null = null;
@@ -600,7 +604,7 @@ export function alternativesFor(id: string, limit = 8): Exercise[] {
     );
     sameMuscle.delete(id);
     const specific = e.pattern !== 'other';
-    if (specific) for (const p of POPULAR_EXERCISE_IDS) if (sameMuscle.has(p) && getExerciseDef(p)?.pattern === e.pattern) ids.add(p);
+    if (specific) for (const p of POPULAR_EXERCISE_IDS) if (sameMuscle.has(p) && builtinMeta(p)?.pattern === e.pattern) ids.add(p);
     if (specific)
       for (const r of db().all<{ id: string }>(
         `SELECT e.id FROM exercises e JOIN exercise_muscles m ON m.exercise_id = e.id AND m.role = 'primary' AND m.muscle = ? WHERE e.pattern = ? AND e.id != ? AND e.archived = 0 AND e.${ALIVE} LIMIT 12`,

@@ -36,7 +36,7 @@ import {
   type MuscleId,
   type TrackingMetric,
 } from '@/core/types';
-import { getExerciseDef } from '@/data/exercises';
+import { getExerciseDef } from '@/data/exercises/library';
 import { db } from '@/db/driver';
 import { ALIVE } from '@/db/helpers';
 import { canonicalWords } from '@/db/repos/exerciseSearch';

@@ -5,7 +5,7 @@
  */
 import '@/services/cryptoPolyfill';
 
-import { EXERCISES, EXERCISE_LIBRARY_VERSION } from '@/data/exercises';
+import { EXERCISE_LIBRARY_VERSION, exerciseLibrary } from '@/data/exercises/library';
 import { useRestTimer } from '@/state/timer';
 import { useWorkout } from '@/state/workout';
 
@@ -37,7 +37,8 @@ async function run() {
   }
   db.tx(() => {
     ensureSingletons();
-    seedExercises(EXERCISES, EXERCISE_LIBRARY_VERSION);
+    // The library is only built when its version changed (not on a normal start).
+    seedExercises(exerciseLibrary, EXERCISE_LIBRARY_VERSION);
   });
   useWorkout.getState().hydrate();
   useRestTimer.getState().hydrate();
