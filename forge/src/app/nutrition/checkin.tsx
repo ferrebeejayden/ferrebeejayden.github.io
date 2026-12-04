@@ -27,7 +27,11 @@ function Stats({ p, unit }: { p: CheckinPreview; unit: 'kg' | 'lb' }) {
   return (
     <Card>
       <KeyValue label="Average logged intake" hint={`${e.loggedDays} of ${e.days} days counted`} value={e.avgIntake != null ? `${formatKcal(e.avgIntake)} kcal` : '—'} />
-      <KeyValue label="Trend weight" hint={`${e.weighIns} weigh-in${e.weighIns === 1 ? '' : 's'} in this period`} value={e.trendStart != null && e.trendEnd != null ? `${displayWeight(e.trendStart, unit, 1)} → ${displayWeight(e.trendEnd, unit, 1)}` : '—'} />
+      <KeyValue
+        label="Trend weight"
+        hint={`${e.weighIns} weigh-in${e.weighIns === 1 ? '' : 's'} in this period`}
+        value={e.trendStart != null && e.trendEnd != null ? `${displayWeight(e.trendStart, unit, 1)} → ${displayWeight(e.trendEnd, unit, 1)} ${unit}` : '—'}
+      />
       {e.kgPerWeek != null && <KeyValue label="Rate" value={`${e.kgPerWeek >= 0 ? '+' : '−'}${Math.abs(fromKg(e.kgPerWeek, unit)).toFixed(2)} ${unit}/week`} />}
       <KeyValue label="Estimated expenditure" hint={`Confidence ${Math.round(e.confidence * 100)}%`} value={`${formatKcal(p.result.newTdee)} kcal`} />
     </Card>
@@ -101,8 +105,10 @@ export default function CheckinScreen() {
           {pending.previousKcal != null && pending.recommendedKcal != null && <Recommendation from={pending.previousKcal} to={pending.recommendedKcal} />}
           <Card>
             <KeyValue label="Average logged intake" hint={`${pending.loggedDays} days counted`} value={pending.avgIntake != null ? `${formatKcal(pending.avgIntake)} kcal` : '—'} />
-            <KeyValue label="Trend weight" value={pending.trendStartKg != null && pending.trendEndKg != null ? `${displayWeight(pending.trendStartKg, u, 1)} → ${displayWeight(pending.trendEndKg, u, 1)}` : '—'} />
-            {pending.estTdee != null && <KeyValue label="Estimated expenditure" hint={pending.confidence != null ? `Confidence ${Math.round(pending.confidence * 100)}%` : undefined} value={`${formatKcal(pending.estTdee)} kcal`} />}
+            <KeyValue label="Trend weight" value={pending.trendStartKg != null && pending.trendEndKg != null ? `${displayWeight(pending.trendStartKg, u, 1)} → ${displayWeight(pending.trendEndKg, u, 1)} ${u}` : '—'} />
+            {pending.estTdee != null && (
+              <KeyValue label="Estimated expenditure" hint={pending.confidence != null ? `Confidence ${Math.round(pending.confidence * 100)}%` : undefined} value={`${formatKcal(pending.estTdee)} kcal`} />
+            )}
           </Card>
           <Section title="Why">
             <Stack gap={space.xs}>
@@ -143,7 +149,11 @@ export default function CheckinScreen() {
           ))}
           {preview.preview.projection && preview.preview.goalKg != null && (
             <Card>
-              <KeyValue label={`Goal ${displayWeight(preview.preview.goalKg, u, 1)}`} hint="Estimated from your current trend" value={`${formatDay(preview.preview.projection.earliest)} – ${formatDay(preview.preview.projection.latest)}`} />
+              <KeyValue
+                label={`Goal ${displayWeight(preview.preview.goalKg, u, 1)} ${u}`}
+                hint="Estimated from your current trend"
+                value={`${formatDay(preview.preview.projection.earliest)} – ${formatDay(preview.preview.projection.latest)}`}
+              />
             </Card>
           )}
           <Row gap={space.sm}>
@@ -172,7 +182,11 @@ export default function CheckinScreen() {
               <ListRow
                 key={h.id}
                 title={`${formatDay(h.weekStart)} – ${formatDay(h.weekEnd)}`}
-                subtitle={h.previousKcal != null && h.recommendedKcal != null ? `${formatKcal(h.previousKcal)} → ${formatKcal(h.recommendedKcal)} kcal${h.estTdee != null ? ` · est. TDEE ${formatKcal(h.estTdee)}` : ''}` : undefined}
+                subtitle={
+                  h.previousKcal != null && h.recommendedKcal != null
+                    ? `${formatKcal(h.previousKcal)} → ${formatKcal(h.recommendedKcal)} kcal${h.estTdee != null ? ` · est. TDEE ${formatKcal(h.estTdee)}` : ''}`
+                    : undefined
+                }
                 right={<Badge label={STATUS[h.status].label} tone={STATUS[h.status].tone} />}
               />
             ))}
