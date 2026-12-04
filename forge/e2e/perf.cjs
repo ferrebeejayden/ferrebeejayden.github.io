@@ -6,7 +6,11 @@
  *   node e2e/perf.cjs data    --work <dir>                     # perf-large.json (3 years) + perf-small.json
  *   node e2e/perf.cjs bundle  --build before=<dist>@/ --build after=<dist>@/forge [--out file.json]
  *   node e2e/perf.cjs browser --build before=<dist>@/ --build after=<dist>@/forge --work <dir> \
- *        [--runs 5] [--cpu 4] [--only startup,ui] [--out file.json]
+ *        [--runs 5] [--cpu 4] [--only startup,ui] [--scenarios warm-large,…] [--port 8460] [--out file.json]
+ *   node e2e/perf.cjs report  --in browser.json --in bundle.json [--bench before=db-before.json …]
+ *
+ * `report` prints Markdown tables ("median [min–max]", Δ = last column vs first) from the JSON
+ * that `bundle`/`browser` write with --out and from tests/perfBench.gen.test.ts output.
  *
  * `--build name=<dist folder>@<base path>`: an exported web build (expo export or
  * scripts/build-pwa.mjs) and the path it is served under ("/" or "/forge"). Each build gets its
@@ -732,10 +736,111 @@ async function uiRun(b, server, profile) {
   }
 }
 
+// ───────────────────────── report ─────────────────────────
+
+/** "median [min–max]" for a summary, or "–" when the build has no value. */
+const cell = (s, digits = 0) => (s && typeof s.median === 'number' ? `${s.median.toFixed(digits)} [${s.min.toFixed(digits)}–${s.max.toFixed(digits)}]` : '–');
+const delta = (a, b) => (a && b && typeof a.median === 'number' && a.median !== 0 ? `${b.median >= a.median ? '+' : ''}${Math.round(((b.median - a.median) / a.median) * 100)}%` : '');
+
+/** {a: {median…}, b: {c: {median…}}} → [['a', summary], ['b.c', summary]] */
+function leaves(obj, prefix = '') {
+  if (!obj || typeof obj !== 'object') return [];
+  if (typeof obj.median === 'number') return [[prefix, obj]];
+  return Object.entries(obj).flatMap(([k, v]) => leaves(v, prefix ? `${prefix}.${k}` : k));
+}
+
+function table(names, rows) {
+  const head = `| | ${names.join(' | ')} |${names.length > 1 ? ' Δ |' : ''}`;
+  const sep = `|---|${names.map(() => '---').join('|')}|${names.length > 1 ? '---|' : ''}`;
+  return [head, sep, ...rows.map(([label, cells, d]) => `| ${label} | ${cells.join(' | ')} |${names.length > 1 ? ` ${d ?? ''} |` : ''}`)].join('\n');
+}
+
+/**
+ * Markdown tables from result files: `report --in browser.json --in bundle.json
+ * [--bench before=db-before.json --bench after=db-after.json]`. Cells are "median [min–max]";
+ * Δ compares the last column with the first.
+ */
+function report() {
+  const merged = {};
+  for (const f of opts('in')) {
+    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+    for (const [name, b] of Object.entries(j.builds || {})) merged[name] = { ...(merged[name] || {}), ...b };
+  }
+  const names = Object.keys(merged);
+  const out = [];
+  const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
+  if (names.some((n) => merged[n].bundle)) {
+    const b = names.map((n) => merged[n].bundle || {});
+    const row = (label, f, num) => [label, b.map((x) => (x.initialJs ? f(x) : '–')), num ? delta({ median: num(b[0]) }, { median: num(b[b.length - 1]) }) : ''];
+    out.push(
+      '### Bundle',
+      table(names, [
+        row(
+          'Initial JS, raw',
+          (x) => kb(x.initialJs.raw),
+          (x) => x.initialJs?.raw,
+        ),
+        row(
+          'Initial JS, gzip',
+          (x) => kb(x.initialJs.gzip),
+          (x) => x.initialJs?.gzip,
+        ),
+        row('Initial scripts', (x) => String(x.initialScripts.length)),
+        row('Largest initial script, raw', (x) => `${x.initialScripts[0].file.split('/').pop()} ${kb(x.initialScripts[0].raw)}`),
+        row(
+          'All JS, raw',
+          (x) => kb(x.allJs.raw),
+          (x) => x.allJs?.raw,
+        ),
+        row(
+          'All JS, gzip',
+          (x) => kb(x.allJs.gzip),
+          (x) => x.allJs?.gzip,
+        ),
+        row('JS chunks (lazy)', (x) => `${x.jsChunks} (${x.lazyChunks})`),
+        row('Lazy JS, raw', (x) => kb(x.lazyJs.raw)),
+        row('Files / total bytes', (x) => `${x.totalFiles} / ${(x.totalBytes / 1048576).toFixed(1)} MB`),
+      ]),
+    );
+  }
+  const section = (title, get, digits = 0) => {
+    const per = names.map((n) => Object.fromEntries(leaves(get(merged[n]))));
+    const keys = [...new Set(per.flatMap((p) => Object.keys(p)))];
+    if (!keys.length) return;
+    out.push(
+      `### ${title}`,
+      table(
+        names,
+        keys.map((k) => [k, per.map((p) => cell(p[k], digits)), delta(per[0][k], per[per.length - 1][k])]),
+      ),
+    );
+  };
+  const scenarios = [...new Set(names.flatMap((n) => Object.keys(merged[n].startup || {})))];
+  for (const sc of scenarios) section(`Startup: ${sc}`, (b) => b.startup?.[sc]?.summary);
+  section('UI (large dataset, warm)', (b) => b.ui?.summary, 1);
+  const bench = opts('bench').map((spec) => {
+    const [name, file] = spec.split('=');
+    return [name, JSON.parse(fs.readFileSync(file, 'utf8'))];
+  });
+  if (bench.length) {
+    const ops = [...new Set(bench.flatMap(([, j]) => Object.keys(j.ops)))];
+    const c = (s) => (s && s !== 'n/a' ? cell(s, 2) : 'n/a');
+    out.push(
+      '### Database (Node + sql.js, ms)',
+      table(
+        bench.map(([n]) => n),
+        ops.map((op) => [op, bench.map(([, j]) => c(j.ops[op])), delta(bench[0][1].ops[op], bench[bench.length - 1][1].ops[op])]),
+      ),
+    );
+  }
+  return out.join('\n\n');
+}
+
 // ───────────────────────── main ─────────────────────────
 
 async function main() {
   if (command === 'data') return console.log(JSON.stringify(writeData(), null, 2));
+  if (command === 'report') return console.log(report());
   if (!builds.length) throw new Error('give at least one --build name=<dist>@<base>');
   const out = {
     machine: { cpus: os.cpus().length, cpuModel: os.cpus()[0]?.model, memGB: Math.round(os.totalmem() / 1e9), node: process.version, load: os.loadavg() },

@@ -2,7 +2,7 @@
 /**
  * Opt-in Node benchmark of the database work behind the main screens, not a regular test:
  *
- *   node e2e/perf.cjs data --out /tmp/perf                       # writes perf-large.json (3 years)
+ *   node e2e/perf.cjs data --work /tmp/perf                      # writes perf-large.json (3 years)
  *   FORGE_PERF_BACKUP=/tmp/perf/perf-large.json FORGE_PERF_OUT=/tmp/perf/db-cur.json \
  *     npx vitest run tests/perfBench.gen.test.ts
  *
@@ -33,6 +33,7 @@ const MODS = import.meta.glob(
     '../src/core/training/stats.ts',
     '../src/core/coach/engine.ts',
     '../src/features/coach/data.ts',
+    '../src/features/coach/useCoach.ts',
     '../src/features/analytics/progressData.ts',
     '../src/features/analytics/filters.ts',
     '../src/features/nutrition/checkin.ts',
@@ -70,13 +71,21 @@ function stats(xs: number[], impl: string): Stat {
   return { impl, samples: s.length, median: r(s[Math.floor(s.length / 2)]), min: r(s[0]), max: r(s[s.length - 1]), p90: r(s[Math.min(s.length - 1, Math.floor(s.length * 0.9))]) };
 }
 
+/**
+ * Called (untimed) before every sample. The benchmark sets it to announce a change to every
+ * table, so in-memory caches keyed on table versions (exercise index, coach, weigh-ins) start
+ * cold each time and old and new code do the same work. `timeWarm` skips it.
+ */
+let invalidate: () => void = () => {};
+
 /** Times fn: 2 warm-up calls, then up to RUNS samples within a ~4 s budget (at least 3). */
-function time(impl: string, f: () => unknown, runs = RUNS): Stat {
+function time(impl: string, f: () => unknown, runs = RUNS, cold = true): Stat {
   f();
   f();
   const xs: number[] = [];
   const t0 = performance.now();
   for (let i = 0; i < runs; i++) {
+    if (cold) invalidate();
     const t = performance.now();
     f();
     xs.push(performance.now() - t);
@@ -84,6 +93,9 @@ function time(impl: string, f: () => unknown, runs = RUNS): Stat {
   }
   return stats(xs, impl);
 }
+
+/** Times fn when nothing changed since the previous call (what a re-render or a second screen pays). */
+const timeWarm = (impl: string, f: () => unknown) => time(impl, f, RUNS, false);
 
 describe.runIf(BACKUP && OUT)('database benchmark (opt-in)', () => {
   it('times the queries behind the main screens on years of history', async () => {
@@ -126,6 +138,9 @@ describe.runIf(BACKUP && OUT)('database benchmark (opt-in)', () => {
     out.dbBytes = bytes.length;
     setDb(createSqlJsDb(SQL, bytes)); // fresh handle, as after a reload
     const d = db();
+    const bus = req('db/bus');
+    const tables = (d.all(`SELECT name FROM sqlite_master WHERE type = 'table'`) as { name: string }[]).map((r) => r.name);
+    invalidate = () => bus.emit(tables);
 
     const T: string = D.today();
     const lastSession = d.get(`SELECT id FROM workout_sessions WHERE deleted_at IS NULL ORDER BY started_at DESC LIMIT 1`).id as string;
@@ -355,7 +370,14 @@ describe.runIf(BACKUP && OUT)('database benchmark (opt-in)', () => {
     const plan = req('features/nutrition/plan');
     const gather = fn('features/coach/data', 'gatherCoachData');
     const runCoach = fn('core/coach/engine', 'runCoach');
-    const homeWeights = mod('db/repos/analytics') ? () => trendWeight(B.weighIns(undefined, T), 0.1, T) : () => trendWeight(B.weighIns(D.addDays(T, -60), T), 0.1, T);
+    // What each version's Home calls: the shared coach result and weight trend where they exist.
+    const coachResult = fn('features/coach/useCoach', 'coachResult');
+    const coach = coachResult ? () => coachResult(T) : gather && runCoach ? () => runCoach(gather(T)) : null;
+    const homeWeights = B.weightTrendThrough
+      ? () => (B.weighIns(undefined, T), B.weightTrendThrough(T))
+      : mod('db/repos/analytics')
+        ? () => trendWeight(B.weighIns(undefined, T), 0.1, T)
+        : () => trendWeight(B.weighIns(D.addDays(T, -60), T), 0.1, T);
     const home = () => {
       H.todayReadiness(T);
       P.planFor(T);
@@ -378,11 +400,15 @@ describe.runIf(BACKUP && OUT)('database benchmark (opt-in)', () => {
       N.dailyTotals(from, T);
       for (let k = from; k <= T; k = D.addDays(k, 1)) H.todaySummary(k);
       S.sessionTotals(from, T);
-      if (gather && runCoach) runCoach(gather(T));
+      coach?.();
     };
     put('home.allWidgets', time(gather ? 'default widgets incl. coach' : 'default widgets', home));
-    put('home.weightWidget', time(mod('db/repos/analytics') ? 'weighIns(all) + trendWeight' : 'weighIns(60 days) + trendWeight', homeWeights));
-    put('home.coach', gather && runCoach ? time('gatherCoachData + runCoach', () => runCoach(gather(T))) : 'n/a');
+    // Nothing changed since the last render (e.g. coming back to Home): caches, where they exist, apply.
+    put('home.allWidgets.unchanged', timeWarm(gather ? 'default widgets incl. coach, no change since last render' : 'default widgets, no change since last render', home));
+    put('home.weightWidget', time(B.weightTrendThrough ? 'weighIns(all) + weightTrendThrough' : mod('db/repos/analytics') ? 'weighIns(all) + trendWeight' : 'weighIns(60 days) + trendWeight', homeWeights));
+    put('home.coach', coach ? time(coachResult ? 'coachResult (gatherCoachData + runCoach)' : 'gatherCoachData + runCoach', coach) : 'n/a');
+    // Opening Progress right after Home: the coach summary there reuses Home's result where cached.
+    put('progress.coachSummary', coach ? timeWarm(coachResult ? 'coachResult, already computed by Home' : 'gatherCoachData + runCoach again', coach) : 'n/a');
     put(
       'training.tab',
       time('calendarRange(6 weeks) + allWorkoutDates + sessionTotals + templates', () => {
@@ -397,14 +423,10 @@ describe.runIf(BACKUP && OUT)('database benchmark (opt-in)', () => {
 
     // ── Exercise search (per keystroke, as the browser does it) ──
     const E = req('db/repos/exercises');
-    // Cold build: bump a table version first so the cached index is rebuilt (as after logging a workout).
-    const bus = req('db/bus');
+    // Cold build (every sample starts with invalidated caches, as after logging a workout).
     put(
       'search.buildIndex',
-      time('exerciseIndex() after a write invalidated it', () => {
-        bus.emit('exercise_logs');
-        E.exerciseIndex();
-      }),
+      time('exerciseIndex() after a write invalidated it', () => E.exerciseIndex()),
     );
     const index = E.exerciseIndex();
     const typing: Record<string, string[]> = {
