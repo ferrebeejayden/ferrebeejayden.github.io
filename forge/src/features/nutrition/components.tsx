@@ -266,7 +266,7 @@ export function MealCard({
             {name}
           </Text>
           <Text variant="caption" tone="muted" tabular numberOfLines={1}>
-            {entries.length ? `${formatKcal(totals.kcal)} kcal · ${macroLine(totals)}` : 'Nothing logged'}
+            {entries.length ? `${formatKcal(totals.kcal)}\u00a0kcal · ${macroLine(totals)}` : 'Nothing logged'}
           </Text>
         </View>
         <IconButton name="ellipsis-horizontal" label={`${name} options`} onPress={onMore} color={c.textMuted} />
@@ -352,7 +352,8 @@ export function FoodRow({
             {food.favorite && <Icon name="star" size={12} color={c.warning} />}
             <Text variant="caption" tone="muted" numberOfLines={2} tabular style={{ flexShrink: 1 }}>
               {food.brand ? `${food.brand} · ` : ''}
-              {quantityLabel(p.quantity, p.unit)} · {formatKcal(p.n.kcal)} kcal · {macroLine(p.n)}
+              {quantityLabel(p.quantity, p.unit)} · {formatKcal(p.n.kcal)}
+              {'\u00a0'}kcal · {macroLine(p.n)}
             </Text>
           </Row>
           {note ? (

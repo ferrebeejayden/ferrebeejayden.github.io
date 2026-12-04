@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { memo, useMemo, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 
 import { dayKey, relativeDay } from '@/core/dates';
 import { loadUnitLabel } from '@/core/training/load';
@@ -61,6 +61,8 @@ function rowLabel(e: DraftExercise, i: number): { label: string; name: string } 
 export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId, before, supersetLetter, supersetNextName, currentSetId, onCurrentRowLayout, onReorder }: ExerciseCardProps) {
   const { c } = useTheme();
   const prefs = usePrefs();
+  // Under 375 pt the previous column is too narrow for "PREVIOUS" (it broke mid-word): "PREV".
+  const narrow = useWindowDimensions().width < 375;
   const u = prefs.unit_weight;
   const w = useWorkout.getState();
   const [menu, setMenu] = useState(false);
@@ -242,7 +244,7 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
         </Text>
         <View style={{ flex: ex.splitSides ? COL.prevSplit : COL.prev }}>
           <Text variant="overline" tone="faint">
-            Previous
+            {narrow ? 'Prev' : 'Previous'}
           </Text>
         </View>
         {fields.map((f) => (
