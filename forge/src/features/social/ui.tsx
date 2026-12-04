@@ -1,4 +1,5 @@
 /** Building blocks shared by the Friends screens (src/app/social/*, src/app/invite/[code]). */
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
@@ -64,6 +65,18 @@ export function useResult<T>(fn: () => Promise<Result<T>>, deps: unknown[]): { d
       alive.current = false;
     };
   }, [reload]);
+  // Coming back to a screen (from a friend's post, a challenge, settings…) shows fresh data.
+  const latest = useRef(reload);
+  useEffect(() => {
+    latest.current = reload;
+  }, [reload]);
+  const seen = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (seen.current) void latest.current();
+      seen.current = true;
+    }, []),
+  );
   return { data, error, loading, reload };
 }
 

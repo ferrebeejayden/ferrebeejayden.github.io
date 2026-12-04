@@ -1,5 +1,5 @@
 -- Security hardening for the AI-usage and sync migrations (found by supabase/tests, see
--- docs/qa/findings-security.md). Additive: existing data and the client API are unchanged.
+-- docs/qa/findings-social-security.md). Additive: existing data and the client API are unchanged.
 
 -- Schema for RLS helpers and internal tables. Never add it to the Data API's exposed schemas.
 create schema if not exists private;

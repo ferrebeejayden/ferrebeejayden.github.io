@@ -30,6 +30,10 @@ Group and HealthKit capability for the App ID in the Apple Developer portal.
 
 ## Backend setup (Supabase)
 
+The complete, current owner guide (all migrations, both edge functions, auth and email
+settings, GitHub Actions variables, free-plan limits and how to invite friends) is
+[`10-FRIENDS-AND-BACKEND.md`](10-FRIENDS-AND-BACKEND.md). The summary below predates Friends.
+
 1. Create a project. Copy the project URL and the anon (public) key into the app environment,
    for example in `.env`:
    `EXPO_PUBLIC_SUPABASE_URL=…` and `EXPO_PUBLIC_SUPABASE_ANON_KEY=…`. The anon key is
