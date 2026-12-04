@@ -74,6 +74,23 @@ describe('dailyWeighIns (cached full history)', () => {
     expect(dailyWeighIns(T, T)[0].kg).toBe(99);
   });
 
+  it('reads only a bounded range while nothing is cached, and stays exact either way', () => {
+    // After a write the cache is stale: a bounded range is read directly, the full history fills the cache.
+    const ranges: [DayKey | undefined, DayKey | undefined][] = [
+      [addDays(T, -27), T],
+      [addDays(T, -400), addDays(T, -380)],
+      [undefined, T],
+      [addDays(T, -27), T],
+    ];
+    for (const write of [false, true]) {
+      if (write) logMeasurement({ kind: 'weight', value: 75, at: at(addDays(T, -10), 5), source: 'apple_health' });
+      for (const [from, to] of ranges) expect(dailyWeighIns(from, to)).toEqual(reference(from, to));
+    }
+    db().run("UPDATE body_measurements SET value = 98 WHERE kind = 'weight' AND date = ?", [addDays(T, -1)]);
+    expect(dailyWeighIns(addDays(T, -3), T)).toEqual(reference(addDays(T, -3), T));
+    expect(dailyWeighIns(undefined, T)).toEqual(reference(undefined, T));
+  });
+
   it('hands out fresh objects', () => {
     const a = dailyWeighIns();
     a[0].kg = -1;

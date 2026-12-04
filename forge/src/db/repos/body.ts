@@ -121,12 +121,28 @@ export const latestBodyFat = (onOrBefore?: DayKey) => latestMeasurement('body_fa
 export function dailyWeighIns(from?: DayKey, to?: DayKey, priority: readonly string[] = getPreferences().health_priority): (WeighIn & { source: string; at: number })[] {
   const lo = from ?? '0000-00-00';
   const hi = to ?? '9999-12-31';
+  const st = stamp(priority);
+  const cached = dailyCache?.db === st.db && dailyCache.key === st.key;
+  // A bounded range (e.g. the last 4 weeks) with nothing cached: read just that range, as a
+  // full-history read would cost more than it saves.
+  if (!cached && from) return readDaily(lo, hi, priority);
   const out: (WeighIn & { source: string; at: number })[] = [];
   for (const r of allDailyWeighIns(priority)) if (r.date >= lo && r.date <= hi) out.push({ ...r });
   return out;
 }
 
 type DailyRow = WeighIn & { source: string; at: number };
+
+/** The best reading of each day in [lo, hi] (see dailyWeighIns), straight from the table. */
+function readDaily(lo: DayKey, hi: DayKey, priority: readonly string[]): DailyRow[] {
+  const rows = db().all<DailyRow>(`SELECT date, value AS kg, source, measured_at AS at FROM body_measurements WHERE kind = 'weight' AND ${ALIVE} AND date >= ? AND date <= ? ORDER BY date, measured_at`, [lo, hi]);
+  const best = new Map<DayKey, DailyRow>();
+  for (const r of rows) {
+    const cur = best.get(r.date);
+    if (!cur || sourceRank(r.source, priority) < sourceRank(cur.source, priority)) best.set(r.date, r);
+  }
+  return [...best.values()];
+}
 
 /** Cache stamp: same database, no writes since (emitted or not), same source priority. */
 function stamp(priority: readonly string[]): { db: Db; key: string } {
@@ -145,16 +161,7 @@ let dailyCache: { db: Db; key: string; rows: readonly DailyRow[] } | null = null
 function allDailyWeighIns(priority: readonly string[]): readonly DailyRow[] {
   const st = stamp(priority);
   if (dailyCache?.db === st.db && dailyCache.key === st.key) return dailyCache.rows;
-  const rows = db().all<DailyRow>(`SELECT date, value AS kg, source, measured_at AS at FROM body_measurements WHERE kind = 'weight' AND ${ALIVE} AND date >= ? AND date <= ? ORDER BY date, measured_at`, [
-    '0000-00-00',
-    '9999-12-31',
-  ]);
-  const best = new Map<DayKey, DailyRow>();
-  for (const r of rows) {
-    const cur = best.get(r.date);
-    if (!cur || sourceRank(r.source, priority) < sourceRank(cur.source, priority)) best.set(r.date, r);
-  }
-  dailyCache = { ...st, rows: [...best.values()] };
+  dailyCache = { ...st, rows: readDaily('0000-00-00', '9999-12-31', priority) };
   return dailyCache.rows;
 }
 
@@ -175,7 +182,11 @@ export function weightTrendThrough(date: DayKey): TrendPoint[] {
   const priority = getPreferences().health_priority;
   const st = stamp(priority);
   if (!trendCache || trendCache.db !== st.db || trendCache.key !== st.key || trendCache.until < date) {
-    const w = dailyWeighIns(undefined, date, priority).map((x) => ({ date: x.date, kg: x.kg }));
+    const w: WeighIn[] = [];
+    for (const x of allDailyWeighIns(priority)) {
+      if (x.date > date) break; // rows are in date order
+      w.push({ date: x.date, kg: x.kg });
+    }
     trendCache = { ...st, until: date, points: trendWeight(w, 0.1, date) };
   }
   const out: TrendPoint[] = [];
