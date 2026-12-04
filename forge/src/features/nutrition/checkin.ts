@@ -6,7 +6,7 @@
  */
 import { addDays, diffDays, today, type DayKey } from '@/core/dates';
 import { estimateExpenditure, projectGoal, weeklyCheckin, type CheckinResult, type ExpenditureEstimate } from '@/core/nutrition/adaptive';
-import { calorieTarget, macroTargets, MIN_KCAL, STRATEGY_ADJUST } from '@/core/nutrition/targets';
+import { calorieFloor, calorieTarget, macroTargets, STRATEGY_ADJUST, STRATEGY_LABELS, trainingRestSplit } from '@/core/nutrition/targets';
 import { latestBodyFat, latestWeightKg, weighIns } from '@/db/repos/body';
 import { completeDays, dailyTotals, firstLoggedDay, getCheckin, latestCheckin, latestTdeeEstimate, saveCheckin, setCheckinStatus, type Checkin } from '@/db/repos/nutrition';
 import { getActiveGoal, getProfile } from '@/db/repos/settings';
@@ -57,15 +57,16 @@ export function previewCheckin(to: DayKey = addDays(today(), -1), windowDays = C
   const plan = currentPlan();
   const sex = profile.sex ?? 'male'; // unknown sex → the higher (more conservative) floor
   const bmr = plan?.tdee.bmr ?? 0;
-  const floorKcal = Math.max(MIN_KCAL[sex], Math.round(bmr));
+  const floorKcal = calorieFloor(sex, bmr);
   const priorTdee = latestTdeeEstimate()?.tdee ?? targets.tdee_estimate ?? plan?.tdee.tdee ?? targets.kcal;
   const strategy = goal?.calorie_strategy ?? 'maintenance';
   const weightKg = estimate.trendEnd ?? latestWeightKg(to);
-  const ct = weightKg ? calorieTarget({ tdee: priorTdee, bmr: bmr || floorKcal, sex, weightKg, strategy, customAdjust: goal?.custom_adjust_kcal }) : null;
-  const goalAdjustment = ct ? ct.adjustment : strategy === 'custom' ? (goal?.custom_adjust_kcal ?? 0) : STRATEGY_ADJUST[strategy];
+  const goalAdjustment = strategy === 'custom' ? (goal?.custom_adjust_kcal ?? 0) : STRATEGY_ADJUST[strategy];
+  // Safety limits (≤ 25 % deficit, ≤ ~1 %/week, floor) are applied to the NEW estimate.
+  const targetFor = weightKg ? (tdee: number) => calorieTarget({ tdee, bmr: bmr || floorKcal, sex, weightKg, strategy, customAdjust: goal?.custom_adjust_kcal }) : undefined;
 
-  const result = weeklyCheckin({ priorTdee, currentTargetKcal: targets.kcal, goalAdjustment, estimate, floorKcal });
-  const warnings = [...(ct?.warnings ?? [])];
+  const result = weeklyCheckin({ priorTdee, currentTargetKcal: targets.kcal, goalAdjustment, estimate, floorKcal, targetFor, goalLabel: STRATEGY_LABELS[strategy].label });
+  const warnings = [...(result.warnings ?? [])];
   if (result.recommendedKcal <= floorKcal) warnings.push(`${floorKcal} kcal is the lowest target Forge suggests for you. Going lower should only happen with medical supervision.`);
   const goalKg = goal?.target_weight_kg ?? null;
   const projection = goalKg != null && estimate.trendEnd != null ? projectGoal(estimate.trendEnd, goalKg, estimate.kgPerWeek, today()) : null;
@@ -108,7 +109,7 @@ function adjustMacros(t: MacroSet, kcal: number): MacroSet {
   return { kcal, protein: t.protein, carbs: Math.max(0, carbs), fat: t.fat, fiber: t.fiber };
 }
 
-const asSet = (t: TargetRow): MacroSet => ({ kcal: t.kcal, protein: t.protein, carbs: t.carbs, fat: t.fat, fiber: t.fiber });
+const asSet = (t: Pick<TargetRow, keyof MacroSet>): MacroSet => ({ kcal: t.kcal, protein: t.protein, carbs: t.carbs, fat: t.fat, fiber: t.fiber });
 
 /** Applies a check-in's recommended calories (training/rest split shifted by the same delta). */
 export function applyCheckin(id: string): boolean {
@@ -118,7 +119,21 @@ export function applyCheckin(id: string): boolean {
   if (!set.all) return false;
   const delta = c.recommendedKcal - set.all.kcal;
   const base = adjustMacros(asSet(set.all), c.recommendedKcal);
-  const split = set.split && set.training && set.rest ? { training: adjustMacros(asSet(set.training), set.training.kcal + delta), rest: adjustMacros(asSet(set.rest), set.rest.kcal + delta) } : null;
+  let split: { training: MacroSet; rest: MacroSet } | null = null;
+  if (set.split && set.training && set.rest) {
+    const profile = getProfile();
+    const floor = calorieFloor(profile.sex ?? 'male', currentPlan()?.tdee.bmr ?? 0);
+    const rest = set.rest.kcal + delta;
+    if (rest >= floor) split = { training: adjustMacros(asSet(set.training), set.training.kcal + delta), rest: adjustMacros(asSet(set.rest), rest) };
+    else {
+      // Shifting both days by the same delta would push rest days under the floor:
+      // rebuild the split around the new base with a smaller shift.
+      const td = profile.training_days.length;
+      const oldShift = td > 0 && td < 7 ? ((set.training.kcal - set.rest.kcal) * (7 - td)) / 7 : 0;
+      const s = trainingRestSplit({ ...base, notes: [] }, td, oldShift, floor);
+      split = s.shift > 0 ? { training: asSet(s.training), rest: asSet(s.rest) } : null;
+    }
+  }
   saveTargetSet({ base, split, source: 'adaptive', tdee: c.estTdee, notes: `Weekly check-in ${c.weekStart} – ${c.weekEnd}` });
   setCheckinStatus(id, 'applied');
   return true;

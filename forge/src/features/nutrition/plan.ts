@@ -3,7 +3,9 @@
  * calculated plan (BMR → TDEE → calorie target → macros) and stores targets.
  */
 import { ageFromBirthDate, today, weekday, type DayKey } from '@/core/dates';
+import { resolveDayType, type DayTypeInfo } from '@/core/nutrition/dayType';
 import { estimateTdee, type TdeeBreakdown } from '@/core/nutrition/energy';
+import { explainPlan, type ExplainSection } from '@/core/nutrition/explain';
 import { calorieTarget, defaultStrategyForGoal, macroTargets, type CalorieStrategy, type CalorieTarget, type MacroTargets } from '@/core/nutrition/targets';
 import type { FitnessGoal } from '@/core/types';
 import { batch, emit } from '@/db/bus';
@@ -48,6 +50,29 @@ export function computePlan(i: PlanInput): Plan | null {
   return { tdee, calories, macros, strategy };
 }
 
+/** Step-by-step derivation of a computed plan, with the actual numbers (for onboarding and the targets screen). */
+export function explainComputedPlan(i: PlanInput, plan: Plan, weightUnit: 'kg' | 'lb' = 'kg'): ExplainSection[] {
+  const p = i.profile;
+  if (!p.sex || !p.height_cm || !p.birth_date) return [];
+  return explainPlan({
+    sex: p.sex,
+    weightKg: i.weightKg,
+    heightCm: p.height_cm,
+    age: ageFromBirthDate(p.birth_date),
+    bodyFatPct: i.bodyFatPct,
+    activity: p.activity_level,
+    avgSteps: p.avg_steps,
+    trainingDaysPerWeek: p.training_days.length,
+    sessionMinutes: p.session_minutes,
+    goal: i.goal,
+    strategy: plan.strategy,
+    tdee: plan.tdee,
+    calories: plan.calories,
+    macros: plan.macros,
+    weightUnit,
+  });
+}
+
 /** Plan from the stored profile, latest weight and active goal. */
 export function currentPlan(): Plan | null {
   const goal = getActiveGoal();
@@ -71,7 +96,18 @@ export interface TargetRow {
 }
 
 export function saveTargets(t: Omit<TargetRow, 'id' | 'effective_from' | 'day_type'> & { effective_from?: DayKey; day_type?: TargetRow['day_type'] }): string {
-  const id = insert('nutrition_targets', { effective_from: t.effective_from ?? today(), day_type: t.day_type ?? 'all', kcal: Math.round(t.kcal), protein: Math.round(t.protein), carbs: Math.round(t.carbs), fat: Math.round(t.fat), fiber: Math.round(t.fiber), source: t.source, tdee_estimate: t.tdee_estimate, notes: t.notes });
+  const id = insert('nutrition_targets', {
+    effective_from: t.effective_from ?? today(),
+    day_type: t.day_type ?? 'all',
+    kcal: Math.round(t.kcal),
+    protein: Math.round(t.protein),
+    carbs: Math.round(t.carbs),
+    fat: Math.round(t.fat),
+    fiber: Math.round(t.fiber),
+    source: t.source,
+    tdee_estimate: t.tdee_estimate,
+    notes: t.notes,
+  });
   emit('nutrition_targets');
   return id;
 }
@@ -91,9 +127,15 @@ export function applyPlan(plan: Plan, source: TargetRow['source'] = 'calculated'
   return saveTargets({ ...plan.macros, kcal: plan.calories.kcal, source, tdee_estimate: plan.tdee.tdee, notes: [...plan.calories.warnings, ...plan.macros.notes].join('\n') || null });
 }
 
-/** Training vs rest day from the profile's planned training weekdays (0 = Monday). */
+/** Training vs rest day: a workout logged that day, else the day's schedule, else the profile's training weekdays (0 = Monday). */
+export function dayTypeInfo(date: DayKey, profile: Pick<Profile, 'training_days'> = getProfile()): DayTypeInfo {
+  const logged = db().get<{ n: number }>(`SELECT COUNT(*) AS n FROM workout_sessions WHERE ${ALIVE} AND date = ?`, [date])?.n ?? 0;
+  const scheduled = logged ? [] : db().all<{ kind: string; status: string }>(`SELECT kind, status FROM scheduled_workouts WHERE ${ALIVE} AND date = ?`, [date]);
+  return resolveDayType({ loggedWorkouts: logged, scheduled, plannedWeekday: profile.training_days.includes(weekday(date)) });
+}
+
 export function dayTypeFor(date: DayKey, profile: Pick<Profile, 'training_days'> = getProfile()): 'training' | 'rest' {
-  return profile.training_days.includes(weekday(date)) ? 'training' : 'rest';
+  return dayTypeInfo(date, profile).type;
 }
 
 /** Targets for a date honouring a training/rest split when one is set. */

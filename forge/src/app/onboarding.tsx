@@ -12,7 +12,8 @@ import { db } from '@/db/driver';
 import { latestBodyFat, latestWeightKg, logMeasurement } from '@/db/repos/body';
 import { listGyms, saveGym } from '@/db/repos/gyms';
 import { getActiveGoal, getPreferences, getProfile, setGoal, updateGoal, updatePreferences, updateProfile, type Goal, type Preferences, type Profile } from '@/db/repos/settings';
-import { applyPlan, computePlan } from '@/features/nutrition/plan';
+import { Explanation } from '@/features/nutrition/components';
+import { applyPlan, computePlan, explainComputedPlan } from '@/features/nutrition/plan';
 import { DEFAULT_WATER_ML, deviceLocale, localeDefaults } from '@/features/profile/locale';
 import { ALLERGENS, DIETS, EQUIPMENT_ACCESS } from '@/features/profile/options';
 import { confirm, NumberField, OptionList, Segmented, TextField, toast } from '@/ui/inputs';
@@ -396,6 +397,9 @@ export default function Onboarding() {
                 <Chip key={d} label={d} selected={f.allergies.includes(d)} onPress={() => set('allergies', f.allergies.includes(d) ? f.allergies.filter((x) => x !== d) : [...f.allergies, d])} />
               ))}
             </Row>
+            <Text variant="caption" tone="muted">
+              {'Forge warns you when a food’s data or name suggests one of these. It can’t confirm a food is free of them — always check the label.'}
+            </Text>
           </Stack>
           <Stack gap={space.xs}>
             <Text variant="smallStrong">Calorie approach</Text>
@@ -469,6 +473,7 @@ export default function Onboarding() {
                   </Text>
                 </Stack>
               </Card>
+              <Explanation sections={explainComputedPlan({ profile: profileDraft, weightKg: f.weightKg!, bodyFatPct: f.bodyFat, goal: f.goal, strategy: f.strategy }, plan, f.unitWeight === 'lb' ? 'lb' : 'kg')} />
               {[...plan.calories.warnings, ...plan.macros.notes].map((wn) => (
                 <Row key={wn} gap={space.sm} align="flex-start">
                   <Icon name="information-circle-outline" size={18} color={c.warning} />

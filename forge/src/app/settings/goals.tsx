@@ -187,6 +187,9 @@ export default function Goals() {
             <Chip key={a} label={a} selected={p.allergies.includes(a)} onPress={() => toggle('allergies', a as never)} />
           ))}
         </Row>
+        <Text variant="caption" tone="muted">
+          {'Forge warns you when a food’s data or name suggests one of these. It can’t confirm a food is free of them — always check the label.'}
+        </Text>
       </Section>
 
       <Section title="Sleep schedule">

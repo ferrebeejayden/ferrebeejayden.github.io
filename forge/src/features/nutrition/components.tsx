@@ -1,8 +1,10 @@
 /** Shared nutrition UI: day summary ring, macro bars, meal cards, entry/food rows, nutrient panel. */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { addDays, formatDay, relativeDay, today, type DayKey } from '@/core/dates';
+import { hasAllergyFinding, type DietFinding } from '@/core/nutrition/diet';
+import type { ExplainSection } from '@/core/nutrition/explain';
 import { defaultPortion, formatKcal, formatMacro, gramsFor, macroEnergySplit, quantityLabel, scaleNutrients } from '@/core/nutrition/servings';
 import type { Nutrients } from '@/core/types';
 import { FOOD_SOURCE_LABELS, type Food, type FoodEntry, type MealSlot } from '@/db/repos/nutrition';
@@ -104,7 +106,19 @@ export function MacroBars({ totals, target }: { totals: Pick<Nutrients, MacroKey
   );
 }
 
-export function DaySummary({ totals, target, dayType, onPressTarget }: { totals: Nutrients; target: MacroTarget | null; dayType?: 'training' | 'rest' | null; onPressTarget?: () => void }) {
+export function DaySummary({
+  totals,
+  target,
+  dayType,
+  dayTypeNote,
+  onPressTarget,
+}: {
+  totals: Nutrients;
+  target: MacroTarget | null;
+  dayType?: 'training' | 'rest' | null;
+  dayTypeNote?: string;
+  onPressTarget?: () => void;
+}) {
   const { c } = useTheme();
   const remaining = target ? target.kcal - totals.kcal : null;
   const over = remaining != null && remaining < 0;
@@ -129,12 +143,23 @@ export function DaySummary({ totals, target, dayType, onPressTarget }: { totals:
           </Ring>
           <Stack gap={space.md} style={{ flex: 1 }}>
             <SummaryStat label="Eaten" value={formatKcal(totals.kcal)} />
-            <Pressable onPress={onPressTarget} disabled={!onPressTarget} accessibilityRole={onPressTarget ? 'button' : undefined} accessibilityLabel={target ? `Target ${formatKcal(target.kcal)} kcal. Edit targets` : 'Set targets'} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Pressable
+              onPress={onPressTarget}
+              disabled={!onPressTarget}
+              accessibilityRole={onPressTarget ? 'button' : undefined}
+              accessibilityLabel={target ? `Target ${formatKcal(target.kcal)} kcal. Edit targets` : 'Set targets'}
+              style={{ minHeight: 44, justifyContent: 'center' }}
+            >
               <SummaryStat label={dayType ? `Target · ${dayType === 'training' ? 'training day' : 'rest day'}` : 'Target'} value={target ? formatKcal(target.kcal) : 'Set'} accent={!target} />
             </Pressable>
           </Stack>
         </Row>
         <MacroBars totals={totals} target={target} />
+        {dayTypeNote ? (
+          <Text variant="caption" tone="muted">
+            {dayTypeNote}
+          </Text>
+        ) : null}
       </Stack>
     </Card>
   );
@@ -212,7 +237,23 @@ export function EntryRow({ entry, onPress, onLongPress }: { entry: FoodEntry; on
   );
 }
 
-export function MealCard({ name, entries, totals, onAdd, onMore, onEntryPress, onEntryLongPress }: { name: string; entries: FoodEntry[]; totals: Pick<Nutrients, 'kcal' | 'protein' | 'carbs' | 'fat'>; onAdd: () => void; onMore: () => void; onEntryPress: (e: FoodEntry) => void; onEntryLongPress: (e: FoodEntry) => void }) {
+export function MealCard({
+  name,
+  entries,
+  totals,
+  onAdd,
+  onMore,
+  onEntryPress,
+  onEntryLongPress,
+}: {
+  name: string;
+  entries: FoodEntry[];
+  totals: Pick<Nutrients, 'kcal' | 'protein' | 'carbs' | 'fat'>;
+  onAdd: () => void;
+  onMore: () => void;
+  onEntryPress: (e: FoodEntry) => void;
+  onEntryLongPress: (e: FoodEntry) => void;
+}) {
   const { c } = useTheme();
   return (
     <Card padded={false} style={{ overflow: 'hidden' }}>
@@ -262,7 +303,21 @@ export function portionOf(food: Pick<Food, 'servings' | 'per100'>): { quantity: 
   return { ...p, grams, n: scaleNutrients(food.per100, grams) };
 }
 
-export function FoodRow({ food, onPress, onQuickLog, quickLogLabel }: { food: Food; onPress: () => void; onQuickLog?: () => void; quickLogLabel?: string }) {
+export function FoodRow({
+  food,
+  onPress,
+  onQuickLog,
+  quickLogLabel,
+  note,
+  noteTone,
+}: {
+  food: Food;
+  onPress: () => void;
+  onQuickLog?: () => void;
+  quickLogLabel?: string;
+  /** Extra line, e.g. a diet or allergy finding. */ note?: string;
+  noteTone?: 'warning' | 'muted';
+}) {
   const { c } = useTheme();
   const p = portionOf(food);
   // The quick-log button is a sibling of the row's pressable (no nested buttons on web).
@@ -270,9 +325,20 @@ export function FoodRow({ food, onPress, onQuickLog, quickLogLabel }: { food: Fo
     <Row gap={0} style={{ minHeight: 60 }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${food.name}${food.brand ? `, ${food.brand}` : ''}. ${quantityLabel(p.quantity, p.unit)}, ${formatKcal(p.n.kcal)} kcal`}
+        accessibilityLabel={`${food.name}${food.brand ? `, ${food.brand}` : ''}. ${quantityLabel(p.quantity, p.unit)}, ${formatKcal(p.n.kcal)} kcal${note ? `. ${note}` : ''}`}
         onPress={onPress}
-        style={({ pressed }) => ({ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 60, paddingVertical: space.sm, paddingLeft: space.lg, paddingRight: onQuickLog ? space.xs : space.lg, backgroundColor: pressed ? c.surface2 : 'transparent' })}
+        style={({ pressed }) => ({
+          flex: 1,
+          alignSelf: 'stretch',
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.sm,
+          minHeight: 60,
+          paddingVertical: space.sm,
+          paddingLeft: space.lg,
+          paddingRight: onQuickLog ? space.xs : space.lg,
+          backgroundColor: pressed ? c.surface2 : 'transparent',
+        })}
       >
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="body" numberOfLines={2}>
@@ -285,6 +351,11 @@ export function FoodRow({ food, onPress, onQuickLog, quickLogLabel }: { food: Fo
               {quantityLabel(p.quantity, p.unit)} · {formatKcal(p.n.kcal)} kcal · {macroLine(p.n)}
             </Text>
           </Row>
+          {note ? (
+            <Text variant="caption" color={noteTone === 'muted' ? c.textMuted : c.warning} numberOfLines={2}>
+              {note}
+            </Text>
+          ) : null}
         </View>
         <SourceBadge food={food} />
       </Pressable>
@@ -297,7 +368,23 @@ export function FoodRow({ food, onPress, onQuickLog, quickLogLabel }: { food: Fo
  * List row with a tappable main area and separate trailing action buttons. Use instead of
  * ListRow + `right` buttons, which nests buttons (invalid on web).
  */
-export function ActionRow({ title, subtitle, icon, iconColor, onPress, accessibilityLabel, actions }: { title: string; subtitle?: string; icon?: IconName; iconColor?: string; onPress: () => void; accessibilityLabel?: string; actions: ReactNode }) {
+export function ActionRow({
+  title,
+  subtitle,
+  icon,
+  iconColor,
+  onPress,
+  accessibilityLabel,
+  actions,
+}: {
+  title: string;
+  subtitle?: string;
+  icon?: IconName;
+  iconColor?: string;
+  onPress: () => void;
+  accessibilityLabel?: string;
+  actions: ReactNode;
+}) {
   const { c } = useTheme();
   return (
     <Row gap={0} style={{ minHeight: 56 }}>
@@ -305,7 +392,18 @@ export function ActionRow({ title, subtitle, icon, iconColor, onPress, accessibi
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? title}
         onPress={onPress}
-        style={({ pressed }) => ({ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingVertical: space.sm, paddingLeft: space.lg, paddingRight: space.xs, backgroundColor: pressed ? c.surface2 : 'transparent' })}
+        style={({ pressed }) => ({
+          flex: 1,
+          alignSelf: 'stretch',
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.md,
+          minHeight: 56,
+          paddingVertical: space.sm,
+          paddingLeft: space.lg,
+          paddingRight: space.xs,
+          backgroundColor: pressed ? c.surface2 : 'transparent',
+        })}
       >
         {icon && (
           <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: c.surface3, alignItems: 'center', justifyContent: 'center' }}>
@@ -363,7 +461,10 @@ export function NutrientPanel({ n, caption }: { n: Nutrients; caption?: string }
             </Row>
           </View>
         </Row>
-        <View style={{ flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: c.surface3 }} accessibilityLabel={`Energy from protein ${Math.round(split.protein * 100)}%, carbs ${Math.round(split.carbs * 100)}%, fat ${Math.round(split.fat * 100)}%`}>
+        <View
+          style={{ flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: c.surface3 }}
+          accessibilityLabel={`Energy from protein ${Math.round(split.protein * 100)}%, carbs ${Math.round(split.carbs * 100)}%, fat ${Math.round(split.fat * 100)}%`}
+        >
           {tiles.map((t) => (t.pct > 0 ? <View key={t.key} style={{ flex: t.pct, backgroundColor: t.color }} /> : null))}
         </View>
         <Row gap={space.sm}>
@@ -434,5 +535,70 @@ export function Notice({ tone = 'info', icon, children }: { tone?: 'info' | 'war
         {children}
       </Text>
     </Row>
+  );
+}
+
+/**
+ * What a food's data and name say about the user's diets and allergies, each line with its
+ * source. Never says a food is safe or fits: "nothing found" is only that.
+ */
+export function DietFindings({ findings, diets, allergies, subject = 'food' }: { findings: readonly DietFinding[]; diets: readonly string[]; allergies: readonly string[]; subject?: 'food' | 'recipe' | 'product' }) {
+  if (!diets.length && !allergies.length) return null;
+  const lines = findings.map((f) => `${f.text}. Relevant to: ${f.concerns.join(', ')}.`);
+  const caption = allergies.length
+    ? 'Forge can’t confirm a food is free of your allergens. It only knows what product data or your own tags say, and guesses from names. Always check the label.'
+    : 'Based on product data or your own tags, and guesses from names. Not a guarantee — check the label.';
+  return (
+    <Stack gap={space.xs}>
+      {findings.length ? (
+        <Notice tone={hasAllergyFinding(findings) ? 'danger' : 'warning'}>{lines.join('\n')}</Notice>
+      ) : (
+        <Text variant="small" tone="muted">
+          {`Nothing in this ${subject}’s data or name points to a conflict with ${[...diets, ...allergies.map((a) => `${a.toLowerCase()} allergy`)].join(', ')}. That doesn’t mean it’s free of them.`}
+        </Text>
+      )}
+      <Text variant="caption" tone="faint">
+        {caption}
+      </Text>
+    </Stack>
+  );
+}
+
+/** Collapsible "how this was worked out" with the actual numbers (explain.ts). */
+export function Explanation({ sections, title = 'How this was worked out', initiallyOpen = false }: { sections: readonly ExplainSection[]; title?: string; initiallyOpen?: boolean }) {
+  const { c } = useTheme();
+  const [open, setOpen] = useState(initiallyOpen);
+  if (!sections.length) return null;
+  return (
+    <Card>
+      <Pressable onPress={() => setOpen((o) => !o)} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={title} style={{ minHeight: 44, justifyContent: 'center' }}>
+        <Row justify="space-between">
+          <Row gap={space.sm} style={{ flex: 1 }}>
+            <Icon name="calculator-outline" size={18} color={c.accent} />
+            <Text variant="bodyStrong" style={{ flex: 1 }}>
+              {title}
+            </Text>
+          </Row>
+          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={c.textMuted} />
+        </Row>
+      </Pressable>
+      {open && (
+        <Stack gap={space.md} style={{ marginTop: space.sm }}>
+          {sections.map((s) => (
+            <Stack key={s.title} gap={4}>
+              <Text variant="smallStrong">{s.title}</Text>
+              {s.lines.map((l, i) => (
+                <Text key={i} variant="small" tone="muted" tabular>
+                  {`• ${l}`}
+                </Text>
+              ))}
+            </Stack>
+          ))}
+          <Text variant="caption" tone="faint">
+            Estimates from standard formulas, not medical advice.
+          </Text>
+        </Stack>
+      )}
+    </Card>
   );
 }

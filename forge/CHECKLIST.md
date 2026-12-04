@@ -124,15 +124,15 @@ Each item from the PRD ([docs/01-PRD.md](docs/01-PRD.md)) and its status on this
 | TDEE from activity, training and steps, each counted once | Done (tested) |
 | Goals: maintenance, mild and moderate deficit, lean bulk, recomposition, custom | Done |
 | Safety floors (1,200 / 1,500 kcal, 25% deficit, 1% body weight per week) | Done (tested; also enforced on AI proposals) |
-| Training-day and rest-day targets | Done |
-| Adaptive TDEE from EWMA trend and intake, confidence-weighted, explained weekly, capped changes | Done |
+| Training-day and rest-day targets | Done (training day = workout logged, else the schedule, else profile weekdays; rest days never below the floor) |
+| Adaptive TDEE from EWMA trend and intake, confidence-weighted, explained weekly, capped changes | Done (tested with hand-computed cases; targets and onboarding show the arithmetic) |
 
 ## E15 Food logging
 
 | Item | Status |
 |---|---|
 | Meals plus custom; search over bundled USDA foods, custom foods and recipes | Done |
-| Barcode lookup (Open Food Facts); optional USDA FoodData Central search with a user key | Done · camera: Device · FDC search is native-only |
+| Barcode lookup (Open Food Facts); optional USDA FoodData Central search | Done · web camera scanning via the built-in detector or Forge's self-hosted zxing-wasm (Chromium fake camera verified; real phones: Device) · USDA search on web through the optional `food-search` function or the user's own key (network mocked in tests) |
 | Quick add, copy meal/day, favourites, recents, serving units, raw vs. cooked | Done |
 | Calories, protein, carbs, fat, fiber, sugar, sodium, saturated fat | Done |
 | AI photo estimates, labelled as estimates | Done (assistant; needs a deployed backend) |
@@ -144,7 +144,7 @@ Each item from the PRD ([docs/01-PRD.md](docs/01-PRD.md)) and its status on this
 | Weekly plans, plan templates, recipes, serving scaling | Done |
 | Grocery list generated from a plan | Done |
 | Budget: per-item prices against a plan budget | Done |
-| Dietary filters: food search "fits my diet", warnings on plan items | Done (name/category heuristics; the UI says to check labels) |
+| Dietary and allergy checks: verified (product data, your tags) vs guessed from names; search can hide likely conflicts; warnings on foods, scans, recipes and plan items | Done (warnings only; never says a food is safe; the UI says to check labels) |
 
 ## E17 Body metrics
 

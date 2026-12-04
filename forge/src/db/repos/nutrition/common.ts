@@ -3,6 +3,7 @@
  * materialisation of reference foods into `foods` (so entries, recipes and plans always
  * point at a stable `foods.id`; the id of a materialised USDA food is its reference id).
  */
+import { parseFacts, type FoodFacts } from '@/core/nutrition/diet';
 import type { Serving } from '@/core/nutrition/servings';
 import { EMPTY_NUTRIENTS, type Nutrients, type ReferenceFood } from '@/core/types';
 import { loadReferenceFoods } from '@/data/foods';
@@ -40,6 +41,8 @@ export interface FoodRow {
   sodium: number;
   sat_fat: number;
   micros_json: string;
+  /** Verified diet/allergen facts (JSON), NULL = unknown. Added in migration 6. */
+  diet_json?: string | null;
   recipe_id: string | null;
   favorite: number;
   use_count: number;
@@ -67,6 +70,8 @@ export interface Food {
   deleted: boolean;
   /** A bundled reference food that has not been copied into `foods` yet. */
   isReference: boolean;
+  /** Verified diet/allergen facts (product data or the user's tags); null = unknown. */
+  facts: FoodFacts | null;
 }
 
 export interface NutrientColumns {
@@ -127,6 +132,7 @@ export function mapFood(r: FoodRow): Food {
     lastUsedAt: r.last_used_at ?? null,
     deleted: r.deleted_at != null,
     isReference: false,
+    facts: parseFacts(r.diet_json),
   };
 }
 
@@ -175,6 +181,7 @@ export function refToFood(ref: ReferenceFood): Food {
     lastUsedAt: null,
     deleted: false,
     isReference: true,
+    facts: null,
   };
 }
 

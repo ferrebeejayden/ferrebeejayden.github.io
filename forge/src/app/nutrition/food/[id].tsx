@@ -3,15 +3,17 @@ import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { formatDay, today } from '@/core/dates';
-import { defaultPortion, formatGrams, formatKcal, gramsFor, multiplyNutrients, quantityLabel, scaleNutrients, unitOptions, type UnitOption } from '@/core/nutrition/servings';
+import { checkableAllergies, checkableDiets } from '@/core/nutrition/diet';
+import { cookStateHint, defaultPortion, formatGrams, formatKcal, gramsFor, isBasicUnit, isLiquidFood, multiplyNutrients, quantityLabel, scaleNutrients, unitOptions, type UnitOption } from '@/core/nutrition/servings';
 import { EMPTY_NUTRIENTS } from '@/core/types';
 import { trimNumber } from '@/core/units';
-import { deleteEntry, ensureFood, getEntry, getFood, logFood, mealName, restoreEntries, suggestedMeal, toggleFavorite, updateEntry } from '@/db/repos/nutrition';
-import { MealChips, macroLine, Notice, NutrientPanel, SourceBadge } from '@/features/nutrition/components';
+import { deleteEntry, ensureFood, foodFindings, getEntry, getFood, logFood, mealName, restoreEntries, suggestedMeal, toggleFavorite, updateEntry } from '@/db/repos/nutrition';
+import { DietFindings, MealChips, macroLine, Notice, NutrientPanel, SourceBadge } from '@/features/nutrition/components';
 import { useMealSlots } from '@/features/nutrition/hooks';
 import { dismissPick, nutritionNav, param } from '@/features/nutrition/nav';
 import { completePick } from '@/features/nutrition/picker';
 import { useLive } from '@/hooks/useLive';
+import { useProfile } from '@/hooks/usePrefs';
 import { haptic } from '@/services/haptics';
 import { NumberField, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
@@ -28,13 +30,13 @@ const SOURCE_NOTE: Record<string, string> = {
 };
 
 /** Step size per unit for the −/+ buttons. */
-const stepFor = (unit: string) => (unit === 'g' || unit === 'ml' ? 10 : unit === 'oz' ? 0.5 : 0.5);
+const stepFor = (unit: string) => (unit === 'g' || unit === 'ml' ? 10 : unit === 'fl oz' ? 1 : 0.5);
 
 /** Converts the amount when switching unit so the weight stays the same. */
 function convertQuantity(grams: number, to: UnitOption): number {
   const q = grams / to.grams;
   if (to.unit === 'g' || to.unit === 'ml') return Math.max(1, Math.round(q));
-  if (to.unit === 'oz') return Math.max(0.1, Math.round(q * 10) / 10);
+  if (to.unit === 'oz' || to.unit === 'fl oz') return Math.max(0.1, Math.round(q * 10) / 10);
   return Math.max(0.25, Math.round(q * 4) / 4);
 }
 
@@ -53,6 +55,10 @@ export default function FoodDetailScreen() {
   const [unit, setUnit] = useState(initial.unit);
   const [meal, setMeal] = useState(entry?.meal ?? param(params.meal) ?? suggestedMeal());
   const date = entry?.date ?? param(params.date) ?? today();
+  const profile = useProfile();
+  const diets = checkableDiets(profile.diet_prefs);
+  const allergies = checkableAllergies(profile.allergies);
+  const findings = useLive(() => (food && (diets.length || allergies.length) ? foodFindings(food, { diets, allergies }) : []), [food, diets.join('|'), allergies.join('|')], ['foods', 'recipes', 'recipe_ingredients']);
 
   if (!food && !entry) {
     return (
@@ -62,17 +68,18 @@ export default function FoodDetailScreen() {
     );
   }
 
-  const options: UnitOption[] = food ? unitOptions(food.servings, { liquid: food.category === 'beverages' }) : [];
+  const options: UnitOption[] = food ? unitOptions(food.servings, { liquid: isLiquidFood(food) }) : [];
   if (!options.some((o) => o.unit === unit) && entry && entry.grams && entry.quantity > 0) options.push({ unit: entry.unit, label: entry.unit, grams: entry.grams / entry.quantity });
   if (!options.length) options.push({ unit: 'g', label: 'g', grams: 1 });
   const unitOpt = options.find((o) => o.unit === unit) ?? options[0];
   const q = quantity ?? 0;
   // Editing an entry rescales what was logged (same as updateEntry); new logs use the food.
-  const grams = entry && entry.grams && unit === entry.unit && entry.quantity > 0 ? (entry.grams / entry.quantity) * q : (food ? gramsFor(q, unitOpt.unit, food.servings) : null) ?? q * unitOpt.grams;
+  const grams = entry && entry.grams && unit === entry.unit && entry.quantity > 0 ? (entry.grams / entry.quantity) * q : ((food ? gramsFor(q, unitOpt.unit, food.servings) : null) ?? q * unitOpt.grams);
   const n = entry ? (entry.grams ? multiplyNutrients(entry.nutrients, grams / entry.grams) : entry.nutrients) : food ? scaleNutrients(food.per100, grams) : { ...EMPTY_NUTRIENTS };
   const valid = q > 0 && grams > 0;
   const name = food?.name ?? entry!.name;
   const brand = food?.brand ?? entry?.brand ?? null;
+  const cookHint = food ? cookStateHint(food) : null;
 
   const changeUnit = (o: UnitOption) => {
     if (o.unit === unit) return;
@@ -160,17 +167,35 @@ export default function FoodDetailScreen() {
         </Text>
         <Row gap={space.sm}>
           <IconButton name="remove" label="Decrease amount" bg={c.surface2} onPress={() => setQuantity(Math.max(stepFor(unit), Number((q - stepFor(unit)).toFixed(2))))} />
-          <NumberField value={quantity} onChangeValue={setQuantity} decimals={2} containerStyle={{ flex: 1 }} style={{ textAlign: 'center', fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] }} accessibilityLabel="Amount" selectTextOnFocus suffix={unitOpt.unit === 'g' || unitOpt.unit === 'ml' || unitOpt.unit === 'oz' ? unitOpt.unit : undefined} />
+          <NumberField
+            value={quantity}
+            onChangeValue={setQuantity}
+            decimals={2}
+            containerStyle={{ flex: 1 }}
+            style={{ textAlign: 'center', fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] }}
+            accessibilityLabel="Amount"
+            selectTextOnFocus
+            suffix={isBasicUnit(unitOpt.unit) ? unitOpt.unit : undefined}
+          />
           <IconButton name="add" label="Increase amount" bg={c.surface2} onPress={() => setQuantity(Number((q + stepFor(unit)).toFixed(2)))} />
         </Row>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }} keyboardShouldPersistTaps="handled">
           {options.map((o) => (
-            <Chip key={o.unit} label={o.unit === 'g' || o.unit === 'oz' || o.unit === 'ml' ? o.label : `${o.label} · ${trimNumber(o.grams, 0)} g`} selected={o.unit === unitOpt.unit} onPress={() => changeUnit(o)} accessibilityLabel={`Unit ${o.label}`} />
+            <Chip
+              key={o.unit}
+              label={isBasicUnit(o.unit) ? o.label : `${o.label} · ${trimNumber(o.grams, o.grams < 10 ? 1 : 0)} g`}
+              selected={o.unit === unitOpt.unit}
+              onPress={() => changeUnit(o)}
+              accessibilityLabel={`Unit ${o.label}`}
+            />
           ))}
         </ScrollView>
         <Text variant="caption" tone="muted" tabular>
-          {valid ? `${quantityLabel(q, unitOpt.unit)} = ${formatGrams(grams)}` : 'Enter an amount'}
+          {valid
+            ? `${quantityLabel(q, unitOpt.unit)} = ${formatGrams(grams)}${unitOpt.approx ? ' (assumes 1 g per ml — weigh it for accuracy)' : unitOpt.derived ? ' (worked out from the food’s other volume serving)' : ''}`
+            : 'Enter an amount'}
         </Text>
+        {cookHint && <Notice icon="flame-outline">{cookHint}</Notice>}
       </Stack>
 
       {!pick && (
@@ -189,6 +214,7 @@ export default function FoodDetailScreen() {
           Per 100 g: {formatKcal(food.per100.kcal)} kcal · {macroLine(food.per100)}
         </Text>
       )}
+      {food && <DietFindings findings={findings} diets={diets} allergies={allergies} subject={food.recipeId ? 'recipe' : 'food'} />}
       {entry && <Notice>Editing keeps the values this entry was logged with — later changes to the food don’t rewrite your history.</Notice>}
       {food?.deleted && <Notice tone="warning">This food was deleted. You can still edit this entry.</Notice>}
 

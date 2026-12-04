@@ -51,8 +51,10 @@ Copy `.env.example` to `.env` to connect a backend:
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon key (public; row-level security protects data) |
 
 AI provider keys are **never** in the app. They are secrets on the `ai-proxy` edge function
-(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` with `AI_OPENAI_MODEL`). The USDA FoodData Central key
-is optional, entered by the user in Nutrition → Settings, and kept in the device keychain.
+(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` with `AI_OPENAI_MODEL`). Online USDA FoodData Central
+search is optional: either the `food-search` edge function holds a free key as a server secret
+(`FDC_API_KEY`), or the user enters their own free key in Nutrition → Settings (device keychain
+on iOS/Android, this browser's storage on the web).
 
 ## Project layout
 

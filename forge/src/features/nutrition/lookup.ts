@@ -1,100 +1,101 @@
 /**
- * Online food lookups. Both are optional conveniences — everything else works offline.
+ * Online food lookups. All optional conveniences — everything else works offline.
  *
- *  - Open Food Facts (barcodes): no key; only the scanned code is sent.
- *  - USDA FoodData Central (search): only with the user's own API key, kept in the device
- *    keychain/keystore (expo-secure-store) and sent only to api.nal.usda.gov.
+ *  - Open Food Facts (barcodes): no key; only the scanned code is sent. Works on web too.
+ *  - USDA FoodData Central (search), two ways:
+ *      own key — the user's free api.data.gov key, kept only on this device (keychain /
+ *                keystore on iOS/Android, this browser's storage on the web) and sent
+ *                only to api.nal.usda.gov;
+ *      server  — Forge's food-search function holds a key as a server secret; the app
+ *                sends the query with its (anonymous) Supabase session. No key in the app.
+ *
+ * Network code lives in onlineSearch.ts (tested with a mocked fetch).
  */
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-import { fdcSearchUrl, offProductUrl, parseFdcSearch, parseOffResponse, type FdcFood, type ParsedProduct } from '@/core/nutrition/foodApis';
+import type { FdcFood } from '@/core/nutrition/foodApis';
 import { findFoodBySourceRef, saveFood } from '@/db/repos/nutrition';
+import { backendConfigured, functionUrl, sessionForAi } from '@/services/supabase';
 
-export type OnlineFailure = { status: 'offline' | 'error'; message: string };
+import { lookupOff, onlineSearchMode, searchFdcDirect, searchFdcServer, type BarcodeLookup, type FdcSearch, type OnlineSearchMode } from './onlineSearch';
 
-async function fetchJson(url: string, headers: Record<string, string>, timeoutMs: number): Promise<{ ok: boolean; status: number; body: unknown }> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { headers: { Accept: 'application/json', ...headers }, signal: ctrl.signal });
-    let body: unknown = null;
-    try {
-      body = await res.json();
-    } catch {
-      body = null;
-    }
-    return { ok: res.ok, status: res.status, body };
-  } finally {
-    clearTimeout(timer);
-  }
-}
+export type { BarcodeLookup, FdcSearch, OnlineFailure, OnlineSearchMode } from './onlineSearch';
 
-const isAbort = (e: unknown) => e instanceof Error && (e.name === 'AbortError' || /abort/i.test(e.message));
-
-export type BarcodeLookup = { status: 'found'; product: ParsedProduct } | { status: 'not_found' } | OnlineFailure;
+const isWeb = Platform.OS === 'web';
+/** navigator.onLine on the web (false = definitely offline); native: unknown → try. */
+const online = (): boolean | undefined => (isWeb && typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean' ? navigator.onLine : undefined);
 
 /** Looks a barcode up on Open Food Facts. Never throws. */
-export async function lookupOpenFoodFacts(code: string, timeoutMs = 9000): Promise<BarcodeLookup> {
-  try {
-    // Browsers forbid/preflight a custom User-Agent; native apps identify themselves as OFF asks.
-    const headers: Record<string, string> = Platform.OS === 'web' ? {} : { 'User-Agent': 'Forge/1.0 (offline-first fitness app)' };
-    const res = await fetchJson(offProductUrl(code), headers, timeoutMs);
-    if (res.status === 404) return { status: 'not_found' };
-    if (res.status === 429) return { status: 'error', message: 'Open Food Facts is busy right now. Try again in a minute.' };
-    if (!res.ok && res.status >= 500) return { status: 'error', message: 'Open Food Facts is unavailable right now.' };
-    const parsed = parseOffResponse(res.body, code);
-    if (parsed.status === 'found') return parsed;
-    if (parsed.status === 'not_found') return { status: 'not_found' };
-    return { status: 'error', message: 'Open Food Facts sent an unexpected response.' };
-  } catch (e) {
-    return { status: 'offline', message: isAbort(e) ? 'The lookup timed out. Check your connection and try again.' : 'You seem to be offline. Barcode lookup needs an internet connection.' };
-  }
-}
+export const lookupOpenFoodFacts = (code: string, timeoutMs = 9000): Promise<BarcodeLookup> => lookupOff(code, { web: isWeb, online: online(), timeoutMs });
 
 // ───────────────────────── USDA FoodData Central ─────────────────────────
 
 const FDC_KEY = 'forge.usda_fdc_api_key';
 
-/** Secure storage exists on iOS/Android only; the optional FDC search is native-only. */
-export async function secureStoreAvailable(): Promise<boolean> {
-  if (Platform.OS === 'web') return false;
-  try {
-    return await SecureStore.isAvailableAsync();
-  } catch {
-    return false;
-  }
-}
+/** Where the user's own key would be kept: device secure storage, this browser, or nowhere. */
+export type KeyStorage = 'secure' | 'browser' | 'none';
 
-export async function getFdcKey(): Promise<string | null> {
-  if (!(await secureStoreAvailable())) return null;
+function browserStorage(): Storage | null {
   try {
-    return (await SecureStore.getItemAsync(FDC_KEY)) || null;
+    return typeof localStorage !== 'undefined' ? localStorage : null;
   } catch {
     return null;
   }
 }
 
+export async function fdcKeyStorage(): Promise<KeyStorage> {
+  if (isWeb) return browserStorage() ? 'browser' : 'none';
+  try {
+    return (await SecureStore.isAvailableAsync()) ? 'secure' : 'none';
+  } catch {
+    return 'none';
+  }
+}
+
+export async function getFdcKey(): Promise<string | null> {
+  const where = await fdcKeyStorage();
+  try {
+    if (where === 'browser') return browserStorage()?.getItem(FDC_KEY) || null;
+    if (where === 'secure') return (await SecureStore.getItemAsync(FDC_KEY)) || null;
+  } catch {
+    // Storage blocked (private window) or unavailable.
+  }
+  return null;
+}
+
 export async function setFdcKey(key: string | null): Promise<void> {
-  if (!(await secureStoreAvailable())) throw new Error('Secure storage isn’t available on this device.');
+  const where = await fdcKeyStorage();
+  if (where === 'none') throw new Error('This device can’t store the key.');
   const k = key?.trim();
+  if (where === 'browser') {
+    const s = browserStorage();
+    if (!s) throw new Error('This browser can’t store the key (private window?).');
+    if (k) s.setItem(FDC_KEY, k);
+    else s.removeItem(FDC_KEY);
+    return;
+  }
   if (k) await SecureStore.setItemAsync(FDC_KEY, k);
   else await SecureStore.deleteItemAsync(FDC_KEY);
 }
 
-export type FdcSearch = { status: 'ok'; foods: FdcFood[] } | { status: 'unauthorized'; message: string } | OnlineFailure;
+/** Whether this build has Forge's search server (needs the optional Supabase backend). */
+export const searchServerConfigured = () => backendConfigured() && !!functionUrl('food-search');
 
-export async function searchFdc(query: string, key: string, timeoutMs = 10000): Promise<FdcSearch> {
-  if (!query.trim()) return { status: 'ok', foods: [] };
-  try {
-    const res = await fetchJson(fdcSearchUrl(query), { 'X-Api-Key': key }, timeoutMs);
-    if (res.status === 401 || res.status === 403) return { status: 'unauthorized', message: 'USDA rejected the API key. Check it in Nutrition settings.' };
-    if (res.status === 429) return { status: 'error', message: 'USDA rate limit reached. Try again later.' };
-    if (!res.ok) return { status: 'error', message: 'USDA FoodData Central is unavailable right now.' };
-    return { status: 'ok', foods: parseFdcSearch(res.body) };
-  } catch (e) {
-    return { status: 'offline', message: isAbort(e) ? 'USDA search timed out.' : 'You seem to be offline. USDA search needs an internet connection.' };
-  }
+export const currentSearchMode = (ownKey: string | null): OnlineSearchMode => onlineSearchMode(ownKey, searchServerConfigured());
+
+/** Online USDA search with whichever mode is available. Never throws. */
+export function searchOnline(query: string, ownKey: string | null): Promise<FdcSearch> {
+  const mode = currentSearchMode(ownKey);
+  if (mode === 'own_key') return searchFdcDirect(query, ownKey!, { web: isWeb, online: online() });
+  if (mode === 'server')
+    return searchFdcServer(query, {
+      url: functionUrl('food-search'),
+      token: async () => (await sessionForAi())?.access_token ?? null,
+      web: isWeb,
+      online: online(),
+    });
+  return Promise.resolve({ status: 'unavailable', message: 'Online search isn’t set up. Add your own free USDA key in Nutrition settings.' });
 }
 
 /** Stores an FDC result as a local food (reused if it was saved before). Returns the food id. */
@@ -102,5 +103,5 @@ export function saveFdcFood(f: FdcFood): string {
   const ref = `fdc:${f.fdcId}`;
   const existing = findFoodBySourceRef(ref);
   if (existing) return existing.id;
-  return saveFood({ name: f.name, brand: f.brand, barcode: f.barcode, servings: f.serving ? [f.serving] : [], per100: f.per100, source: 'fdc', sourceRef: ref });
+  return saveFood({ name: f.name, brand: f.brand, barcode: f.barcode, servings: f.serving ? [f.serving] : [], per100: f.per100, source: 'fdc', sourceRef: ref, facts: f.facts });
 }

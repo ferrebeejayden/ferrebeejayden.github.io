@@ -813,6 +813,13 @@ CREATE INDEX IF NOT EXISTS idx_sessions_template ON workout_sessions(template_id
 `),
   },
   {
+    // Nutrition: verified diet/allergen facts per food (Open Food Facts allergen tags,
+    // ingredient list and analysis, or tags the user set). JSON, NULL = unknown.
+    version: 6,
+    name: 'food diet facts',
+    up: (db) => db.exec(`ALTER TABLE foods ADD COLUMN diet_json TEXT;`),
+  },
+  {
     version: 7,
     name: 'health: hydration source, naps',
     up: (db) => db.exec(V7_HEALTH),

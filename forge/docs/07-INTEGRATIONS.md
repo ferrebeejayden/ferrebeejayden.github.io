@@ -16,7 +16,7 @@ optional, and the app explains in place when one isn't set up.
 | Notifications | User permission; **physical device** for reliable testing | `expo-notifications` plugin | Reminders are silently skipped |
 | Barcode scanning | Camera permission; physical device | `expo-camera` plugin | Type the barcode, or enter the food from the label |
 | Open Food Facts | Nothing (no key); needs internet | — | Offline: previously scanned foods still work |
-| USDA FoodData Central | Free API key from api.data.gov, entered by the user in Nutrition → Settings (kept in the device keychain) | In-app | The bundled USDA-derived reference database is used |
+| USDA FoodData Central | Either the optional `food-search` edge function with a free api.data.gov key as a server secret, or the user's own free key entered in Nutrition → Settings (device keychain on iOS/Android, this browser's storage on the web) | `supabase secrets set FDC_API_KEY=…`, or in-app | The bundled USDA-derived reference database is used |
 | Backend (AI and sync) | Supabase project | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Assistant and sync show "not configured" |
 | AI: Anthropic | API key (server-side secret) | `supabase secrets set ANTHROPIC_API_KEY=…` | Provider unavailable |
 | AI: OpenAI | API key **and** a model id (server-side secrets) | `OPENAI_API_KEY`, `AI_OPENAI_MODEL` | Provider unavailable |
@@ -49,6 +49,14 @@ Group and HealthKit capability for the App ID in the Apple Developer portal.
    - `AI_DAILY_REQUEST_LIMIT` (default 300 model calls per user per day).
    - `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are provided by
      Supabase automatically.
+
+5. Optional online food search: `supabase functions deploy food-search`, then
+   `supabase secrets set FDC_API_KEY=…` (a free key from api.data.gov). Optional limits:
+   `FOOD_SEARCH_PER_MINUTE` (default 20 per user), `FOOD_SEARCH_PER_DAY` (default 500 per
+   user) and `FOOD_SEARCH_UPSTREAM_PER_MINUTE` (default 15 calls to USDA per instance). The
+   function requires the app's session (anonymous is fine), validates the query, caches
+   results for 10 minutes and returns only the fields the app reads. Without it the app
+   still searches its bundled foods offline, and users can add their own key instead.
 
 AI keys are never shipped in the app bundle. The app sends the user's session token to the
 edge function. The function verifies it, enforces the quota, adds the system prompt and tool

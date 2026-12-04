@@ -4,8 +4,8 @@ import { Linking } from 'react-native';
 import { formatKcal } from '@/core/nutrition/servings';
 import { addMealSlot, moveMealSlot, removeMealSlot, renameMealSlot, type MealSlot } from '@/db/repos/nutrition';
 import { ActionRow, Notice } from '@/features/nutrition/components';
-import { useFdcKey, useMealSlots, useTargetSet } from '@/features/nutrition/hooks';
-import { setFdcKey } from '@/features/nutrition/lookup';
+import { useMealSlots, useOnlineSearch, useTargetSet } from '@/features/nutrition/hooks';
+import { searchServerConfigured, setFdcKey } from '@/features/nutrition/lookup';
 import { nutritionNav } from '@/features/nutrition/nav';
 import { haptic } from '@/services/haptics';
 import { confirm, Sheet, TextField, toast } from '@/ui/inputs';
@@ -52,7 +52,7 @@ export default function NutritionSettingsScreen() {
   const { c } = useTheme();
   const slots = useMealSlots();
   const targets = useTargetSet();
-  const fdc = useFdcKey();
+  const fdc = useOnlineSearch();
   const [editing, setEditing] = useState<{ slot: MealSlot | null; isNew: boolean } | null>(null);
   const [keyText, setKeyText] = useState('');
   const [savingKey, setSavingKey] = useState(false);
@@ -75,7 +75,12 @@ export default function NutritionSettingsScreen() {
     <Screen back title="Nutrition settings" largeTitle={false}>
       <Section title="Targets">
         <Group>
-          <ListRow icon="flag-outline" title="Calories & macros" subtitle={targets.all ? `${formatKcal(targets.all.kcal)} kcal · P ${targets.all.protein} · C ${targets.all.carbs} · F ${targets.all.fat} g${targets.split ? ' · training/rest split' : ''}` : 'Not set yet'} onPress={nutritionNav.targets} />
+          <ListRow
+            icon="flag-outline"
+            title="Calories & macros"
+            subtitle={targets.all ? `${formatKcal(targets.all.kcal)} kcal · P ${targets.all.protein} · C ${targets.all.carbs} · F ${targets.all.fat} g${targets.split ? ' · training/rest split' : ''}` : 'Not set yet'}
+            onPress={nutritionNav.targets}
+          />
           <ListRow icon="pulse-outline" title="Weekly check-in" subtitle="Adaptive adjustments from your progress" onPress={nutritionNav.checkin} />
           <ListRow icon="stats-chart-outline" title="Insights" onPress={nutritionNav.insights} />
         </Group>
@@ -105,7 +110,8 @@ export default function NutritionSettingsScreen() {
       <Section title="Barcode scanning">
         <Card>
           <Text variant="small">
-            Barcodes are looked up on Open Food Facts, a free, community-built product database. Only the barcode number is sent. Foods you scan are saved on this device, so they work offline afterwards — always check scanned values against the label.
+            Barcodes are looked up on Open Food Facts, a free, community-built product database. Only the barcode number is sent. Foods you scan are saved on this device, so they work offline afterwards — always check
+            scanned values against the label.
           </Text>
         </Card>
       </Section>
@@ -117,13 +123,27 @@ export default function NutritionSettingsScreen() {
               <Text variant="bodyStrong" style={{ flex: 1 }}>
                 USDA FoodData Central
               </Text>
-              <Badge label={fdc.key ? 'Key saved' : 'Optional'} tone={fdc.key ? 'success' : 'muted'} />
+              <Badge label={fdc.key ? 'Your key' : fdc.mode === 'server' ? 'Forge server' : 'Off'} tone={fdc.mode === 'none' ? 'muted' : 'success'} />
             </Row>
             <Text variant="small" tone="muted">
-              Forge’s built-in food database works offline and needs no account. If you want to search more branded foods online, add your own free API key from the USDA. It’s stored in this device’s secure storage and only ever sent to api.nal.usda.gov.
+              Forge’s built-in food database works offline and needs no account. Online search adds USDA’s branded foods, and only runs when you tap “Search USDA” while searching.
             </Text>
-            {fdc.loading ? null : !fdc.available ? (
-              <Notice tone="info">Online USDA search isn’t available in the web version — there’s no secure storage for the key.</Notice>
+            {!fdc.loading && !fdc.key && fdc.mode === 'server' && (
+              <Text variant="small" tone="muted">
+                This version searches through Forge’s search server: your search words go there (with an anonymous session — no account needed) and on to USDA. The server holds its own key; none is stored in the app. To
+                skip the server, add your own key below.
+              </Text>
+            )}
+            {!fdc.loading && fdc.mode === 'none' && <Notice tone="info">No search server is set up in this version. To search online, add your own free key from api.data.gov.</Notice>}
+            {!fdc.loading && fdc.storage !== 'none' && (
+              <Text variant="small" tone="muted">
+                {fdc.storage === 'secure'
+                  ? 'Your own key is kept in this device’s secure storage and only sent to api.nal.usda.gov.'
+                  : 'Your own key is kept only in this browser on this device (not synced, never sent to Forge) and only sent to api.nal.usda.gov. Anyone using this browser profile could read it — it’s a free key you can replace at any time. Some browsers may block direct requests to USDA; if searches keep failing, use the app instead.'}
+              </Text>
+            )}
+            {fdc.loading ? null : fdc.storage === 'none' ? (
+              <Notice tone="info">This device can’t store a key (for example in a private browser window).</Notice>
             ) : fdc.key ? (
               <Row gap={space.sm}>
                 <Text variant="small" tone="muted" tabular style={{ flex: 1 }}>
@@ -135,7 +155,15 @@ export default function NutritionSettingsScreen() {
                   size="sm"
                   loading={savingKey}
                   onPress={async () => {
-                    if (await confirm({ title: 'Remove your USDA API key?', message: 'Online USDA search turns off. Foods you already added stay.', confirm: 'Remove', destructive: true })) void saveKey(null);
+                    if (
+                      await confirm({
+                        title: 'Remove your USDA API key?',
+                        message: searchServerConfigured() ? 'Online search goes back to Forge’s search server. Foods you already added stay.' : 'Online USDA search turns off. Foods you already added stay.',
+                        confirm: 'Remove',
+                        destructive: true,
+                      })
+                    )
+                      void saveKey(null);
                   }}
                 />
               </Row>
@@ -157,7 +185,8 @@ export default function NutritionSettingsScreen() {
           <Stack gap={space.sm}>
             <Text variant="small">Food nutrition data from TempoLife (tempolife.app), CC-BY-4.0.</Text>
             <Text variant="small" tone="muted">
-              The built-in foods are the tempo-food-db rows taken from USDA FoodData Central, SR Legacy (U.S. Department of Agriculture, Agricultural Research Service; public domain). Forge changed the data: a subset of foods, converted and rounded units, merged duplicate names, its own categories and household servings.
+              The built-in foods are the tempo-food-db rows taken from USDA FoodData Central, SR Legacy (U.S. Department of Agriculture, Agricultural Research Service; public domain). Forge changed the data: a subset of
+              foods, converted and rounded units, merged duplicate names, its own categories and household servings.
             </Text>
             <Row gap={space.sm} wrap>
               <Button title="CC-BY-4.0 license" variant="ghost" size="sm" icon="open-outline" onPress={() => void Linking.openURL('https://creativecommons.org/licenses/by/4.0/')} />

@@ -1,16 +1,17 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 
-import { formatDay, today } from '@/core/dates';
+import { ageFromBirthDate, formatDay, today } from '@/core/dates';
 import { projectGoal } from '@/core/nutrition/adaptive';
 import { ACTIVITY_LABELS } from '@/core/nutrition/energy';
+import { explainPlan } from '@/core/nutrition/explain';
 import { formatKcal } from '@/core/nutrition/servings';
 import { calorieTarget, defaultStrategyForGoal, macroKcal, macroTargets, MIN_KCAL, STRATEGY_LABELS, trainingRestSplit, type CalorieStrategy, type MacroTargets } from '@/core/nutrition/targets';
 import { displayWeight, fromKg } from '@/core/units';
 import { latestBodyFat, latestWeightKg } from '@/db/repos/body';
 import { latestTdeeEstimate } from '@/db/repos/nutrition';
 import { getActiveGoal, updateGoal } from '@/db/repos/settings';
-import { KeyValue, Notice } from '@/features/nutrition/components';
+import { Explanation, KeyValue, Notice } from '@/features/nutrition/components';
 import { nutritionNav } from '@/features/nutrition/nav';
 import { computePlan, currentTargetSet, saveTargetSet, type MacroSet, type TargetRow } from '@/features/nutrition/plan';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
@@ -88,7 +89,7 @@ export default function TargetsScreen() {
 
   const editPct = (key: 'protein' | 'carbs' | 'fat', value: number | null) => {
     const per = key === 'fat' ? 9 : 4;
-    edit({ [key]: Math.round(((value ?? 0) / 100) * macros.kcal / per) });
+    edit({ [key]: Math.round((((value ?? 0) / 100) * macros.kcal) / per) });
   };
 
   const editKcal = (kcal: number | null) => {
@@ -104,13 +105,16 @@ export default function TargetsScreen() {
   const pctSum = pct(macros.protein, 4, macros.kcal) + pct(macros.carbs, 4, macros.kcal) + pct(macros.fat, 9, macros.kcal);
   const sex = profile.sex ?? 'male';
   const floor = Math.max(MIN_KCAL[sex], Math.round(rec.formula?.tdee.bmr ?? 0));
-  const split = splitOn && canSplit ? trainingRestSplit({ ...macros, notes: [] }, trainingDays, shift) : null;
+  // Rest days never go below the floor (when the base target itself is above it).
+  const split = splitOn && canSplit ? trainingRestSplit({ ...macros, notes: [] }, trainingDays, shift, macros.kcal >= floor ? floor : 0) : null;
+  const splitLimited = !!split && split.shift < shift;
 
   const errors: string[] = [];
   if (macros.kcal < MIN_SETTABLE_KCAL) errors.push(`Forge doesn’t set targets below ${formatKcal(MIN_SETTABLE_KCAL)} kcal.`);
   if (macros.kcal > MAX_SETTABLE_KCAL) errors.push(`That’s above ${formatKcal(MAX_SETTABLE_KCAL)} kcal — check the number.`);
   const warnings: string[] = [...(rec.ct && !manual ? rec.ct.warnings : [])];
-  if (macros.kcal >= MIN_SETTABLE_KCAL && macros.kcal < floor) warnings.push(`${formatKcal(macros.kcal)} kcal is below your estimated resting needs (${formatKcal(floor)} kcal). We don’t recommend eating this low without medical supervision.`);
+  if (macros.kcal >= MIN_SETTABLE_KCAL && macros.kcal < floor)
+    warnings.push(`${formatKcal(macros.kcal)} kcal is below your estimated resting needs (${formatKcal(floor)} kcal). We don’t recommend eating this low without medical supervision.`);
   if (weightKg && macros.protein > 0 && macros.protein < weightKg * 0.8) warnings.push('Protein is below 0.8 g per kg of bodyweight, the commonly cited minimum for adults.');
   if (macros.kcal > 0 && macros.fat > 0 && (macros.fat * 9) / macros.kcal < 0.15) warnings.push('Fat is under 15% of calories — very low-fat targets are hard to sustain; 20–35% is a typical range.');
   if (split && split.rest.kcal < floor) warnings.push(`Rest-day calories (${formatKcal(split.rest.kcal)} kcal) fall below your estimated resting needs. Consider a smaller shift.`);
@@ -143,6 +147,27 @@ export default function TargetsScreen() {
   };
 
   const breakdown = rec.formula?.tdee;
+  const explanation =
+    rec.ct && weightKg && profile.sex && profile.height_cm && profile.birth_date
+      ? explainPlan({
+          sex: profile.sex,
+          weightKg,
+          heightCm: profile.height_cm,
+          age: ageFromBirthDate(profile.birth_date),
+          bodyFatPct: bodyFat,
+          activity: profile.activity_level,
+          avgSteps: profile.avg_steps,
+          trainingDaysPerWeek: trainingDays,
+          sessionMinutes: profile.session_minutes,
+          goal: goalType,
+          strategy,
+          tdee: breakdown ?? null,
+          calories: rec.ct,
+          macros: rec.macros,
+          adaptive: basis === 'adaptive' && adaptive ? { tdee: adaptive.tdee, confidence: adaptive.confidence } : null,
+          weightUnit: u === 'lb' ? 'lb' : 'kg',
+        })
+      : [];
 
   return (
     <Screen back title="Targets" largeTitle={false} footer={<Button title="Save targets" full onPress={save} disabled={errors.length > 0} />}>
@@ -224,6 +249,7 @@ export default function TargetsScreen() {
             {`Recommended: ${formatKcal(rec.ct.kcal)} kcal (${rec.ct.adjustment >= 0 ? '+' : '−'}${formatKcal(Math.abs(rec.ct.adjustment))} vs maintenance)`}
           </Text>
         )}
+        <Explanation sections={explanation} title="How the recommendation was worked out" />
       </Section>
 
       <Section title="Daily targets" action={manual && (rec.macros || rec.ct) ? 'Use recommended' : undefined} onAction={() => applyRecommendation(strategy, customAdjust, basis)}>
@@ -244,14 +270,50 @@ export default function TargetsScreen() {
         />
         {mode === 'g' ? (
           <Row gap={space.sm} align="flex-start">
-            <NumberField label="Protein" value={macros.protein} onChangeValue={(v) => edit({ protein: v ?? 0 })} suffix="g" decimals={0} allowEmpty={false} containerStyle={{ flex: 1 }} hint={`${pct(macros.protein, 4, macros.kcal)}%`} />
-            <NumberField label="Carbs" value={macros.carbs} onChangeValue={(v) => edit({ carbs: v ?? 0 })} suffix="g" decimals={0} allowEmpty={false} containerStyle={{ flex: 1 }} hint={`${pct(macros.carbs, 4, macros.kcal)}%`} />
+            <NumberField
+              label="Protein"
+              value={macros.protein}
+              onChangeValue={(v) => edit({ protein: v ?? 0 })}
+              suffix="g"
+              decimals={0}
+              allowEmpty={false}
+              containerStyle={{ flex: 1 }}
+              hint={`${pct(macros.protein, 4, macros.kcal)}%`}
+            />
+            <NumberField
+              label="Carbs"
+              value={macros.carbs}
+              onChangeValue={(v) => edit({ carbs: v ?? 0 })}
+              suffix="g"
+              decimals={0}
+              allowEmpty={false}
+              containerStyle={{ flex: 1 }}
+              hint={`${pct(macros.carbs, 4, macros.kcal)}%`}
+            />
             <NumberField label="Fat" value={macros.fat} onChangeValue={(v) => edit({ fat: v ?? 0 })} suffix="g" decimals={0} allowEmpty={false} containerStyle={{ flex: 1 }} hint={`${pct(macros.fat, 9, macros.kcal)}%`} />
           </Row>
         ) : (
           <Row gap={space.sm} align="flex-start">
-            <NumberField label="Protein" value={pct(macros.protein, 4, macros.kcal)} onChangeValue={(v) => editPct('protein', v)} suffix="%" decimals={0} allowEmpty={false} containerStyle={{ flex: 1 }} hint={`${macros.protein} g`} />
-            <NumberField label="Carbs" value={pct(macros.carbs, 4, macros.kcal)} onChangeValue={(v) => editPct('carbs', v)} suffix="%" decimals={0} allowEmpty={false} containerStyle={{ flex: 1 }} hint={`${macros.carbs} g`} />
+            <NumberField
+              label="Protein"
+              value={pct(macros.protein, 4, macros.kcal)}
+              onChangeValue={(v) => editPct('protein', v)}
+              suffix="%"
+              decimals={0}
+              allowEmpty={false}
+              containerStyle={{ flex: 1 }}
+              hint={`${macros.protein} g`}
+            />
+            <NumberField
+              label="Carbs"
+              value={pct(macros.carbs, 4, macros.kcal)}
+              onChangeValue={(v) => editPct('carbs', v)}
+              suffix="%"
+              decimals={0}
+              allowEmpty={false}
+              containerStyle={{ flex: 1 }}
+              hint={`${macros.carbs} g`}
+            />
             <NumberField label="Fat" value={pct(macros.fat, 9, macros.kcal)} onChangeValue={(v) => editPct('fat', v)} suffix="%" decimals={0} allowEmpty={false} containerStyle={{ flex: 1 }} hint={`${macros.fat} g`} />
           </Row>
         )}
@@ -269,7 +331,12 @@ export default function TargetsScreen() {
         {canSplit ? (
           <>
             <Group>
-              <SwitchRow label="Different targets on training days" hint={`${trainingDays} training day${trainingDays === 1 ? '' : 's'} a week from your profile`} value={splitOn} onChange={setSplitOn} />
+              <SwitchRow
+                label="Different targets on training days"
+                hint={`Training days are days you log a workout or your schedule plans one; otherwise your profile’s ${trainingDays} training weekday${trainingDays === 1 ? '' : 's'}.`}
+                value={splitOn}
+                onChange={setSplitOn}
+              />
             </Group>
             {split && (
               <Card>
@@ -280,8 +347,13 @@ export default function TargetsScreen() {
                   </Row>
                   <KeyValue label="Training days" value={`${formatKcal(split.training.kcal)} kcal · C ${split.training.carbs} g`} />
                   <KeyValue label="Rest days" value={`${formatKcal(split.rest.kcal)} kcal · C ${split.rest.carbs} g`} />
+                  {splitLimited && (
+                    <Text variant="caption" tone="muted">
+                      {`Shift limited to ${split.shift} kcal so rest days stay at or above ${formatKcal(floor)} kcal, the lowest target Forge suggests for you.`}
+                    </Text>
+                  )}
                   <Text variant="caption" tone="faint">
-                    The difference comes from carbs; protein and fat stay the same every day.
+                    {`The difference comes from carbs; protein and fat stay the same every day. Weekly average: (${formatKcal(split.training.kcal)} × ${trainingDays} + ${formatKcal(split.rest.kcal)} × ${7 - trainingDays}) ÷ 7 ≈ ${formatKcal(Math.round((split.training.kcal * trainingDays + split.rest.kcal * (7 - trainingDays)) / 7))} kcal.`}
                   </Text>
                 </Stack>
               </Card>
@@ -318,7 +390,8 @@ export default function TargetsScreen() {
         <ListRow icon="pulse-outline" title="Weekly check-in" subtitle="Adjust targets from your real progress" onPress={nutritionNav.checkin} />
       </Group>
       <Text variant="caption" tone="faint">
-        All numbers here are estimates from standard formulas, not medical advice. If you are pregnant, breastfeeding, managing a medical condition or have a history of disordered eating, talk to a healthcare professional before changing how you eat.
+        All numbers here are estimates from standard formulas, not medical advice. If you are pregnant, breastfeeding, managing a medical condition or have a history of disordered eating, talk to a healthcare
+        professional before changing how you eat.
       </Text>
     </Screen>
   );
