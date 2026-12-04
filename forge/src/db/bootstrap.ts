@@ -1,6 +1,7 @@
 /**
- * App start-up: open the database, run migrations, create singleton rows, seed the
- * built-in exercise library and restore any in-progress workout / rest timer.
+ * App start-up: open the database, run migrations (with a safety copy, see safeMigrate.ts),
+ * create singleton rows, seed the built-in exercise library and restore any in-progress
+ * workout / rest timer.
  */
 import '@/services/cryptoPolyfill';
 
@@ -9,15 +10,18 @@ import { useRestTimer } from '@/state/timer';
 import { useWorkout } from '@/state/workout';
 
 import { hasDb, setDb } from './driver';
-import { migrate } from './migrations';
-import { openAppDb } from './open';
+import { migrateWithBackup, openAppDb } from './open';
 import { seedExercises } from './repos/exercises';
 import { ensureSingletons } from './repos/settings';
 
 let started: Promise<void> | null = null;
 
 export function bootstrap(): Promise<void> {
-  if (!started) started = run();
+  if (!started)
+    started = run().catch((e: unknown) => {
+      started = null; // allow a retry (e.g. after another tab handed over)
+      throw e;
+    });
   return started;
 }
 
@@ -25,7 +29,12 @@ async function run() {
   if (hasDb()) return;
   const db = await openAppDb();
   setDb(db);
-  migrate(db);
+  try {
+    await migrateWithBackup(db);
+  } catch (e) {
+    setDb(null); // the in-memory copy is half-migrated; nothing may read or write it
+    throw e;
+  }
   db.tx(() => {
     ensureSingletons();
     seedExercises(EXERCISES, EXERCISE_LIBRARY_VERSION);

@@ -20,7 +20,17 @@ npm test            # unit tests (Vitest, sql.js in-memory database)
 npm run web         # quickest way to look around, in a browser
 ```
 
-On a phone:
+On a phone, without an app store: use the web app at
+**https://ferrebeejayden.github.io/forge/** and add it to the Home Screen. It installs, works
+offline and updates itself (with your permission). Build, deployment, install steps and
+limitations: [docs/09-DEPLOYMENT.md](docs/09-DEPLOYMENT.md).
+
+```bash
+npm run build:pwa   # production web build with base /forge → dist/ (service worker, manifest, icons)
+npm run e2e:pwa     # Playwright check: install, offline, updates, deep links, data durability
+```
+
+Native development build:
 
 ```bash
 npx eas build --profile development --platform ios       # or android
@@ -68,15 +78,16 @@ tests/           Unit and integration tests
 5. [Design system](docs/05-DESIGN-SYSTEM.md)
 6. [Roadmap and release tasks](docs/06-ROADMAP.md)
 7. [Integrations: keys, accounts, entitlements and devices](docs/07-INTEGRATIONS.md)
+9. [Deployment: the installable web app on GitHub Pages](docs/09-DEPLOYMENT.md)
 
 Feature-by-feature status: [CHECKLIST.md](CHECKLIST.md).
 
 ## Notes
 
-- This app lives in a subfolder of a GitHub Pages site whose root has no `_config.yml`, so
-  Pages builds it with Jekyll defaults and publishes `forge/` too. The Markdown here avoids
-  Liquid syntax so that build keeps working. To keep the app out of the published site, add a
-  root `_config.yml` with `exclude: [forge]`; the site's root files were left unchanged.
+- This app lives in a subfolder of a GitHub Pages site. Once Pages is switched to "GitHub
+  Actions" (docs/09), the workflow publishes the portfolio's root files plus the built app at
+  `/forge/`, and no app source. Until then Pages builds the branch with Jekyll defaults and
+  publishes `forge/` as source too, so the Markdown here avoids Liquid syntax.
 - Health information is never sold or used for advertising, and the app includes no ad or
   analytics SDKs.
 - Forge is not a medical device. Readiness, calorie and body-fat figures are estimates and are

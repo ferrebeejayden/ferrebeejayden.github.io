@@ -2,50 +2,61 @@ import { router, Stack, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { subscribe } from '@/db/bus';
 import { bootstrap } from '@/db/bootstrap';
 import { hasDb } from '@/db/driver';
+import { useWriterState } from '@/db/persistence';
+import { PwaBanners } from '@/features/pwa/PwaBanners';
+import { OtherTabScreen, StartupErrorScreen } from '@/features/pwa/StartupScreens';
 import { syncAppReminders } from '@/features/settings/reminders';
 import { RestWatcher } from '@/features/workout/RestWatcher';
 import { usePrefs } from '@/hooks/usePrefs';
 import { setHapticsEnabled } from '@/services/haptics';
 import { maybeAutoSync } from '@/services/health';
+import { initPwa } from '@/services/pwa';
 import { configureNotifications, handleNotificationTaps } from '@/services/notifications';
 import { startAutoSync } from '@/services/sync';
 import { DialogHost, ToastHost } from '@/ui/inputs';
-import { Text } from '@/ui/primitives';
 import { ThemeProvider, useTheme } from '@/ui/theme';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
+initPwa();
+
 export default function RootLayout() {
   const [ready, setReady] = useState(hasDb());
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
+  const writer = useWriterState();
 
   useEffect(() => {
     bootstrap()
       .then(() => setReady(true))
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .catch((e: unknown) => setError(e))
       .finally(() => void SplashScreen.hideAsync().catch(() => {}));
-  }, []);
+  }, [attempt]);
 
+  // Web: another tab or window is using the database (this one waits or was paused).
+  if (writer.status === 'waiting' || writer.status === 'lost') return <OtherTabScreen />;
   if (error)
     return (
-      <View style={{ flex: 1, backgroundColor: '#0C0D0F', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-        <Text variant="h2">Couldn’t open your data</Text>
-        <Text tone="muted" center style={{ marginTop: 8 }}>
-          {error}
-        </Text>
-      </View>
+      <StartupErrorScreen
+        error={error}
+        onRetry={() => {
+          if (Platform.OS === 'web') return window.location.reload();
+          setError(null);
+          setAttempt((n) => n + 1);
+        }}
+      />
     );
   if (!ready)
     return (
-      <View style={{ flex: 1, backgroundColor: '#0C0D0F', alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator color="#C6F432" />
+      <View style={{ flex: 1, backgroundColor: '#0B0C0E', alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color="#C6F36B" />
       </View>
     );
   return <AppShell />;
@@ -110,6 +121,7 @@ function Navigator() {
         <Stack.Screen name="nutrition/quick-add" options={{ presentation: 'modal' }} />
       </Stack>
       <RestWatcher />
+      <PwaBanners />
       <DialogHost />
       <ToastHost />
     </>

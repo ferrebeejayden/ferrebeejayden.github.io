@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { parseWorkoutCsv, type ImportResult } from '@/core/data/importers';
 import { dayKey, formatDay, today } from '@/core/dates';
 import type { WeightUnit } from '@/core/units';
+import { wipeLocalCopies } from '@/db/open';
 import { backupSummary, bodyCsv, deleteAllData, exportBackup, nutritionCsv, parseBackup, planImport, restoreBackup, runImport, workoutsCsv, type Backup, type ImportPlan } from '@/db/repos/backup';
 import { deleteAllPhotoFiles } from '@/features/body/photoStore';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -198,6 +199,7 @@ export default function DataSettings() {
               useAssistant.getState().clear();
               deleteAllData();
               deleteAllPhotoFiles();
+              void wipeLocalCopies(); // pre-update safety copies + free pages of the stored file
               setDeleting(false);
               toast('All data deleted');
               router.replace('/onboarding');
