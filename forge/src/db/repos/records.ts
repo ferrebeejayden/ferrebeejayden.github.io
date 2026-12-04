@@ -50,6 +50,9 @@ export const contextToPrSet = (r: ContextSetRow): PrSet => ({
 export function computeSessionPrs(sessionId: string): SessionPrHit[] {
   const session = db().get<{ id: string; started_at: number; gym_id: string | null }>('SELECT id, started_at, gym_id FROM workout_sessions WHERE id = ?', [sessionId]);
   if (!session) return [];
+  // Tombstone the rows being replaced so synced devices drop records that no longer qualify
+  // (otherwise PRs duplicate there). Rows written again below reuse their id and clear the tombstone.
+  db().run(`INSERT OR REPLACE INTO tombstones (table_name, row_id, deleted_at) SELECT 'personal_records', id, ? FROM personal_records WHERE session_id = ?`, [now(), sessionId]);
   db().run('DELETE FROM personal_records WHERE session_id = ?', [sessionId]);
   const logs = db().all<{ exercise_id: string; exercise_name: string; load_type: LoadType; metric: TrackingMetric }>(
     `SELECT exercise_id, exercise_name, load_type, metric FROM exercise_logs WHERE session_id = ? AND ${ALIVE} ORDER BY position`,

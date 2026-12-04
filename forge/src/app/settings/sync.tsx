@@ -4,13 +4,15 @@ import { ActivityIndicator } from 'react-native';
 import { formatDay } from '@/core/dates';
 import { dayKey } from '@/core/dates';
 import { updatePreferences } from '@/db/repos/settings';
+import { EmailSignIn } from '@/features/account/EmailSignIn';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
+import { deleteAccount } from '@/services/account';
 import { backendConfigured } from '@/services/supabase';
-import { deleteCloudData, lastSyncStatus, sendCode, signOut, syncAccount, syncNow, verifyCode } from '@/services/sync';
-import { confirm, SwitchRow, TextField, toast } from '@/ui/inputs';
+import { deleteCloudData, lastSyncStatus, signOut, syncAccount, syncNow } from '@/services/sync';
+import { confirm, SwitchRow, toast } from '@/ui/inputs';
 import { Screen, Section } from '@/ui/layout';
-import { Button, Card, Row, Stack, Text } from '@/ui/primitives';
+import { Button, Card, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
@@ -22,14 +24,16 @@ const ago = (at: number) => {
   return formatDay(dayKey(at), 'short');
 };
 
+const minutes = (ms: number) => {
+  const m = Math.round(Math.abs(ms) / 60000);
+  return m >= 120 ? `${Math.round(m / 60)} hours` : `${m} minutes`;
+};
+
 export default function SyncSettings() {
   const { c } = useTheme();
   const prefs = usePrefs();
   const status = useLive(lastSyncStatus, [], ['kv:sync.status']);
   const [account, setAccount] = useState<{ email: string | null; anonymous: boolean } | null | undefined>(undefined);
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const configured = backendConfigured();
 
@@ -69,6 +73,16 @@ export default function SyncSettings() {
               <Text variant="small" tone={status?.ok === false ? 'warning' : 'muted'}>
                 {status ? (status.ok ? `Last synced ${ago(status.at)}` : `Last attempt ${ago(status.at)}: ${status.error}`) : 'Not synced yet'}
               </Text>
+              {status?.clockSkewMs != null && (
+                <Text variant="small" tone="warning">
+                  This device’s clock is about {minutes(status.clockSkewMs)} {status.clockSkewMs > 0 ? 'fast' : 'slow'}. Set the date and time automatically so the newest edit wins on every device.
+                </Text>
+              )}
+              {!!status?.tooLarge && (
+                <Text variant="small" tone="warning">
+                  {status.tooLarge === 1 ? '1 item is' : `${status.tooLarge} items are`} too large to sync (very long notes). They stay on this device and in file backups.
+                </Text>
+              )}
             </Stack>
           </Card>
           <SwitchRow
@@ -100,48 +114,37 @@ export default function SyncSettings() {
                 toast(err ?? 'Cloud copy deleted');
               }}
             />
+            <Button
+              title="Delete account"
+              variant="danger"
+              icon="trash-outline"
+              onPress={async () => {
+                const ok = await confirm({
+                  title: 'Delete your Forge account?',
+                  message:
+                    'Permanently deletes your sign-in and everything stored on the server: the cloud copy, your Friends profile, friendships, posts, kudos, shared templates and challenges. Data on this device stays and Forge keeps working offline.',
+                  confirm: 'Delete account',
+                  destructive: true,
+                });
+                if (!ok) return;
+                setBusy(true);
+                const err = await deleteAccount();
+                setBusy(false);
+                refresh();
+                toast(err ?? 'Account deleted. Your data stays on this device.');
+              }}
+            />
           </Section>
         </>
       ) : (
         <Section title="Sign in with email" hint="We email you a 6-digit code. No password.">
-          <TextField label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" />
-          {sent && <TextField label="Code" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={8} />}
-          <Row gap={space.sm}>
-            {!sent ? (
-              <Button
-                title="Send code"
-                disabled={!/^\S+@\S+\.\S+$/.test(email.trim()) || busy}
-                loading={busy}
-                onPress={async () => {
-                  setBusy(true);
-                  const err = await sendCode(email);
-                  setBusy(false);
-                  if (err) toast(err);
-                  else setSent(true);
-                }}
-                style={{ flex: 1 }}
-              />
-            ) : (
-              <>
-                <Button title="Back" variant="ghost" onPress={() => (setSent(false), setCode(''))} />
-                <Button
-                  title="Verify"
-                  disabled={code.trim().length < 6 || busy}
-                  loading={busy}
-                  style={{ flex: 1 }}
-                  onPress={async () => {
-                    setBusy(true);
-                    const err = await verifyCode(email, code);
-                    setBusy(false);
-                    if (err) return toast(err);
-                    refresh();
-                    updatePreferences({ sync_enabled: true });
-                    void run();
-                  }}
-                />
-              </>
-            )}
-          </Row>
+          <EmailSignIn
+            onSignedIn={() => {
+              refresh();
+              updatePreferences({ sync_enabled: true });
+              void run();
+            }}
+          />
         </Section>
       )}
 
@@ -150,7 +153,7 @@ export default function SyncSettings() {
           Workouts, templates, programs, gyms and equipment settings, custom exercises, food log, recipes and meal plans, targets, body measurements, sleep, water, activity, habits, supplements and settings.
         </Text>
         <Text variant="small" tone="muted">
-          Not synced: progress photos (they never leave this device) and assistant conversations.
+          Not synced: progress photos (they never leave this device), assistant conversations, and the assistant and sync switches (each device asks for itself).
         </Text>
         <Text variant="caption" tone="faint">
           If the same item is edited on two devices, the most recent edit wins. Your health data is never sold or used for advertising.

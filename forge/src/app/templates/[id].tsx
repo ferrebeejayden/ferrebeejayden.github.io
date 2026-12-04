@@ -219,6 +219,15 @@ export default function TemplateEditor() {
             }}
           />
           <ListRow
+            icon="people-outline"
+            title="Share with friends"
+            subtitle="Friends get a copy to import. Target weights stay private."
+            onPress={() => {
+              setMenu(false);
+              router.push({ pathname: '/social/share', params: { kind: 'template', id } });
+            }}
+          />
+          <ListRow
             icon="trash-outline"
             title="Delete template"
             subtitle="Workouts you already logged from it are kept."

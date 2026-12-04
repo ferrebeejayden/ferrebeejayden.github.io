@@ -159,6 +159,7 @@ export default function ProgramDetail() {
         </Section>
       )}
 
+      <Button title="Share with friends" icon="people-outline" variant="secondary" onPress={() => router.push({ pathname: '/social/share', params: { kind: 'program', id } })} />
       <Button
         title="Delete program"
         variant="ghost"

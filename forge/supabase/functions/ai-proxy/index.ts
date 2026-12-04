@@ -7,40 +7,48 @@
  * more than the messages of the current request. Nothing is logged except usage counters.
  *
  * Secrets (supabase secrets set ...): ANTHROPIC_API_KEY, optional OPENAI_API_KEY + AI_OPENAI_MODEL,
- * optional AI_ANTHROPIC_MODEL, AI_DAILY_REQUEST_LIMIT (default 300).
- * SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are provided by the platform.
+ * optional AI_ANTHROPIC_MODEL, AI_DAILY_REQUEST_LIMIT (per email account, default 300),
+ * AI_ANON_DAILY_LIMIT (per anonymous session, default 50), AI_GLOBAL_DAILY_LIMIT (all users
+ * together, default 2000: the hard cap on what the owner's provider key can be charged per day),
+ * AI_ALLOW_ANONYMOUS ("false" requires an email account), ALLOWED_ORIGINS (see _shared/http.ts).
+ * SUPABASE_URL and the project's keys are provided by the platform.
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { createClient } from '@supabase/supabase-js';
 import OpenAI from 'openai';
 
 import { MAX_REQUEST_BYTES, type ProxyError, type ProxyRequest } from '../_shared/aiTools.ts';
+import { anonKey, bearer, corsHeaders, originAllowed, readCapped, serviceKey } from '../_shared/http.ts';
 import { anthropicTurn } from './anthropic.ts';
 import { openaiConfigured, openaiTurn } from './openai.ts';
 import { validateRequest } from './validate.ts';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, content-type, x-client-info, apikey',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+const intEnv = (name: string, fallback: number) => {
+  const n = Number(Deno.env.get(name));
+  return Deno.env.get(name) != null && Number.isInteger(n) && n >= 0 ? n : fallback;
 };
 
-const json = (body: unknown, status = 200, extra: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json', ...extra } });
-const fail = (status: number, code: ProxyError['code'], error: string, retry?: number) => json({ error, code, retry_after_sec: retry } satisfies ProxyError, status, retry ? { 'Retry-After': String(retry) } : {});
-
 Deno.serve(async (req) => {
+  const CORS = corsHeaders(req);
+  const json = (body: unknown, status = 200, extra: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json', ...extra } });
+  const fail = (status: number, code: ProxyError['code'], error: string, retry?: number) => json({ error, code, retry_after_sec: retry } satisfies ProxyError, status, retry ? { 'Retry-After': String(retry) } : {});
+
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return fail(405, 'bad_request', 'POST only');
+  if (!originAllowed(req)) return fail(403, 'unauthorized', 'This site may not use the assistant server');
 
-  const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
+  const token = bearer(req);
   if (!token) return fail(401, 'unauthorized', 'Sign-in required');
   const url = Deno.env.get('SUPABASE_URL')!;
-  const authClient = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false } });
+  const authClient = createClient(url, anonKey(), { auth: { persistSession: false } });
   const { data: auth, error: authErr } = await authClient.auth.getUser(token);
   if (authErr || !auth.user) return fail(401, 'unauthorized', 'Session expired — sign in again');
+  const anonymous = auth.user.is_anonymous === true;
+  if (anonymous && Deno.env.get('AI_ALLOW_ANONYMOUS') === 'false') return fail(401, 'unauthorized', 'Sign in with your email (Settings → Backup & sync) to use the assistant');
 
-  const raw = await req.text();
-  if (raw.length > MAX_REQUEST_BYTES) return fail(413, 'too_large', 'Conversation is too long — start a new one');
+  // Size is checked while reading, before the whole body is in memory.
+  const raw = await readCapped(req, MAX_REQUEST_BYTES);
+  if (raw == null) return fail(413, 'too_large', 'Conversation is too long — start a new one');
   let body: ProxyRequest;
   try {
     body = JSON.parse(raw);
@@ -53,12 +61,23 @@ Deno.serve(async (req) => {
   if (body.provider === 'anthropic' && !Deno.env.get('ANTHROPIC_API_KEY')) return fail(503, 'not_configured', 'Anthropic is not configured on this server');
   if (body.provider === 'openai' && !openaiConfigured()) return fail(503, 'not_configured', 'OpenAI is not configured on this server');
 
-  // Per-user daily quota, counted atomically in Postgres (see migrations: ai_usage_hit).
-  const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-  const limit = Number(Deno.env.get('AI_DAILY_REQUEST_LIMIT') ?? 300);
-  const { data: allowed, error: quotaErr } = await admin.rpc('ai_usage_hit', { p_user: auth.user.id, p_limit: limit });
-  if (quotaErr) return fail(503, 'upstream', 'Usage check failed — try again');
-  if (allowed === false) return fail(429, 'rate_limited', 'Daily assistant limit reached — it resets at midnight UTC', 3600);
+  // Per-user and server-wide daily quotas, counted atomically in Postgres (migrations: ai_quota_hit).
+  // Refused requests are not counted, so nobody can use up the shared budget by hammering.
+  const admin = createClient(url, serviceKey(), { auth: { persistSession: false } });
+  const limit = anonymous ? intEnv('AI_ANON_DAILY_LIMIT', 50) : intEnv('AI_DAILY_REQUEST_LIMIT', 300);
+  let verdict: string;
+  const quota = await admin.rpc('ai_quota_hit', { p_user: auth.user.id, p_limit: limit, p_global_limit: intEnv('AI_GLOBAL_DAILY_LIMIT', 2000) });
+  if (!quota.error) verdict = String(quota.data);
+  else {
+    // Database without the hardening migration yet: fall back to the per-user counter.
+    const legacy = await admin.rpc('ai_usage_hit', { p_user: auth.user.id, p_limit: limit });
+    if (legacy.error) return fail(503, 'upstream', 'Usage check failed — try again');
+    verdict = legacy.data === false ? 'user_limit' : 'ok';
+  }
+  if (verdict === 'user_limit')
+    return fail(429, 'rate_limited', anonymous ? 'Daily assistant limit reached — sign in with your email for more, or wait until midnight UTC' : 'Daily assistant limit reached — it resets at midnight UTC', 3600);
+  if (verdict === 'global_limit') return fail(429, 'rate_limited', 'The assistant has reached today’s limit on this server — try again tomorrow', 3600);
+  if (verdict !== 'ok') return fail(503, 'upstream', 'Usage check failed — try again');
 
   try {
     const out = body.provider === 'anthropic' ? await anthropicTurn(body) : await openaiTurn(body);
