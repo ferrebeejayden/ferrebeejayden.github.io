@@ -35,7 +35,7 @@ Baseline: commit `7c70043`. Migration version: 7.
 | 25 | Text inputs could not shrink below about 20 characters on web, which pushed the unit suffix ("kcal") out of narrow fields. | low | `minWidth: 0` on the input. | fixed |
 | 26 | Truncated text: tile subtitles ("Apple Health · trend 185…", "−1.1 lb vs previous we…"), "Resting heart r…", "HRV vs bas…", and the nap marker in sleep history. | low | Optional `subLines` on StatTile (Home tiles wrap to 2 lines); short labels in the readiness bar chart; "Nap" moved into the row subtitle; shorter dates. | fixed |
 | 27 | Today's readiness used the previous day's RHR/HRV without saying so. | low | Subtitle shows "Previous day’s reading · 30-day baseline 57 bpm". | fixed |
-| 28 | Home dashboard (not a Health/Body screen): "Add 8 oz of water" is 28×28; "Log food", "Scan", "Quick add" and "All" are 36 pt tall. | med | — | not fixed here: Home dashboard belongs to the app-wide and nutrition areas. Reported to them. |
+| 28 | Home dashboard (not a Health/Body screen): "Add 8 oz of water" is 28×28; "Log food", "Scan", "Quick add" and "All" are 36 pt tall. | med | — | fixed in the mobile UI review: water, Log food, Scan, Quick add and All are ≥ 44 pt at every phone size (`docs/qa/ui-review.md`) |
 | 29 | Sleep stages bar values wrap ("1h / 10m") because `HBars` has a 36 pt value column. | low | — | fixed at integration: the value column has `minWidth` and one line instead of a fixed 36 pt |
 | 30 | `tests/foods.test.ts › searches all foods in well under 50 ms` failed once in a full parallel run on a loaded machine, then passed alone and in later full runs. | low | — | fixed at integration: the test takes the best of 3 runs per query, so it measures the search instead of machine load |
 

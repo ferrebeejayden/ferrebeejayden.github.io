@@ -138,6 +138,12 @@ describe('sessionComparison', () => {
     db().run(`INSERT INTO workout_templates (id, name, created_at, updated_at) VALUES ('tpl', 'Push', ?, ?)`, [t, t]);
   });
 
+  it('names the template as the workout was logged, even after the template is renamed', () => {
+    const id = logSession({ date: '2026-11-02', name: 'Push', templateId: 'tpl', exercises: [{ id: bench, sets: [{ w: 100, r: 5 }] }] }).sessionId;
+    db().run(`UPDATE workout_templates SET name = 'Push (edited)' WHERE id = 'tpl'`);
+    expect(sessionComparison(id)!.template?.name).toBe('Push');
+  });
+
   it('first session: everything is "first time"', () => {
     const id = logSession({ date: '2026-11-02', templateId: 'tpl', exercises: [{ id: bench, sets: [{ w: 100, r: 5 }] }] }).sessionId;
     const c = sessionComparison(id)!;

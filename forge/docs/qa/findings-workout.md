@@ -35,7 +35,7 @@ All browser checks ran in **Chromium phone emulation** (Playwright `devices['iPh
 | 25 | Quick log missed the phrases from the brief (e.g. "40 per side for 10 warm-up", "8 reps at RIR 2", "same again"). | med | All of the brief's phrases now work offline. "finish workout" asks for confirmation first. | fixed + tests (31 phrases) |
 | 26 | "bodyweight 12" in quick log reused the previous set's added weight. | low | Logged with 0 added kg. | fixed + tests |
 | 27 | Quick log gave unclear feedback when it didn't understand a phrase. | low | It says what it heard and gives examples, and logs nothing. The AI chip shows only when AI is enabled (off by default). | fixed + emulation |
-| 28 | Toasts covered the rest panel's undo and effort row. | med | The workout's own toasts were removed. | partial: toast position is a shared UI decision |
+| 28 | Toasts covered the rest panel's undo and effort row. | med | The workout's own toasts were removed. | fixed in the mobile UI review: screens register what is fixed to the bottom (dock, rest panel, footers) and the toast sits above it; inside sheets it shows at the top |
 | 29 | Summary problems: unformatted PRs, number and unit mixed in the volume tile, uneven tiles, and "Save as template" hidden for workouts started from a template. | med | All fixed. "Save as template" is always offered; for template workouts the copy is named "<name> (as done)". | fixed |
 | 30 | Share did nothing in browsers without Web Share. | low | Falls back to copying to the clipboard, with a toast. | fixed |
 | 31 | The gym could not be switched from an active workout on web. | med | Gym chips in the workout details sheet, plus "Manage gyms & machines". | fixed |

@@ -213,7 +213,12 @@ const FLOWS = [
       await go(page, server, `/history/${meta.lastSessionId}`);
       await page.waitForTimeout(300);
       const after = await page.locator('#root').innerText();
-      return { ok: before === after && !after.includes('(edited)'), detail: before === after ? 'history detail identical after the template edit' : 'history detail changed' };
+      if (before === after && !after.includes('(edited)')) return { ok: true, detail: 'history detail identical after the template edit' };
+      const a = before.split('\n');
+      const b = after.split('\n');
+      const gone = a.filter((l) => !b.includes(l)).slice(0, 4);
+      const added = b.filter((l) => !a.includes(l)).slice(0, 4);
+      return { ok: false, detail: `history detail changed: -${JSON.stringify(gone)} +${JSON.stringify(added)}` };
     },
   },
   {

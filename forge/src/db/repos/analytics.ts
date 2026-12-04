@@ -805,7 +805,6 @@ export function sessionComparison(sessionId: string, historyDepth = 30): Session
 
   let template: SessionComparison['template'] = null;
   if (s.template_id) {
-    const t = db().get<{ name: string }>('SELECT name FROM workout_templates WHERE id = ?', [s.template_id]);
     const prev = db().get<{ id: string; date: DayKey; name: string; duration_sec: number | null }>(
       `SELECT id, date, name, duration_sec FROM workout_sessions WHERE template_id = ? AND ${ALIVE} AND started_at < ? AND id != ? ORDER BY started_at DESC LIMIT 1`,
       [s.template_id, s.started_at, sessionId],
@@ -816,7 +815,9 @@ export function sessionComparison(sessionId: string, historyDepth = 30): Session
     const prior: SessionTotalsLike | null = prev ? { ...(st.get(prev.id) ?? zero), durationSec: prev.duration_sec } : null;
     template = {
       templateId: s.template_id,
-      name: t?.name ?? s.name,
+      // The name this workout was logged under (a snapshot), not the template's current name:
+      // renaming a template must not change how past workouts read.
+      name: s.name,
       previous: prev ? { sessionId: prev.id, date: prev.date, name: prev.name } : null,
       current: cur,
       prior,

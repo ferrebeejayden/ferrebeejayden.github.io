@@ -37,7 +37,7 @@ under "Remaining limitations".
 | 23 | Web scan screen: decoder failures were silent (camera shows, nothing scans), the permission state could spin forever where the Permissions API is missing, "Open Settings" did nothing in a browser, no camera → blank. | med | Scanner prepared before scanning, with retry; plain messages for no camera, blocked camera, camera in use, insecure page, unsupported browser and offline decoder; "Start camera" fallback; manual barcode entry in every state. | fixed |
 | 24 | Scan review didn't show allergens or diet issues from the product data. | med | Shown before saving. | fixed |
 | 25 | "Day fully logged" flags live in per-device storage, so they don't sync between devices. | low | — | not fixed: needs a synced table and sync changes; check-ins still work per device |
-| 26 | Tapping the label of a `SwitchRow` doesn't toggle it (only the switch does), e.g. "Different targets on training days". | low | — | not fixed: shared UI primitive outside this area |
+| 26 | Tapping the label of a `SwitchRow` doesn't toggle it (only the switch does), e.g. "Different targets on training days". | low | — | verified in the mobile UI review: the whole row is one `role="switch"` target with `aria-checked` (56 pt), so tapping the label toggles it |
 | 27 | `tests/foods.test.ts` "searches all foods in well under 50 ms" failed once (264 ms) while the shared machine had load ~8; passes when run again. | low | — | fixed at integration: best of 3 runs per query (see health #30) |
 
 ## Measurements
