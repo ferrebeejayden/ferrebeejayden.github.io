@@ -12,23 +12,11 @@
  * per muscle so a changed intensity only re-renders the muscles whose colour changed.
  */
 import { memo, useMemo, type JSX } from 'react';
-import type { StyleProp, ViewStyle } from 'react-native';
+import { Platform, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { G, Path, Text as SvgText } from 'react-native-svg';
 import { MUSCLE_LABELS, MUSCLES, type MuscleId } from '@/core/types';
 import { mixColor } from './color';
-import {
-  BACK_MUSCLES,
-  BACK_OUTLINE,
-  BACK_UNTRACKED,
-  FIGURE_HEIGHT,
-  FIGURE_WIDTH,
-  FRONT_MUSCLES,
-  FRONT_OUTLINE,
-  FRONT_UNTRACKED,
-  MUSCLE_MAP_STYLE as STYLE,
-  type MuscleMapSide,
-  type MusclePath,
-} from './muscleMapPaths';
+import { BACK_MUSCLES, BACK_OUTLINE, BACK_UNTRACKED, FIGURE_HEIGHT, FIGURE_WIDTH, FRONT_MUSCLES, FRONT_OUTLINE, FRONT_UNTRACKED, MUSCLE_MAP_STYLE as STYLE, type MuscleMapSide, type MusclePath } from './muscleMapPaths';
 
 export type MuscleMapView = MuscleMapSide | 'both';
 
@@ -85,10 +73,7 @@ function groupByMuscle(list: readonly MusclePath[]): MuscleGroupPaths[] {
   return [...byMuscle].map(([muscle, paths]) => ({ muscle, paths }));
 }
 
-const FIGURES: Record<
-  MuscleMapSide,
-  { outline: string[]; untracked: string[]; groups: MuscleGroupPaths[]; label: string }
-> = {
+const FIGURES: Record<MuscleMapSide, { outline: string[]; untracked: string[]; groups: MuscleGroupPaths[]; label: string }> = {
   front: { outline: FRONT_OUTLINE, untracked: FRONT_UNTRACKED, groups: groupByMuscle(FRONT_MUSCLES), label: 'Front' },
   back: { outline: BACK_OUTLINE, untracked: BACK_UNTRACKED, groups: groupByMuscle(BACK_MUSCLES), label: 'Back' },
 };
@@ -128,11 +113,7 @@ export function resolveMuscleFills(opts: {
   return fills;
 }
 
-function describe(
-  intensities: Partial<Record<MuscleId, number>> | undefined,
-  primary: readonly MuscleId[] | undefined,
-  secondary: readonly MuscleId[] | undefined,
-): string {
+function describe(intensities: Partial<Record<MuscleId, number>> | undefined, primary: readonly MuscleId[] | undefined, secondary: readonly MuscleId[] | undefined): string {
   const names = (ms: readonly MuscleId[]) => ms.map((m) => MUSCLE_LABELS[m]).join(', ');
   if (primary !== undefined || secondary !== undefined) {
     const parts = ['Muscle map'];
@@ -140,9 +121,7 @@ function describe(
     if (secondary?.length) parts.push(`Secondary: ${names(secondary)}`);
     return `${parts.join('. ')}.`;
   }
-  const trained = MUSCLES.filter((m) => (intensities?.[m] ?? 0) > 0).sort(
-    (a, b) => (intensities?.[b] ?? 0) - (intensities?.[a] ?? 0),
-  );
+  const trained = MUSCLES.filter((m) => (intensities?.[m] ?? 0) > 0).sort((a, b) => (intensities?.[b] ?? 0) - (intensities?.[a] ?? 0));
   return trained.length ? `Muscle map. Trained: ${names(trained)}.` : 'Muscle map. No muscles trained.';
 }
 
@@ -170,17 +149,7 @@ const Silhouette = memo(function Silhouette({ paths, fill, stroke }: { paths: st
   );
 });
 
-const MuscleGroup = memo(function MuscleGroup({
-  muscle,
-  paths,
-  fill,
-  onPress,
-}: {
-  muscle: MuscleId;
-  paths: string[];
-  fill: string;
-  onPress?: (m: MuscleId) => void;
-}) {
+const MuscleGroup = memo(function MuscleGroup({ muscle, paths, fill, onPress }: { muscle: MuscleId; paths: string[]; fill: string; onPress?: (m: MuscleId) => void }) {
   return (
     <G fill={fill} onPress={onPress ? () => onPress(muscle) : undefined}>
       <PathList paths={paths} />
@@ -225,6 +194,7 @@ const Figure = memo(function Figure({
       </G>
       {showLabel && (
         <SvgText
+          fontFamily={Platform.OS === 'web' ? 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' : undefined}
           x={FIGURE_WIDTH / 2}
           y={STYLE.labelBaseline}
           fill={labelColor}
@@ -240,18 +210,7 @@ const Figure = memo(function Figure({
   );
 });
 
-export function MuscleMap({
-  intensities,
-  primary,
-  secondary,
-  view = 'both',
-  width,
-  colors,
-  onPressMuscle,
-  accessibilityLabel,
-  showLabels,
-  style,
-}: MuscleMapProps): JSX.Element {
+export function MuscleMap({ intensities, primary, secondary, view = 'both', width, colors, onPressMuscle, accessibilityLabel, showLabels, style }: MuscleMapProps): JSX.Element {
   const labels = showLabels ?? view === 'both';
   const sides = sidesOf(view);
   const vbW = FIGURE_WIDTH * sides.length;
@@ -260,43 +219,15 @@ export function MuscleMap({
   const h = (w * vbH) / vbW;
 
   const { base, accent, outline, secondary: secondaryColor, background, body, label } = colors;
-  const fills = useMemo(
-    () => resolveMuscleFills({ intensities, primary, secondary, colors: { base, accent, secondary: secondaryColor } }),
-    [intensities, primary, secondary, base, accent, secondaryColor],
-  );
-  const bodyFill = useMemo(
-    () => body ?? mixColor(background ?? DEFAULT_BACKGROUND, base, STYLE.bodyMix),
-    [body, background, base],
-  );
+  const fills = useMemo(() => resolveMuscleFills({ intensities, primary, secondary, colors: { base, accent, secondary: secondaryColor } }), [intensities, primary, secondary, base, accent, secondaryColor]);
+  const bodyFill = useMemo(() => body ?? mixColor(background ?? DEFAULT_BACKGROUND, base, STYLE.bodyMix), [body, background, base]);
   const labelColor = useMemo(() => label ?? mixColor(base, '#9aa0a8', 0.85), [label, base]);
-  const a11yLabel = useMemo(
-    () => accessibilityLabel ?? describe(intensities, primary, secondary),
-    [accessibilityLabel, intensities, primary, secondary],
-  );
+  const a11yLabel = useMemo(() => accessibilityLabel ?? describe(intensities, primary, secondary), [accessibilityLabel, intensities, primary, secondary]);
 
   return (
-    <Svg
-      width={w}
-      height={h}
-      viewBox={`0 0 ${vbW} ${vbH}`}
-      style={style}
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={a11yLabel}
-    >
+    <Svg width={w} height={h} viewBox={`0 0 ${vbW} ${vbH}`} style={style} accessible accessibilityRole="image" accessibilityLabel={a11yLabel}>
       {sides.map((side, i) => (
-        <Figure
-          key={side}
-          side={side}
-          offsetX={i * FIGURE_WIDTH}
-          fills={fills}
-          bodyFill={bodyFill}
-          baseFill={base}
-          outline={outline}
-          labelColor={labelColor}
-          showLabel={labels}
-          onPressMuscle={onPressMuscle}
-        />
+        <Figure key={side} side={side} offsetX={i * FIGURE_WIDTH} fills={fills} bodyFill={bodyFill} baseFill={base} outline={outline} labelColor={labelColor} showLabel={labels} onPressMuscle={onPressMuscle} />
       ))}
     </Svg>
   );

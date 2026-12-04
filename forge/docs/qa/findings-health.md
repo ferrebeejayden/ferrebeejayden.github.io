@@ -21,7 +21,7 @@ Baseline: commit `7c70043`. Migration version: 7.
 | 11 | Naps were counted as the night's sleep, and a re-sync could overwrite a user's nap choice. | med | `sleep_records.is_nap`; naps excluded from nightly totals and readiness, shown separately; imports set the flag only on insert. | fixed (tested) |
 | 12 | A dose logged for a past day was stamped with the current time, so it landed on today. | med | Past-day doses default to midday of that day. | fixed (tested) |
 | 13 | Daily weigh-in ignored the source priority (first reading of the day regardless of source). | med | `dailyWeighIns` picks the highest-priority source, then the earliest reading; Weight screen shows "Weigh-ins from: Manual · File import · Apple Health". | fixed (tested) |
-| 14 | The weight trend (an EMA) showed different numbers on the Health tab/Home tile (120-day window) and the Weight screen (full history). | low | Today summary and Health tab use full history. | partial — Home's "Weight trend" widget (app-wide area) still uses 60 days and can differ by about 0.1 |
+| 14 | The weight trend (an EMA) showed different numbers on the Health tab/Home tile (120-day window) and the Weight screen (full history). | low | Today summary and Health tab use full history. | fixed at integration: Home and the coach card now use full history too |
 | 15 | Rowing and swimming pace shown per km/mi. | low | Pace per 500 m (rowing), per 100 m or 100 yd (swimming), per km/mi otherwise; implausible pace hidden. | fixed (tested) |
 | 16 | Estimates not consistently labelled. | low | "(est.)" on cardio kcal, step energy, trend weight, projected goal range ("Jan 27 – Feb 23 (est.). The range moves as your trend changes."). Walking energy from steps shown as "≈ N kcal from walking (est., from steps and your weight)" when no tracker energy exists. | fixed |
 | 17 | Connections on web was a dead end: no explanation and no route to another way of adding data. | med | Web card "Not available in the web app" explains that a native development or store build (not Expo Go) is needed, with "Import a file" and a list of manual-entry screens. | fixed |
@@ -36,8 +36,8 @@ Baseline: commit `7c70043`. Migration version: 7.
 | 26 | Truncated text: tile subtitles ("Apple Health · trend 185…", "−1.1 lb vs previous we…"), "Resting heart r…", "HRV vs bas…", and the nap marker in sleep history. | low | Optional `subLines` on StatTile (Home tiles wrap to 2 lines); short labels in the readiness bar chart; "Nap" moved into the row subtitle; shorter dates. | fixed |
 | 27 | Today's readiness used the previous day's RHR/HRV without saying so. | low | Subtitle shows "Previous day’s reading · 30-day baseline 57 bpm". | fixed |
 | 28 | Home dashboard (not a Health/Body screen): "Add 8 oz of water" is 28×28; "Log food", "Scan", "Quick add" and "All" are 36 pt tall. | med | — | not fixed here: Home dashboard belongs to the app-wide and nutrition areas. Reported to them. |
-| 29 | Sleep stages bar values wrap ("1h / 10m") because `HBars` has a 36 pt value column. | low | — | not fixed here: `src/ui/charts.tsx` belongs to the app-wide area. |
-| 30 | `tests/foods.test.ts › searches all foods in well under 50 ms` failed once in a full parallel run on a loaded machine, then passed alone and in later full runs. | low | — | not fixed here: timing test outside this area (no changes to food search). |
+| 29 | Sleep stages bar values wrap ("1h / 10m") because `HBars` has a 36 pt value column. | low | — | fixed at integration: the value column has `minWidth` and one line instead of a fixed 36 pt |
+| 30 | `tests/foods.test.ts › searches all foods in well under 50 ms` failed once in a full parallel run on a loaded machine, then passed alone and in later full runs. | low | — | fixed at integration: the test takes the best of 3 runs per query, so it measures the search instead of machine load |
 
 ## Measurements
 

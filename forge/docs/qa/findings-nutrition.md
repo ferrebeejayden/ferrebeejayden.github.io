@@ -38,7 +38,7 @@ under "Remaining limitations".
 | 24 | Scan review didn't show allergens or diet issues from the product data. | med | Shown before saving. | fixed |
 | 25 | "Day fully logged" flags live in per-device storage, so they don't sync between devices. | low | — | not fixed: needs a synced table and sync changes; check-ins still work per device |
 | 26 | Tapping the label of a `SwitchRow` doesn't toggle it (only the switch does), e.g. "Different targets on training days". | low | — | not fixed: shared UI primitive outside this area |
-| 27 | `tests/foods.test.ts` "searches all foods in well under 50 ms" failed once (264 ms) while the shared machine had load ~8; passes when run again. | low | — | not fixed: the timing test is sensitive to machine load |
+| 27 | `tests/foods.test.ts` "searches all foods in well under 50 ms" failed once (264 ms) while the shared machine had load ~8; passes when run again. | low | — | fixed at integration: best of 3 runs per query (see health #30) |
 
 ## Measurements
 

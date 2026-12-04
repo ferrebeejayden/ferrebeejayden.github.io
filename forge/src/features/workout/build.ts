@@ -9,6 +9,7 @@ import { recommendRest } from '@/core/training/rest';
 import type { LoadType } from '@/core/types';
 import { KG_PER_LB } from '@/core/units';
 import { emptyDraft, newSet, type DraftExercise, type DraftSet, type PreviousSnapshot, type WorkoutDraft } from '@/core/workout';
+import { latestWeightKg } from '@/db/repos/body';
 import { getEffectiveExercise } from '@/db/repos/exercises';
 import { getEquipment, getEquipmentSettings, machineSettings, type Equipment } from '@/db/repos/gyms';
 import { exerciseHistory, previousPerformance, type PreviousPerformance } from '@/db/repos/sessions';
@@ -126,6 +127,10 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
       readiness: ctx.readiness ?? null,
       deload: ctx.deload,
       loadType,
+      // Same load rules as analytics/PRs: bodyweight for bodyweight-based types, and the
+      // machine's base weight (else the bar for a barbell) for plates-per-side.
+      bodyweightKg: loadType === 'bodyweight_added' || loadType === 'assisted' || loadType === 'none' ? latestWeightKg() : null,
+      baseWeightKg: loadType === 'per_side' ? (equipment?.base_weight_kg ?? (ex.equipment === 'barbell' ? ctx.prefs.bar_weight_kg : 0)) : null,
     });
     if (s.action !== 'none') suggestion = { weightKg: s.weightKg, targetReps: s.targetReps, reason: s.reason, action: s.action };
   }

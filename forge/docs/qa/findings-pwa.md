@@ -32,7 +32,7 @@ needing a physical device.
 | 16 | "Export database" threw on web ("Use JSON backup on web") | low | It returns the SQLite file on web too | fixed |
 | 17 | "Delete all data" left recoverable copies behind: old rows in free pages of the stored file, and the safety copies | med | `wipeLocalCopies()` runs VACUUM and deletes the safety copies and the journal | fixed |
 | 18 | On a large database each save blocks the main thread for export plus diff: 55 ms on desktop, about 190 ms at 4× CPU throttling (a phone-like estimate) for a 32 MB, 6-year heavy-use database | low | Kept off the typing path: saves are debounced (150 ms, max 1 s) and write only 2–3 chunks. A typical database (2–8 MB) costs a fraction of this | partial. A worker-based or page-level save would remove it; not needed at the expected sizes |
-| 19 | `tests/foods.test.ts` "searches all foods in well under 50 ms" failed once under heavy load on the shared machine (119 ms) | low | None. It is in the nutrition area and passes when run alone | not fixed: outside this area, timing-sensitive |
+| 19 | `tests/foods.test.ts` "searches all foods in well under 50 ms" failed once under heavy load on the shared machine (119 ms) | low | None. It is in the nutrition area and passes when run alone | fixed at integration: best of 3 runs per query (see health #30) |
 | 20 | The prompt behind the one-tap "Install app" button (Android/desktop `beforeinstallprompt`) could not be accepted in automation | low | The event fired with the Pixel 7 profile and the button was shown. Manual steps are shown when the event is absent | partial. Accepting the prompt needs a phone |
 
 ## Measurements
