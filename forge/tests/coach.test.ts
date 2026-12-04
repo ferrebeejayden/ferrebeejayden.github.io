@@ -10,6 +10,7 @@ import type { GoalProjection } from '@/core/health/weight';
 import { suggestProgression } from '@/core/training/progression';
 import { MUSCLE_LABELS, MUSCLES } from '@/core/types';
 import { gatherCoachData } from '@/features/coach/data';
+import { coachResult } from '@/features/coach/useCoach';
 import { invalidateExerciseIndex, saveCustomExercise } from '@/db/repos/exercises';
 import { logMeasurement } from '@/db/repos/body';
 import { updatePreferences } from '@/db/repos/settings';
@@ -416,5 +417,39 @@ describe('gathering from the database', () => {
     const np = recs.find((r) => r.exerciseId === pull && r.category === 'overload');
     // 30 kg assistance at the top of the range → option of less assistance.
     expect(np?.title).toContain('assistance');
+  });
+});
+
+describe('coachResult (shared by Home, Progress and the coach screen)', () => {
+  beforeEach(async () => {
+    await freshDb();
+    updatePreferences({ unit_weight: 'kg' });
+  });
+  const fresh = () => {
+    const data = gatherCoachData(T);
+    return { data, recs: runCoach(data) };
+  };
+  const workout = (id: string, date: string) => logSession({ date, exercises: [{ id, sets: [{ w: 100, r: 8, rir: 2, rest: 150 }] }] });
+
+  it('is computed once and reused until a coach table changes, matching a fresh computation', () => {
+    const bench = saveCustomExercise({ name: 'Bench', primary: ['chest'], secondary: ['triceps'], equipment: 'barbell', loadType: 'total', mechanic: 'compound' });
+    workout(bench, addDays(T, -3));
+    const a = coachResult(T);
+    expect(coachResult(T)).toBe(a);
+    expect(a).toEqual(fresh());
+    workout(bench, addDays(T, -1));
+    const b = coachResult(T);
+    expect(b).not.toBe(a);
+    expect(b).toEqual(fresh());
+    expect(b!.data.week.current.workouts + b!.data.week.previous.workouts).toBe(a!.data.week.current.workouts + a!.data.week.previous.workouts + 1);
+  });
+
+  it('recomputes for another day and for another database', async () => {
+    const a = coachResult(T);
+    const next = coachResult(addDays(T, 1));
+    expect(next).not.toBe(a);
+    expect(coachResult(addDays(T, 1))).toBe(next);
+    await freshDb();
+    expect(coachResult(addDays(T, 1))).not.toBe(next);
   });
 });
