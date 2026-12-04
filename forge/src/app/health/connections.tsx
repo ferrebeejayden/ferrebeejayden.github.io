@@ -76,7 +76,7 @@ export default function ConnectionsScreen() {
           {MANUAL_LINKS.map((l) => (
             <ListRow key={l.href} title={l.title} subtitle={l.sub} icon={l.icon} onPress={() => router.push(l.href)} />
           ))}
-          <ListRow title="Import a CSV file" subtitle="Weight, body fat, measurements, steps, energy, heart rate, HRV, sleep" icon="document-outline" onPress={() => router.push('/health/import')} />
+          <ListRow title="Import a CSV file" subtitle="Weight, body fat, measurements, steps, energy, heart rate, HRV, sleep" subtitleLines={3} icon="document-outline" onPress={() => router.push('/health/import')} />
         </Group>
       </Section>
 

@@ -209,7 +209,7 @@ export default function ExerciseDetail() {
           )}
           <Section title="Manage">
             <Group>
-              <ListRow icon="share-outline" title="Share exercise" subtitle="Send it to a friend or another device. They can import it in Exercises." onPress={() => void shareExercise(id, ex.name)} />
+              <ListRow icon="share-outline" title="Share exercise" subtitle="Send it to a friend or another device. They can import it in Exercises." subtitleLines={3} onPress={() => void shareExercise(id, ex.name)} />
               <ListRow
                 icon="copy-outline"
                 title="Duplicate"

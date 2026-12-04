@@ -344,7 +344,8 @@ export function FoodRow({
         })}
       >
         <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="body" numberOfLines={2}>
+          {/* Three lines: reference names put what tells them apart last ("…, meat only, cooked, roasted"). */}
+          <Text variant="body" numberOfLines={3}>
             {food.name}
           </Text>
           <Row gap={6}>

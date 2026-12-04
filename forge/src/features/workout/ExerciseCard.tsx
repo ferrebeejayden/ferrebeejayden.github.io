@@ -250,7 +250,8 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
             key={f}
             variant="overline"
             tone={f === 'weight' && ex.loadType !== 'total' && ex.loadType !== 'stack' ? 'accent' : 'faint'}
-            numberOfLines={1}
+            // "KG EACH" / "KG / SIDE" wrap onto two lines in the narrow columns of a 360–375 pt phone.
+            numberOfLines={2}
             style={{ flex: f === 'reps' && ex.splitSides ? COL.split : COL.field, textAlign: 'center' }}
           >
             {head[f]}

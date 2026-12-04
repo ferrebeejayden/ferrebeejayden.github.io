@@ -84,6 +84,7 @@ export default function DataSettings() {
             icon="archive-outline"
             title="Full backup (JSON)"
             subtitle="Everything except photos. Restore it here or on another device."
+            subtitleLines={3}
             onPress={() => share(`forge-backup-${stamp}.json`, JSON.stringify(exportBackup()), 'application/json')}
           />
           <ListRow
@@ -99,7 +100,7 @@ export default function DataSettings() {
 
       <Section title="Import">
         <Group>
-          <ListRow icon="refresh-circle-outline" title="Restore a Forge backup" subtitle="Merges with what’s here; the newest version of each item wins" onPress={() => pick('backup')} />
+          <ListRow icon="refresh-circle-outline" title="Restore a Forge backup" subtitle="Merges with what’s here; the newest version of each item wins" subtitleLines={3} onPress={() => pick('backup')} />
           <ListRow icon="swap-horizontal-outline" title="Import workouts from Strong or Hevy" subtitle="CSV export from the other app (Settings → Export data)" onPress={() => pick('workouts')} />
         </Group>
         <Text variant="smallStrong">Weight unit in the file</Text>

@@ -75,7 +75,7 @@ export default function CardioList() {
                   title={CARDIO_LABELS[s.activity] ?? s.activity}
                   // Wrap only between items, never inside one ("11:32 /km" stays on one line).
                   subtitle={sub.split(' · ').map(noBreak).join(' · ')}
-                  subtitleLines={3}
+                  subtitleLines={4}
                   value={formatMinutes(s.duration_sec / 60)}
                   right={<SourceBadge source={s.source} />}
                   onPress={() => router.push(`/health/cardio/${s.id}`)}

@@ -1,6 +1,6 @@
 import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, View, type LayoutChangeEvent } from 'react-native';
+import { Pressable, ScrollView, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatDuration } from '@/core/dates';
@@ -27,6 +27,8 @@ import { space } from '@/ui/tokens';
 export default function ActiveWorkout() {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  // 360 pt phones leave ~140 pt between the header buttons: a 14 pt title fits "Evening Workout".
+  const narrow = useWindowDimensions().width < 375;
   const prefs = usePrefs();
   const draft = useWorkout((s) => s.draft);
   const mode = useWorkout((s) => s.meta.mode);
@@ -112,7 +114,7 @@ export default function ActiveWorkout() {
           accessibilityRole="button"
           accessibilityLabel={`Workout details, gym and notes${gymName ? `. Gym: ${gymName}` : ''}`}
         >
-          <Text variant="bodyStrong" numberOfLines={1}>
+          <Text variant={narrow ? 'smallStrong' : 'bodyStrong'} numberOfLines={1}>
             {draft.name}
           </Text>
           {/* Timer and progress only: the gym is in Workout details (it was cut off on phones). */}

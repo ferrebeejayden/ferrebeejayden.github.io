@@ -163,8 +163,9 @@ export default function AppSettings() {
         </Card>
         <Group>
           <ListRow title="Version" value={version} />
-          <ListRow title="Build" value={BUILD_ID} subtitle={BUILD_TIME ? new Date(BUILD_TIME).toLocaleString() : undefined} />
-          {web && pwa.swBuild && pwa.swBuild !== BUILD_ID && <ListRow title="Offline copy" value={pwa.swBuild} subtitle="Installed in the background; restart to use it" />}
+          {/* The build id goes in full under the title: as a right-hand value it was cut off on every phone. */}
+          <ListRow title="Build" subtitle={[BUILD_ID, BUILD_TIME ? new Date(BUILD_TIME).toLocaleString() : null].filter(Boolean).join(' · ')} />
+          {web && pwa.swBuild && pwa.swBuild !== BUILD_ID && <ListRow title="Offline copy" subtitle={`${pwa.swBuild} · installed in the background; restart to use it`} />}
           <ListRow title="Works offline" value={offlineValue} />
         </Group>
       </Section>
@@ -192,6 +193,7 @@ export default function AppSettings() {
           {web && (
             <ListRow
               title="Protection"
+              subtitleLines={0}
               value={pwa.storage.persisted == null ? 'Unknown' : pwa.storage.persisted ? 'Persistent' : 'Best effort'}
               subtitle={
                 pwa.storage.persisted
