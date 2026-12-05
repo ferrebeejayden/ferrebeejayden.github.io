@@ -235,10 +235,10 @@ phone emulation against the live site, not a physical phone or Safari.
 
 | Item | Status |
 |---|---|
-| Free hosting with a shareable URL: https://ferrebeejayden.github.io/forge/ (GitHub Pages, $0, no payment details) | Done (live 5 Dec 2026) |
+| Free hosting with a shareable URL: https://ferrebeejayden.github.io/forge/ (GitHub Pages, $0, no payment details) | Done (live 5 Dec 2026; 1.1.0, build 20261205.163532-cda779b) |
 | Portfolio unchanged; no source, docs, keys or private data published | Done (checked on the live site: root byte-identical, 8 source paths 404, no development URLs) |
-| Production check of the live URL: loading, deep links, manifest, service worker, installability, offline, persistence, food search, barcode, workout, rest timer, nutrition, backup and restore, phone viewports | Done (39/39 on the live 1.0.0 site, emulated; 1.1.0 run after the release) |
-| Installing a new version keeps existing data | Rehearsed locally (1.0.0 → 1.1.0, 18/18, emulated); live check after the release · Device: "Install an update" check |
+| Production check of the live URL: loading, deep links, manifest, service worker, installability, offline, persistence, food search, barcode, workout, rest timer, nutrition, backup and restore, phone viewports | Done (live site, emulated: 39/39 on 1.0.0, 42/42 on 1.1.0) |
+| Installing a new version keeps existing data | Done (live site, emulated: 1.0.0 → 1.1.0 with saved data, 18/18; workout, sets, food and water kept) · Device: "Install an update" check |
 | Visible version and build; release notes; "What's new" once after an update; update pill names the version | Done (tested) |
 | Safe migrations: safety copy, restore on failure, additive only, older builds never touch newer data | Done (tested) |
 | Backup reminders | Done (tested) |

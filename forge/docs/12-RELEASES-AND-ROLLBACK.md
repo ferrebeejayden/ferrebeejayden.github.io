@@ -78,7 +78,9 @@ From the `forge` folder, on the development branch:
    release was rolled back.
 4. **Test**: `npm run typecheck && npx vitest run && npm run e2e:pwa`. Before deploying, keep
    profiles from the live site: `node e2e/prod.cjs --out /tmp/prod-before --keep /tmp/keep`.
-5. **Publish the code to `main`**: merge the development branch into `main` and push.
+5. **Publish the code to `main`**: merge the development branch into `main` and push. Then
+   open **Actions**: if GitHub started a **"pages build and deployment"** run, cancel it
+   (it would publish the raw repository; see 09-DEPLOYMENT.md §2).
 6. **Deploy**: GitHub → **Actions** → **Deploy site + Forge to GitHub Pages** → **Run workflow**
    → branch `main`, leave **ref** empty → **Run workflow**. About 4 minutes.
 7. **Verify** on the live site: `node e2e/prod.cjs` (fresh visitor) and
@@ -115,7 +117,25 @@ rebuilds the commit that run deployed.
 If a deploy fails half-way, nothing changes for phones that already have Forge: they only
 switch after a complete, verified download.
 
-Release tags so far: `forge-v1.0.0` (first web version, commit `ebd5cb6`) and `forge-v1.1.0`.
+Releases so far. **ref** accepts the commit as well as the tag:
+
+| Release | Commit | Build on the live site | Tag |
+|---|---|---|---|
+| 1.1.0 | `cda779b` | `20261205.163532-cda779b` (live since 5 Dec 2026) | `forge-v1.1.0` |
+| 1.0.0 | `ebd5cb6` | `20261205.155323-ebd5cb6` | `forge-v1.0.0` |
+
+The two tags could not be pushed from the development session (GitHub refused the tag push).
+To create them, run these once on a computer with the repository:
+
+```
+git fetch origin main
+git tag forge-v1.0.0 ebd5cb6 && git tag forge-v1.1.0 cda779b
+git push origin forge-v1.0.0 forge-v1.1.0
+```
+
+Or on GitHub: **Releases** → **Draft a new release** → **Choose a tag** → type `forge-v1.1.0` →
+**Create new tag** → Target: the commit `cda779b` (Recent commits) → **Publish release**. Until
+then, roll back with the commit (for example `ebd5cb6`) in **ref**.
 
 ## Where things live
 

@@ -9,6 +9,7 @@ possible later. Nothing in this setup blocks them.
 | | |
 |---|---|
 | App | https://ferrebeejayden.github.io/forge/ |
+| Live version | **1.1.0**, build `20261205.163532-cda779b` (deployed 5 December 2026; checked on the live site, [qa/prod-results.md](qa/prod-results.md)) |
 | Portfolio | https://ferrebeejayden.github.io/ (unchanged, byte-identical to `index.html` in the repo) |
 | Hosting | GitHub Pages, deployed by the workflow "Deploy site + Forge to GitHub Pages" (manual) |
 | Backend | None (local-only mode). Friends and sync need the optional free backend: [10-FRIENDS-AND-BACKEND.md](10-FRIENDS-AND-BACKEND.md) |
@@ -66,10 +67,19 @@ unchanged.
 the code was merged to `main` and the workflow was run (step 3). The steps stay here for
 reference, for example if the setting is ever changed back.
 
-If **Actions** ever shows a run called **"pages build and deployment"** after a push to `main`,
-the Pages source has gone back to "Deploy from a branch": that legacy build would publish the
-raw repository, including `forge/` source. Cancel it, set the source to GitHub Actions again,
-and re-run the Forge workflow.
+**Watch for "pages build and deployment".** After both pushes to `main` on 5 December, GitHub
+started its automatic branch build, a run called **"pages build and deployment"** in
+**Actions**. Both runs were cancelled before they uploaded anything, so they published
+nothing. If one ever finishes, it publishes the raw repository: the portfolio still works,
+but `/forge/` shows source files instead of the app. Installed copies keep running
+the version they have, but new visitors can't open it. So, after every push to `main`:
+
+1. Open **Actions**. If a "pages build and deployment" run is queued or running, open it and
+   **Cancel workflow**.
+2. Check **Settings → Pages → Build and deployment → Source** says **GitHub Actions**. If it
+   says "Deploy from a branch", switch it back.
+3. Run **Deploy site + Forge to GitHub Pages** (step 3). Even if the branch build did finish,
+   this puts the app back; it is the last deploy that counts.
 
 1. Merge this work into `main`.
 2. Repository **Settings → Pages → Build and deployment → Source: GitHub Actions**.
@@ -134,7 +144,7 @@ update like any other, and the older version opens the newer data without changi
 step: [12-RELEASES-AND-ROLLBACK.md](12-RELEASES-AND-ROLLBACK.md).
 
 **Version shown to users:** the bottom of Profile shows "Forge 1.1.0 · build
-20261205.162129-3a7b4ab" (release version, then UTC build time and commit). The same is under
+20261205.163532-cda779b" (release version, then UTC build time and commit). The same is under
 Profile → Install & offline and in Release notes, and `https://…/forge/version.json` shows it
 for the deployed copy. After an update, Home shows "What's new" once.
 
