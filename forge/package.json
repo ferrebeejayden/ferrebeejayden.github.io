@@ -76,6 +76,7 @@
     "build:pwa": "node scripts/build-pwa.mjs",
     "pwa:icons": "node scripts/pwa-icons.cjs",
     "e2e:pwa": "node e2e/pwa.spec.cjs",
+    "e2e:prod": "node e2e/prod.cjs",
     "e2e:journeys": "node e2e/journeys.cjs",
     "test:db": "node supabase/tests/run.mjs"
   },
