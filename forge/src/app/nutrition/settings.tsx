@@ -130,7 +130,7 @@ export default function NutritionSettingsScreen() {
             </Text>
             {!fdc.loading && !fdc.key && fdc.mode === 'server' && (
               <Text variant="small" tone="muted">
-                This version searches through Forge’s search server: your search words go there (with an anonymous session — no account needed) and on to USDA. The server holds its own key; none is stored in the app. To
+                This version searches through Forge’s search server: your search words go there (using your Forge sign-in, or a temporary anonymous session if the server allows one) and on to USDA. The server holds its own key; none is stored in the app. To
                 skip the server, add your own key below.
               </Text>
             )}
