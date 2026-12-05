@@ -20,17 +20,18 @@ npm test            # unit tests (Vitest, sql.js in-memory database)
 npm run web         # quickest way to look around, in a browser
 ```
 
-On a phone, without an app store: once it is published (not yet; see
-[docs/09-DEPLOYMENT.md](docs/09-DEPLOYMENT.md)), use the web app at
-**https://ferrebeejayden.github.io/forge/** and add it to the Home Screen. It installs, works
-offline and updates itself (with your permission). Build, deployment, install steps and
-limitations: [docs/09-DEPLOYMENT.md](docs/09-DEPLOYMENT.md). Phase 7 test results, costs and
-the friends guide: [docs/08-QA-REPORT.md](docs/08-QA-REPORT.md).
+On a phone, without an app store: open **https://ferrebeejayden.github.io/forge/** (live
+since 5 December 2026) and add it to the Home Screen. It installs, works offline and updates
+itself (with your permission). Install steps, sharing with friends, costs and limitations:
+[docs/09-DEPLOYMENT.md](docs/09-DEPLOYMENT.md). Testing it on your own phone:
+[docs/11-DEVICE-TESTING.md](docs/11-DEVICE-TESTING.md) (also in the app: Profile › Test Forge
+on this phone). Phase 7 test results: [docs/08-QA-REPORT.md](docs/08-QA-REPORT.md).
 
 ```bash
 npm run build:pwa   # production web build with base /forge → dist/ (service worker, manifest, icons)
 npm run e2e:pwa     # Playwright check: install, offline, updates, deep links, data durability
 npm run test:db     # Postgres 16 row-level security checks for the optional backend
+npm run e2e:prod    # checks the LIVE site (add --keep DIR before a deploy, --after-update DIR after)
 node e2e/journeys.cjs --out /tmp/journeys   # the 14 owner journeys on iPhone and Pixel profiles
 node e2e/perf.cjs report                    # re-measure performance (see docs/qa/performance.md)
 ```
@@ -90,6 +91,10 @@ tests/           Unit and integration tests
 8. [Phase 7 QA report: issues, tests, performance, security, hosting, costs](docs/08-QA-REPORT.md)
 9. [Deployment: the installable web app on GitHub Pages](docs/09-DEPLOYMENT.md)
 10. [Friends and the optional free backend](docs/10-FRIENDS-AND-BACKEND.md)
+11. [Testing on a real phone, and reporting problems](docs/11-DEVICE-TESTING.md)
+12. [Releases, updates and rollback](docs/12-RELEASES-AND-ROLLBACK.md)
+
+Release notes: [CHANGELOG.md](CHANGELOG.md) (also in the app under Profile › Release notes).
 
 QA detail: per-area findings, journeys, UI review and performance in [docs/qa/](docs/qa/);
 screenshots of every major screen in [docs/screenshots/](docs/screenshots/README.md).
@@ -98,10 +103,11 @@ Feature-by-feature status: [CHECKLIST.md](CHECKLIST.md).
 
 ## Notes
 
-- This app lives in a subfolder of a GitHub Pages site. Once Pages is switched to "GitHub
-  Actions" (docs/09), the workflow publishes the portfolio's root files plus the built app at
-  `/forge/`, and no app source. Until then Pages builds the branch with Jekyll defaults and
-  publishes `forge/` as source too, so the Markdown here avoids Liquid syntax.
+- This app lives in a subfolder of a GitHub Pages site. Pages is set to "GitHub Actions"
+  (docs/09): the workflow publishes the portfolio's root files plus the built app at
+  `/forge/`, and no app source. If the source were ever switched back to a branch, Pages would
+  build it with Jekyll and publish `forge/` as source too, so the Markdown here still avoids
+  Liquid syntax.
 - Health information is never sold or used for advertising, and the app includes no ad or
   analytics SDKs.
 - Forge is not a medical device. Readiness, calorie and body-fat figures are estimates and are

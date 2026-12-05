@@ -210,7 +210,7 @@ with phone emulation (Playwright), not a physical phone or Safari.
 
 | Item | Status |
 |---|---|
-| Installable PWA at `/forge/` on GitHub Pages: manifest, icons, service worker limited to `/forge/`, offline start | Done (63/63 PWA checks, emulated) · not published yet (owner steps in docs/09) |
+| Installable PWA at `/forge/` on GitHub Pages: manifest, icons, service worker limited to `/forge/`, offline start | Done (63/63 PWA checks, emulated) · published 5 Dec 2026 (Phase 8) |
 | Updates download in the background and wait for Restart; Restart warns about a running workout | Done (tested) |
 | A workout is never lost on reload, tab close, crash or browser kill: draft and timer mirrored to IndexedDB, journal and incremental saves | Done (tested, including a SIGKILL 15 ms after typing; Linux browser, not a phone) |
 | Two tabs never overwrite each other (writer lock with hand-over) | Done (tested) |
@@ -224,9 +224,28 @@ with phone emulation (Playwright), not a physical phone or Safari.
 | All 14 owner journeys (onboarding to PWA install) | Done (emulated on iPhone 13 and Pixel 7 profiles; see docs/08 §4) |
 | Screenshots of every major screen, light and dark | Done (142 in docs/screenshots) |
 | Mobile UI review: touch targets, contrast, clipping, safe areas, toasts | Done (43/43 issues fixed, emulated) |
-| Physical iPhone and Android checks | Device (checklist in docs/08 §14) |
+| Physical iPhone and Android checks | Device (checklist in docs/11 and in the app; Phase 8) |
 | Rest alert while an iPhone web app is in the background or locked | Not possible on the web without Web Push (docs/08 §8, §15) |
 | $0 a month to run for the owner and a few friends | Done (docs/08 §12) |
+
+## Phase 8: deployment and real-world testing
+
+Evidence: [docs/qa/prod-results.md](docs/qa/prod-results.md). "Emulated" means Chromium with
+phone emulation against the live site, not a physical phone or Safari.
+
+| Item | Status |
+|---|---|
+| Free hosting with a shareable URL: https://ferrebeejayden.github.io/forge/ (GitHub Pages, $0, no payment details) | Done (live 5 Dec 2026) |
+| Portfolio unchanged; no source, docs, keys or private data published | Done (checked on the live site: root byte-identical, 8 source paths 404, no development URLs) |
+| Production check of the live URL: loading, deep links, manifest, service worker, installability, offline, persistence, food search, barcode, workout, rest timer, nutrition, backup and restore, phone viewports | Done (39/39 on the live 1.0.0 site, emulated; 1.1.0 run after the release) |
+| Installing a new version keeps existing data | Rehearsed locally (1.0.0 → 1.1.0, 18/18, emulated); live check after the release · Device: "Install an update" check |
+| Visible version and build; release notes; "What's new" once after an update; update pill names the version | Done (tested) |
+| Safe migrations: safety copy, restore on failure, additive only, older builds never touch newer data | Done (tested) |
+| Backup reminders | Done (tested) |
+| Rollback: workflow input to redeploy a release tag or commit | Done (documented in docs/12; not exercised on the live site) |
+| In-app device testing checklist (21 checks) and problem reports | Done (tested in emulation) |
+| Friends backend setup on the Supabase free plan, email limits and a $0 SMTP option | Done (docs/10) · not yet set up by the owner; never run against a real project |
+| Physical iPhone and Android tests | Device: not done yet (docs/11) |
 
 ## Non-functional requirements
 
@@ -236,4 +255,4 @@ with phone emulation (Playwright), not a physical phone or Safari.
 | Active workout never lost; rest timer drift ≤ 1 s over 10 min | Done (durable draft and timestamp timer, browser kill and reload tested) · Device to measure on a phone |
 | Dynamic Type (80–150% text size), WCAG AA contrast, labelled controls, reduced motion | Done · contrast tokens meet AA and are tested; touch targets ≥ 44 pt in Chromium phone emulation (docs/qa/ui-review.md) |
 | No API keys in the client; local-first; explicit health permissions | Done (security audit in docs/08 §7) |
-| Unit tests for calculations, parsing, progression, PRs, units, dedupe | Done (1,167 tests, plus 219 database security checks) |
+| Unit tests for calculations, parsing, progression, PRs, units, dedupe | Done (1,186 tests, plus 219 database security checks) |

@@ -1,15 +1,26 @@
 # 9. Deployment: Forge as an installable web app
 
-Forge ships as a Progressive Web App (PWA) at **https://ferrebeejayden.github.io/forge/**,
-once you complete the one-time setup below. It is not published yet. It costs $0 a month, and
-needs no Apple Developer account, no app store and no new accounts. People open the link, add
-it to their Home Screen, and from then on it opens like an app and works offline. Native
-iOS/Android builds (docs/07) remain possible later. Nothing in this setup blocks them.
+Forge is live as a Progressive Web App (PWA) at **https://ferrebeejayden.github.io/forge/**
+(first published 5 December 2026). It costs $0 a month, and needs no Apple Developer account,
+no app store and no new accounts. People open the link, add it to their Home Screen, and from
+then on it opens like an app and works offline. Native iOS/Android builds (docs/07) remain
+possible later. Nothing in this setup blocks them.
+
+| | |
+|---|---|
+| App | https://ferrebeejayden.github.io/forge/ |
+| Portfolio | https://ferrebeejayden.github.io/ (unchanged, byte-identical to `index.html` in the repo) |
+| Hosting | GitHub Pages, deployed by the workflow "Deploy site + Forge to GitHub Pages" (manual) |
+| Backend | None (local-only mode). Friends and sync need the optional free backend: [10-FRIENDS-AND-BACKEND.md](10-FRIENDS-AND-BACKEND.md) |
+| Running cost | **$0** (see [Costs](#8-costs)) |
+| Releases and rollback | [12-RELEASES-AND-ROLLBACK.md](12-RELEASES-AND-ROLLBACK.md) |
+| Testing on your phone | [11-DEVICE-TESTING.md](11-DEVICE-TESTING.md), or Profile › Test Forge on this phone |
 
 Contents: [hosting decision](#1-hosting-decision) · [one-time setup](#2-one-time-setup-owner) ·
 [releasing updates](#3-releasing-an-update) · [installing](#4-installing-forge) ·
-[how it works](#5-how-it-works) · [limitations](#6-honest-limitations) ·
-[checking a build locally](#7-checking-a-build-locally)
+[sharing with friends](#sharing-forge-with-friends) · [how it works](#5-how-it-works) ·
+[limitations](#6-honest-limitations) · [checking a build locally](#7-checking-a-build-locally) ·
+[costs](#8-costs)
 
 ## 1. Hosting decision
 
@@ -51,7 +62,14 @@ unchanged.
 
 ## 2. One-time setup (owner)
 
-These steps are for the repository owner only. Nothing here has been done automatically.
+**Done on 5 December 2026.** The owner switched the Pages source to GitHub Actions (step 2),
+the code was merged to `main` and the workflow was run (step 3). The steps stay here for
+reference, for example if the setting is ever changed back.
+
+If **Actions** ever shows a run called **"pages build and deployment"** after a push to `main`,
+the Pages source has gone back to "Deploy from a branch": that legacy build would publish the
+raw repository, including `forge/` source. Cancel it, set the source to GitHub Actions again,
+and re-run the Forge workflow.
 
 1. Merge this work into `main`.
 2. Repository **Settings → Pages → Build and deployment → Source: GitHub Actions**.
@@ -110,13 +128,15 @@ It contains no source code, docs, tests or keys.
    copy: before migrating, the database is copied (`backup:v<N>`). If a migration fails, the
    copy is restored and the user sees "nothing was lost".
 
-**Rollback:** Run the workflow on an older commit (choose the branch/tag in "Run workflow", or
-revert on `main`). Each build gets a new, later build id, so clients treat it as an update
-like any other.
+**Rollback:** Run workflow with **ref** set to an earlier release tag (for example
+`forge-v1.0.0`) or commit. Each build gets a new, later build id, so phones treat it as an
+update like any other, and the older version opens the newer data without changing it. Step by
+step: [12-RELEASES-AND-ROLLBACK.md](12-RELEASES-AND-ROLLBACK.md).
 
-**Version shown to users:** Profile → Install & offline → *Build* (for example
-`20261203.1500-7c70043`: UTC build time and commit). `https://…/forge/version.json` shows the
-same for the deployed copy.
+**Version shown to users:** the bottom of Profile shows "Forge 1.1.0 · build
+20261205.162129-3a7b4ab" (release version, then UTC build time and commit). The same is under
+Profile → Install & offline and in Release notes, and `https://…/forge/version.json` shows it
+for the deployed copy. After an update, Home shows "What's new" once.
 
 ## 4. Installing Forge
 
@@ -150,6 +170,25 @@ Samsung Internet: menu **☰ → Add page to → Home screen**.
 - Safari on macOS 14+: **File → Add to Dock…**.
 - Firefox runs Forge in a tab, offline too, but can't install it.
 
+### Sharing Forge with friends
+
+1. Send them the link: **https://ferrebeejayden.github.io/forge/**. For example: "I'm testing a
+   workout tracker I built. Open this in Safari (iPhone) or Chrome (Android), then add it to
+   your Home Screen: Share → Add to Home Screen. No account needed, and everything you log
+   stays on your phone."
+2. They install it as above. Nothing to sign up for, nothing to pay.
+3. Each person's data lives only on their own phone. You can't see it and they can't see yours.
+   Ask them to export a backup now and then (Forge reminds them).
+4. For problems, they can use **Profile → Report a problem → Share report** and send it to you
+   by message. No GitHub account needed.
+5. **Friends features** (invites, feed, shared workouts, challenges) and sync need the optional
+   free backend. Until it is set up, the Friends screen says "Friends needs the optional Forge
+   server"; everything else works. Setup: [10-FRIENDS-AND-BACKEND.md](10-FRIENDS-AND-BACKEND.md).
+
+Anyone with the link can open Forge; there is no access control on the app itself (there is
+nothing in it but each person's own local data). The backend guide explains how to close
+sign-ups so only invited friends can create accounts.
+
 ## 5. How it works
 
 | Piece | Where | Notes |
@@ -158,7 +197,7 @@ Samsung Internet: menu **☰ → Add page to → Home screen**.
 | Build | `scripts/build-pwa.mjs` | `expo export` → icons, `manifest.webmanifest`, `<head>` tags (manifest, icons, iOS meta, `viewport-fit=cover`, 11 iOS launch images), `version.json`, `sw.js` with a SHA-256 precache list. |
 | Pages artifact | `scripts/assemble-pages.mjs` | Portfolio root files plus the app under `forge/` plus `404.html`. |
 | Deep links | `scripts/pwa/lib.mjs` | `404.html` redirects only `/forge` and `/forge/*` to `/forge/?__route=…`. An inline script in the shell restores the path before the app reads it, and only to same-origin paths under `/forge/`. Other 404s on the portfolio are untouched. |
-| Service worker | `scripts/pwa/sw.template.js` | Hand-written, no dependency, about 130 lines. Precaches everything (about 99 files, 6.7 MB) and serves navigations from the cached shell. Keeps the previous version's cache so tabs still on it can lazy-load. Ignores cross-origin requests (Supabase, USDA, Open Food Facts) and everything outside `/forge/`. Never caches API responses and never touches IndexedDB. |
+| Service worker | `scripts/pwa/sw.template.js` | Hand-written, no dependency, about 130 lines. Precaches everything (about 114 files, 7.7 MB) and serves navigations from the cached shell. Keeps the previous version's cache so tabs still on it can lazy-load. Ignores cross-origin requests (Supabase, USDA, Open Food Facts) and everything outside `/forge/`. Never caches API responses and never touches IndexedDB. |
 | Updates and installs | `src/services/pwa.web.ts`, `src/features/pwa/*` | Registration, the "Update ready" prompt, install prompt capture, and a persistent-storage request after the first saved workout or food entry. |
 | Web database | `src/db/open.web.ts`, `webStore.ts`, `persister.ts`, `writerLock.ts`, `safeMigrate.ts` | See below. |
 | Icons | `scripts/pwa-icons.cjs` → `assets/pwa/` | Original vector mark rendered to PNG with Playwright: any, maskable, apple-touch, favicons, launch images. Run `npm run pwa:icons` after changing the mark. |
@@ -256,3 +295,27 @@ node e2e/pwa.spec.cjs                                 # full browser check (buil
 ```
 
 `dist/` and `_site/` are build output (git-ignored).
+
+To check the **live** site instead: `node e2e/prod.cjs` (or `npm run e2e:prod`). It tests what
+GitHub Pages actually serves: every file's hash, the manifest, CSP, deep links, no source or
+development URLs, and on two emulated phones onboarding, a workout with the rest timer, food
+search, a barcode lookup, offline use, a browser restart, backup and restore. Add
+`--keep DIR` before a deploy and run `--after-update DIR` after it to check that an update
+keeps existing data. A local rehearsal works the same way against
+`e2e/pagesServer.cjs` (`--url http://localhost:PORT/forge/`). Results:
+[qa/prod-results.md](qa/prod-results.md).
+
+## 8. Costs
+
+| Item | Cost | Why it is free |
+|---|---|---|
+| GitHub Pages hosting | $0 | Free for public repositories. Soft limits: 1 GB site, about 100 GB/month bandwidth. Forge is about 8 MB, downloaded once per phone plus changed files per update. |
+| GitHub Actions (build and deploy) | $0 | Standard GitHub-hosted runners are free for public repositories. One deploy takes about 4 minutes. |
+| Domain and HTTPS | $0 | `ferrebeejayden.github.io` with GitHub's certificate. |
+| Food database | $0 | Bundled in the app (USDA-derived, public domain / CC BY). |
+| Barcode lookups | $0 | Open Food Facts public API, no key. Only the barcode number is sent. |
+| Backend (Friends, sync) | $0, not set up | Optional Supabase Free plan; no card needed. See [10-FRIENDS-AND-BACKEND.md](10-FRIENDS-AND-BACKEND.md#10-costs). |
+| AI assistant | $0, off | Optional and disabled. It would need a paid API key; nothing is configured. |
+
+No payment details are stored anywhere and no paid service is active. The only way costs could
+appear is if someone deliberately upgrades a plan or adds a paid API key.
