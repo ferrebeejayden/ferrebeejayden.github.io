@@ -17,6 +17,8 @@ export interface PwaState {
   installedNow: boolean;
   sw: 'none' | 'registering' | 'active' | 'error';
   swBuild: string | null;
+  /** Release version of the update waiting to be applied (from its service worker), if known. */
+  updateVersion: string | null;
   update: UpdateStatus;
   updateError: string | null;
   lastChecked: number | null;
@@ -35,6 +37,7 @@ const STATE: PwaState = {
   installedNow: false,
   sw: 'none',
   swBuild: null,
+  updateVersion: null,
   update: 'unavailable',
   updateError: null,
   lastChecked: null,

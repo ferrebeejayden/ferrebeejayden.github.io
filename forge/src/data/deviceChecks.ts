@@ -1,0 +1,206 @@
+/**
+ * The physical-device test plan (Profile › Test Forge on this phone, and docs/11-DEVICE-TESTING.md).
+ * Each check says how to do it and what should happen. Results are kept on the device only.
+ * tests/deviceChecks.test.ts keeps the ids unique and the document in step with this list.
+ */
+export interface DeviceCheck {
+  id: string;
+  area: string;
+  title: string;
+  /** What to do (short steps). */
+  how: string[];
+  /** What should happen. */
+  expect: string;
+  /** Only relevant on this platform. */
+  only?: 'ios' | 'android';
+}
+
+export const DEVICE_CHECKS: readonly DeviceCheck[] = [
+  // ── Install ──
+  {
+    id: 'install-ios',
+    area: 'Install',
+    title: 'Install from Safari',
+    only: 'ios',
+    how: ['Open the Forge link in Safari (not Chrome or an in-app browser).', 'Tap Share (the square with an arrow), then "Add to Home Screen", then "Add".', 'Open Forge from the new home screen icon.'],
+    expect: 'Forge opens full screen with no Safari address bar, and Profile › Install & offline says "Installed app".',
+  },
+  {
+    id: 'install-android',
+    area: 'Install',
+    title: 'Install from Chrome',
+    only: 'android',
+    how: ['Open the Forge link in Chrome.', 'Tap "Install app" when Chrome offers it, or ⋮ › "Install app" / "Add to Home screen".', 'Open Forge from the new icon.'],
+    expect: 'Forge opens in its own window without the Chrome address bar.',
+  },
+  {
+    id: 'onboarding',
+    area: 'Set up',
+    title: 'Onboarding',
+    how: ['In the installed app, tap "Get started" and answer each step.'],
+    expect: 'Home shows your calorie target and today’s plan. Nothing is cut off or hidden behind the notch or the home bar.',
+  },
+  {
+    id: 'gym',
+    area: 'Set up',
+    title: 'Create a gym',
+    how: ['Profile › Gyms & equipment › "Add gym".', 'Name it, then "Make active gym".'],
+    expect: 'The gym shows as active, and new workouts start at it.',
+  },
+  {
+    id: 'routine',
+    area: 'Set up',
+    title: 'Create a workout routine',
+    how: ['Training › create a template, add 3–4 exercises with sets and reps, save it.'],
+    expect: 'Training offers to start it.',
+  },
+  {
+    id: 'equipment',
+    area: 'Set up',
+    title: 'Add custom equipment',
+    how: ['Profile › Gyms & equipment › your gym › "Add equipment".', 'Add a machine you use, with its brand and weight steps.'],
+    expect: 'It appears under Equipment and can be chosen as the machine for an exercise during a workout.',
+  },
+  // ── Workout ──
+  {
+    id: 'seat',
+    area: 'Workout',
+    title: 'Save a machine seat height',
+    how: ['Start a workout with a machine exercise.', 'Tap "Setup" under the exercise and enter the seat height (and any pad positions).', 'Finish the workout, then start that exercise again another time.'],
+    expect: 'The setup is filled in for you the next time at the same gym.',
+  },
+  {
+    id: 'sets',
+    area: 'Workout',
+    title: 'Log warm-up and working sets',
+    how: ['Add warm-up sets ("Add warm-up"), then working sets.', 'Type weight and reps; tick each set when done.'],
+    expect: 'Warm-ups are marked as warm-ups and don’t count as working sets. The keyboard never covers the field you’re typing in.',
+  },
+  {
+    id: 'rest-timer',
+    area: 'Workout',
+    title: 'Rest timer',
+    how: ['Tick a set and watch the rest timer.', 'Try −30 / +30, tap the time to pause, and Skip.'],
+    expect: 'It starts by itself, counts down smoothly and tells you when rest is over.',
+  },
+  {
+    id: 'lock',
+    area: 'Workout',
+    title: 'Lock and unlock the phone mid-workout',
+    how: ['During a rest, lock the phone for about a minute.', 'Unlock and go back to Forge.'],
+    expect: 'The workout is exactly as you left it and the timer shows the right time left (or that rest is over). A web app can’t make sounds while the phone is locked: note whether you got any alert.',
+  },
+  {
+    id: 'switch-apps',
+    area: 'Workout',
+    title: 'Switch to another app and back',
+    how: ['Mid-workout, open another app (music, messages) for a few minutes.', 'Come back to Forge.'],
+    expect: 'Same workout, same sets, timer correct. Forge doesn’t restart or show the start screen.',
+  },
+  {
+    id: 'close-reopen',
+    area: 'Workout',
+    title: 'Close and reopen mid-workout',
+    how: ['Type a weight in a set but don’t tick it.', 'Swipe Forge away in the app switcher to close it fully.', 'Open it again from the home screen.'],
+    expect: 'The workout reopens with every set, including the typed value you hadn’t ticked.',
+  },
+  {
+    id: 'repeat',
+    area: 'Workout',
+    title: 'Repeat a previous workout',
+    how: ['Finish a workout. Another day, start it again ("Repeat last workout" or the template).'],
+    expect: 'Last time’s weights and reps are shown next to each set, and a suggested next step where it applies.',
+  },
+  {
+    id: 'history',
+    area: 'Workout',
+    title: 'View historical performance',
+    how: ['Profile › Workout history, then open an exercise to see its history and chart.'],
+    expect: 'Past sessions and best sets are listed and the chart reads correctly in light and dark mode.',
+  },
+  // ── Daily logging ──
+  {
+    id: 'food',
+    area: 'Daily logging',
+    title: 'Log food',
+    how: ['Nutrition › "Log food" › search (for example "banana") and log it.', 'Try the barcode scanner on a packaged food.'],
+    expect: 'Search is quick, the entry is added to the right meal, and the day total updates. The camera opens for barcodes (allow camera access when asked).',
+  },
+  {
+    id: 'water-sleep-steps-weight',
+    area: 'Daily logging',
+    title: 'Log water, sleep, steps and body weight',
+    how: ['Home: add a glass of water.', 'Health: log last night’s sleep and today’s steps.', 'Log your body weight.'],
+    expect: 'Each shows on Home and Health straight away and is still there after closing and reopening Forge.',
+  },
+  // ── Offline and data ──
+  {
+    id: 'offline',
+    area: 'Offline and data',
+    title: 'Use it without internet',
+    how: ['Turn on Airplane Mode.', 'Close Forge fully, then open it from the home screen.', 'Log a set or a glass of water. Turn Airplane Mode off.'],
+    expect: 'Forge opens and works normally offline, and what you logged is still there afterwards.',
+  },
+  {
+    id: 'export',
+    area: 'Offline and data',
+    title: 'Export a backup',
+    how: ['Profile › Export & import › "Full backup (JSON)".', 'On iPhone choose "Save to Files"; on Android it downloads.'],
+    expect: 'A file named forge-backup-<date>.json is saved where you can find it again.',
+  },
+  {
+    id: 'restore',
+    area: 'Offline and data',
+    title: 'Restore the backup',
+    how: [
+      'Without deleting anything: open the Forge link in a normal browser tab (on iPhone, Safari keeps separate storage from the home screen app, so it starts empty).',
+      'On the welcome screen tap "Restore from a backup" and pick the file.',
+    ],
+    expect: 'Your profile, workouts, food and settings appear in that tab. Your installed app is untouched.',
+  },
+  {
+    id: 'update',
+    area: 'Offline and data',
+    title: 'Install an update',
+    how: ['When "Update ready" appears above the tab bar, tap "Restart".'],
+    expect: 'Forge restarts on the new version (Profile shows the version number), Home says what’s new once, and all your data is still there.',
+  },
+  {
+    id: 'days-later',
+    area: 'Offline and data',
+    title: 'Still there days later',
+    how: ['Leave Forge unopened for three or more days, then open it.'],
+    expect: 'Everything is still there.',
+  },
+];
+
+export type CheckStatus = 'pass' | 'fail' | 'skip';
+export interface CheckResult {
+  status: CheckStatus;
+  note?: string;
+  at: number;
+}
+
+/** The checks for this phone (both install checks on a desktop or an unknown device). */
+export function checksFor(platform: 'ios' | 'android' | 'desktop' | 'other' | string): DeviceCheck[] {
+  return DEVICE_CHECKS.filter((c) => !c.only || platform === c.only || (platform !== 'ios' && platform !== 'android'));
+}
+
+/** Markdown summary of the results, for sharing with whoever is fixing things. */
+export function resultsMarkdown(checks: readonly DeviceCheck[], results: Record<string, CheckResult | undefined>, diagnostics: string[]): string {
+  const icon = (s?: CheckStatus) => (s === 'pass' ? 'PASS' : s === 'fail' ? 'PROBLEM' : s === 'skip' ? 'skipped' : 'not tested');
+  const done = checks.filter((c) => results[c.id]).length;
+  const fails = checks.filter((c) => results[c.id]?.status === 'fail').length;
+  const lines = [`# Forge device test`, '', `${done} of ${checks.length} checked, ${fails} with a problem.`, ''];
+  let area = '';
+  for (const c of checks) {
+    if (c.area !== area) {
+      area = c.area;
+      lines.push(`## ${area}`, '');
+    }
+    const r = results[c.id];
+    lines.push(`- **${c.title}**: ${icon(r?.status)}${r?.note ? ` (${r.note.replace(/\s+/g, ' ').trim()})` : ''}`);
+  }
+  lines.push('', '## Device', '', ...diagnostics.map((d) => `- ${d}`), '');
+  return lines.join('\n');
+}

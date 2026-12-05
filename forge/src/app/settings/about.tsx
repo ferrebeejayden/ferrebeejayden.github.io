@@ -1,7 +1,7 @@
-import Constants from 'expo-constants';
 import { Linking } from 'react-native';
 
 import { EXERCISES, EXERCISE_LIBRARY_VERSION } from '@/data/exercises';
+import { APP_VERSION, BUILD_ID } from '@/services/version';
 import { Group, ListRow, Screen, Section } from '@/ui/layout';
 import { Card, Stack, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
@@ -9,14 +9,13 @@ import { space } from '@/ui/tokens';
 const open = (url: string) => () => void Linking.openURL(url);
 
 export default function About() {
-  const version = Constants.expoConfig?.version ?? '1.0.0';
   return (
     <Screen back title="About & privacy">
       <Card>
         <Stack gap={space.xs}>
           <Text variant="h2">Forge</Text>
           <Text variant="small" tone="muted">
-            Version {version} · exercise library v{EXERCISE_LIBRARY_VERSION} ({EXERCISES.length} exercises)
+            Version {APP_VERSION} · build {BUILD_ID} · exercise library v{EXERCISE_LIBRARY_VERSION} ({EXERCISES.length} exercises)
           </Text>
         </Stack>
       </Card>

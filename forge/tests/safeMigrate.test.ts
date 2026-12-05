@@ -9,7 +9,7 @@ import initSqlJs, { type SqlJsStatic } from 'sql.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { currentVersion, LATEST_VERSION, migrate, MIGRATIONS, type Migration } from '@/db/migrations';
-import { MigrationBackupError, MigrationError, migrateSafely } from '@/db/safeMigrate';
+import { lastMigration, MigrationBackupError, MigrationError, migrateSafely } from '@/db/safeMigrate';
 import { createSqlJsDb, type SqlJsDb } from '@/db/sqljs';
 import { backupKey, claimAndLoad, getBackup, openIdb, putBackup, readSnapshot, restoreSnapshot, writeSnapshot } from '@/db/webStore';
 
@@ -58,7 +58,7 @@ describe('migrateSafely', () => {
     withData(v1);
     const { d, hooks } = await webSetup(v1);
     const r = await migrateSafely(v1, hooks);
-    expect(r).toEqual({ from: 1, to: LATEST_VERSION, backedUp: LATEST_VERSION > 1 });
+    expect(r).toEqual({ from: 1, to: LATEST_VERSION, backedUp: LATEST_VERSION > 1, newerThanApp: false });
     for (const t of ['workout_sessions', 'exercise_logs', 'sets', 'food_entries']) expect(count(v1, t)).toBe(1);
     if (LATEST_VERSION > 1) {
       const b = await getBackup(d, backupKey(1));
@@ -126,7 +126,41 @@ describe('migrateSafely', () => {
     const hooks = { backup: () => void calls.push('backup'), restore: () => void calls.push('restore') };
     const db = createSqlJsDb(SQL);
     expect((await migrateSafely(db, hooks)).backedUp).toBe(false);
-    expect(await migrateSafely(db, hooks)).toEqual({ from: LATEST_VERSION, to: LATEST_VERSION, backedUp: false });
+    expect(await migrateSafely(db, hooks)).toEqual({ from: LATEST_VERSION, to: LATEST_VERSION, backedUp: false, newerThanApp: false });
     expect(calls).toEqual([]);
+  });
+
+  it('rollback: an older build opens data saved by a newer one without migrating or rewriting it', async () => {
+    // The data was last saved by a newer release (schema LATEST + 1, with a table and a column
+    // this build has never heard of). Then the site was rolled back to the current build.
+    const db = createSqlJsDb(SQL);
+    migrate(db);
+    withData(db);
+    const newer: Migration = {
+      version: LATEST_VERSION + 1,
+      name: 'a future release',
+      up: (d) => d.exec("CREATE TABLE future_things (id TEXT PRIMARY KEY); ALTER TABLE sets ADD COLUMN future_note TEXT NOT NULL DEFAULT ''; INSERT INTO future_things VALUES ('x');"),
+    };
+    await migrateSafely(db, { backup: () => {}, restore: () => {} }, [...MIGRATIONS, newer]);
+    expect(currentVersion(db)).toBe(LATEST_VERSION + 1);
+    const before = db.raw.export();
+
+    const calls: string[] = [];
+    const r = await migrateSafely(db, { backup: () => void calls.push('backup'), restore: () => void calls.push('restore') });
+    expect(r).toEqual({ from: LATEST_VERSION + 1, to: LATEST_VERSION + 1, backedUp: false, newerThanApp: true });
+    expect(calls).toEqual([]);
+    expect(Buffer.from(db.raw.export()).equals(Buffer.from(before))).toBe(true); // byte-for-byte unchanged
+    expect(lastMigration()?.newerThanApp).toBe(true);
+
+    // The older build's own reads and writes still work against the newer schema.
+    db.run("INSERT INTO sets (id, exercise_log_id, session_id, exercise_id, weight_kg, reps, performed_at) VALUES ('s2', 'l1', 'w1', 'bench', 100, 4, 2)");
+    expect(count(db, 'sets')).toBe(2);
+    expect(count(db, 'future_things')).toBe(1);
+    expect(db.get<{ future_note: string }>("SELECT future_note FROM sets WHERE id = 's2'")?.future_note).toBe('');
+
+    // Rolling forward again: the newer build finds nothing pending and keeps everything.
+    const again = await migrateSafely(db, { backup: () => {}, restore: () => {} }, [...MIGRATIONS, newer]);
+    expect(again).toEqual({ from: LATEST_VERSION + 1, to: LATEST_VERSION + 1, backedUp: false, newerThanApp: false });
+    expect(count(db, 'sets')).toBe(2);
   });
 });

@@ -8,9 +8,28 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 
+function isAppleTouch(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+}
+
 export async function saveAndShare(filename: string, content: string, mimeType: string): Promise<'shared' | 'downloaded' | 'saved'> {
   if (Platform.OS === 'web') {
     const blob = new Blob([content], { type: mimeType });
+    // iPhone/iPad: the share sheet ("Save to Files") is more dependable than a download,
+    // especially in the installed app. Cancelling it throws, so nothing is reported as saved.
+    if (isAppleTouch() && typeof navigator.canShare === 'function') {
+      const file = new globalThis.File([blob], filename, { type: mimeType });
+      if (navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: filename });
+          return 'shared';
+        } catch (e) {
+          if ((e as Error)?.name === 'AbortError') throw new Error('Not saved: the share sheet was closed.');
+          // Not allowed here (e.g. no recent tap): fall back to a download.
+        }
+      }
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

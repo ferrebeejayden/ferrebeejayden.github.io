@@ -1,0 +1,180 @@
+# Testing Forge on a real phone
+
+Every automated test so far ran in **Chromium with phone emulation** on Linux (see
+[08-QA-REPORT.md](08-QA-REPORT.md) and `e2e/prod.cjs`). None of them is a test on a physical
+iPhone or Android phone, and nothing in this document has been ticked off yet: these checks are
+for you to do on your own phone.
+
+**App link:** https://ferrebeejayden.github.io/forge/
+
+## The easy way: in the app
+
+Profile › **Test Forge on this phone** has the same checks as this page:
+
+- each check says what to do and what should happen;
+- tap **Works**, **Problem** or **Skip**; on a problem, write what went wrong;
+- marks are saved on the phone (not in backups, not synced), so you can do a few a day;
+- **Share results** sends a summary with the version, build and device details (no workouts,
+  food or body data) through Messages, Mail, Notes or any app in the share sheet.
+
+Do the checks in the **installed** app (the home screen icon), not in a Safari tab, unless a
+check says otherwise. On iPhone the installed app and Safari keep separate data.
+
+## Reporting a bug or something confusing
+
+Pick whichever is easiest:
+
+1. **In the app:** Profile › **Report a problem**. Describe what happened, then **Share report**
+   (Messages, Mail …) or **Open a GitHub issue**. The version, build, screen size, browser and
+   whether it runs as an installed app are added for you. Attach a screenshot if you can
+   (iPhone: side button + volume up).
+2. **On GitHub:** https://github.com/ferrebeejayden/ferrebeejayden.github.io/issues/new/choose →
+   "Forge bug or problem". Needs a free GitHub account. **Issues are public**: don't include
+   health details, weights, food logs or anything personal.
+3. **Friends without GitHub:** use Share report and send it to you by message.
+
+Useful things to include: what you tapped just before, whether you were offline, whether the
+phone had been locked or the app in the background, and the version under Profile (for example
+"Forge 1.1.0 · build 20261205…").
+
+## The checklist
+
+Tick each one (`[x]`) or note what went wrong. The same list, with the same wording, is in the
+app.
+
+### Install
+
+- [ ] **Install from Safari** (iPhone only)
+  1. Open the Forge link in Safari (not Chrome or an in-app browser).
+  2. Tap Share (the square with an arrow), then "Add to Home Screen", then "Add".
+  3. Open Forge from the new home screen icon.
+  *Should:* Forge opens full screen with no Safari address bar, and Profile › Install & offline says "Installed app".
+
+- [ ] **Install from Chrome** (Android only)
+  1. Open the Forge link in Chrome.
+  2. Tap "Install app" when Chrome offers it, or ⋮ › "Install app" / "Add to Home screen".
+  3. Open Forge from the new icon.
+  *Should:* Forge opens in its own window without the Chrome address bar.
+
+### Set up
+
+- [ ] **Onboarding**
+  In the installed app, tap "Get started" and answer each step.
+  *Should:* Home shows your calorie target and today’s plan. Nothing is cut off or hidden behind the notch or the home bar.
+
+- [ ] **Create a gym**
+  1. Profile › Gyms & equipment › "Add gym".
+  2. Name it, then "Make active gym".
+  *Should:* The gym shows as active, and new workouts start at it.
+
+- [ ] **Create a workout routine**
+  Training › create a template, add 3–4 exercises with sets and reps, save it.
+  *Should:* Training offers to start it.
+
+- [ ] **Add custom equipment**
+  1. Profile › Gyms & equipment › your gym › "Add equipment".
+  2. Add a machine you use, with its brand and weight steps.
+  *Should:* It appears under Equipment and can be chosen as the machine for an exercise during a workout.
+
+### Workout
+
+- [ ] **Save a machine seat height**
+  1. Start a workout with a machine exercise.
+  2. Tap "Setup" under the exercise and enter the seat height (and any pad positions).
+  3. Finish the workout, then start that exercise again another time.
+  *Should:* The setup is filled in for you the next time at the same gym.
+
+- [ ] **Log warm-up and working sets**
+  1. Add warm-up sets ("Add warm-up"), then working sets.
+  2. Type weight and reps; tick each set when done.
+  *Should:* Warm-ups are marked as warm-ups and don’t count as working sets. The keyboard never covers the field you’re typing in.
+
+- [ ] **Rest timer**
+  1. Tick a set and watch the rest timer.
+  2. Try −30 / +30, tap the time to pause, and Skip.
+  *Should:* It starts by itself, counts down smoothly and tells you when rest is over.
+
+- [ ] **Lock and unlock the phone mid-workout**
+  1. During a rest, lock the phone for about a minute.
+  2. Unlock and go back to Forge.
+  *Should:* The workout is exactly as you left it and the timer shows the right time left (or that rest is over). A web app can’t make sounds while the phone is locked: note whether you got any alert.
+
+- [ ] **Switch to another app and back**
+  1. Mid-workout, open another app (music, messages) for a few minutes.
+  2. Come back to Forge.
+  *Should:* Same workout, same sets, timer correct. Forge doesn’t restart or show the start screen.
+
+- [ ] **Close and reopen mid-workout**
+  1. Type a weight in a set but don’t tick it.
+  2. Swipe Forge away in the app switcher to close it fully.
+  3. Open it again from the home screen.
+  *Should:* The workout reopens with every set, including the typed value you hadn’t ticked.
+
+- [ ] **Repeat a previous workout**
+  Finish a workout. Another day, start it again ("Repeat last workout" or the template).
+  *Should:* Last time’s weights and reps are shown next to each set, and a suggested next step where it applies.
+
+- [ ] **View historical performance**
+  Profile › Workout history, then open an exercise to see its history and chart.
+  *Should:* Past sessions and best sets are listed and the chart reads correctly in light and dark mode.
+
+### Daily logging
+
+- [ ] **Log food**
+  1. Nutrition › "Log food" › search (for example "banana") and log it.
+  2. Try the barcode scanner on a packaged food.
+  *Should:* Search is quick, the entry is added to the right meal, and the day total updates. The camera opens for barcodes (allow camera access when asked).
+
+- [ ] **Log water, sleep, steps and body weight**
+  1. Home: add a glass of water.
+  2. Health: log last night’s sleep and today’s steps.
+  3. Log your body weight.
+  *Should:* Each shows on Home and Health straight away and is still there after closing and reopening Forge.
+
+### Offline and data
+
+- [ ] **Use it without internet**
+  1. Turn on Airplane Mode.
+  2. Close Forge fully, then open it from the home screen.
+  3. Log a set or a glass of water. Turn Airplane Mode off.
+  *Should:* Forge opens and works normally offline, and what you logged is still there afterwards.
+
+- [ ] **Export a backup**
+  1. Profile › Export & import › "Full backup (JSON)".
+  2. On iPhone choose "Save to Files"; on Android it downloads.
+  *Should:* A file named forge-backup-<date>.json is saved where you can find it again.
+
+- [ ] **Restore the backup**
+  1. Without deleting anything: open the Forge link in a normal browser tab (on iPhone, Safari keeps separate storage from the home screen app, so it starts empty).
+  2. On the welcome screen tap "Restore from a backup" and pick the file.
+  *Should:* Your profile, workouts, food and settings appear in that tab. Your installed app is untouched.
+
+- [ ] **Install an update**
+  When "Update ready" appears above the tab bar, tap "Restart".
+  *Should:* Forge restarts on the new version (Profile shows the version number), Home says what’s new once, and all your data is still there.
+
+- [ ] **Still there days later**
+  Leave Forge unopened for three or more days, then open it.
+  *Should:* Everything is still there.
+(node:3802) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/user/ferrebeejayden.github.io/forge/src/data/deviceChecks.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /home/user/ferrebeejayden.github.io/forge/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+## Things a web app can't do on iPhone (expected, not bugs)
+
+- **No sound or vibration while the phone is locked or Forge is in the background.** iOS pauses
+  web apps there. The rest timer keeps the right time and catches up when you come back; note in
+  the checklist whether you got any alert.
+- **No Apple Health access.** Health data has to be entered in Forge, or imported from a file
+  (Profile › Health connections).
+- **Storage belongs to the installed app.** Deleting the home screen icon deletes its data.
+  Export a backup first (Forge reminds you every couple of weeks).
+- **Camera permission** for the barcode scanner may be asked again each time you open the
+  scanner in the installed app.
+
+## When you're done
+
+Share the results from the app (or this page with notes) and they can be turned into fixes.
+Anything marked **Problem** becomes a bug to fix; anything that was confusing goes on the list
+of usability improvements.

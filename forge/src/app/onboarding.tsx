@@ -24,6 +24,7 @@ import { Screen } from '@/ui/layout';
 import { Button, Card, Chip, Icon, ProgressBar, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
+import { recordBackup } from '@/features/app/notices';
 
 interface Form {
   name: string;
@@ -91,6 +92,7 @@ export default function Onboarding() {
     setRestoreBusy(true);
     try {
       const r = restoreBackup(restoring.backup);
+      if (restoring.backup.exported_at > 0) recordBackup(restoring.backup.exported_at); // that file is a backup
       setRestoring(null);
       if (getProfile().onboarded_at) {
         toast(`Restored ${r.written} items`);

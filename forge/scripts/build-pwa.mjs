@@ -28,15 +28,17 @@ const flag = (name) => args.includes(`--${name}`);
 
 const base = normalizeBase(opt('base', process.env.FORGE_BASE_URL ?? '/forge'));
 const outDir = resolve(ROOT, opt('out', 'dist'));
+// The commit actually checked out (a rollback deploy checks out an older one than GITHUB_SHA).
 const gitSha = (() => {
-  if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA;
   try {
     return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
-    return '';
+    return process.env.GITHUB_SHA ?? '';
   }
 })();
 const builtAt = new Date();
+// The release version (package.json, kept equal to app.json by tests/release.test.ts).
+const appVersion = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const buildId = opt('build-id', process.env.FORGE_BUILD_ID) || buildIdFrom({ sha: gitSha, date: builtAt });
 
 function walk(dir) {
@@ -50,8 +52,8 @@ function walk(dir) {
 }
 
 if (!flag('skip-export')) {
-  console.log(`▸ expo export (web) → ${relative(ROOT, outDir)} with base "${base || '/'}", build ${buildId}`);
-  const env = { ...process.env, FORGE_BASE_URL: base, EXPO_PUBLIC_PWA: '1', EXPO_PUBLIC_BUILD_ID: buildId, EXPO_PUBLIC_BUILD_TIME: builtAt.toISOString(), CI: process.env.CI ?? '1' };
+  console.log(`▸ expo export (web) → ${relative(ROOT, outDir)} with base "${base || '/'}", version ${appVersion}, build ${buildId}`);
+  const env = { ...process.env, FORGE_BASE_URL: base, EXPO_PUBLIC_PWA: '1', EXPO_PUBLIC_BUILD_ID: buildId, EXPO_PUBLIC_BUILD_TIME: builtAt.toISOString(), EXPO_PUBLIC_APP_VERSION: appVersion, CI: process.env.CI ?? '1' };
   const r = spawnSync('npx', ['expo', 'export', '--platform', 'web', '--output-dir', outDir, '--clear'], { cwd: ROOT, env, stdio: 'inherit' });
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
@@ -80,15 +82,15 @@ if (!html.includes('forge-shell')) html = injectHead(html, headTags(base, splash
 writeFileSync(indexPath, html);
 
 // 4. Build info (fetched network-only by nobody in particular; handy for checking a deploy).
-writeFileSync(join(outDir, 'version.json'), JSON.stringify({ build: buildId, builtAt: builtAt.toISOString(), commit: gitSha || null, base: scopeOf(base) }, null, 2) + '\n');
+writeFileSync(join(outDir, 'version.json'), JSON.stringify({ version: appVersion, build: buildId, builtAt: builtAt.toISOString(), commit: gitSha || null, base: scopeOf(base) }, null, 2) + '\n');
 
 // 5. Service worker with the precache manifest.
 const files = walk(outDir).map((p) => ({ rel: relative(outDir, p).split('\\').join('/'), data: readFileSync(p) }));
 const entries = precacheEntries(files);
 const template = readFileSync(join(ROOT, 'scripts/pwa/sw.template.js'), 'utf8');
-const sw = template.replace("'__BUILD__'", JSON.stringify(buildId)).replace('/*__PRECACHE__*/ []', JSON.stringify(entries));
-if (sw.includes('__BUILD__') || sw.includes('__PRECACHE__')) throw new Error('sw.template.js placeholders not replaced');
+const sw = template.replace("'__BUILD__'", JSON.stringify(buildId)).replace("'__VERSION__'", JSON.stringify(appVersion)).replace('/*__PRECACHE__*/ []', JSON.stringify(entries));
+if (sw.includes('__BUILD__') || sw.includes('__VERSION__') || sw.includes('__PRECACHE__')) throw new Error('sw.template.js placeholders not replaced');
 writeFileSync(join(outDir, 'sw.js'), sw);
 
 const total = entries.reduce((n, e) => n + e[2], 0);
-console.log(`▸ PWA ready: ${entries.length} files precached (${(total / 1024 / 1024).toFixed(2)} MB), scope ${scopeOf(base)}, build ${buildId}`);
+console.log(`▸ PWA ready: ${entries.length} files precached (${(total / 1024 / 1024).toFixed(2)} MB), scope ${scopeOf(base)}, version ${appVersion}, build ${buildId}`);

@@ -13,6 +13,7 @@ import { dailyTotals, dayTotals } from '@/db/repos/nutrition';
 import { calendarRange, listScheduled } from '@/db/repos/programs';
 import { allWorkoutDates, listPrs, sessionTotals, totalsForRange } from '@/db/repos/sessions';
 import type { WidgetId } from '@/db/repos/settings';
+import { HomeNotices } from '@/features/app/HomeNotices';
 import { CoachWidget } from '@/features/coach/CoachWidget';
 import { HabitRow } from '@/features/health/HabitParts';
 import { ReadinessCard } from '@/features/health/ReadinessCard';
@@ -94,6 +95,7 @@ export default function Home() {
         </>
       }
     >
+      <HomeNotices />
       {widgets.map((w) => (
         <View key={w.id}>{render(w.id, w.size === 'compact')}</View>
       ))}

@@ -49,12 +49,25 @@ export interface SafeMigrateResult {
   from: number;
   to: number;
   backedUp: boolean;
+  /**
+   * The data was saved by a NEWER version of Forge than this one (e.g. after a rollback to an
+   * earlier release). Nothing is migrated or rewritten: migrations only ever add tables and
+   * columns (see tests/migrationsAdditive.test.ts), so an older build can keep working with the
+   * newer data, and the newer build picks up where it left off once it is deployed again.
+   */
+  newerThanApp: boolean;
 }
+
+/** What start-up found, for diagnostics (Install & offline, bug reports). */
+let lastResult: SafeMigrateResult | null = null;
+export const lastMigration = () => lastResult;
 
 export async function migrateSafely(db: Db, hooks: MigrationHooks, migrations: readonly Migration[] = MIGRATIONS): Promise<SafeMigrateResult> {
   const from = currentVersion(db);
+  const known = migrations.reduce((n, m) => Math.max(n, m.version), 0);
+  if (from > known) return (lastResult = { from, to: from, backedUp: false, newerThanApp: true });
   const pending = migrations.filter((m) => m.version > from).sort((a, b) => a.version - b.version);
-  if (!pending.length) return { from, to: from, backedUp: false };
+  if (!pending.length) return (lastResult = { from, to: from, backedUp: false, newerThanApp: false });
   // A brand-new database has nothing to protect.
   const existing = from > 0;
   if (existing) {
@@ -88,5 +101,5 @@ export async function migrateSafely(db: Db, hooks: MigrationHooks, migrations: r
     throw new MigrationError(from, failed, restored, e);
   }
   hooks.after?.(true);
-  return { from, to: currentVersion(db), backedUp: existing };
+  return (lastResult = { from, to: currentVersion(db), backedUp: existing, newerThanApp: false });
 }

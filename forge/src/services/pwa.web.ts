@@ -36,6 +36,7 @@ let state: PwaState = {
   installedNow: false,
   sw: 'none',
   swBuild: null,
+  updateVersion: null,
   update: 'idle',
   updateError: null,
   lastChecked: null,
@@ -70,7 +71,10 @@ function trackInstalling(w: ServiceWorker | null) {
   w.addEventListener('statechange', () => {
     if (w.state === 'installed') {
       // With a controller this is an update waiting for the user; without one it's the first install.
-      if (navigator.serviceWorker.controller && reg?.waiting) set({ update: 'ready', updateError: null });
+      if (navigator.serviceWorker.controller && reg?.waiting) {
+        set({ update: 'ready', updateError: null });
+        void readWaitingVersion();
+      }
     } else if (w.state === 'activated') {
       void readSwBuild();
       if (state.update !== 'ready') set({ sw: 'active' });
@@ -80,17 +84,29 @@ function trackInstalling(w: ServiceWorker | null) {
   });
 }
 
+function askVersion(sw: ServiceWorker): Promise<{ build?: string; version?: string }> {
+  const ch = new MessageChannel();
+  const got = new Promise<{ build?: string; version?: string }>((resolve) => {
+    ch.port1.onmessage = (e) => resolve(e.data as { build?: string; version?: string });
+    setTimeout(() => resolve({}), 2000);
+  });
+  sw.postMessage({ type: 'GET_VERSION' }, [ch.port2]);
+  return got;
+}
+
 async function readSwBuild() {
   const ctl = navigator.serviceWorker?.controller ?? reg?.active;
   if (!ctl) return;
-  const ch = new MessageChannel();
-  const got = new Promise<{ build?: string }>((resolve) => {
-    ch.port1.onmessage = (e) => resolve(e.data as { build?: string });
-    setTimeout(() => resolve({}), 2000);
-  });
-  ctl.postMessage({ type: 'GET_VERSION' }, [ch.port2]);
-  const v = await got;
+  const v = await askVersion(ctl);
   if (v.build) set({ swBuild: v.build });
+}
+
+/** The waiting update's release version, shown on the "Update ready" notice. */
+async function readWaitingVersion() {
+  const w = reg?.waiting;
+  if (!w) return;
+  const v = await askVersion(w);
+  if (v.version) set({ updateVersion: v.version });
 }
 
 async function register() {
@@ -115,7 +131,10 @@ async function register() {
     return;
   }
   if (reg.active) set({ sw: 'active' });
-  if (reg.waiting && navigator.serviceWorker.controller) set({ update: 'ready' });
+  if (reg.waiting && navigator.serviceWorker.controller) {
+    set({ update: 'ready' });
+    void readWaitingVersion();
+  }
   trackInstalling(reg.installing);
   reg.addEventListener('updatefound', () => trackInstalling(reg?.installing ?? null));
   void navigator.serviceWorker.ready.then(() => {
@@ -192,8 +211,10 @@ export async function checkForUpdate(): Promise<UpdateStatus> {
     return 'error';
   }
   lastAutoCheck = Date.now();
-  if (reg.waiting && navigator.serviceWorker.controller) set({ update: 'ready', lastChecked: Date.now() });
-  else if (reg.installing) {
+  if (reg.waiting && navigator.serviceWorker.controller) {
+    set({ update: 'ready', lastChecked: Date.now() });
+    void readWaitingVersion();
+  } else if (reg.installing) {
     trackInstalling(reg.installing);
     set({ update: 'downloading', lastChecked: Date.now() });
   } else set({ update: 'uptodate', lastChecked: Date.now() });

@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { flushNow } from '@/db/open';
 import { usePersistState } from '@/db/persistence';
 import { maybeRequestPersistence, usePwa } from '@/services/pwa';
+import { APP_VERSION } from '@/services/version';
 import { useWorkout } from '@/state/workout';
 import { toast } from '@/ui/inputs';
 import { TAB_BAR_HEIGHT } from '@/ui/layout';
@@ -101,7 +102,7 @@ function WebBanners() {
             }}
           >
             <Icon name="cloud-download-outline" size={16} color={c.accent} />
-            <Text variant="smallStrong">{pwa.updatedElsewhere ? 'Updated in another window' : 'Update ready'}</Text>
+            <Text variant="smallStrong">{pwa.updatedElsewhere ? 'Updated in another window' : pwa.updateVersion && pwa.updateVersion !== APP_VERSION ? `Forge ${pwa.updateVersion} ready` : 'Update ready'}</Text>
             <Button size="sm" variant="tonal" title="Restart" onPress={() => void restartToUpdate()} />
             <IconButton name="close" size={18} label="Dismiss update notice" onPress={() => setDismissedUpdate(true)} />
           </Row>

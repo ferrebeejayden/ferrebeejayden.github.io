@@ -13,6 +13,7 @@
  *   activates immediately (there is no older version to conflict with).
  */
 const BUILD = '__BUILD__';
+const VERSION = '__VERSION__';
 const PRECACHE = /*__PRECACHE__*/ [];
 const PREFIX = 'forge-precache-';
 const CACHE = PREFIX + BUILD;
@@ -111,7 +112,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
   const msg = event.data || {};
   if (msg.type === 'SKIP_WAITING') self.skipWaiting();
-  if (msg.type === 'GET_VERSION' && event.ports && event.ports[0]) event.ports[0].postMessage({ build: BUILD, files: PRECACHE.length });
+  if (msg.type === 'GET_VERSION' && event.ports && event.ports[0]) event.ports[0].postMessage({ build: BUILD, version: VERSION, files: PRECACHE.length });
 });
 
 // Tapping a notification (e.g. "Rest over") focuses an open Forge window, or opens one, at the

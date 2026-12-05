@@ -61,7 +61,7 @@ type Files = Record<string, { body: string; redirected?: boolean; servedBody?: s
 /** Installs a worker built for `files` (rel → content) and returns the caches and fetched URLs. */
 async function install(files: Files, { build = '20261204.120000', caches = new FakeCaches() } = {}) {
   const entries = Object.entries(files).map(([rel, f]) => [rel, sha(f.body)]);
-  const code = TEMPLATE.replace("'__BUILD__'", JSON.stringify(build)).replace('/*__PRECACHE__*/ []', JSON.stringify(entries));
+  const code = TEMPLATE.replace("'__BUILD__'", JSON.stringify(build)).replace("'__VERSION__'", JSON.stringify('9.9.9')).replace('/*__PRECACHE__*/ []', JSON.stringify(entries));
   const handlers: Record<string, (e: unknown) => void> = {};
   const fetched: string[] = [];
   const fetch = async (url: string) => {

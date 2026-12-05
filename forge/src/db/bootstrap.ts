@@ -8,6 +8,8 @@ import '@/services/cryptoPolyfill';
 import { Platform } from 'react-native';
 
 import { EXERCISE_LIBRARY_VERSION, exerciseLibrary } from '@/data/exercises/library';
+import { seedSeenVersion } from '@/features/app/notices';
+import { APP_VERSION } from '@/services/version';
 import { preloadMirror } from '@/state/mirror';
 import { TIMER_MIRROR_KEY, useRestTimer } from '@/state/timer';
 import { DRAFT_MIRROR_KEY, useWorkout } from '@/state/workout';
@@ -15,7 +17,7 @@ import { DRAFT_MIRROR_KEY, useWorkout } from '@/state/workout';
 import { hasDb, setDb } from './driver';
 import { migrateWithBackup, openAppDb } from './open';
 import { seedExercises } from './repos/exercises';
-import { ensureSingletons } from './repos/settings';
+import { ensureSingletons, getProfile } from './repos/settings';
 
 let started: Promise<void> | null = null;
 
@@ -32,8 +34,9 @@ async function run() {
   if (hasDb()) return;
   const db = await openAppDb();
   setDb(db);
+  let existed = false;
   try {
-    await migrateWithBackup(db);
+    existed = (await migrateWithBackup(db)).from > 0;
   } catch (e) {
     setDb(null); // the in-memory copy is half-migrated; nothing may read or write it
     throw e;
@@ -42,6 +45,8 @@ async function run() {
     ensureSingletons();
     // The library is only built when its version changed (not on a normal start).
     seedExercises(exerciseLibrary, EXERCISE_LIBRARY_VERSION);
+    // "What's new" bookkeeping: someone who already used an earlier version sees the notes once.
+    seedSeenVersion(APP_VERSION, existed && getProfile().onboarded_at != null);
   });
   // Web: the IndexedDB copy of the workout survives the browser process being killed, which
   // the localStorage copy may not (see state/mirror.ts). Read it before restoring.

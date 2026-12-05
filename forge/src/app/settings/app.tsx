@@ -2,7 +2,6 @@
  * Install & offline: how to install the web app, whether it works offline, updates, and how
  * much this device stores (with persistence status).
  */
-import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
@@ -10,7 +9,10 @@ import { Platform, View } from 'react-native';
 import { flushNow, listDbBackups } from '@/db/open';
 import { usePersistState } from '@/db/persistence';
 import { restartToUpdate } from '@/features/pwa/update';
-import { BUILD_ID, BUILD_TIME, checkForUpdate, promptInstall, refreshStorage, requestPersistence, usePwa } from '@/services/pwa';
+import { LATEST_VERSION } from '@/db/migrations';
+import { lastMigration } from '@/db/safeMigrate';
+import { checkForUpdate, promptInstall, refreshStorage, requestPersistence, usePwa } from '@/services/pwa';
+import { APP_VERSION, BUILD_ID, BUILD_TIME } from '@/services/version';
 import { formatBytes, installGuide } from '@/services/pwaEnv';
 import type { BackupInfo } from '@/db/webStore';
 import { toast } from '@/ui/inputs';
@@ -36,8 +38,8 @@ export default function AppSettings() {
   const web = Platform.OS === 'web';
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [, tick] = useState(0);
-  const version = Constants.expoConfig?.version ?? '1.0.0';
   const guide = installGuide(pwa.env, pwa.canPrompt);
+  const migration = lastMigration();
   const installed = pwa.env.standalone || pwa.installedNow;
 
   useEffect(() => {
@@ -54,7 +56,7 @@ export default function AppSettings() {
       case 'downloading':
         return 'Downloading the new version in the background…';
       case 'ready':
-        return 'A new version is ready.';
+        return pwa.updateVersion && pwa.updateVersion !== APP_VERSION ? `Forge ${pwa.updateVersion} is ready.` : 'A new version is ready.';
       case 'uptodate':
         return `You’re on the latest version (checked ${ago(pwa.lastChecked)}).`;
       case 'error':
@@ -162,11 +164,18 @@ export default function AppSettings() {
           </Stack>
         </Card>
         <Group>
-          <ListRow title="Version" value={version} />
+          <ListRow title="Version" value={APP_VERSION} />
           {/* The build id goes in full under the title: as a right-hand value it was cut off on every phone. */}
           <ListRow title="Build" subtitle={[BUILD_ID, BUILD_TIME ? new Date(BUILD_TIME).toLocaleString() : null].filter(Boolean).join(' · ')} />
           {web && pwa.swBuild && pwa.swBuild !== BUILD_ID && <ListRow title="Offline copy" subtitle={`${pwa.swBuild} · installed in the background; restart to use it`} />}
           <ListRow title="Works offline" value={offlineValue} />
+          <ListRow
+            title="Data format"
+            subtitleLines={0}
+            value={`v${migration?.to ?? LATEST_VERSION}`}
+            subtitle={migration?.newerThanApp ? 'Saved by a newer version of Forge. This version opens it without changing it; your data is safe.' : undefined}
+          />
+          <ListRow icon="document-text-outline" title="Release notes" onPress={() => router.push('/settings/releases')} />
         </Group>
       </Section>
 

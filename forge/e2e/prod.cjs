@@ -57,6 +57,8 @@ const PERSONA = { name: 'Prod Check', age: 30, ft: 5, inch: 10, weightLb: 180 };
 fs.mkdirSync(path.join(OUT, 'shots'), { recursive: true });
 if (KEEP) fs.mkdirSync(KEEP, { recursive: true });
 
+/** Release version the site serves (version.json), when it says. */
+let SITE_VERSION = null;
 const report = { url: APP.href, mode: AFTER ? 'after-update' : 'first-run', startedAt: new Date().toISOString(), proxy: !!PROXY, environment: 'Chromium phone emulation on Linux, through the session proxy. Not Safari/WebKit and not a physical phone.', checks: [], measurements: {} };
 let failed = 0;
 
@@ -162,7 +164,7 @@ async function launch(dir, key) {
     headless: true,
     ...DEVICES[key].opts,
     acceptDownloads: true,
-    proxy: PROXY ? { server: PROXY } : undefined,
+    proxy: PROXY ? { server: PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
   });
   const page = ctx.pages()[0] || (await ctx.newPage());
   return { ctx, page };
@@ -185,7 +187,7 @@ const BENIGN = [
 
 async function staticChecks() {
   console.log(`\n▸ Static checks: ${APP.href}`);
-  const api = await request.newContext({ proxy: PROXY ? { server: PROXY } : undefined, ignoreHTTPSErrors: false });
+  const api = await request.newContext({ proxy: PROXY ? { server: PROXY, bypass: 'localhost,127.0.0.1' } : undefined, ignoreHTTPSErrors: false });
   const get = async (url, o) => {
     const r = await api.get(url, { maxRedirects: 0, ...o });
     return { status: r.status(), headers: r.headers(), body: await r.body() };
@@ -196,7 +198,8 @@ async function staticChecks() {
 
   await check('static', 'app shell: HTTPS, 200, build stamp, CSP and phone meta tags', async () => {
     const r = await get(U());
-    assert(APP.protocol === 'https:', 'not served over HTTPS');
+    // A local rehearsal (e2e/pagesServer.cjs) is plain http on localhost, which browsers treat as secure.
+    assert(APP.protocol === 'https:' || APP.hostname === 'localhost', 'not served over HTTPS');
     assert(r.status === 200, `status ${r.status}`);
     html = r.body.toString('utf8');
     build = /<meta name="forge-build" content="([^"]+)"/.exec(html)?.[1];
@@ -317,6 +320,16 @@ async function staticChecks() {
       return `HTTP 200, ${r.body.length} bytes, identical`;
     });
   }
+  await check('static', 'version.json names the same build (and the release version)', async () => {
+    const r = await get(U('version.json'));
+    assert(r.status === 200, `status ${r.status}`);
+    const v = JSON.parse(r.body.toString('utf8'));
+    assert(v.build === build, `version.json build ${v.build} ≠ page ${build}`);
+    if (v.version) assert(/^\d+\.\d+\.\d+$/.test(v.version), `version "${v.version}"`);
+    SITE_VERSION = v.version ?? null;
+    report.version = SITE_VERSION;
+    return `${v.version ? `version ${v.version}, ` : 'no version field (built before 1.1.0), '}build ${v.build}, commit ${String(v.commit).slice(0, 7)}`;
+  });
   await api.dispose();
   return build;
 }
@@ -406,8 +419,20 @@ async function deviceFirstRun(key, build) {
     const nut = await label(page.getByRole('button', { name: /^Nutrition: 0 of \d+ calories$/ }));
     await waitSaved(page);
     await shot(page, key, 'home');
-    return nut;
+    // A new install has nothing to catch up on and nothing to back up yet.
+    assert(!(await page.getByLabel(/^What's new in Forge/).count()), '"What\'s new" shown to a brand-new install');
+    assert(!(await page.getByLabel('Backup reminder').count()), 'backup reminder shown to a brand-new install');
+    return `${nut}; no "What's new" or backup reminder for a new install`;
   });
+
+  if (SITE_VERSION)
+    await check(g, 'Profile shows the version and build', async () => {
+      await tab(page, 'Profile');
+      const line = `Forge ${SITE_VERSION} · build ${build}`;
+      await vis(page.getByText(line, { exact: true })).waitFor({ timeout: 15_000 });
+      await tab(page, 'Home');
+      return line;
+    });
 
   await check(g, 'mobile viewport: no sideways scrolling on any tab', async () => {
     const out = [];
@@ -674,6 +699,25 @@ async function deviceAfterUpdate(key, before, newBuild) {
     await shot(page, key, 'after-update');
     return `${w}; ${now.workouts} workout, ${now.sets} sets, ${now.food} food entries, same as before the update`;
   });
+
+  if (SITE_VERSION)
+    await check(g, 'after the update: Home says what is new once, Profile shows the new version', async () => {
+      await home(page);
+      const card = page.getByLabel(`What's new in Forge ${SITE_VERSION}`);
+      await vis(card).waitFor({ timeout: 15_000 });
+      await shot(page, key, 'whats-new');
+      await vis(page.getByLabel("Dismiss what's new")).click();
+      await card.waitFor({ state: 'detached', timeout: 10_000 });
+      await waitSaved(page);
+      await page.reload();
+      await appReady(page);
+      await vis(page.getByRole('button', { name: /^Water / })).waitFor({ timeout: 30_000 });
+      assert(!(await card.count()), '"What\'s new" came back after dismissing it');
+      await tab(page, 'Profile');
+      const line = `Forge ${SITE_VERSION} · build ${newBuild}`;
+      await vis(page.getByText(line, { exact: true })).waitFor({ timeout: 15_000 });
+      return `"What's new in Forge ${SITE_VERSION}" shown, dismissed, stays dismissed; Profile: ${line}`;
+    });
 
   await check(g, 'no console errors or failed requests', async () => {
     assert(!errors.length, errors.slice(0, 5).join(' | '));

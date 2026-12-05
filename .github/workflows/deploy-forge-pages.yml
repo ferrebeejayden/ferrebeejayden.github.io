@@ -7,10 +7,20 @@
 #
 # The artifact contains only the portfolio's top-level files, the exported app under forge/
 # and a 404.html that sends /forge/* deep links to the app. No app source, docs or tests.
+#
+# Rollback: Run workflow with "ref" set to an earlier release tag (forge-v1.0.0) or commit.
+# Installed apps then offer that version as an update; it opens newer data without changing it
+# (forge/docs/12-RELEASES-AND-ROLLBACK.md).
 name: Deploy site + Forge to GitHub Pages
 
 on:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: "What to deploy: empty = latest on the selected branch; or a release tag / commit to roll back to (e.g. forge-v1.0.0)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -30,6 +40,19 @@ jobs:
         working-directory: forge
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: What is being deployed
+        run: |
+          {
+            echo "### Forge $(node -p "require('./package.json').version")"
+            echo ""
+            echo "- Commit: \`$(git rev-parse HEAD)\`"
+            echo "- Requested: \`${REQUESTED_REF:-latest on ${GITHUB_REF_NAME}}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          REQUESTED_REF: ${{ inputs.ref }}
 
       - uses: actions/setup-node@v5
         with:

@@ -7,7 +7,9 @@ import { countOf, type WeightUnit } from '@/core/units';
 import { wipeLocalCopies } from '@/db/open';
 import { backupSummary, bodyCsv, deleteAllData, exportBackup, nutritionCsv, parseBackup, planImport, restoreBackup, runImport, workoutsCsv, type Backup, type ImportPlan } from '@/db/repos/backup';
 import { deleteAllPhotoFiles } from '@/features/body/photoStore';
+import { lastBackupAt, recordBackup } from '@/features/app/notices';
 import { RestoreBackupDetails } from '@/features/settings/RestoreBackupDetails';
+import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { pickTextFile, saveAndShare } from '@/services/files';
 import { useAssistant } from '@/state/assistant';
@@ -27,13 +29,16 @@ export default function DataSettings() {
   const [confirmText, setConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
   const stamp = today();
+  const lastBackup = useLive(() => lastBackupAt(), [], ['kv:backup.lastAt']);
 
-  const share = async (name: string, content: string, mime: string) => {
+  const share = async (name: string, content: string, mime: string): Promise<boolean> => {
     try {
       const r = await saveAndShare(name, content, mime);
       if (r !== 'shared') toast(r === 'downloaded' ? `Downloaded ${name}` : `Saved ${name}`);
+      return true;
     } catch (e) {
       toast((e as Error).message || 'Export failed');
+      return false;
     }
   };
 
@@ -62,6 +67,7 @@ export default function DataSettings() {
     try {
       if (pending.kind === 'backup') {
         const r = restoreBackup(pending.backup);
+        if (pending.backup.exported_at > 0) recordBackup(pending.backup.exported_at);
         toast(`Restored ${r.written} items${r.skipped ? ` · ${r.skipped} already up to date` : ''}`);
       } else {
         const r = runImport(pending.plan, pending.result.format);
@@ -77,14 +83,20 @@ export default function DataSettings() {
 
   return (
     <Screen back title="Export & import">
-      <Section title="Export" hint="Your data, in open formats. Files are created on this device and shared only where you choose.">
+      <Section
+        title="Export"
+        hint={`Your data, in open formats. Files are created on this device and shared only where you choose. Last full backup: ${lastBackup ? formatDay(dayKey(new Date(lastBackup)), 'long') : 'never'}.`}
+      >
         <Group>
           <ListRow
             icon="archive-outline"
             title="Full backup (JSON)"
             subtitle="Everything except photos. Restore it here or on another device."
             subtitleLines={3}
-            onPress={() => share(`forge-backup-${stamp}.json`, JSON.stringify(exportBackup()), 'application/json')}
+            onPress={async () => {
+              const b = exportBackup();
+              if (await share(`forge-backup-${stamp}.json`, JSON.stringify(b), 'application/json')) recordBackup(b.exported_at);
+            }}
           />
           <ListRow
             icon="barbell-outline"

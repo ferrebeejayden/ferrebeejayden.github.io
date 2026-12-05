@@ -9,6 +9,7 @@ import { sessionTotals } from '@/db/repos/sessions';
 import { getActiveGoal } from '@/db/repos/settings';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
+import { APP_VERSION, BUILD_ID } from '@/services/version';
 import { Group, ListRow, Screen, StatTile } from '@/ui/layout';
 import { Card, Row, Stack, Text, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -75,6 +76,14 @@ export default function Profile() {
       ],
     },
     {
+      title: 'Testing & feedback',
+      items: [
+        { icon: 'checkbox-outline', title: 'Test Forge on this phone', href: '/settings/device-test' },
+        { icon: 'bug-outline', title: 'Report a problem', href: '/settings/report' },
+        { icon: 'document-text-outline', title: 'Release notes', href: '/settings/releases', value: APP_VERSION },
+      ],
+    },
+    {
       title: 'About',
       items: [{ icon: 'information-circle-outline', title: 'About, privacy & data sources', href: '/settings/about' }],
     },
@@ -128,6 +137,9 @@ export default function Profile() {
       ))}
       <Text variant="caption" tone="faint" center>
         Forge stores your data on this device. It is never sold or used for advertising.
+      </Text>
+      <Text variant="caption" tone="faint" center selectable accessibilityLabel={`Forge version ${APP_VERSION}, build ${BUILD_ID}`}>
+        Forge {APP_VERSION} · build {BUILD_ID}
       </Text>
     </Screen>
   );
