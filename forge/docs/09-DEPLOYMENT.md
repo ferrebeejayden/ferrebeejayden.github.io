@@ -67,19 +67,24 @@ unchanged.
 the code was merged to `main` and the workflow was run (step 3). The steps stay here for
 reference, for example if the setting is ever changed back.
 
-**Watch for "pages build and deployment".** After both pushes to `main` on 5 December, GitHub
-started its automatic branch build, a run called **"pages build and deployment"** in
-**Actions**. Both runs were cancelled before they uploaded anything, so they published
-nothing. If one ever finishes, it publishes the raw repository: the portfolio still works,
-but `/forge/` shows source files instead of the app. Installed copies keep running
-the version they have, but new visitors can't open it. So, after every push to `main`:
+**"pages build and deployment" (GitHub's automatic branch build).** After both pushes to
+`main` on 5 December, GitHub started its automatic branch build, a run called **"pages build
+and deployment"** in **Actions**. Both runs were cancelled by hand before they uploaded
+anything, so they published nothing. Had one finished, it would have published the raw
+repository and `/forge/` would have shown source files instead of the app.
 
-1. Open **Actions**. If a "pages build and deployment" run is queued or running, open it and
-   **Cancel workflow**.
-2. Check **Settings → Pages → Build and deployment → Source** says **GitHub Actions**. If it
-   says "Deploy from a branch", switch it back.
-3. Run **Deploy site + Forge to GitHub Pages** (step 3). Even if the branch build did finish,
-   this puts the app back; it is the last deploy that counts.
+Since 1.2.0 three safeguards make this automatic, with no secrets and nothing to pay for:
+
+| Safeguard | File | What it does |
+|---|---|---|
+| Jekyll exclude list | `_config.yml` (repository root) | If a branch build ever runs, it leaves out `forge/`, `README.md`, `.github/` and `node_modules`. The worst a branch build can publish is the portfolio's own `index.html`; `/forge/` source can never be served. The deploy workflow doesn't publish this file. Don't add a `.nojekyll` file: it would switch the exclude list off. |
+| Pages guard | `.github/workflows/pages-guard.yml` | On every push to `main` it watches for 4 minutes and cancels any "pages build and deployment" run for that commit. If a branch build does publish (`page_build` event), it checks `/forge/sw.js` and `/forge/manifest.webmanifest` and, if either is missing, runs **Deploy site + Forge to GitHub Pages** on `main` to put the app back. Can also be run by hand (**Actions → Pages guard → Run workflow**) to check the live app. |
+| Live check after deploy | `verify` job in `deploy-forge-pages.yml` | After each deploy it waits until the live `/forge/` serves the built service worker and manifest (up to 10 minutes) and fails the run, with an error in the summary, if it doesn't. |
+
+What's left for the owner: keep **Settings → Pages → Build and deployment → Source** on
+**GitHub Actions**. If it is ever switched to "Deploy from a branch", the exclude list still
+keeps source off the site, but `/forge/` stops working until it is switched back and the
+workflow is run (step 3).
 
 1. Merge this work into `main`.
 2. Repository **Settings → Pages → Build and deployment → Source: GitHub Actions**.

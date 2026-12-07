@@ -1,0 +1,77 @@
+# Keeps GitHub's automatic branch build ("pages build and deployment") from replacing the
+# Forge app with raw repository files. The live site is published only by
+# "Deploy site + Forge to GitHub Pages" (deploy-forge-pages.yml).
+#
+# 1. On every push to main: cancel any branch build for that commit before it publishes.
+# 2. If a branch build ever does publish (page_build event): check the live app and, if it is
+#    missing, redeploy the app from main with the deploy workflow.
+#
+# Uses only the built-in token (no secrets). Background: forge/docs/09-DEPLOYMENT.md §2.
+name: Pages guard
+
+on:
+  push:
+    branches: [main]
+  page_build:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: pages-guard-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  cancel-branch-build:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Cancel "pages build and deployment" for this push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          # The branch build usually appears within a minute of the push; watch for 4 minutes.
+          cancelled=0
+          for i in $(seq 1 48); do
+            ids=$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&per_page=50" \
+              --jq '.workflow_runs[] | select(.name == "pages build and deployment") | select(.status != "completed") | .id' || true)
+            for id in $ids; do
+              if gh api -X POST "repos/$REPO/actions/runs/$id/cancel" >/dev/null 2>&1; then
+                echo "Cancelled branch build run $id"; cancelled=$((cancelled + 1))
+              fi
+            done
+            sleep 5
+          done
+          echo "### Pages guard" >> "$GITHUB_STEP_SUMMARY"
+          echo "Branch builds cancelled for $SHA: $cancelled" >> "$GITHUB_STEP_SUMMARY"
+
+  restore-app:
+    if: github.event_name == 'page_build' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check the live app and redeploy it if a branch build replaced it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SITE: https://${{ github.repository_owner }}.github.io/forge
+        run: |
+          # The service worker and manifest exist only in the built app, never in the source tree.
+          ok() { curl -fsS -o /dev/null --max-time 20 "$SITE/sw.js?guard=$(date +%s)" && curl -fsS -o /dev/null --max-time 20 "$SITE/manifest.webmanifest?guard=$(date +%s)"; }
+          # Give a just-finished branch publish time to reach the CDN before deciding.
+          sleep 60
+          for i in $(seq 1 10); do
+            if ! ok; then
+              echo "The live app is missing: redeploying it from main."
+              gh workflow run deploy-forge-pages.yml --repo "$REPO" --ref main
+              echo "### Pages guard: app missing after a branch build — redeploy started" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "### Pages guard: the live app is intact" >> "$GITHUB_STEP_SUMMARY"

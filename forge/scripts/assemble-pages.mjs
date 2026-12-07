@@ -25,8 +25,8 @@ const base = normalizeBase(opt('base', '/forge'));
 if (!base) throw new Error('assemble-pages needs a sub-path base such as /forge');
 const appFolder = base.slice(1);
 
-/** Top-level repo entries that are never published. */
-const EXCLUDE = new Set(['forge', 'node_modules', '_site', appFolder]);
+/** Top-level repo entries that are never published (_config.yml only guards branch builds). */
+const EXCLUDE = new Set(['forge', 'node_modules', '_site', '_config.yml', appFolder]);
 const excluded = (name) => name.startsWith('.') || EXCLUDE.has(name);
 
 if (!existsSync(join(app, 'index.html')) || !existsSync(join(app, 'sw.js'))) throw new Error(`${app} is not a PWA build (run node scripts/build-pwa.mjs first)`);

@@ -1,0 +1,12 @@
+# Safety net for GitHub Pages "Deploy from a branch" builds (the automatic
+# "pages build and deployment" run). The live site is published by the
+# "Deploy site + Forge to GitHub Pages" workflow, which never runs Jekyll.
+# If a branch build ever runs by mistake, this keeps the app's source code,
+# docs and tests out of it, so raw source can never replace /forge/.
+# Do not add a .nojekyll file: it would make branch builds ignore this list.
+exclude:
+  - forge
+  - README.md
+  - node_modules
+  - _site
+  - .github

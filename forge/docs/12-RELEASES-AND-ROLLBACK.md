@@ -78,11 +78,13 @@ From the `forge` folder, on the development branch:
    release was rolled back.
 4. **Test**: `npm run typecheck && npx vitest run && npm run e2e:pwa`. Before deploying, keep
    profiles from the live site: `node e2e/prod.cjs --out /tmp/prod-before --keep /tmp/keep`.
-5. **Publish the code to `main`**: merge the development branch into `main` and push. Then
-   open **Actions**: if GitHub started a **"pages build and deployment"** run, cancel it
-   (it would publish the raw repository; see 09-DEPLOYMENT.md §2).
+5. **Publish the code to `main`**: merge the development branch into `main` and push. The
+   **Pages guard** workflow cancels GitHub's automatic **"pages build and deployment"** run
+   for that push (see 09-DEPLOYMENT.md §2). Glance at **Actions**: the guard run should say
+   "Branch builds cancelled", and no "pages build and deployment" run should be green.
 6. **Deploy**: GitHub → **Actions** → **Deploy site + Forge to GitHub Pages** → **Run workflow**
-   → branch `main`, leave **ref** empty → **Run workflow**. About 4 minutes.
+   → branch `main`, leave **ref** empty → **Run workflow**. About 4 minutes, plus up to 10 for
+   the **verify** job, which fails the run if the live `/forge/` doesn't serve the new app.
 7. **Verify** on the live site: `node e2e/prod.cjs` (fresh visitor) and
    `node e2e/prod.cjs --after-update /tmp/keep` (update with existing data). Then on your phone:
    open Forge, wait for the update pill, Restart, check the version at the bottom of Profile.
