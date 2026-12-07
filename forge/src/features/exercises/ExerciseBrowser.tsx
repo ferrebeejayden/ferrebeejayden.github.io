@@ -349,7 +349,8 @@ const RecentCard = memo(function RecentCard({ item, media, sel, onPress }: { ite
       })}
     >
       <ExerciseThumb pattern={item.pattern} primary={item.primary} mediaUri={media} size={40} />
-      <Text variant="caption" weight="600" numberOfLines={2} style={{ minHeight: 32 }}>
+      {/* Three lines: "45-Degree Leg Press (Plate-Loaded)" needs them in a 132 pt tile. */}
+      <Text variant="caption" weight="600" numberOfLines={3} style={{ minHeight: 32 }}>
         {item.name}
       </Text>
     </Pressable>

@@ -18,7 +18,7 @@ import { EmptyState, ScreenHeader } from '@/ui/layout';
 import { Chip, Row, Text } from '@/ui/primitives';
 import { CONTENT_WIDTHS, useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
-import { space } from '@/ui/tokens';
+import { space, touch } from '@/ui/tokens';
 
 const TABLES = ['workout_sessions', 'exercise_logs', 'personal_records', 'sets'];
 /** Rows fetched per page; the list asks for the next page as you near the end. */
@@ -98,7 +98,13 @@ export default function History() {
               back
               title="Workout history"
               subtitle={total ? `${total.toLocaleString()} workout${total === 1 ? '' : 's'}${filtered ? ' match' : ''}` : undefined}
-              right={<InfoButton topic="training_history" size={22} label="About workout history" />}
+              right={
+                // A 44 pt slot like the header's icon buttons, so the info button's touch area
+                // stays on screen next to the edge.
+                <View style={{ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' }}>
+                  <InfoButton topic="training_history" size={22} label="About workout history" />
+                </View>
+              }
             />
             <TextField
               icon="search"

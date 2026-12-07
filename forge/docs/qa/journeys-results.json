@@ -1,293 +1,745 @@
 {
-  "what": "Forge user journeys 1–14, driven end to end through the UI by e2e/journeys.cjs (full per-assertion report: <out>/journeys.json).",
+  "generatedAt": "2026-12-07T21:16:25.387Z",
+  "build": "20261207.210636-78f7527",
   "environment": "Chromium mobile emulation (Playwright, headless Chromium) on Linux: viewport, touch, user agent and safe-area insets of the named phones. NOT physical devices and NOT Safari/WebKit.",
+  "playwright": "1.63.0",
+  "story": "Mon 2026-11-16 → Fri 2026-11-27, America/New_York, clock moved with Playwright clock API",
   "devices": {
     "iphone": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
     "pixel": "Pixel 7 — Chromium mobile emulation (not a physical device)"
   },
-  "build": "20261204.230508-33c12ca",
-  "playwright": "1.63.0",
-  "generatedAt": "2026-12-04T23:21:16.605Z",
-  "story": "Mon 2026-11-16 → Fri 2026-11-27, America/New_York, clock moved with Playwright clock API",
-  "command": "node e2e/journeys.cjs --out <dir> --keep-build <dir> --dsf 2 --curate docs/qa/journeys",
-  "passed": 28,
-  "total": 28,
-  "results": [
+  "journeys": [
     {
-      "journey": 1,
+      "id": 1,
       "name": "New user completes onboarding",
-      "iphone": {
-        "result": "pass",
-        "assertions": 6,
-        "seconds": 5,
-        "screenshot": "docs/qa/journeys/iphone-01-plan.jpg"
-      },
-      "pixel": {
-        "result": "pass",
-        "assertions": 6,
-        "seconds": 6,
-        "screenshot": "docs/qa/journeys/pixel-01-plan.jpg"
-      }
+      "device": "iphone",
+      "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
+      "result": "pass",
+      "seconds": 6,
+      "asserted": [
+        "a fresh browser profile opens on onboarding",
+        "plan step shows daily calories: 3130 kcal",
+        "Home greets the user by name, in the morning of the story day: Good morning, Jordan",
+        "calorie target on Home equals the plan shown at the end of onboarding: 3130 kcal (plan 3130)",
+        "starting weight is on Home, in pounds: Weight 185 lb, Manual · Trend 185 lb (est.)",
+        "choosing \"Commercial gym\" created a default gym (\"My Gym\")"
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "iphone/01-plan.png",
+      "screenshots": [
+        "iphone/01-welcome.png",
+        "iphone/01-plan.png"
+      ]
     },
     {
-      "journey": 2,
+      "id": 2,
       "name": "User creates a gym and custom machine",
-      "iphone": {
-        "result": "pass",
-        "assertions": 3,
-        "seconds": 2,
-        "screenshot": "docs/qa/journeys/iphone-02-gym-machine.jpg"
-      },
-      "pixel": {
-        "result": "pass",
-        "assertions": 3,
-        "seconds": 2,
-        "screenshot": "docs/qa/journeys/pixel-02-gym-machine.jpg"
-      }
+      "device": "iphone",
+      "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
+      "result": "pass",
+      "seconds": 2,
+      "asserted": [
+        "\"Iron Works\" added and made the active gym",
+        "custom machine listed with its kind, brand and 10 lb steps: Matrix Chest Press — Selectorized machine · Matrix · +10 lb steps · 10 lb sled/arm",
+        "gym list shows it as the active gym with 1 machine:  Iron Works Active gym · 1 equipment "
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "iphone/02-gym-machine.png",
+      "screenshots": [
+        "iphone/02-gym-machine.png"
+      ]
     },
     {
-      "journey": 3,
+      "id": 3,
       "name": "User creates a Push workout",
-      "iphone": {
-        "result": "pass",
-        "assertions": 3,
-        "seconds": 4,
-        "screenshot": "docs/qa/journeys/iphone-03-template.jpg"
-      },
-      "pixel": {
-        "result": "pass",
-        "assertions": 3,
-        "seconds": 4,
-        "screenshot": "docs/qa/journeys/pixel-03-template.jpg"
-      }
+      "device": "iphone",
+      "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
+      "result": "pass",
+      "seconds": 4,
+      "asserted": [
+        "workout builder lists the 4 picked exercises: Bench Press (Barbell), Chest Press (Machine), Seated Shoulder Press (Dumbbell), Rope Pushdown (Cable)",
+        "saving shows \"Workout created\"",
+        "Training shows \"Start Push\""
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "iphone/03-template.png",
+      "screenshots": [
+        "iphone/03-template.png"
+      ]
     },
     {
-      "journey": 4,
+      "id": 4,
       "name": "User logs warm-up and working sets",
-      "iphone": {
-        "result": "pass",
-        "assertions": 6,
-        "seconds": 5,
-        "screenshot": "docs/qa/journeys/iphone-04-sets-logged.jpg"
-      },
-      "pixel": {
-        "result": "pass",
-        "assertions": 6,
-        "seconds": 5,
-        "screenshot": "docs/qa/journeys/pixel-04-sets-logged.jpg"
-      }
+      "device": "iphone",
+      "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
+      "result": "pass",
+      "seconds": 5,
+      "asserted": [
+        "workout starts at the active gym with 12 planned sets: 00:00 · 0/12 sets; Workout details, gym and notes. Gym: Iron Works",
+        "three warm-up sets ramp up to the 135 lb working weight and log their suggested values: 45×10, 70×10, 95×5",
+        "bench working sets logged: 135×8, 135×8, 135×7",
+        "machine chosen for the chest press: Matrix Chest Press",
+        "machine setup shown on the exercise: Setup: Seat 4 · Backrest 3. Edit",
+        "header counts warm-ups and working sets: 00:03 · 7/15 sets"
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "iphone/04-sets-logged.png",
+      "screenshots": [
+        "iphone/04-sets-logged.png"
+      ]
     },
     {
-      "journey": 5,
+      "id": 5,
       "name": "User closes and reopens the application mid-workout",
-      "iphone": {
-        "result": "pass",
-        "assertions": 42,
-        "seconds": 8,
-        "screenshot": "docs/qa/journeys/iphone-05-c-after-kill.jpg"
-      },
-      "pixel": {
-        "result": "pass",
-        "assertions": 42,
-        "seconds": 9,
-        "screenshot": "docs/qa/journeys/pixel-05-c-after-kill.jpg"
-      }
+      "device": "iphone",
+      "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
+      "result": "pass",
+      "seconds": 9,
+      "asserted": [
+        "rest timer running after the last ticked set: Rest  02:00. Next: Chest Press (Machine) · Set 2. Pause timer",
+        "A reload: workout restored, header shows 7/15 sets",
+        "A reload: Bench Press (Barbell) Warm-up 1 still ticked",
+        "A reload: Bench Press (Barbell) Set 3 still ticked",
+        "A reload: Chest Press (Machine) Set 1 still ticked",
+        "A reload: values typed into unticked Chest Press (Machine) Set 2 came back: 130 lb × 12, unticked",
+        "A reload: rest timer kept running from its end time: 120 s left, expected ≈119 s",
+        "B tab closed and reopened: workout restored, header shows 8/15 sets",
+        "B tab closed and reopened: Bench Press (Barbell) Warm-up 1 still ticked",
+        "B tab closed and reopened: Bench Press (Barbell) Set 3 still ticked",
+        "B tab closed and reopened: Chest Press (Machine) Set 1 still ticked",
+        "B tab closed and reopened: Chest Press (Machine) Set 2 still ticked",
+        "B tab closed and reopened: values typed into unticked Chest Press (Machine) Set 3 came back: 130 lb × 12, unticked",
+        "B tab closed and reopened: rest timer kept running from its end time: 118 s left, expected ≈118 s",
+        "browser process killed with SIGKILL less than 1 s after the last keystroke: 11 ms, 1 process group(s)",
+        "C browser killed: workout restored, header shows 9/15 sets",
+        "C browser killed: Bench Press (Barbell) Warm-up 1 still ticked",
+        "C browser killed: Bench Press (Barbell) Set 3 still ticked",
+        "C browser killed: Chest Press (Machine) Set 1 still ticked",
+        "C browser killed: Chest Press (Machine) Set 2 still ticked",
+        "C browser killed: Chest Press (Machine) Set 3 still ticked",
+        "C browser killed: values typed into unticked Seated Shoulder Press (Dumbbell) Set 1 came back: 50 lb × 10, unticked",
+        "C browser killed: rest timer kept running from its end time: 118 s left, expected ≈119 s",
+        "D browser closed: workout restored, header shows 10/15 sets",
+        "D browser closed: Bench Press (Barbell) Warm-up 1 still ticked",
+        "D browser closed: Bench Press (Barbell) Set 3 still ticked",
+        "D browser closed: Chest Press (Machine) Set 1 still ticked",
+        "D browser closed: Chest Press (Machine) Set 2 still ticked",
+        "D browser closed: Chest Press (Machine) Set 3 still ticked",
+        "D browser closed: Seated Shoulder Press (Dumbbell) Set 1 still ticked",
+        "D browser closed: values typed into unticked Seated Shoulder Press (Dumbbell) Set 2 came back: 50 lb × 9, unticked",
+        "D browser closed: rest timer kept running from its end time: 149 s left, expected ≈149 s",
+        "E offline reload: workout restored, header shows 11/15 sets",
+        "E offline reload: Bench Press (Barbell) Warm-up 1 still ticked",
+        "E offline reload: Bench Press (Barbell) Set 3 still ticked",
+        "E offline reload: Chest Press (Machine) Set 1 still ticked",
+        "E offline reload: Chest Press (Machine) Set 2 still ticked",
+        "E offline reload: Chest Press (Machine) Set 3 still ticked",
+        "E offline reload: Seated Shoulder Press (Dumbbell) Set 1 still ticked",
+        "E offline reload: Seated Shoulder Press (Dumbbell) Set 2 still ticked",
+        "E offline reload: values typed into unticked Seated Shoulder Press (Dumbbell) Set 3 came back: 50 lb × 8, unticked",
+        "E offline reload: rest timer kept running from its end time: 150 s left, expected ≈149 s"
+      ],
+      "error": null,
+      "notes": [
+        "Scenario C kills the browser's whole process group with SIGKILL, so no pagehide/unload handler runs; the profile is then relaunched. That is the closest Chromium-on-Linux equivalent of iOS/Android killing the browser, not the same thing."
+      ],
+      "screenshot": "iphone/05-c-after-kill.png",
+      "screenshots": [
+        "iphone/05-a-after-reload.png",
+        "iphone/05-c-after-kill.png"
+      ]
     },
     {
-      "journey": 6,
+      "id": 6,
       "name": "User finishes the workout",
-      "iphone": {
-        "result": "pass",
-        "assertions": 7,
-        "seconds": 3,
-        "screenshot": "docs/qa/journeys/iphone-06-summary.jpg"
-      },
-      "pixel": {
-        "result": "pass",
-        "assertions": 7,
-        "seconds": 3,
-        "screenshot": "docs/qa/journeys/pixel-06-summary.jpg"
-      }
+      "device": "iphone",
+      "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
+      "result": "pass",
+      "seconds": 3,
+      "asserted": [
+        "finishing with one typed-but-unticked set offers \"Log 1 and finish\"",
+        "summary volume = Σ weight × reps of working sets (dumbbells counted ×2): 12,945 lb, expected 12,945",
+        "summary counts 12 working sets (warm-ups excluded): 12",
+        "duration matches the ~40 minutes that passed on the story clock: 38 min",
+        "Share as text copies a plain-text summary (no account needed): Push / Monday, Nov 16 / Duration: 38:14 · Volume (lb): 12,945 · Working sets: 12",
+        "private details (gym) are left out of the shared summary by default: Iron Works",
+        "Workout history lists the finished Push workout",
+        "no in-progress workout is left behind"
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "iphone/06-summary.png",
+      "screenshots": [
+        "iphone/06-summary.png"
+      ]
     },
     {
-      "journey": 7,
+      "id": 7,
       "name": "User repeats the workout several days later",
-      "iphone": {
-        "result": "pass",
-        "assertions": 5,
-        "seconds": 3,
-        "screenshot": "docs/qa/journeys/iphone-07-calendar.jpg"
-      },
-      "pixel": {
-        "result": "pass",
-        "assertions": 5,
-        "seconds": 3,
-        "screenshot": "docs/qa/journeys/pixel-07-calendar.jpg"
-      }
+      "device": "iphone",
+      "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
+      "result": "pass",
+      "seconds": 3,
+      "asserted": [
+        "calendar: Monday Nov 16 shows the workout and is no longer \"today\": Monday, Nov 16, Workout",
+        "calendar: Thursday Nov 19 is today: Thursday, Nov 19, today",
+        "last workout is \"3 days ago\": Repeat last workout, Push, 3 days ago",
+        "exercise cards say when it was last done: Last: 3 days ago",
+        "new workout starts empty for today: 00:00 · 0/12 sets"
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "iphone/07-calendar.png",
+      "screenshots": [
+        "iphone/07-calendar.png"
+      ]
     },
     {
-      "journey": 8,
+      "id": 8,
       "name": "Previous performance and machine settings appear correctly",
-      "iphone": {
-        "result": "pass",
-        "assertions": 4,
-        "seconds": 1,
-        "screenshot": "docs/qa/journeys/iphone-08-previous-and-setup.jpg"
-      },
-      "pixel": {
-        "result": "pass",
-        "assertions": 4,
-        "seconds": 1,
-        "screenshot": "docs/qa/journeys/pixel-08-previous-and-setup.jpg"
-      }
+      "device": "iphone",
+      "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
+      "result": "pass",
+      "seconds": 1,
+      "asserted": [
+        "bench \"Previous\" column shows last Monday's working sets: 135 × 8 | 135 × 8 | 135 × 7",
+        "chest press pre-selects the machine used last time at this gym: Machine Matrix Chest Press. Change machine",
+        "machine setup (seat 4, backrest 3) is pre-filled: Setup: Seat 4 · Backrest 3. Edit",
+        "chest press previous sets: 3 × 130 lb × 12: 130 × 12 | 130 × 12 | 130 × 12"
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "iphone/08-previous-and-setup.png",
+      "screenshots": [
+        "iphone/08-previous-and-setup.png"
+      ]
     },
     {
-      "journey": 9,
+      "id": 9,
       "name": "User receives a progression recommendation",
-      "iphone": {
-        "result": "pass",
-        "assertions": 4,
-        "seconds": 5,
-        "screenshot": "docs/qa/journeys/iphone-09-progression.jpg"
-      },
-      "pixel": {
-        "result": "pass",
-        "assertions": 4,
-        "seconds": 5,
-        "screenshot": "docs/qa/journeys/pixel-09-progression.jpg"
-      }
+      "device": "iphone",
+      "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
+      "result": "pass",
+      "seconds": 5,
+      "asserted": [
+        "chest press: every set hit the top of 8–12 reps, so it suggests one machine step up (130 → 140 lb, +7.7%): 140 lb × 8 · All working sets hit 12 reps. Consider adding one increment and working back up from 8.",
+        "bench: 8, 8, 7 reps (range 5–8) — no weight increase yet: 135 lb × 8 · 8 reps is inside your 5–8 range — keep the weight and attempt one more rep.",
+        "chest press set 1 is pre-targeted at the suggested 140 lb: 140",
+        "second Push workout finished with the chest press at 140 lb"
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "iphone/09-progression.png",
+      "screenshots": [
+        "iphone/09-progression.png"
+      ]
     },
     {
-      "journey": 10,
+      "id": 10,
       "name": "User logs meals, water, steps, sleep, and weight",
-      "iphone": {
-        "result": "pass",
-        "assertions": 7,
-        "seconds": 16,
-        "screenshot": "docs/qa/journeys/iphone-10-food-day.jpg"
-      },
-      "pixel": {
-        "result": "pass",
-        "assertions": 7,
-        "seconds": 15,
-        "screenshot": "docs/qa/journeys/pixel-10-food-day.jpg"
-      }
+      "device": "iphone",
+      "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
+      "result": "pass",
+      "seconds": 14,
+      "asserted": [
+        "day total = Σ(grams × kcal/100 g) of 9 foods + 300 kcal quick add: 2447 kcal, expected 2447",
+        "day marked as fully logged",
+        "water: 4 × 8 oz: Water 32 oz, Manual · Goal 100 oz",
+        "steps for today: Steps 9,450, Manual · Goal 10,000",
+        "sleep 10:45 PM → 6:30 AM = 7 h 45 min: Sleep 7h 45m, Manual · Goal 7h 30m",
+        "weigh-in shown on Home: Weight 185.4 lb, Manual · Trend 185 lb (est.)",
+        "Home nutrition card matches the food log: Nutrition: 2447 of 3130 calories"
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "iphone/10-food-day.png",
+      "screenshots": [
+        "iphone/10-food-day.png"
+      ]
     },
     {
-      "journey": 11,
+      "id": 11,
       "name": "User completes a weekly nutrition check-in",
-      "iphone": {
-        "result": "pass",
-        "assertions": 10,
-        "seconds": 20,
-        "screenshot": "docs/qa/journeys/iphone-11-checkin.jpg"
-      },
-      "pixel": {
-        "result": "pass",
-        "assertions": 10,
-        "seconds": 19,
-        "screenshot": "docs/qa/journeys/pixel-11-checkin.jpg"
-      }
+      "device": "iphone",
+      "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
+      "result": "pass",
+      "seconds": 15,
+      "asserted": [
+        "Nov 20–26: meals copied from the previous day, days marked complete, daily weigh-ins: 185.4, 185.2, 185.6, 185.8, 185.6, 186, 186.2, 186 lb",
+        "check-in covers the first logged day through yesterday: Thu, Nov 19 – Thu, Nov 26",
+        "average logged intake equals the logged days: 2,447 kcal",
+        "8 complete days counted: 8 of 8 days counted",
+        "trend weight rises over the week, shown in lb: 185.1 → 185.5 lb",
+        "recommendation starts from the current target and changes it by at most 150 kcal/day: 3,130 → 2,980 kcal",
+        "the explanation gives weight changes in lb, like the rest of the screen: Trend weight changed +0.76 lb a week",
+        "Apply → \"New targets applied\"",
+        "check-in history shows the week as Applied",
+        "Home uses the new calorie target from today: Nutrition: 0 of 2980 calories"
+      ],
+      "error": null,
+      "notes": [
+        "Check-in explanation: • Average logged intake: 2,447 kcal over 8 of 8 days (days you didn’t log are left out, not counted as zero). • Trend weight changed +0.76 lb a week (8 weigh-ins). The smoothed trend itself moved +0.37 lb; it lags behind real change, so Forge corrects for that. • Gaining that much is about 380 kcal a day (about 3,500 kcal per lb), so expenditure ≈ 2,447 − 380 = 2,067 kcal/day. • Confidence 65%, so your maintenance estimate moves 39% of the way from 2,882 toward 2,067: now 2,562 kcal. • Lean bulk: +248 kcal vs maintenance → 2,810 kcal. • Recommended decrease of 150 kcal (capped at 150 kcal per week to avoid drastic swings): 3,130 → 2,980 kcal. Goal 192 lb Estimated from your current trend Sun, Jan 10 – Sat, Feb 27"
+      ],
+      "screenshot": "iphone/11-checkin.png",
+      "screenshots": [
+        "iphone/11-checkin.png"
+      ]
     },
     {
-      "journey": 12,
+      "id": 12,
       "name": "User exports and restores their data",
-      "iphone": {
-        "result": "pass",
-        "assertions": 16,
-        "seconds": 14,
-        "screenshot": "docs/qa/journeys/iphone-12-restore-newer-kept.jpg"
-      },
-      "pixel": {
-        "result": "pass",
-        "assertions": 16,
-        "seconds": 14,
-        "screenshot": "docs/qa/journeys/pixel-12-restore-newer-kept.jpg"
-      }
+      "device": "iphone",
+      "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
+      "result": "pass",
+      "seconds": 14,
+      "asserted": [
+        "Full backup downloads a JSON file with everything: forge-backup-2026-11-27.json: 2 workouts, 80 food entries, 9 weigh-ins",
+        "first-run screen offers \"Restore from a backup\" (no need to set up a profile that the backup would then not replace)",
+        "restore sheet summarises the backup before anything changes: 2 workouts · 80 food entries · 9 weigh-ins (169 items in total)",
+        "nothing on the fresh device is newer than the backup, so nothing will be skipped",
+        "after restoring, the app opens on Home with the restored profile (onboarding skipped)",
+        "settings: the check-in calorie target came back: Nutrition: 0 of 2980 calories",
+        "weights: latest weigh-in, in pounds (unit preference restored): Weight 186 lb, Manual · Trend 185.5 lb (est.)",
+        "foods: yesterday's food log restored: 2447 kcal",
+        "workouts: both Push workouts are in the history: 2",
+        "sets: Monday's workout shows its bench and chest-press sets, the machine setup used and the same volume",
+        "gyms: Iron Works restored as the active gym:  Iron Works Active gym · 1 equipment ",
+        "machine and its saved setup restored",
+        "restoring the older backup again asks first and names what on this device is newer and will be kept: 17 items on this device are newer than the backup and will be kept, not replaced: templates.",
+        "second restore skips what is already there: Restored 0 items · 169 already up to date",
+        "the weigh-in made after the backup is kept: Weight 186.4 lb, Manual · Trend 185.5 lb (est.)",
+        "the template renamed after the backup keeps its newer name (not overwritten by the backup)"
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "iphone/12-restore-newer-kept.png",
+      "screenshots": [
+        "iphone/12-restore-sheet.png",
+        "iphone/12-restored-workout.png",
+        "iphone/12-restore-newer-kept.png"
+      ]
     },
     {
-      "journey": 13,
+      "id": 13,
       "name": "User shares a workout template with a friend",
-      "iphone": {
-        "result": "pass",
-        "assertions": 7,
-        "seconds": 15,
-        "screenshot": "docs/qa/journeys/iphone-13-shared-template.jpg"
-      },
-      "pixel": {
-        "result": "pass",
-        "assertions": 7,
-        "seconds": 14,
-        "screenshot": "docs/qa/journeys/pixel-13-shared-template.jpg"
-      }
+      "device": "iphone",
+      "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
+      "result": "pass",
+      "seconds": 14,
+      "asserted": [
+        "Jordan creates a Friends profile and an invite code: YMPFATR3HAGC",
+        "Sam opens the invite code and accepts: \"You and Jordan are now friends\"",
+        "Jordan: Workout options → Share with friends → Sam → \"Shared\"",
+        "Sam's Friends feed lists it under \"Shared with you\": Push — Workout from Jordan · Today",
+        "Sam sees \"Jordan shared\" with all four exercises, sets and rep ranges",
+        "Sam imports their own copy of the template",
+        "Sam can start Push; none of Jordan's workouts came with it"
+      ],
+      "error": null,
+      "notes": [
+        "Social backend: the in-memory world from src/features/social/memoryApi.ts, shared by both browsers through page.exposeBinding (stub build). The Supabase path is not exercised end to end here; its row-level security is covered by `npm run test:db` against PostgreSQL 16.",
+        "Backend-free sharing: workout summaries share as plain text (J6). Templates have no backend-free path (no share-as-text/link), so sharing a template needs the Friends backend."
+      ],
+      "screenshot": "iphone/13-shared-template.png",
+      "screenshots": [
+        "iphone/13-shared-template.png"
+      ]
     },
     {
-      "journey": 14,
+      "id": 14,
       "name": "User installs the PWA on a supported mobile browser",
-      "iphone": {
-        "result": "pass",
-        "assertions": 7,
-        "seconds": 6,
-        "screenshot": "docs/qa/journeys/iphone-14-installed-offline.jpg"
-      },
-      "pixel": {
-        "result": "pass",
-        "assertions": 7,
-        "seconds": 5,
-        "screenshot": "docs/qa/journeys/pixel-14-installed-offline.jpg"
-      }
-    }
-  ],
-  "bugsFixed": [
-    {
-      "journey": 5,
-      "bug": "Killing the browser process within ~150 ms of typing a weight or ticking a set lost that change.",
-      "cause": "The workout draft and rest timer were mirrored only to localStorage, which Chromium writes to disk lazily; the database save is debounced.",
-      "fix": "Each mirror write also goes to a small IndexedDB database (forge-mirror) that start-up reads before restoring the workout (web only).",
-      "commit": "5ec5bdf"
+      "device": "iphone",
+      "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
+      "result": "pass",
+      "seconds": 5,
+      "asserted": [
+        "web app manifest: standalone, start_url under /forge/, 512 px icon: Forge — Training, Nutrition & Recovery, standalone, /forge/",
+        "Chromium reports no installability errors: []",
+        "service worker controls the page, scope /forge/: {\"controlled\":true,\"scope\":\"/forge/\"}",
+        "iPhone user agent: in-app guide explains Share → Add to Home Screen",
+        "offline cold start from the installed scope: Home with all data: Weight 186 lb, Manual · Trend 185.5 lb (est.)",
+        "offline: workout history available: 2 workouts",
+        "opened as an installed app (standalone display mode emulated), the screen says \"Installed app\""
+      ],
+      "error": null,
+      "notes": [
+        "Also covered by e2e/pwa.spec.cjs (not repeated): update download + \"Restart to update\" with a workout running, two tabs (single writer), renderer crash after a write, deep links through 404.html, large-database save cost."
+      ],
+      "screenshot": "iphone/14-installed-offline.png",
+      "screenshots": [
+        "iphone/14-install-guide.png",
+        "iphone/14-installed-offline.png"
+      ]
     },
     {
-      "journey": 5,
-      "foundBy": "reviewing everything that reads the crash-safety mirror while fixing the J5 kill loss (unit test, not a journey step)",
-      "bug": "Delete all data brought the in-progress workout back on the next start.",
-      "cause": "The delete handler cleared the workout only in memory, leaving the crash-safety mirrors and rest timer.",
-      "fix": "Discard the workout through the workout store, which clears both.",
-      "commit": "07fa889"
+      "id": 1,
+      "name": "New user completes onboarding",
+      "device": "pixel",
+      "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
+      "result": "pass",
+      "seconds": 5,
+      "asserted": [
+        "a fresh browser profile opens on onboarding",
+        "plan step shows daily calories: 3130 kcal",
+        "Home greets the user by name, in the morning of the story day: Good morning, Jordan",
+        "calorie target on Home equals the plan shown at the end of onboarding: 3130 kcal (plan 3130)",
+        "starting weight is on Home, in pounds: Weight 185 lb, Manual · Trend 185 lb (est.)",
+        "choosing \"Commercial gym\" created a default gym (\"My Gym\")"
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "pixel/01-plan.png",
+      "screenshots": [
+        "pixel/01-welcome.png",
+        "pixel/01-plan.png"
+      ]
     },
     {
-      "journey": 1,
-      "bug": "Onboarding height inches field had no accessible name (label was a space).",
-      "cause": "Unlabelled TextField.",
-      "fix": "Labels \"Height, feet\" and \"Height, inches\".",
-      "commit": "2366d2b"
+      "id": 2,
+      "name": "User creates a gym and custom machine",
+      "device": "pixel",
+      "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
+      "result": "pass",
+      "seconds": 2,
+      "asserted": [
+        "\"Iron Works\" added and made the active gym",
+        "custom machine listed with its kind, brand and 10 lb steps: Matrix Chest Press — Selectorized machine · Matrix · +10 lb steps · 10 lb sled/arm",
+        "gym list shows it as the active gym with 1 machine:  Iron Works Active gym · 1 equipment "
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "pixel/02-gym-machine.png",
+      "screenshots": [
+        "pixel/02-gym-machine.png"
+      ]
     },
     {
-      "journey": 12,
-      "bug": "Restoring a backup on a new device silently kept the new profile and settings: calorie target, units and goals stayed at the fresh defaults.",
-      "cause": "There was no restore before onboarding, and the profile/settings made during setup were newer than the backup, so last-writer-wins skipped them without saying so.",
-      "fix": "Welcome screen offers \"Restore from a backup\" before setup; the restore sheet names items on the device that are newer and will be kept.",
-      "commit": "b13dda0"
+      "id": 3,
+      "name": "User creates a Push workout",
+      "device": "pixel",
+      "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
+      "result": "pass",
+      "seconds": 4,
+      "asserted": [
+        "workout builder lists the 4 picked exercises: Bench Press (Barbell), Chest Press (Machine), Seated Shoulder Press (Dumbbell), Rope Pushdown (Cable)",
+        "saving shows \"Workout created\"",
+        "Training shows \"Start Push\""
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "pixel/03-template.png",
+      "screenshots": [
+        "pixel/03-template.png"
+      ]
     },
     {
-      "journey": 11,
-      "bug": "Weekly check-in showed trend weights and the goal without a unit (\"185.1 → 185.5\", \"Goal 192\").",
-      "cause": "Unit missing from the formatted strings.",
-      "fix": "Append the weight unit.",
-      "commit": "578d557"
+      "id": 4,
+      "name": "User logs warm-up and working sets",
+      "device": "pixel",
+      "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
+      "result": "pass",
+      "seconds": 5,
+      "asserted": [
+        "workout starts at the active gym with 12 planned sets: 00:00 · 0/12 sets; Workout details, gym and notes. Gym: Iron Works",
+        "three warm-up sets ramp up to the 135 lb working weight and log their suggested values: 45×10, 70×10, 95×5",
+        "bench working sets logged: 135×8, 135×8, 135×7",
+        "machine chosen for the chest press: Matrix Chest Press",
+        "machine setup shown on the exercise: Setup: Seat 4 · Backrest 3. Edit",
+        "header counts warm-ups and working sets: 00:03 · 7/15 sets"
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "pixel/04-sets-logged.png",
+      "screenshots": [
+        "pixel/04-sets-logged.png"
+      ]
     },
     {
-      "journey": 11,
-      "bug": "With pounds selected, the check-in explanation gave weight changes in kg (\"Trend weight changed +0.35 kg a week … 7,700 kcal per kg\") next to \"Rate +0.76 lb/week\".",
-      "cause": "The explanation text was always written in kg.",
-      "fix": "weeklyCheckin takes the weight unit from settings and writes changes (and the kcal-per-unit rule) in it.",
-      "commit": "08279ff"
+      "id": 5,
+      "name": "User closes and reopens the application mid-workout",
+      "device": "pixel",
+      "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
+      "result": "pass",
+      "seconds": 9,
+      "asserted": [
+        "rest timer running after the last ticked set: Rest  02:00. Next: Chest Press (Machine) · Set 2. Pause timer",
+        "A reload: workout restored, header shows 7/15 sets",
+        "A reload: Bench Press (Barbell) Warm-up 1 still ticked",
+        "A reload: Bench Press (Barbell) Set 3 still ticked",
+        "A reload: Chest Press (Machine) Set 1 still ticked",
+        "A reload: values typed into unticked Chest Press (Machine) Set 2 came back: 130 lb × 12, unticked",
+        "A reload: rest timer kept running from its end time: 120 s left, expected ≈119 s",
+        "B tab closed and reopened: workout restored, header shows 8/15 sets",
+        "B tab closed and reopened: Bench Press (Barbell) Warm-up 1 still ticked",
+        "B tab closed and reopened: Bench Press (Barbell) Set 3 still ticked",
+        "B tab closed and reopened: Chest Press (Machine) Set 1 still ticked",
+        "B tab closed and reopened: Chest Press (Machine) Set 2 still ticked",
+        "B tab closed and reopened: values typed into unticked Chest Press (Machine) Set 3 came back: 130 lb × 12, unticked",
+        "B tab closed and reopened: rest timer kept running from its end time: 118 s left, expected ≈118 s",
+        "browser process killed with SIGKILL less than 1 s after the last keystroke: 14 ms, 1 process group(s)",
+        "C browser killed: workout restored, header shows 9/15 sets",
+        "C browser killed: Bench Press (Barbell) Warm-up 1 still ticked",
+        "C browser killed: Bench Press (Barbell) Set 3 still ticked",
+        "C browser killed: Chest Press (Machine) Set 1 still ticked",
+        "C browser killed: Chest Press (Machine) Set 2 still ticked",
+        "C browser killed: Chest Press (Machine) Set 3 still ticked",
+        "C browser killed: values typed into unticked Seated Shoulder Press (Dumbbell) Set 1 came back: 50 lb × 10, unticked",
+        "C browser killed: rest timer kept running from its end time: 118 s left, expected ≈118 s",
+        "D browser closed: workout restored, header shows 10/15 sets",
+        "D browser closed: Bench Press (Barbell) Warm-up 1 still ticked",
+        "D browser closed: Bench Press (Barbell) Set 3 still ticked",
+        "D browser closed: Chest Press (Machine) Set 1 still ticked",
+        "D browser closed: Chest Press (Machine) Set 2 still ticked",
+        "D browser closed: Chest Press (Machine) Set 3 still ticked",
+        "D browser closed: Seated Shoulder Press (Dumbbell) Set 1 still ticked",
+        "D browser closed: values typed into unticked Seated Shoulder Press (Dumbbell) Set 2 came back: 50 lb × 9, unticked",
+        "D browser closed: rest timer kept running from its end time: 149 s left, expected ≈149 s",
+        "E offline reload: workout restored, header shows 11/15 sets",
+        "E offline reload: Bench Press (Barbell) Warm-up 1 still ticked",
+        "E offline reload: Bench Press (Barbell) Set 3 still ticked",
+        "E offline reload: Chest Press (Machine) Set 1 still ticked",
+        "E offline reload: Chest Press (Machine) Set 2 still ticked",
+        "E offline reload: Chest Press (Machine) Set 3 still ticked",
+        "E offline reload: Seated Shoulder Press (Dumbbell) Set 1 still ticked",
+        "E offline reload: Seated Shoulder Press (Dumbbell) Set 2 still ticked",
+        "E offline reload: values typed into unticked Seated Shoulder Press (Dumbbell) Set 3 came back: 50 lb × 8, unticked",
+        "E offline reload: rest timer kept running from its end time: 150 s left, expected ≈149 s"
+      ],
+      "error": null,
+      "notes": [
+        "Scenario C kills the browser's whole process group with SIGKILL, so no pagehide/unload handler runs; the profile is then relaunched. That is the closest Chromium-on-Linux equivalent of iOS/Android killing the browser, not the same thing."
+      ],
+      "screenshot": "pixel/05-c-after-kill.png",
+      "screenshots": [
+        "pixel/05-a-after-reload.png",
+        "pixel/05-c-after-kill.png"
+      ]
     },
     {
-      "journey": 6,
-      "bug": "Closing the phone share sheet on the workout summary copied the summary to the clipboard and said \"Workout summary copied\".",
-      "cause": "The summary screen had its own share fallback that treated a cancelled share as a failure.",
-      "fix": "Use the shared share helper (as workout history does), which treats closing the sheet as cancelled.",
-      "commit": "18e2a3d"
+      "id": 6,
+      "name": "User finishes the workout",
+      "device": "pixel",
+      "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
+      "result": "pass",
+      "seconds": 3,
+      "asserted": [
+        "finishing with one typed-but-unticked set offers \"Log 1 and finish\"",
+        "summary volume = Σ weight × reps of working sets (dumbbells counted ×2): 12,945 lb, expected 12,945",
+        "summary counts 12 working sets (warm-ups excluded): 12",
+        "duration matches the ~40 minutes that passed on the story clock: 38 min",
+        "Share as text copies a plain-text summary (no account needed): Push / Monday, Nov 16 / Duration: 38:14 · Volume (lb): 12,945 · Working sets: 12",
+        "private details (gym) are left out of the shared summary by default: Iron Works",
+        "Workout history lists the finished Push workout",
+        "no in-progress workout is left behind"
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "pixel/06-summary.png",
+      "screenshots": [
+        "pixel/06-summary.png"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "User repeats the workout several days later",
+      "device": "pixel",
+      "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
+      "result": "pass",
+      "seconds": 3,
+      "asserted": [
+        "calendar: Monday Nov 16 shows the workout and is no longer \"today\": Monday, Nov 16, Workout",
+        "calendar: Thursday Nov 19 is today: Thursday, Nov 19, today",
+        "last workout is \"3 days ago\": Repeat last workout, Push, 3 days ago",
+        "exercise cards say when it was last done: Last: 3 days ago",
+        "new workout starts empty for today: 00:00 · 0/12 sets"
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "pixel/07-calendar.png",
+      "screenshots": [
+        "pixel/07-calendar.png"
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Previous performance and machine settings appear correctly",
+      "device": "pixel",
+      "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
+      "result": "pass",
+      "seconds": 1,
+      "asserted": [
+        "bench \"Previous\" column shows last Monday's working sets: 135 × 8 | 135 × 8 | 135 × 7",
+        "chest press pre-selects the machine used last time at this gym: Machine Matrix Chest Press. Change machine",
+        "machine setup (seat 4, backrest 3) is pre-filled: Setup: Seat 4 · Backrest 3. Edit",
+        "chest press previous sets: 3 × 130 lb × 12: 130 × 12 | 130 × 12 | 130 × 12"
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "pixel/08-previous-and-setup.png",
+      "screenshots": [
+        "pixel/08-previous-and-setup.png"
+      ]
+    },
+    {
+      "id": 9,
+      "name": "User receives a progression recommendation",
+      "device": "pixel",
+      "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
+      "result": "pass",
+      "seconds": 5,
+      "asserted": [
+        "chest press: every set hit the top of 8–12 reps, so it suggests one machine step up (130 → 140 lb, +7.7%): 140 lb × 8 · All working sets hit 12 reps. Consider adding one increment and working back up from 8.",
+        "bench: 8, 8, 7 reps (range 5–8) — no weight increase yet: 135 lb × 8 · 8 reps is inside your 5–8 range — keep the weight and attempt one more rep.",
+        "chest press set 1 is pre-targeted at the suggested 140 lb: 140",
+        "second Push workout finished with the chest press at 140 lb"
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "pixel/09-progression.png",
+      "screenshots": [
+        "pixel/09-progression.png"
+      ]
+    },
+    {
+      "id": 10,
+      "name": "User logs meals, water, steps, sleep, and weight",
+      "device": "pixel",
+      "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
+      "result": "pass",
+      "seconds": 14,
+      "asserted": [
+        "day total = Σ(grams × kcal/100 g) of 9 foods + 300 kcal quick add: 2447 kcal, expected 2447",
+        "day marked as fully logged",
+        "water: 4 × 8 oz: Water 32 oz, Manual · Goal 100 oz",
+        "steps for today: Steps 9,450, Manual · Goal 10,000",
+        "sleep 10:45 PM → 6:30 AM = 7 h 45 min: Sleep 7h 45m, Manual · Goal 7h 30m",
+        "weigh-in shown on Home: Weight 185.4 lb, Manual · Trend 185 lb (est.)",
+        "Home nutrition card matches the food log: Nutrition: 2447 of 3130 calories"
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "pixel/10-food-day.png",
+      "screenshots": [
+        "pixel/10-food-day.png"
+      ]
+    },
+    {
+      "id": 11,
+      "name": "User completes a weekly nutrition check-in",
+      "device": "pixel",
+      "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
+      "result": "pass",
+      "seconds": 15,
+      "asserted": [
+        "Nov 20–26: meals copied from the previous day, days marked complete, daily weigh-ins: 185.4, 185.2, 185.6, 185.8, 185.6, 186, 186.2, 186 lb",
+        "check-in covers the first logged day through yesterday: Thu, Nov 19 – Thu, Nov 26",
+        "average logged intake equals the logged days: 2,447 kcal",
+        "8 complete days counted: 8 of 8 days counted",
+        "trend weight rises over the week, shown in lb: 185.1 → 185.5 lb",
+        "recommendation starts from the current target and changes it by at most 150 kcal/day: 3,130 → 2,980 kcal",
+        "the explanation gives weight changes in lb, like the rest of the screen: Trend weight changed +0.76 lb a week",
+        "Apply → \"New targets applied\"",
+        "check-in history shows the week as Applied",
+        "Home uses the new calorie target from today: Nutrition: 0 of 2980 calories"
+      ],
+      "error": null,
+      "notes": [
+        "Check-in explanation: • Average logged intake: 2,447 kcal over 8 of 8 days (days you didn’t log are left out, not counted as zero). • Trend weight changed +0.76 lb a week (8 weigh-ins). The smoothed trend itself moved +0.37 lb; it lags behind real change, so Forge corrects for that. • Gaining that much is about 380 kcal a day (about 3,500 kcal per lb), so expenditure ≈ 2,447 − 380 = 2,067 kcal/day. • Confidence 65%, so your maintenance estimate moves 39% of the way from 2,882 toward 2,067: now 2,562 kcal. • Lean bulk: +248 kcal vs maintenance → 2,810 kcal. • Recommended decrease of 150 kcal (capped at 150 kcal per week to avoid drastic swings): 3,130 → 2,980 kcal. Goal 192 lb Estimated from your current trend Sun, Jan 10 – Sat, Feb 27"
+      ],
+      "screenshot": "pixel/11-checkin.png",
+      "screenshots": [
+        "pixel/11-checkin.png"
+      ]
+    },
+    {
+      "id": 12,
+      "name": "User exports and restores their data",
+      "device": "pixel",
+      "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
+      "result": "pass",
+      "seconds": 13,
+      "asserted": [
+        "Full backup downloads a JSON file with everything: forge-backup-2026-11-27.json: 2 workouts, 80 food entries, 9 weigh-ins",
+        "first-run screen offers \"Restore from a backup\" (no need to set up a profile that the backup would then not replace)",
+        "restore sheet summarises the backup before anything changes: 2 workouts · 80 food entries · 9 weigh-ins (169 items in total)",
+        "nothing on the fresh device is newer than the backup, so nothing will be skipped",
+        "after restoring, the app opens on Home with the restored profile (onboarding skipped)",
+        "settings: the check-in calorie target came back: Nutrition: 0 of 2980 calories",
+        "weights: latest weigh-in, in pounds (unit preference restored): Weight 186 lb, Manual · Trend 185.5 lb (est.)",
+        "foods: yesterday's food log restored: 2447 kcal",
+        "workouts: both Push workouts are in the history: 2",
+        "sets: Monday's workout shows its bench and chest-press sets, the machine setup used and the same volume",
+        "gyms: Iron Works restored as the active gym:  Iron Works Active gym · 1 equipment ",
+        "machine and its saved setup restored",
+        "restoring the older backup again asks first and names what on this device is newer and will be kept: 17 items on this device are newer than the backup and will be kept, not replaced: templates.",
+        "second restore skips what is already there: Restored 0 items · 169 already up to date",
+        "the weigh-in made after the backup is kept: Weight 186.4 lb, Manual · Trend 185.5 lb (est.)",
+        "the template renamed after the backup keeps its newer name (not overwritten by the backup)"
+      ],
+      "error": null,
+      "notes": [],
+      "screenshot": "pixel/12-restore-newer-kept.png",
+      "screenshots": [
+        "pixel/12-restore-sheet.png",
+        "pixel/12-restored-workout.png",
+        "pixel/12-restore-newer-kept.png"
+      ]
+    },
+    {
+      "id": 13,
+      "name": "User shares a workout template with a friend",
+      "device": "pixel",
+      "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
+      "result": "pass",
+      "seconds": 14,
+      "asserted": [
+        "Jordan creates a Friends profile and an invite code: 4WZNFJSY34Z4",
+        "Sam opens the invite code and accepts: \"You and Jordan are now friends\"",
+        "Jordan: Workout options → Share with friends → Sam → \"Shared\"",
+        "Sam's Friends feed lists it under \"Shared with you\": Push — Workout from Jordan · Today",
+        "Sam sees \"Jordan shared\" with all four exercises, sets and rep ranges",
+        "Sam imports their own copy of the template",
+        "Sam can start Push; none of Jordan's workouts came with it"
+      ],
+      "error": null,
+      "notes": [
+        "Social backend: the in-memory world from src/features/social/memoryApi.ts, shared by both browsers through page.exposeBinding (stub build). The Supabase path is not exercised end to end here; its row-level security is covered by `npm run test:db` against PostgreSQL 16.",
+        "Backend-free sharing: workout summaries share as plain text (J6). Templates have no backend-free path (no share-as-text/link), so sharing a template needs the Friends backend."
+      ],
+      "screenshot": "pixel/13-shared-template.png",
+      "screenshots": [
+        "pixel/13-shared-template.png"
+      ]
+    },
+    {
+      "id": 14,
+      "name": "User installs the PWA on a supported mobile browser",
+      "device": "pixel",
+      "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
+      "result": "pass",
+      "seconds": 5,
+      "asserted": [
+        "web app manifest: standalone, start_url under /forge/, 512 px icon: Forge — Training, Nutrition & Recovery, standalone, /forge/",
+        "Chromium reports no installability errors: []",
+        "service worker controls the page, scope /forge/: {\"controlled\":true,\"scope\":\"/forge/\"}",
+        "Android user agent: in-app guide offers Install app / Add to Home screen",
+        "offline cold start from the installed scope: Home with all data: Weight 186 lb, Manual · Trend 185.5 lb (est.)",
+        "offline: workout history available: 2 workouts",
+        "opened as an installed app (standalone display mode emulated), the screen says \"Installed app\""
+      ],
+      "error": null,
+      "notes": [
+        "Also covered by e2e/pwa.spec.cjs (not repeated): update download + \"Restart to update\" with a workout running, two tabs (single writer), renderer crash after a write, deep links through 404.html, large-database save cost."
+      ],
+      "screenshot": "pixel/14-installed-offline.png",
+      "screenshots": [
+        "pixel/14-install-guide.png",
+        "pixel/14-installed-offline.png"
+      ]
     }
   ],
   "limitations": [
@@ -297,10 +749,10 @@
     "The story clock (Playwright clock API) runs in the pages; the service worker keeps real time. The service worker only caches files, so dates in the app are not affected.",
     "Friends uses the in-memory social world shared by two browsers (stub build). The Supabase path is not exercised end to end; its row-level security is tested against PostgreSQL 16 by `npm run test:db`. Templates have no share path without the Friends backend; the backend-free share path is the plain-text workout summary (J6).",
     "Harness timing, not seen by people: typing into a sheet within about 0.4 s of picking a machine lets the closing picker's focus trap pull focus to its backdrop, so the keystrokes are lost. The suite waits for the picker to close (J4).",
-    "Fixed after this suite was written (3ee57b2): workout detail now names the gym in its subtitle. J12 still compares the restored workout by its sets, machine setup and volume, and the gym on the Gyms screen.",
+    "Workout detail does not name the gym the workout was done at (sessions store it). J12 compares the restored workout by its sets, machine setup and volume, and the gym on the Gyms screen.",
     "Training days picked in onboarding do not put planned workouts on the calendar, so finished workouts show as unplanned \"Workout\" days."
   ],
-  "manualPhysicalDeviceChecks": [
+  "manual": [
     {
       "device": "iPhone, Safari (iOS 16.4 or later), physical device",
       "steps": [

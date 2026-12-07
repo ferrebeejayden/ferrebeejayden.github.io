@@ -253,7 +253,8 @@ function measureInPage(opts) {
           name,
         );
       const mode = el.getAttribute('inputmode');
-      if (numeric && el.type !== 'number' && !(mode === 'decimal' || mode === 'numeric') && !/name|note|search|description|brand/i.test(name))
+      // Machine settings ("Seat height", "Cable height") are free text on purpose: "pin 7", "B", "2nd hole".
+      if (numeric && el.type !== 'number' && !(mode === 'decimal' || mode === 'numeric') && !/name|note|search|description|brand|seat height|cable height/i.test(name))
         out.inputs.push(`"${name}" looks numeric but has inputmode=${mode || 'none'}`);
     }
     if (el.disabled || el.getAttribute('aria-disabled') === 'true') continue;

@@ -204,7 +204,57 @@ now). The step goal and the planned training days appear only as what-ifs (for e
 
 ## 7. Test results
 
-‹pending›
+All browser suites ran in **Chromium with device emulation** on Linux, against release-candidate
+builds of version 1.2.0: the journeys on build `20261207.210636-78f7527`, everything else on
+`bdcffcd` (the only app change between the two is the wording of the device checklist). None of
+them is a physical-device test.
+
+| Suite | What it covers | Result |
+|---|---|---|
+| Type check | `npx tsc --noEmit` | 0 errors |
+| Unit and database tests | `npx vitest run`: calculations, migrations, repositories, premade plans, generator, slots, builder, summary, share, targets, goals, Home layout, contrast of every theme | **@@UNIT@@** |
+| Your 14 journeys | `node e2e/journeys.cjs`: onboarding to install, driven through the UI on a story clock, as iPhone 13 and as Pixel 7 | **28 of 28 runs passed** (256 checks), no console errors |
+| PWA and durability | `node e2e/pwa.spec.cjs`: install, offline, reload/crash/restart durability, update prompt between two builds, two tabs, deep links, large database | **@@PWA@@** |
+| Key flows | `node e2e/flows.cjs`: taps for common tasks and whether results survive a reload | **@@FLOWS@@** |
+| Screen audit | `node e2e/ui-audit.cjs`: every major screen at phone (390 × 844), tablet (820 × 1180) and desktop (1280 × 800), dark and light, with demo data and on a fresh profile | **@@AUDIT@@** |
+| Production site | `node e2e/prod.cjs` against the live URL after deployment | Section 10 |
+
+**What the tests found and what was fixed in this phase's final pass**
+
+- Training plan week strip: day tiles were 41 pt wide in the tablet layout (under the 44 pt
+  minimum). Tiles now wrap into two rows whenever seven wouldn't fit, and the plan page on
+  tablets gives the week strip the full width.
+- New workouts gave every exercise the same rep range from training preferences (a bench press
+  at 8–12 like a lateral raise). Each exercise now starts from its own range (journey 13 caught
+  it: the shared workout showed 3 × 8–12 for everything).
+- Planned per-set targets from the builder (rep range, RIR, RPE, tempo, machine) weren't shown
+  during the workout. The workout screen now shows a "Plan" box and uses the planned machine at
+  the gym where it exists (`tests/workoutFromPlan.test.ts`).
+- Info buttons and sidebar shortcuts had touch targets under 44 pt on the web; fixed.
+- Habit status lines were cut off in narrow Home columns; they now wrap to two lines.
+- Test updates for the new wording and screens (Freestyle workout, Create workout, Save
+  changes, Finish and save, share-as-text format) and one race in the journeys' weight-logging
+  helper during a screen transition.
+
+**Journeys, one row per requirement** (full detail in
+[journeys-results.json](journeys-results.json), key screenshots in [journeys/](journeys/)):
+
+| # | Journey | Checks | iPhone 13 | Pixel 7 |
+|---|---|---:|---|---|
+| 1 | New user completes onboarding | 6 | pass | pass |
+| 2 | Creates a gym and custom machine | 3 | pass | pass |
+| 3 | Creates a Push workout (Build a workout › Create workout) | 3 | pass | pass |
+| 4 | Logs warm-up and working sets | 6 | pass | pass |
+| 5 | Closes and reopens mid-workout (reload, tab closed, process killed, browser closed, offline) | 42 | pass | pass |
+| 6 | Finishes the workout (summary totals, share as text without private details) | 8 | pass | pass |
+| 7 | Repeats it days later | 5 | pass | pass |
+| 8 | Previous performance and machine settings | 4 | pass | pass |
+| 9 | Progression recommendation | 4 | pass | pass |
+| 10 | Logs meals, water, steps, sleep, weight | 7 | pass | pass |
+| 11 | Weekly nutrition check-in | 10 | pass | pass |
+| 12 | Exports and restores data | 16 | pass | pass |
+| 13 | Shares a workout with a friend | 7 | pass | pass |
+| 14 | Installs the PWA, offline cold start | 7 | pass | pass |
 
 ## 8. Migration and data safety
 
