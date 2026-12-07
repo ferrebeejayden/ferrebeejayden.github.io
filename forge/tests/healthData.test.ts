@@ -339,8 +339,9 @@ describe('cardio and activity estimates', () => {
     expect(walkingKcalFromSteps(10000, 80)).toBe(280);
     expect(walkingKcalFromSteps(0, 80)).toBeNull();
     expect(walkingKcalFromSteps(8000, null)).toBeNull();
-    expect(stepEnergy(10000, 80)).toBeCloseTo(182, 0);
-    expect(stepEnergy(2000, 80)).toBe(0);
+    // Maintenance counts walking the same way Health does: every step, once.
+    expect(stepEnergy(10000, 80)).toBeCloseTo(walkingKcalFromSteps(10000, 80)!, 0);
+    expect(stepEnergy(2000, 80)).toBeCloseTo(56, 6);
   });
 
   it.each([

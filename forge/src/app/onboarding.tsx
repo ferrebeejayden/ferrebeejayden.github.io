@@ -1,78 +1,51 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Pressable, View } from 'react-native';
 
-import { ageFromBirthDate, birthDateFromAge, hmToMinutes, today, WEEKDAY_SHORT } from '@/core/dates';
+import { WEEKDAY_SHORT } from '@/core/dates';
 import { ACTIVITY_LABELS } from '@/core/nutrition/energy';
-import { defaultStrategyForGoal, STRATEGY_LABELS, type CalorieStrategy } from '@/core/nutrition/targets';
-import { ACTIVITY_LEVELS, FITNESS_GOAL_LABELS, FITNESS_GOALS, type ActivityLevel, type Experience, type FitnessGoal, type Sex } from '@/core/types';
-import { CM_PER_IN, fromKg, toKg, trimNumber, type DistanceUnit, type FluidUnit, type LengthUnit, type WeightUnit } from '@/core/units';
-import { batch } from '@/db/bus';
-import { db } from '@/db/driver';
-import { parseBackup, restoreBackup, type Backup } from '@/db/repos/backup';
-import { latestBodyFat, latestWeightKg, logMeasurement } from '@/db/repos/body';
-import { listGyms, saveGym } from '@/db/repos/gyms';
-import { getActiveGoal, getPreferences, getProfile, setGoal, updateGoal, updatePreferences, updateProfile, type Goal, type Preferences, type Profile } from '@/db/repos/settings';
+import { suggestedTrainingPrefs } from '@/core/nutrition/goals';
+import { adjustmentForRate, maintenanceRange, safeAdjustmentRange, type EnergyContext } from '@/core/nutrition/targetEditor';
+import { defaultStrategyForGoal, STRATEGY_ADJUST, STRATEGY_LABELS, type CalorieStrategy } from '@/core/nutrition/targets';
+import { ACTIVITY_LEVELS, FITNESS_GOAL_LABELS, type Experience, type Sex } from '@/core/types';
+import { CM_PER_IN, fromKg, toKg, trimNumber, type LengthUnit, type WeightUnit } from '@/core/units';
+import { recordBackup } from '@/features/app/notices';
 import { Explanation } from '@/features/nutrition/components';
-import { applyPlan, computePlan, explainComputedPlan } from '@/features/nutrition/plan';
-import { DEFAULT_WATER_ML, deviceLocale, localeDefaults } from '@/features/profile/locale';
+import { AdjustmentPicker, MacroSplitBar, MacroTile, MaintenanceBreakdown, weeklyLabel, WhatIfList } from '@/features/nutrition/editor';
+import { explainComputedPlan, planWhatIfs, plannedSessionsPerWeek } from '@/features/nutrition/plan';
+import { canContinue, GAIN_PACES, initialForm, LOSS_PACES, ONBOARDING_STEPS as STEPS, planInputFor, profileDraft, selectionOf, targetPace, validTime, WEIGHT_TARGET_GOALS, type OnboardingForm } from '@/features/onboarding/form';
+import { GoalInfluences, GoalPicker } from '@/features/onboarding/GoalPicker';
+import { loadOnboardingStart, onboardingPlan, saveOnboarding } from '@/features/onboarding/save';
+import { TargetFields } from '@/features/onboarding/TargetFields';
+import { TrainingPrefsFields } from '@/features/onboarding/TrainingPrefsFields';
 import { ALLERGENS, DIETS, EQUIPMENT_ACCESS } from '@/features/profile/options';
 import { RestoreBackupDetails } from '@/features/settings/RestoreBackupDetails';
+import { parseBackup, restoreBackup, type Backup } from '@/db/repos/backup';
+import { getProfile } from '@/db/repos/settings';
 import { pickTextFile } from '@/services/files';
-import { confirm, NumberField, OptionList, Segmented, Sheet, TextField, toast } from '@/ui/inputs';
+import { HeroCard, IconTile, InfoButton } from '@/ui/components';
+import { confirm, NumberField, OptionList, Segmented, Sheet, Stepper, TextField, toast } from '@/ui/inputs';
 import { Screen } from '@/ui/layout';
-import { Button, Card, Chip, Icon, ProgressBar, Row, Stack, Text } from '@/ui/primitives';
+import { Button, Card, Chip, Icon, ProgressBar, Row, Stack, Text, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { space } from '@/ui/tokens';
-import { recordBackup } from '@/features/app/notices';
+import { radius, space, touch } from '@/ui/tokens';
 
-interface Form {
-  name: string;
-  unitWeight: WeightUnit;
-  unitLength: LengthUnit;
-  unitDistance: DistanceUnit;
-  unitFluid: FluidUnit;
-  weekStart: number;
-  sex: Sex | null;
-  age: number | null;
-  heightCm: number | null;
-  weightKg: number | null;
-  bodyFat: number | null;
-  goal: FitnessGoal;
-  targetWeightKg: number | null;
-  experience: Experience;
-  trainingDays: number[];
-  sessionMinutes: number;
-  equipment: string[];
-  activity: ActivityLevel;
-  avgSteps: number | null;
-  diet: string[];
-  allergies: string[];
-  strategy: CalorieStrategy;
-  bedtime: string;
-  wake: string;
-  injuries: string;
-}
-
-const STEPS = ['Welcome', 'About you', 'Body', 'Goal', 'Training', 'Lifestyle', 'Food', 'Sleep', 'Your plan'] as const;
+const signedKcal = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(Math.round(v)).toLocaleString('en-US')}`;
 
 export default function Onboarding() {
   const { c } = useTheme();
-  const [existing] = useState(getProfile);
+  const [start] = useState(loadOnboardingStart);
+  const existing = start.profile;
   // Redoing setup from Profile: every answer starts from what is saved now, and it can be cancelled.
   const redo = !!existing.onboarded_at;
-  const [start] = useState(() => {
-    const prefs = getPreferences();
-    const goal = getActiveGoal();
-    const latestKg = latestWeightKg();
-    const latestBf = latestBodyFat();
-    return { prefs, goal, latestKg, latestBf, form: initialForm(existing, prefs, goal, latestKg, latestBf) };
-  });
+  const [initial] = useState(() => initialForm(start));
   const [step, setStep] = useState(0);
-  const [f, setF] = useState<Form>(start.form);
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((p) => ({ ...p, [k]: v }));
+  const [f, setF] = useState<OnboardingForm>(initial);
+  const set = <K extends keyof OnboardingForm>(k: K, v: OnboardingForm[K]) => setF((p) => ({ ...p, [k]: v }));
   const [restoring, setRestoring] = useState<{ backup: Backup; name: string } | null>(null);
   const [restoreBusy, setRestoreBusy] = useState(false);
+  const [fineTune, setFineTune] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
 
   // A new phone or browser: restore before setting up. Setting up first would create a profile,
   // settings and targets that are newer than the backup's, so the restore would keep them.
@@ -104,122 +77,23 @@ export default function Onboarding() {
       setRestoreBusy(false);
     }
   };
-  const dirty = JSON.stringify(f) !== JSON.stringify(start.form);
+  const dirty = JSON.stringify(f) !== JSON.stringify(initial);
   const cancel = async () => {
-    if (dirty && !(await confirm({ title: 'Discard changes?', message: 'Your saved profile, goal and targets stay as they were.', confirm: 'Discard', destructive: true }))) return;
+    if (dirty && !(await confirm({ title: 'Discard changes?', message: 'Your saved profile, goals and targets stay as they were.', confirm: 'Discard', destructive: true }))) return;
     if (router.canGoBack()) router.back();
     else router.replace('/');
   };
 
-  const profileDraft: Profile = useMemo(
-    () => ({
-      ...existing,
-      display_name: f.name.trim() || null,
-      sex: f.sex,
-      birth_date: f.age ? birthDateFromAge(f.age) : null,
-      height_cm: f.heightCm,
-      activity_level: f.activity,
-      avg_steps: f.avgSteps,
-      experience: f.experience,
-      training_days: f.trainingDays,
-      session_minutes: f.sessionMinutes,
-    }),
-    [existing, f],
-  );
-  const plan = useMemo(
-    () => (f.weightKg ? computePlan({ profile: profileDraft, weightKg: f.weightKg, bodyFatPct: f.bodyFat, goal: f.goal, strategy: f.strategy }) : null),
-    [profileDraft, f.weightKg, f.bodyFat, f.goal, f.strategy],
-  );
+  const draft = useMemo(() => profileDraft(existing, f), [existing, f]);
+  const selection = selectionOf(f);
+  const plan = useMemo(() => onboardingPlan(start, f), [start, f]);
+  const whatIfs = useMemo(() => (f.weightKg ? planWhatIfs(draft, f.weightKg, f.bodyFat, f.stepGoal) : []), [draft, f.weightKg, f.bodyFat, f.stepGoal]);
+  const ctx: EnergyContext | null = plan && f.sex && f.weightKg ? { maintenance: plan.maintenance, bmr: plan.tdee.bmr, sex: f.sex, weightKg: f.weightKg, goal: f.goal } : null;
+  const weightGoal = WEIGHT_TARGET_GOALS.includes(f.goal);
 
-  const validTime = (t: string) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(t.trim());
-  const canNext = (() => {
-    switch (STEPS[step]) {
-      case 'Body':
-        return (
-          !!f.sex &&
-          !!f.age &&
-          f.age >= 13 &&
-          f.age <= 100 &&
-          !!f.heightCm &&
-          f.heightCm > 100 &&
-          f.heightCm < 250 &&
-          !!f.weightKg &&
-          f.weightKg > 30 &&
-          f.weightKg < 350 &&
-          (f.bodyFat == null || (f.bodyFat >= 3 && f.bodyFat <= 60))
-        );
-      case 'Training':
-        return f.sessionMinutes >= 10;
-      case 'Sleep':
-        return (!f.bedtime || validTime(f.bedtime)) && (!f.wake || validTime(f.wake));
-      default:
-        return true;
-    }
-  })();
-
+  const canNext = canContinue(STEPS[step], f);
   const finish = () => {
-    const prev = start.prefs;
-    batch(() =>
-      db().tx(() => {
-        const unitChanged = !redo || prev.unit_weight !== f.unitWeight;
-        const fluidChanged = prev.unit_fluid !== f.unitFluid;
-        updatePreferences({
-          unit_weight: f.unitWeight,
-          unit_length: f.unitLength,
-          unit_distance: f.unitDistance,
-          unit_fluid: f.unitFluid,
-          week_start: f.weekStart,
-          // Only reset the bar and plates when the weight unit actually changes (keeps a custom bar on redo).
-          ...(unitChanged ? { bar_weight_kg: f.unitWeight === 'kg' ? 20 : 20.411656, plates: [] } : {}),
-          // Swap an untouched default water goal to the round number of the new unit (2.5 L / 100 fl oz).
-          ...(fluidChanged && prev.water_goal_ml === DEFAULT_WATER_ML[prev.unit_fluid] ? { water_goal_ml: DEFAULT_WATER_ML[f.unitFluid] } : {}),
-        });
-        updateProfile({
-          display_name: profileDraft.display_name,
-          sex: f.sex,
-          // Keep an exact birth date when the age didn't change.
-          birth_date: existing.birth_date && f.age === ageFromBirthDate(existing.birth_date) ? existing.birth_date : profileDraft.birth_date,
-          height_cm: f.heightCm,
-          activity_level: f.activity,
-          avg_steps: f.avgSteps,
-          experience: f.experience,
-          training_days: f.trainingDays,
-          session_minutes: f.sessionMinutes,
-          equipment_access: f.equipment,
-          diet_prefs: f.diet.filter((d) => d !== 'No preference'),
-          allergies: f.allergies,
-          sleep_bedtime: f.bedtime.trim() || null,
-          sleep_wake: f.wake.trim() || null,
-          injuries: f.injuries.trim() || null,
-          onboarded_at: existing.onboarded_at ?? Date.now(),
-        });
-        // Log a weigh-in / body fat only when it is new or changed (redoing setup must not add duplicates).
-        if (f.weightKg && (start.latestKg == null || Math.abs(f.weightKg - start.latestKg) >= 0.05)) logMeasurement({ kind: 'weight', value: f.weightKg });
-        if (f.bodyFat && (start.latestBf == null || Math.abs(f.bodyFat - start.latestBf) >= 0.05)) logMeasurement({ kind: 'body_fat', value: f.bodyFat });
-        // Same goal type: update it in place so its start date and start weight are kept.
-        if (start.goal && start.goal.type === f.goal) updateGoal(start.goal.id, { target_weight_kg: f.targetWeightKg, calorie_strategy: f.strategy });
-        else
-          setGoal({
-            type: f.goal,
-            started_on: today(),
-            start_weight_kg: f.weightKg,
-            target_weight_kg: f.targetWeightKg,
-            target_body_fat: null,
-            calorie_strategy: f.strategy,
-            custom_adjust_kcal: f.strategy === 'custom' ? (start.goal?.custom_adjust_kcal ?? null) : null,
-            notes: null,
-          });
-        if (plan) applyPlan(plan, 'calculated');
-        if ((f.equipment.includes('commercial_gym') || f.equipment.includes('home_gym')) && listGyms().length === 0) {
-          const id = saveGym({ name: f.equipment.includes('commercial_gym') ? 'My Gym' : 'Home Gym', is_default: true });
-          updatePreferences({ active_gym_id: id });
-        }
-        if (f.bedtime && f.wake && validTime(f.bedtime) && validTime(f.wake)) {
-          const min = (hmToMinutes(f.wake) - hmToMinutes(f.bedtime) + 1440) % 1440;
-          if (min >= 300) updatePreferences({ sleep_goal_min: Math.round(min / 15) * 15 });
-        }
-      }),
-    );
+    saveOnboarding(start, f);
     if (redo) {
       toast('Setup saved');
       // Back to the tabs: the profile editor underneath read the old values and must not be reused.
@@ -227,9 +101,16 @@ export default function Onboarding() {
       else router.replace('/');
     } else router.replace('/');
   };
-
   const next = () => (step === STEPS.length - 1 ? finish() : setStep(step + 1));
   const w = (kg: number | null) => (kg == null ? null : Number(trimNumber(fromKg(kg, f.unitWeight), 1)));
+  /** A deficit or surplus chosen by pace or by hand (always within the safety limits). */
+  const setAdjustment = (adj: number, ratePct: number | null = null) => {
+    const bounded = ctx ? Math.max(safeAdjustmentRange(ctx).min, Math.min(safeAdjustmentRange(ctx).max, adj)) : adj;
+    setF((p) => ({ ...p, strategy: 'custom', customAdjust: bounded, ratePct }));
+  };
+  const pace = targetPace(f.weightKg, f.targetWeightKg, f.targetDate);
+  const currentAdjust = f.strategy === 'custom' ? (f.customAdjust ?? 0) : STRATEGY_ADJUST[f.strategy];
+  const sessionsNow = f.currentSessions ?? f.trainingDays.length;
 
   return (
     <Screen
@@ -249,9 +130,16 @@ export default function Onboarding() {
     >
       <View style={{ paddingTop: space.md, gap: space.sm }}>
         <ProgressBar value={(step + 1) / STEPS.length} />
-        <Text variant="caption" tone="muted">
-          Step {step + 1} of {STEPS.length} · {STEPS[step]}
-        </Text>
+        <Row justify="space-between">
+          <Text variant="caption" tone="muted">
+            Step {step + 1} of {STEPS.length} · {STEPS[step]}
+          </Text>
+          {step > 0 && step < STEPS.length - 1 && STEPS[step] !== 'Body' && (
+            <Text variant="caption" tone="faint">
+              Optional answers can be skipped
+            </Text>
+          )}
+        </Row>
       </View>
 
       {STEPS[step] === 'Welcome' && (
@@ -260,21 +148,30 @@ export default function Onboarding() {
             <Icon name="barbell" size={34} color={c.onAccent} />
           </View>
           <Text variant="display">Train, eat and recover — in one place.</Text>
-          <Text tone="muted">A few questions set up your training, nutrition targets and dashboard. You can change everything later in Profile.</Text>
+          <Text tone="muted">A few quick questions set up your training, nutrition targets and dashboard. Skip anything optional; you can change everything later in Settings.</Text>
           <Card>
-            <Stack gap={space.sm}>
-              {[
-                ['lock-closed-outline', 'Your data stays on this device unless you turn on sync.'],
-                ['cloud-offline-outline', 'Everything works offline. AI is optional.'],
-                ['shield-checkmark-outline', 'We never sell health data or use it for advertising.'],
-              ].map(([icon, t]) => (
-                <Row key={t} gap={space.sm} align="flex-start">
-                  <Icon name={icon as 'lock-closed-outline'} size={18} color={c.accent} />
-                  <Text variant="small" style={{ flex: 1 }}>
-                    {t}
-                  </Text>
+            <Stack gap={space.md}>
+              {(
+                [
+                  ['flag-outline', 'Goals', 'Up to three, with the trade-offs explained.'],
+                  ['restaurant-outline', 'Nutrition', 'Calories and macros you can see the maths for.'],
+                  ['lock-closed-outline', 'Private', 'Your data stays on this device unless you turn on sync.'],
+                  ['cloud-offline-outline', 'Offline', 'Everything works offline. AI is optional.'],
+                ] as [IconName, string, string][]
+              ).map(([icon, title, t]) => (
+                <Row key={title} gap={space.md} align="flex-start">
+                  <IconTile icon={icon} size={32} />
+                  <View style={{ flex: 1 }}>
+                    <Text variant="smallStrong">{title}</Text>
+                    <Text variant="small" tone="muted">
+                      {t}
+                    </Text>
+                  </View>
                 </Row>
               ))}
+              <Text variant="caption" tone="faint">
+                We never sell health data or use it for advertising.
+              </Text>
             </Stack>
           </Card>
           {!redo && (
@@ -293,7 +190,7 @@ export default function Onboarding() {
 
       {STEPS[step] === 'About you' && (
         <Stack gap={space.lg}>
-          <Text variant="title">Let’s get to know you</Text>
+          <StepTitle title="Let’s get to know you" />
           <TextField label="Name (optional)" value={f.name} onChangeText={(v) => set('name', v)} placeholder="What should we call you?" autoCapitalize="words" />
           <Stack gap={space.xs}>
             <Text variant="smallStrong">Weight unit</Text>
@@ -336,10 +233,7 @@ export default function Onboarding() {
 
       {STEPS[step] === 'Body' && (
         <Stack gap={space.lg}>
-          <Text variant="title">Body basics</Text>
-          <Text tone="muted" variant="small">
-            Used to estimate your energy needs. Sex refers to physiology for the BMR equation.
-          </Text>
+          <StepTitle title="Body basics" sub="Used to estimate your energy needs. Sex refers to physiology for the resting-energy equation." />
           <Segmented
             options={[
               { value: 'male', label: 'Male' },
@@ -355,23 +249,49 @@ export default function Onboarding() {
             <HeightFtIn cm={f.heightCm} onChange={(v) => set('heightCm', v)} />
           )}
           <NumberField label="Current weight" value={w(f.weightKg)} onChangeValue={(v) => set('weightKg', v == null ? null : toKg(v, f.unitWeight))} decimals={1} suffix={f.unitWeight} />
-          <NumberField label="Body fat % (optional)" hint="If known — improves the BMR estimate (Katch-McArdle)." value={f.bodyFat} onChangeValue={(v) => set('bodyFat', v)} decimals={1} suffix="%" />
+          <NumberField label="Body fat % (optional)" hint="If known — improves the resting-energy estimate (Katch–McArdle)." value={f.bodyFat} onChangeValue={(v) => set('bodyFat', v)} decimals={1} suffix="%" />
         </Stack>
       )}
 
       {STEPS[step] === 'Goal' && (
         <Stack gap={space.lg}>
-          <Text variant="title">What’s your main goal?</Text>
-          <OptionList options={FITNESS_GOALS.map((g) => ({ value: g, label: FITNESS_GOAL_LABELS[g] }))} value={f.goal} onChange={(g) => setF((p) => ({ ...p, goal: g, strategy: defaultStrategyForGoal(g) }))} />
-          {(f.goal === 'fat_loss' || f.goal === 'muscle_building' || f.goal === 'recomposition') && (
-            <NumberField label="Target weight (optional)" value={w(f.targetWeightKg)} onChangeValue={(v) => set('targetWeightKg', v == null ? null : toKg(v, f.unitWeight))} decimals={1} suffix={f.unitWeight} />
-          )}
+          <StepTitle title="What are your goals?" sub="Pick your main goal first: it sets your calories and protein. You can add up to two more below." />
+          <GoalPicker
+            value={selection}
+            showInfluences={false}
+            onChange={(s, strategy) =>
+              setF((p) => {
+                const primaryChanged = s.primary !== p.goal;
+                return {
+                  ...p,
+                  goal: s.primary,
+                  secondaryGoals: s.secondary,
+                  ...(strategy ? { strategy, customAdjust: null, ratePct: null } : primaryChanged ? { strategy: defaultStrategyForGoal(s.primary), customAdjust: null, ratePct: null } : null),
+                  ...(primaryChanged && !WEIGHT_TARGET_GOALS.includes(s.primary) ? { targetWeightKg: null, targetDate: null } : null),
+                };
+              })
+            }
+            afterPrimary={
+              weightGoal ? (
+                <Card level={2}>
+                  <TargetFields
+                    goal={f.goal}
+                    unit={f.unitWeight}
+                    currentKg={f.weightKg}
+                    targetKg={f.targetWeightKg}
+                    targetDate={f.targetDate}
+                    onChange={(v) => setF((p) => ({ ...p, targetWeightKg: v.targetKg, targetDate: v.targetKg == null ? null : v.targetDate }))}
+                  />
+                </Card>
+              ) : null
+            }
+          />
         </Stack>
       )}
 
       {STEPS[step] === 'Training' && (
         <Stack gap={space.lg}>
-          <Text variant="title">Your training</Text>
+          <StepTitle title="Your training" />
           <Stack gap={space.xs}>
             <Text variant="smallStrong">Experience</Text>
             <Segmented
@@ -385,7 +305,7 @@ export default function Onboarding() {
             />
           </Stack>
           <Stack gap={space.xs}>
-            <Text variant="smallStrong">Preferred training days</Text>
+            <Text variant="smallStrong">Days you plan to train</Text>
             <Row gap={space.xs} wrap>
               {WEEKDAY_SHORT.map((d, i) => (
                 <Chip key={d} label={d} selected={f.trainingDays.includes(i)} onPress={() => set('trainingDays', f.trainingDays.includes(i) ? f.trainingDays.filter((x) => x !== i) : [...f.trainingDays, i].sort())} />
@@ -395,36 +315,72 @@ export default function Onboarding() {
               {f.trainingDays.length} days per week. Other days count as planned rest — never as missed.
             </Text>
           </Stack>
+          <Stack gap={space.xs}>
+            <Row gap={4}>
+              <Text variant="smallStrong" style={{ flex: 1 }}>
+                Sessions a week right now
+              </Text>
+              <InfoButton topic="current_vs_planned" size={16} />
+            </Row>
+            <Row gap={space.xs} wrap>
+              {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
+                <Chip
+                  key={n}
+                  label={String(n)}
+                  accessibilityLabel={`${n} sessions a week right now`}
+                  selected={sessionsNow === n}
+                  onPress={() => set('currentSessions', n === f.trainingDays.length ? null : n)}
+                />
+              ))}
+            </Row>
+            <Text variant="caption" tone="muted">
+              {sessionsNow === f.trainingDays.length
+                ? 'Same as your plan. Maintenance counts the training you do now.'
+                : `Maintenance counts the ${sessionsNow} you do now; your plan of ${f.trainingDays.length} is shown as a what-if.`}
+            </Text>
+          </Stack>
           <NumberField label="Typical session length" value={f.sessionMinutes} onChangeValue={(v) => set('sessionMinutes', v ?? 0)} decimals={0} keyboardType="number-pad" suffix="min" />
           <Stack gap={space.xs}>
             <Text variant="smallStrong">Equipment you have access to</Text>
             <OptionList multi options={EQUIPMENT_ACCESS} value={f.equipment} onChange={(v) => set('equipment', f.equipment.includes(v) ? f.equipment.filter((x) => x !== v) : [...f.equipment, v])} />
           </Stack>
           <TextField label="Injuries or limitations (optional)" value={f.injuries} onChangeText={(v) => set('injuries', v)} multiline placeholder="e.g. avoid overhead pressing (left shoulder)" />
+          <Disclosure open={fineTune} onToggle={() => setFineTune((o) => !o)} title="Fine-tune training (optional)" sub="Style, sets, reps, equipment and priority muscles. Sensible defaults come from your goals.">
+            <TrainingPrefsFields value={f.prefs} onChange={(p) => set('prefs', p)} suggested={suggestedTrainingPrefs(selection, f.experience)} />
+          </Disclosure>
         </Stack>
       )}
 
       {STEPS[step] === 'Lifestyle' && (
         <Stack gap={space.lg}>
-          <Text variant="title">Daily activity</Text>
-          <Text variant="small" tone="muted">
-            Outside of workouts and walking — steps and training are counted separately so nothing is double counted.
-          </Text>
+          <StepTitle title="Daily activity" sub="Outside of workouts and walking — steps and training are counted separately so nothing is double counted." />
           <OptionList options={ACTIVITY_LEVELS.map((a) => ({ value: a, label: ACTIVITY_LABELS[a].label, hint: ACTIVITY_LABELS[a].hint }))} value={f.activity} onChange={(v) => set('activity', v)} />
           <NumberField
             label="Average daily steps (optional)"
-            hint="Connect Apple Health or Health Connect later to use real step data."
+            hint="What you walk now. Connect Apple Health or Health Connect later to use real step data."
             value={f.avgSteps}
             onChangeValue={(v) => set('avgSteps', v)}
             decimals={0}
             keyboardType="number-pad"
           />
+          <Stepper
+            showLabel
+            label="Daily step goal"
+            hint="A target, not counted in maintenance until you walk it"
+            value={f.stepGoal}
+            step={500}
+            min={2000}
+            max={30000}
+            format={(v) => v.toLocaleString('en-US')}
+            onChange={(v) => set('stepGoal', v)}
+          />
+          {plan && <WhatIfList items={whatIfs} maintenance={plan.maintenance} />}
         </Stack>
       )}
 
       {STEPS[step] === 'Food' && (
         <Stack gap={space.lg}>
-          <Text variant="title">Food preferences</Text>
+          <StepTitle title="Food preferences" />
           <Stack gap={space.xs}>
             <Text variant="smallStrong">Diet</Text>
             <Row gap={space.xs} wrap>
@@ -450,24 +406,63 @@ export default function Onboarding() {
             </Text>
           </Stack>
           <Stack gap={space.xs}>
-            <Text variant="smallStrong">Calorie approach</Text>
+            <Row gap={4}>
+              <Text variant="smallStrong" style={{ flex: 1 }}>
+                Calorie approach
+              </Text>
+              <InfoButton topic="target_adjustment" size={16} />
+            </Row>
+            <Text variant="caption" tone="muted">{`Suggested for your main goal, ${FITNESS_GOAL_LABELS[f.goal].toLowerCase()}. Other goals don’t change calories.`}</Text>
             <OptionList
               options={(Object.keys(STRATEGY_LABELS) as CalorieStrategy[])
-                .filter((s) => s !== 'custom' || start.goal?.calorie_strategy === 'custom')
-                .map((s) => ({ value: s, label: STRATEGY_LABELS[s].label, hint: STRATEGY_LABELS[s].hint }))}
+                .filter((s) => s !== 'custom' || f.strategy === 'custom')
+                .map((s) => ({
+                  value: s,
+                  label: STRATEGY_LABELS[s].label,
+                  hint:
+                    s === 'custom'
+                      ? `${signedKcal(f.customAdjust ?? 0)} kcal a day${f.ratePct != null ? ` (${Math.abs(f.ratePct)}% of body weight a week)` : ''}`
+                      : f.weightKg
+                        ? `${STRATEGY_LABELS[s].hint} · ${weeklyLabel((STRATEGY_ADJUST[s] * 7) / 7700, ((STRATEGY_ADJUST[s] * 7) / 7700 / f.weightKg) * 100, f.unitWeight)}`
+                        : STRATEGY_LABELS[s].hint,
+                }))}
               value={f.strategy}
-              onChange={(v) => set('strategy', v)}
+              onChange={(v) => setF((p) => ({ ...p, strategy: v, ratePct: v === 'custom' ? p.ratePct : null }))}
             />
           </Stack>
+          {weightGoal && f.weightKg && (
+            <Stack gap={space.xs}>
+              <Text variant="smallStrong">Or choose a pace (optional)</Text>
+              <Row gap={space.xs} wrap>
+                {(f.goal === 'muscle_building' ? GAIN_PACES : LOSS_PACES).map((pct) => (
+                  <Chip
+                    key={pct}
+                    label={`${Math.abs(pct)}% a week`}
+                    accessibilityLabel={`${pct < 0 ? 'Lose' : 'Gain'} ${Math.abs(pct)}% of body weight a week`}
+                    selected={f.strategy === 'custom' && f.ratePct === pct}
+                    onPress={() => setAdjustment(adjustmentForRate(pct, f.weightKg!), pct)}
+                  />
+                ))}
+                {pace && pace.days > 0 && (
+                  <Chip
+                    label="Match my target date"
+                    icon="flag-outline"
+                    selected={f.strategy === 'custom' && f.ratePct != null && Math.abs(f.ratePct - Math.round(pace.pctPerWeek * 100) / 100) < 1e-9}
+                    onPress={() => setAdjustment(pace.adjustment, Math.round(pace.pctPerWeek * 100) / 100)}
+                  />
+                )}
+              </Row>
+              <Text variant="caption" tone="muted">
+                % of body weight a week. Forge keeps any pace within its safety limits.
+              </Text>
+            </Stack>
+          )}
         </Stack>
       )}
 
       {STEPS[step] === 'Sleep' && (
         <Stack gap={space.lg}>
-          <Text variant="title">Sleep schedule</Text>
-          <Text variant="small" tone="muted">
-            Optional. Used for your sleep goal and to keep reminders out of your sleep window (24-hour time, e.g. 22:30).
-          </Text>
+          <StepTitle title="Sleep schedule" sub="Optional. Used for your sleep goal and to keep reminders out of your sleep window (24-hour time, e.g. 22:30)." />
           <TextField
             label="Usual bedtime"
             value={f.bedtime}
@@ -490,38 +485,71 @@ export default function Onboarding() {
       {STEPS[step] === 'Your plan' && (
         <Stack gap={space.lg}>
           <Text variant="title">Your starting plan</Text>
-          {plan ? (
+          {plan && ctx ? (
             <>
-              <Card>
-                <Stack gap={space.sm}>
+              <HeroCard>
+                <Stack gap={space.xs}>
                   <Text variant="overline" tone="muted">
                     Daily calories
                   </Text>
-                  <Text variant="metricLarge">{plan.calories.kcal.toLocaleString()}</Text>
+                  <Text variant="metricLarge" tabular>
+                    {plan.calories.kcal.toLocaleString('en-US')}
+                  </Text>
                   <Text variant="small" tone="muted">
-                    Estimated maintenance {Math.round(plan.tdee.tdee).toLocaleString()} kcal · {STRATEGY_LABELS[plan.strategy].label}
+                    {`kcal a day · ${STRATEGY_LABELS[plan.strategy].label} · ${weeklyLabel(plan.calories.projectedKgPerWeek, (plan.calories.projectedKgPerWeek / f.weightKg!) * 100, f.unitWeight)}`}
                   </Text>
-                  <Row gap={space.md} style={{ marginTop: space.sm }}>
-                    <Macro label="Protein" g={plan.macros.protein} color={c.protein} />
-                    <Macro label="Carbs" g={plan.macros.carbs} color={c.carbs} />
-                    <Macro label="Fat" g={plan.macros.fat} color={c.fat} />
-                    <Macro label="Fiber" g={plan.macros.fiber} color={c.fiber} />
-                  </Row>
                 </Stack>
-              </Card>
-              <Card level={2}>
-                <Stack gap={6}>
-                  <Text variant="smallStrong">How we estimated maintenance</Text>
-                  <Breakdown label={`Resting (BMR, ${plan.tdee.bmrMethod === 'katch_mcardle' ? 'Katch-McArdle' : 'Mifflin-St Jeor'})`} v={plan.tdee.bmr} />
-                  <Breakdown label="Daily life (excl. walking & exercise)" v={plan.tdee.lifestyle} />
-                  <Breakdown label="Steps" v={plan.tdee.steps} />
-                  <Breakdown label="Training" v={plan.tdee.training} />
+                <Row gap={space.md} wrap>
+                  <MacroTile label="Protein" grams={plan.macros.protein} color={c.protein} />
+                  <MacroTile label="Carbs" grams={plan.macros.carbs} color={c.carbs} />
+                  <MacroTile label="Fat" grams={plan.macros.fat} color={c.fat} />
+                  <MacroTile label="Fiber" grams={plan.macros.fiber} color={c.fiber} />
+                </Row>
+                <MacroSplitBar m={{ kcal: plan.calories.kcal, protein: plan.macros.protein, carbs: plan.macros.carbs, fat: plan.macros.fat }} />
+                <Row gap={space.sm} align="flex-start" style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
+                  <View style={{ flex: 1 }}>
+                    <Text variant="smallStrong">{`Maintenance ${plan.maintenance.toLocaleString('en-US', { maximumFractionDigits: 0 })} kcal`}</Text>
+                    <Text variant="caption" tone="muted">
+                      {plan.maintenanceSource === 'custom'
+                        ? 'The number you set yourself'
+                        : (() => {
+                            const r = maintenanceRange(plan.maintenance);
+                            return `Likely between ${r.low.toLocaleString('en-US')} and ${r.high.toLocaleString('en-US')} kcal. Logging food and weight narrows this down.`;
+                          })()}
+                    </Text>
+                  </View>
+                  <InfoButton topic="maintenance_range" size={16} />
+                </Row>
+              </HeroCard>
+
+              <Card>
+                <Disclosure open={adjusting} onToggle={() => setAdjusting((o) => !o)} title="Adjust targets" sub="Pick a different deficit or surplus. Forge explains anything outside its safety limits." plain>
+                  <AdjustmentPicker ctx={ctx} unit={f.unitWeight} value={currentAdjust} onChange={(adj) => setAdjustment(adj)} />
                   <Text variant="caption" tone="muted">
-                    This is an estimate. After 2–3 weeks of logging food and weight, weekly check-ins adapt it to your real expenditure.
+                    Macros, a training/rest split and your own maintenance number are in Nutrition › Targets.
+                  </Text>
+                </Disclosure>
+              </Card>
+
+              <GoalInfluences selection={selection} />
+
+              <WhatIfList items={whatIfs} maintenance={plan.maintenance} />
+
+              <Card>
+                <Stack gap={space.md}>
+                  <Row gap={4}>
+                    <Text variant="smallStrong" style={{ flex: 1 }}>
+                      How we estimated maintenance
+                    </Text>
+                    <InfoButton topic="maintenance" size={16} />
+                  </Row>
+                  <MaintenanceBreakdown t={plan.tdee} activity={f.activity} sessionMinutes={f.sessionMinutes} plannedSessions={plannedSessionsPerWeek(draft)} />
+                  <Text variant="caption" tone="muted">
+                    An estimate to start from. After 2–3 weeks of logging food and weight, weekly check-ins adapt it to what you really burn.
                   </Text>
                 </Stack>
               </Card>
-              <Explanation sections={explainComputedPlan({ profile: profileDraft, weightKg: f.weightKg!, bodyFatPct: f.bodyFat, goal: f.goal, strategy: f.strategy }, plan, f.unitWeight === 'lb' ? 'lb' : 'kg')} />
+              <Explanation sections={explainComputedPlan(planInputFor(f, draft, start.goal?.maintenance_override_kcal ?? null)!, plan, f.unitWeight === 'lb' ? 'lb' : 'kg')} />
               {[...plan.calories.warnings, ...plan.macros.notes].map((wn) => (
                 <Row key={wn} gap={space.sm} align="flex-start">
                   <Icon name="information-circle-outline" size={18} color={c.warning} />
@@ -530,11 +558,6 @@ export default function Onboarding() {
                   </Text>
                 </Row>
               ))}
-              {f.targetWeightKg && f.weightKg && plan.calories.projectedKgPerWeek !== 0 && (
-                <Text variant="small" tone="muted">
-                  At this target you’d change about {trimNumber(Math.abs(fromKg(plan.calories.projectedKgPerWeek, f.unitWeight)), 2)} {f.unitWeight}/week (estimate).
-                </Text>
-              )}
             </>
           ) : (
             <Text tone="muted">Add your body basics to calculate targets — you can do this later in Nutrition.</Text>
@@ -548,41 +571,46 @@ export default function Onboarding() {
   );
 }
 
-/**
- * First run: units and week start from the device locale. Redoing setup: every answer starts
- * from what is saved (units, goal, latest weigh-in), so nothing silently resets.
- */
-function initialForm(p: Profile, prefs: Preferences, goal: Goal | null, weightKg: number | null, bodyFat: number | null): Form {
-  const loc = localeDefaults(deviceLocale());
-  const redo = !!p.onboarded_at;
-  const goalType: FitnessGoal = goal?.type ?? 'muscle_building';
-  return {
-    name: p.display_name ?? '',
-    unitWeight: redo ? prefs.unit_weight : loc.unitWeight,
-    unitLength: redo ? prefs.unit_length : loc.unitLength,
-    unitDistance: redo ? prefs.unit_distance : loc.unitDistance,
-    unitFluid: redo ? prefs.unit_fluid : loc.unitFluid,
-    weekStart: redo ? prefs.week_start : loc.weekStart,
-    sex: p.sex,
-    age: p.birth_date ? ageFromBirthDate(p.birth_date) : null,
-    heightCm: p.height_cm,
-    weightKg,
-    bodyFat,
-    goal: goalType,
-    targetWeightKg: goal?.target_weight_kg ?? null,
-    experience: p.experience,
-    trainingDays: p.training_days.length ? p.training_days : [0, 1, 3, 4],
-    sessionMinutes: p.session_minutes || 60,
-    equipment: p.equipment_access.length ? p.equipment_access : ['commercial_gym'],
-    activity: p.activity_level,
-    avgSteps: p.avg_steps,
-    diet: p.diet_prefs,
-    allergies: p.allergies,
-    strategy: goal?.calorie_strategy ?? defaultStrategyForGoal(goalType),
-    bedtime: p.sleep_bedtime ?? '',
-    wake: p.sleep_wake ?? '',
-    injuries: p.injuries ?? '',
-  };
+function StepTitle({ title, sub }: { title: string; sub?: string }) {
+  return (
+    <Stack gap={space.xs}>
+      <Text variant="title">{title}</Text>
+      {sub && (
+        <Text variant="small" tone="muted">
+          {sub}
+        </Text>
+      )}
+    </Stack>
+  );
+}
+
+/** A folded section: one 44 pt row that opens the fields underneath. */
+function Disclosure({ open, onToggle, title, sub, children, plain }: { open: boolean; onToggle: () => void; title: string; sub?: string; children: ReactNode; plain?: boolean }) {
+  const { c } = useTheme();
+  const body = (
+    <Stack gap={space.md}>
+      <Pressable
+        accessibilityRole="button"
+        aria-expanded={open}
+        accessibilityLabel={title}
+        onPress={onToggle}
+        style={({ pressed }) => ({ minHeight: touch.min, flexDirection: 'row', alignItems: 'center', gap: space.sm, opacity: pressed ? 0.8 : 1 })}
+      >
+        <View style={{ flex: 1 }}>
+          <Text variant="bodyStrong">{title}</Text>
+          {sub && (
+            <Text variant="caption" tone="muted">
+              {sub}
+            </Text>
+          )}
+        </View>
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={20} color={c.textMuted} />
+      </Pressable>
+      {open && children}
+    </Stack>
+  );
+  if (plain) return body;
+  return <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, padding: space.md }}>{body}</View>;
 }
 
 function HeightFtIn({ cm, onChange }: { cm: number | null; onChange: (cm: number | null) => void }) {
@@ -600,33 +628,6 @@ function HeightFtIn({ cm, onChange }: { cm: number | null; onChange: (cm: number
       <NumberField label="Height" accessibilityLabel="Height, feet" value={ft} onChangeValue={(v) => update(v, inch)} decimals={0} keyboardType="number-pad" suffix="ft" containerStyle={{ flex: 1 }} />
       {/* The visible label sits over the feet box only; screen readers still need to hear "inches". */}
       <NumberField label=" " accessibilityLabel="Height, inches" value={inch} onChangeValue={(v) => update(ft, v)} decimals={1} suffix="in" containerStyle={{ flex: 1 }} />
-    </Row>
-  );
-}
-
-function Macro({ label, g, color }: { label: string; g: number; color: string }) {
-  return (
-    <View style={{ flex: 1, gap: 2 }}>
-      <View style={{ height: 3, borderRadius: 2, backgroundColor: color, width: 20 }} />
-      <Text variant="h3" tabular>
-        {g}g
-      </Text>
-      <Text variant="caption" tone="muted">
-        {label}
-      </Text>
-    </View>
-  );
-}
-
-function Breakdown({ label, v }: { label: string; v: number }) {
-  return (
-    <Row justify="space-between">
-      <Text variant="small" tone="muted" style={{ flex: 1 }}>
-        {label}
-      </Text>
-      <Text variant="smallStrong" tabular>
-        {Math.round(v).toLocaleString()} kcal
-      </Text>
     </Row>
   );
 }
