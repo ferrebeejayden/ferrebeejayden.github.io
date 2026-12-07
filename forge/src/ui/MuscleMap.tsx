@@ -6,7 +6,9 @@
  *    to `colors.accent`;
  *  - exercise detail: `primary` muscles in `colors.accent`, `secondary` muscles in
  *    `colors.secondary` (default: 45 % of the way from base to accent). When `primary` or
- *    `secondary` is passed, `intensities` is ignored.
+ *    `secondary` is passed, `intensities` is ignored;
+ *  - explicit colours: `fills` gives a colour per muscle (e.g. muscle-group colours on the
+ *    workout summary); muscles without one use `colors.base`. Takes precedence over the others.
  *
  * All geometry is static (src/ui/muscleMapPaths.ts); renders are memoised per figure and
  * per muscle so a changed intensity only re-renders the muscles whose colour changed.
@@ -57,6 +59,8 @@ export interface MuscleMapProps {
   /** Alternatively: highlight primary/secondary muscles for an exercise */
   primary?: MuscleId[];
   secondary?: MuscleId[];
+  /** Or: an explicit fill per muscle (others use `colors.base`). Overrides the props above. */
+  fills?: Partial<Record<MuscleId, string>>;
   /** Default 'both' (front and back side by side). */
   view?: MuscleMapView;
   /** Total width; height is derived from the aspect ratio (see `getMuscleMapHeight`). */
@@ -111,9 +115,15 @@ export function resolveMuscleFills(opts: {
   intensities?: Partial<Record<MuscleId, number>>;
   primary?: readonly MuscleId[];
   secondary?: readonly MuscleId[];
+  fills?: Partial<Record<MuscleId, string>>;
   colors: Pick<MuscleMapColors, 'base' | 'accent' | 'secondary'>;
 }): Record<MuscleId, string> {
   const { intensities, primary, secondary, colors } = opts;
+  if (opts.fills) {
+    const out = {} as Record<MuscleId, string>;
+    for (const m of MUSCLES) out[m] = opts.fills[m] ?? colors.base;
+    return out;
+  }
   const highlight = primary !== undefined || secondary !== undefined;
   const primarySet = new Set(primary);
   const secondarySet = new Set(secondary);
@@ -130,8 +140,12 @@ export function resolveMuscleFills(opts: {
   return fills;
 }
 
-function describe(intensities: Partial<Record<MuscleId, number>> | undefined, primary: readonly MuscleId[] | undefined, secondary: readonly MuscleId[] | undefined): string {
+function describe(intensities: Partial<Record<MuscleId, number>> | undefined, primary: readonly MuscleId[] | undefined, secondary: readonly MuscleId[] | undefined, fills?: Partial<Record<MuscleId, string>>): string {
   const names = (ms: readonly MuscleId[]) => ms.map((m) => MUSCLE_LABELS[m]).join(', ');
+  if (fills) {
+    const shown = MUSCLES.filter((m) => fills[m]);
+    return shown.length ? `Muscle map. Highlighted: ${names(shown)}.` : 'Muscle map. No muscles highlighted.';
+  }
   if (primary !== undefined || secondary !== undefined) {
     const parts = ['Muscle map'];
     if (primary?.length) parts.push(`Primary: ${names(primary)}`);
@@ -220,7 +234,7 @@ const Figure = memo(function Figure({
   );
 });
 
-export function MuscleMap({ intensities, primary, secondary, view = 'both', width, colors, onPressMuscle, accessibilityLabel, showLabels, style }: MuscleMapProps): JSX.Element {
+export function MuscleMap({ intensities, primary, secondary, fills: explicitFills, view = 'both', width, colors, onPressMuscle, accessibilityLabel, showLabels, style }: MuscleMapProps): JSX.Element {
   const labels = showLabels ?? view === 'both';
   const sides = sidesOf(view);
   const vbW = FIGURE_WIDTH * sides.length;
@@ -230,10 +244,13 @@ export function MuscleMap({ intensities, primary, secondary, view = 'both', widt
   const h = (w * vbH) / vbW;
 
   const { base, accent, outline, secondary: secondaryColor, background, body, label: labelTint } = colors;
-  const fills = useMemo(() => resolveMuscleFills({ intensities, primary, secondary, colors: { base, accent, secondary: secondaryColor } }), [intensities, primary, secondary, base, accent, secondaryColor]);
+  const fills = useMemo(
+    () => resolveMuscleFills({ intensities, primary, secondary, fills: explicitFills, colors: { base, accent, secondary: secondaryColor } }),
+    [intensities, primary, secondary, explicitFills, base, accent, secondaryColor],
+  );
   const bodyFill = useMemo(() => body ?? mixColor(background ?? DEFAULT_BACKGROUND, base, STYLE.bodyMix), [body, background, base]);
   const labelColor = useMemo(() => labelTint ?? mixColor(base, '#9aa0a8', 0.85), [labelTint, base]);
-  const a11yLabel = useMemo(() => accessibilityLabel ?? describe(intensities, primary, secondary), [accessibilityLabel, intensities, primary, secondary]);
+  const a11yLabel = useMemo(() => accessibilityLabel ?? describe(intensities, primary, secondary, explicitFills), [accessibilityLabel, intensities, primary, secondary, explicitFills]);
 
   return (
     <Svg width={w} height={h} viewBox={`0 0 ${vbW} ${vbH}`} style={style} accessible accessibilityRole="image" accessibilityLabel={a11yLabel}>

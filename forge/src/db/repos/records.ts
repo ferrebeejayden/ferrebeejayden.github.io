@@ -1,10 +1,11 @@
 /**
- * Personal-record detection for a saved session. Every set — current and prior — is judged
+ * Personal-record detection for a saved session. Records compare like with like (same exercise,
+ * load type and, for machines, the same machine; see prBucket). Every set — current and prior — is judged
  * with its own load context (bodyweight on that day, machine base weight, unilateral side), so
  * a bodyweight or assisted movement is never compared using today's bodyweight for old sets.
  */
-import { detectPrs, detectSessionVolumePr, type PrHit, type PrSet } from '@/core/training/prs';
-import type { LoadType, TrackingMetric } from '@/core/types';
+import { detectPrs, detectSessionVolumePr, isMachineLoad, prBucket, type PrHit, type PrSet } from '@/core/training/prs';
+import type { EquipmentType, LoadType, TrackingMetric } from '@/core/types';
 
 import { db, type Param } from '../driver';
 import { ALIVE, now } from '../helpers';
@@ -27,11 +28,8 @@ function writePr(sessionId: string, exerciseId: string, loadType: LoadType, achi
   return id;
 }
 
-/**
- * Comparable history bucket: same load type; pin-stack weights are only comparable on the same
- * machine (when one was recorded), otherwise within the same gym.
- */
-const bucketKey = (loadType: LoadType, gymId: string | null, equipmentId: string | null) => (loadType === 'stack' ? (equipmentId ? `stack|m|${equipmentId}` : `stack|g|${gymId ?? ''}`) : loadType);
+/** Equipment type of an exercise (decides whether its loads are machine-specific, see prBucket). */
+const equipmentOf = (exerciseId: string): EquipmentType | null => db().get<{ equipment: EquipmentType | null }>('SELECT equipment FROM exercises WHERE id = ?', [exerciseId])?.equipment ?? null;
 
 export const contextToPrSet = (r: ContextSetRow): PrSet => ({
   id: r.set_id,
@@ -48,12 +46,26 @@ export const contextToPrSet = (r: ContextSetRow): PrSet => ({
 
 /** Detects and stores PRs for one session against everything before it. Call inside a transaction. */
 export function computeSessionPrs(sessionId: string): SessionPrHit[] {
-  const session = db().get<{ id: string; started_at: number; gym_id: string | null }>('SELECT id, started_at, gym_id FROM workout_sessions WHERE id = ?', [sessionId]);
+  const session = db().get<{ started_at: number }>('SELECT started_at FROM workout_sessions WHERE id = ?', [sessionId]);
   if (!session) return [];
   // Tombstone the rows being replaced so synced devices drop records that no longer qualify
   // (otherwise PRs duplicate there). Rows written again below reuse their id and clear the tombstone.
   db().run(`INSERT OR REPLACE INTO tombstones (table_name, row_id, deleted_at) SELECT 'personal_records', id, ? FROM personal_records WHERE session_id = ?`, [now(), sessionId]);
   db().run('DELETE FROM personal_records WHERE session_id = ?', [sessionId]);
+  const t = now();
+  return detectSessionPrs(sessionId).map(({ loadType, ...h }) => {
+    writePr(sessionId, h.exerciseId, loadType, session.started_at, h, t);
+    return h;
+  });
+}
+
+/**
+ * The records one session sets against everything before it, without writing anything (the
+ * summary uses it for "was …" values). Each hit carries the previous best it beat.
+ */
+export function detectSessionPrs(sessionId: string): (SessionPrHit & { loadType: LoadType })[] {
+  const session = db().get<{ id: string; started_at: number; gym_id: string | null }>('SELECT id, started_at, gym_id FROM workout_sessions WHERE id = ?', [sessionId]);
+  if (!session) return [];
   const logs = db().all<{ exercise_id: string; exercise_name: string; load_type: LoadType; metric: TrackingMetric }>(
     `SELECT exercise_id, exercise_name, load_type, metric FROM exercise_logs WHERE session_id = ? AND ${ALIVE} ORDER BY position`,
     [sessionId],
@@ -61,19 +73,22 @@ export function computeSessionPrs(sessionId: string): SessionPrHit[] {
   // The same exercise may appear twice in a session: the first log decides the load type.
   const byExercise = new Map<string, (typeof logs)[number]>();
   for (const l of logs) if (!byExercise.has(l.exercise_id)) byExercise.set(l.exercise_id, l);
-  const hits: SessionPrHit[] = [];
-  const t = now();
+  const hits: (SessionPrHit & { loadType: LoadType })[] = [];
   for (const [exerciseId, log] of byExercise) {
     const { load_type: loadType, metric } = log;
     const exClause = { sql: 'l.exercise_id = ? AND l.load_type = ?', params: [exerciseId, loadType] as Param[] };
     const cur = contextSets({ sessionWhere: { sql: 's.id = ?', params: [sessionId] }, setWhere: exClause, columns: 'records' });
     if (!cur.length) continue;
-    // Stack weights aren't comparable across machines: compare on the same machine when one is
-    // recorded, otherwise within the same gym (sets without a machine).
-    const machine = loadType === 'stack' ? (cur.find((r) => r.equipment_id)?.equipment_id ?? null) : null;
-    const gym = loadType !== 'stack' || machine ? { sql: '', params: [] } : session.gym_id ? { sql: ' AND s.gym_id = ?', params: [session.gym_id] } : { sql: ' AND s.gym_id IS NULL', params: [] };
-    const priorSetWhere =
-      loadType !== 'stack' ? exClause : machine ? { sql: `${exClause.sql} AND l.equipment_id = ?`, params: [...exClause.params, machine] } : { sql: `${exClause.sql} AND l.equipment_id IS NULL`, params: exClause.params };
+    // Machine and cable loads aren't comparable across machines: compare on the same machine
+    // when one is recorded, otherwise within the same gym (sets without a machine). See prBucket.
+    const machineLoad = isMachineLoad(loadType, equipmentOf(exerciseId));
+    const machine = machineLoad ? (cur.find((r) => r.equipment_id)?.equipment_id ?? null) : null;
+    const gym = !machineLoad || machine ? { sql: '', params: [] } : session.gym_id ? { sql: ' AND s.gym_id = ?', params: [session.gym_id] } : { sql: ' AND s.gym_id IS NULL', params: [] };
+    const priorSetWhere = !machineLoad
+      ? exClause
+      : machine
+        ? { sql: `${exClause.sql} AND l.equipment_id = ?`, params: [...exClause.params, machine] }
+        : { sql: `${exClause.sql} AND l.equipment_id IS NULL`, params: exClause.params };
     const prior = contextSets({
       sessionWhere: {
         // IN (…) is evaluated once; a correlated EXISTS here made SQLite scan the exercise's logs per session.
@@ -91,10 +106,7 @@ export function computeSessionPrs(sessionId: string): SessionPrHit[] {
       const sv = detectSessionVolumePr(vol, [...prevVols.values()]);
       if (sv) found.push(sv);
     }
-    for (const h of found) {
-      writePr(sessionId, exerciseId, loadType, session.started_at, h, t);
-      hits.push({ ...h, exerciseId, exerciseName: log.exercise_name });
-    }
+    for (const h of found) hits.push({ ...h, exerciseId, exerciseName: log.exercise_name, loadType });
   }
   return hits;
 }
@@ -114,6 +126,8 @@ export function recomputeExercisePrs(exerciseIds?: string[]): void {
       .map((r) => r.id);
   const t = now();
   for (const exerciseId of new Set(ids)) {
+    const equipment = equipmentOf(exerciseId);
+    const bucketKey = (loadType: LoadType, gymId: string | null, equipmentId: string | null) => prBucket({ loadType, equipment, equipmentId, gymId });
     const rows = contextSets({ setWhere: { sql: 'l.exercise_id = ?', params: [exerciseId] }, columns: 'records' });
     const logs = db().all<{ session_id: string; load_type: LoadType; metric: TrackingMetric; position: number }>(
       `SELECT l.session_id, l.load_type, l.metric, l.position FROM exercise_logs l WHERE l.exercise_id = ? AND l.${ALIVE} ORDER BY l.position`,
@@ -135,7 +149,7 @@ export function recomputeExercisePrs(exerciseIds?: string[]): void {
       const log = firstLog.get(s.id);
       if (log) {
         const cur = s.sets.filter((r) => r.load_type === log.load_type);
-        const key = bucketKey(log.load_type, s.gym, log.load_type === 'stack' ? (cur.find((r) => r.equipment_id)?.equipment_id ?? null) : null);
+        const key = bucketKey(log.load_type, s.gym, cur.find((r) => r.equipment_id)?.equipment_id ?? null);
         const prior = priorSets.get(key) ?? [];
         const found = cur.length ? detectPrs(cur.map(contextToPrSet), prior, log.metric, log.load_type) : [];
         const vol = cur.reduce((a, r) => a + r.vol, 0);
@@ -146,7 +160,7 @@ export function recomputeExercisePrs(exerciseIds?: string[]): void {
         }
         for (const h of found) keep.add(writePr(s.id, exerciseId, log.load_type, s.at, h, t));
       }
-      // Every set joins the history of its own load type (and machine or gym, for stacks).
+      // Every set joins the history of its own load type (and machine or gym, for machines).
       const volByKey = new Map<string, number>();
       for (const r of s.sets) {
         const key = bucketKey(r.load_type, s.gym, r.equipment_id);

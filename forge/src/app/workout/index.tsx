@@ -263,9 +263,11 @@ function FinishSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
   const finish = (opts: { completeFilled?: boolean }) => {
     const w = useWorkout.getState();
     if (opts.completeFilled) w.completeAllFilled();
+    // The deload switch isn't stored with the session: pass it on so the summary doesn't call lighter loads worse.
+    const deload = !!w.draft?.isDeload;
     const res = w.finish();
     onClose();
-    if (res) router.replace({ pathname: '/workout/summary', params: { id: res.sessionId, prs: String(res.prs.length) } });
+    if (res) router.replace({ pathname: '/workout/summary', params: { id: res.sessionId, prs: String(res.prs.length), ...(deload ? { deload: '1' } : {}) } });
   };
   return (
     <Sheet visible={visible} onClose={onClose} title={mode === 'edit' ? 'Save changes?' : 'Finish workout?'}>

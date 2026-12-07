@@ -4,21 +4,20 @@ import { Platform, Share, View } from 'react-native';
 
 import { dayKey, formatDay } from '@/core/dates';
 import { PR_LABELS, type PrKind } from '@/core/training/prs';
-import { EQUIPMENT_LABELS, LOAD_TYPE_LABELS, MUSCLE_LABELS } from '@/core/types';
+import { EQUIPMENT_LABELS, LOAD_TYPE_LABELS } from '@/core/types';
 import { fromKg, trimNumber } from '@/core/units';
 import { alternativesFor, archiveExercise, deleteCustomExercise, duplicateExercise, exerciseUsage, getEffectiveExercise, isFavorite, toggleFavorite } from '@/db/repos/exercises';
-import { listSettingsForExercise, settingLabel } from '@/db/repos/gyms';
+import { listSettingsForExercise } from '@/db/repos/gyms';
 import { bestRecords, exerciseHistory, exerciseProgress, previousPerformance } from '@/db/repos/sessions';
+import { AboutTab, ExerciseHero } from '@/features/exercises/ExerciseAbout';
 import { exerciseShareText } from '@/features/exercises/share';
-import { useMuscleColors } from '@/features/exercises/useMuscleColors';
 import { prValueText } from '@/features/workout/format';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { LineChart } from '@/ui/charts';
 import { confirm, Segmented, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen, Section, StatTile } from '@/ui/layout';
-import { MuscleMap } from '@/ui/MuscleMap';
-import { Badge, Button, Card, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { Button, Card, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
@@ -83,7 +82,6 @@ export default function ExerciseDetail() {
   const settings = useLive(() => listSettingsForExercise(id), [id], ['equipment_settings']);
   const last = useLive(() => previousPerformance(id), [id], ['sets']);
   const alts = useMemo(() => (ex ? alternativesFor(id, 6) : []), [ex, id]);
-  const colors = useMuscleColors();
 
   if (!ex)
     return (
@@ -101,6 +99,7 @@ export default function ExerciseDetail() {
   return (
     <Screen
       back
+      width="wide"
       title={ex.name}
       subtitle={`${EQUIPMENT_LABELS[ex.equipment]} · ${LOAD_TYPE_LABELS[ex.loadType]}${ex.isBuiltin ? '' : ' · Custom'}${ex.archived ? ' · Archived' : ''}`}
       right={
@@ -120,6 +119,7 @@ export default function ExerciseDetail() {
           </Row>
         </Card>
       )}
+      <ExerciseHero ex={ex} />
       <Segmented
         options={[
           { value: 'about', label: 'About' },
@@ -132,118 +132,51 @@ export default function ExerciseDetail() {
       />
 
       {tab === 'about' && (
-        <>
-          <Card>
-            <Row gap={space.lg} align="flex-start">
-              <MuscleMap primary={ex.primary} secondary={ex.secondary} width={150} colors={colors} />
-              <Stack gap={space.sm} style={{ flex: 1 }}>
-                <Text variant="overline" tone="muted">
-                  Primary
-                </Text>
-                <Text variant="smallStrong">{ex.primary.map((m) => MUSCLE_LABELS[m]).join(', ') || '—'}</Text>
-                <Text variant="overline" tone="muted">
-                  Secondary
-                </Text>
-                <Text variant="small">{ex.secondary.map((m) => MUSCLE_LABELS[m]).join(', ') || '—'}</Text>
-                <Row gap={space.xs} wrap>
-                  <Badge label={ex.mechanic} tone="muted" />
-                  <Badge label={ex.level} tone="muted" />
-                  <Badge label={`${ex.prefs?.rep_min ?? ex.repMin}–${ex.prefs?.rep_max ?? ex.repMax} reps`} tone="muted" />
-                </Row>
-              </Stack>
-            </Row>
-          </Card>
-          {last && (
-            <Card level={2}>
-              <Text variant="overline" tone="muted">
-                Last time · {formatDay(dayKey(last.performedAt), 'short')}
-              </Text>
-              <Text variant="bodyStrong" tabular style={{ marginTop: 4 }}>
-                {last.sets.map((s) => (s.weight_kg != null ? `${trimNumber(fromKg(s.weight_kg, u), 1)}×${s.reps ?? '—'}` : `${s.reps ?? '—'}`)).join('  ·  ')}
-              </Text>
-            </Card>
-          )}
-          {ex.instructions.length > 0 && (
-            <Section title="How to">
-              <Stack gap={space.sm}>
-                {ex.instructions.map((s, i) => (
-                  <Row key={i} gap={space.sm} align="flex-start">
-                    <Text variant="smallStrong" tone="accent" style={{ width: 18 }}>
-                      {i + 1}
-                    </Text>
-                    <Text variant="small" style={{ flex: 1 }}>
-                      {s}
-                    </Text>
-                  </Row>
-                ))}
-              </Stack>
-            </Section>
-          )}
-          {ex.cues.length > 0 && <Bullets title="Coaching cues" items={ex.cues} icon="•" />}
-          {ex.mistakes.length > 0 && <Bullets title="Common mistakes" items={ex.mistakes} icon="×" />}
-          {settings.length > 0 && (
-            <Section title="Saved equipment settings">
+        <AboutTab
+          ex={ex}
+          last={last}
+          settings={settings}
+          alts={alts}
+          unit={u}
+          manage={
+            <Section title="Manage">
               <Group>
-                {settings.map((s) => (
-                  <ListRow
-                    key={s.id}
-                    title={s.gym_name ?? 'Any gym'}
-                    subtitle={
-                      Object.entries(s.values)
-                        .map(([k, v]) => `${settingLabel(k)}: ${v}`)
-                        .join(' · ') || 'No values'
-                    }
-                  />
-                ))}
-              </Group>
-            </Section>
-          )}
-          {alts.length > 0 && (
-            <Section title="Alternatives">
-              <Group>
-                {alts.map((a) => (
-                  <ListRow key={a.id} title={a.name} subtitle={EQUIPMENT_LABELS[a.equipment]} onPress={() => router.push({ pathname: '/exercises/[id]', params: { id: a.id } })} />
-                ))}
-              </Group>
-            </Section>
-          )}
-          <Section title="Manage">
-            <Group>
-              <ListRow icon="share-outline" title="Share exercise" subtitle="Send it to a friend or another device. They can import it in Exercises." subtitleLines={3} onPress={() => void shareExercise(id, ex.name)} />
-              <ListRow
-                icon="copy-outline"
-                title="Duplicate"
-                subtitle={ex.isBuiltin ? 'Make your own editable copy of this exercise.' : 'Start a new exercise from this one.'}
-                onPress={() => {
-                  const copy = duplicateExercise(id);
-                  toast('Copy created');
-                  router.push({ pathname: '/exercises/edit', params: { id: copy } });
-                }}
-              />
-              {!ex.isBuiltin && (
+                <ListRow icon="share-outline" title="Share exercise" subtitle="Send it to a friend or another device. They can import it in Exercises." subtitleLines={3} onPress={() => void shareExercise(id, ex.name)} />
                 <ListRow
-                  icon="archive-outline"
-                  title={ex.archived ? 'Restore exercise' : 'Archive exercise'}
-                  subtitle="Archived exercises are hidden from search and pickers; history is kept."
-                  onPress={async () => {
-                    if (!ex.archived && !(await confirm({ title: 'Archive exercise?', message: 'It will be hidden from search and pickers. Your history stays intact.', confirm: 'Archive' }))) return;
-                    archiveExercise(id, !ex.archived);
+                  icon="copy-outline"
+                  title="Duplicate"
+                  subtitle={ex.isBuiltin ? 'Make your own editable copy of this exercise.' : 'Start a new exercise from this one.'}
+                  onPress={() => {
+                    const copy = duplicateExercise(id);
+                    toast('Copy created');
+                    router.push({ pathname: '/exercises/edit', params: { id: copy } });
                   }}
                 />
-              )}
-              {!ex.isBuiltin && (
-                <ListRow
-                  icon="trash-outline"
-                  iconColor={c.danger}
-                  destructive
-                  title="Delete exercise"
-                  subtitle="Only deletes it if it was never used; otherwise it is archived."
-                  onPress={() => void removeExercise(id, ex.name)}
-                />
-              )}
-            </Group>
-          </Section>
-        </>
+                {!ex.isBuiltin && (
+                  <ListRow
+                    icon="archive-outline"
+                    title={ex.archived ? 'Restore exercise' : 'Archive exercise'}
+                    subtitle="Archived exercises are hidden from search and pickers; history is kept."
+                    onPress={async () => {
+                      if (!ex.archived && !(await confirm({ title: 'Archive exercise?', message: 'It will be hidden from search and pickers. Your history stays intact.', confirm: 'Archive' }))) return;
+                      archiveExercise(id, !ex.archived);
+                    }}
+                  />
+                )}
+                {!ex.isBuiltin && (
+                  <ListRow
+                    icon="trash-outline"
+                    iconColor={c.danger}
+                    destructive
+                    title="Delete exercise"
+                    subtitle="Only deletes it if it was never used; otherwise it is archived."
+                    onPress={() => void removeExercise(id, ex.name)}
+                  />
+                )}
+              </Group>
+            </Section>
+          }
+        />
       )}
 
       {tab === 'history' &&
@@ -306,7 +239,7 @@ export default function ExerciseDetail() {
         (Object.keys(records).length ? (
           <Group>
             {(Object.entries(records) as [PrKind, NonNullable<(typeof records)[PrKind]>][]).map(([k, r]) => (
-              <ListRow key={k} icon="trophy-outline" iconColor={c.accent} title={PR_LABELS[k]} subtitle={formatDay(dayKey(r.achieved_at), 'short')} value={prValueText(r, prefs.unit_weight, prefs.unit_distance)} />
+              <ListRow key={k} icon="trophy-outline" iconColor={c.gold} title={PR_LABELS[k]} subtitle={formatDay(dayKey(r.achieved_at), 'short')} value={prValueText(r, prefs.unit_weight, prefs.unit_distance)} />
             ))}
           </Group>
         ) : (
@@ -314,24 +247,5 @@ export default function ExerciseDetail() {
         ))}
       <View style={{ height: space.xl }} />
     </Screen>
-  );
-}
-
-function Bullets({ title, items, icon }: { title: string; items: string[]; icon: string }) {
-  return (
-    <Section title={title}>
-      <Stack gap={6}>
-        {items.map((s, i) => (
-          <Row key={i} gap={space.sm} align="flex-start">
-            <Text variant="small" tone="muted">
-              {icon}
-            </Text>
-            <Text variant="small" style={{ flex: 1 }}>
-              {s}
-            </Text>
-          </Row>
-        ))}
-      </Stack>
-    </Section>
   );
 }

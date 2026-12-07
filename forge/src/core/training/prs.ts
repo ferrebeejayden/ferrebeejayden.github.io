@@ -1,6 +1,6 @@
 import { e1rm } from './e1rm';
 import { effectiveLoadKg, resolvedRir, sideMultiplier, type LoadContext } from './load';
-import type { LoadType, SetType, TrackingMetric } from '../types';
+import type { EquipmentType, LoadType, SetType, TrackingMetric } from '../types';
 
 export type PrKind = 'weight' | 'e1rm' | 'reps_at_weight' | 'set_volume' | 'session_volume' | 'reps' | 'duration' | 'distance';
 
@@ -14,6 +14,56 @@ export const PR_LABELS: Record<PrKind, string> = {
   duration: 'Longest duration',
   distance: 'Longest distance',
 };
+
+/** Short badge text for a record ("Weight PR", "Rep PR"…). */
+export const PR_SHORT: Record<PrKind, string> = {
+  weight: 'Weight PR',
+  e1rm: 'Est. 1RM PR',
+  reps_at_weight: 'Rep PR',
+  set_volume: 'Set volume PR',
+  session_volume: 'Volume PR',
+  reps: 'Rep PR',
+  duration: 'Duration PR',
+  distance: 'Distance PR',
+};
+
+/** Broad record families, for grouping and filters. */
+export type PrCategory = 'weight' | 'reps' | 'e1rm' | 'volume' | 'endurance';
+
+export const PR_CATEGORY: Record<PrKind, PrCategory> = {
+  weight: 'weight',
+  e1rm: 'e1rm',
+  reps_at_weight: 'reps',
+  reps: 'reps',
+  set_volume: 'volume',
+  session_volume: 'volume',
+  duration: 'endurance',
+  distance: 'endurance',
+};
+
+/** Display order: the records lifters care about most first. */
+export const PR_ORDER: readonly PrKind[] = ['weight', 'e1rm', 'reps_at_weight', 'reps', 'session_volume', 'set_volume', 'duration', 'distance'];
+
+/**
+ * Equipment whose numbers depend on the machine (pulley ratios, lever arms, stack plates, sled
+ * weight). Cardio machines are left out: time and distance compare fine across treadmills.
+ */
+const MACHINE_EQUIPMENT: ReadonlySet<EquipmentType> = new Set<EquipmentType>(['cable', 'smith_machine', 'machine_plate', 'machine_selectorized', 'hammer_strength', 'mts', 'assisted_machine', 'sled']);
+
+/** True when an exercise's loads are only comparable on the same machine. */
+export const isMachineLoad = (loadType: LoadType, equipment?: EquipmentType | null) => loadType === 'stack' || (equipment != null && MACHINE_EQUIPMENT.has(equipment));
+
+/**
+ * Which history a set's records are judged against (records are always per exercise id too):
+ *  - the load type: "60 per side" and "60 total" mean different loads;
+ *  - for machines and cables, the machine: the same machine when one was recorded, otherwise
+ *    the same gym (an unnamed machine at another gym is another machine).
+ * Free weights and bodyweight compare everywhere: a 20 kg dumbbell is 20 kg in any gym.
+ */
+export function prBucket(o: { loadType: LoadType; equipment?: EquipmentType | null; equipmentId?: string | null; gymId?: string | null }): string {
+  if (!isMachineLoad(o.loadType, o.equipment)) return o.loadType;
+  return o.equipmentId ? `${o.loadType}|m|${o.equipmentId}` : `${o.loadType}|g|${o.gymId ?? ''}`;
+}
 
 export interface PrSet {
   id: string;
@@ -45,7 +95,8 @@ const eligible = (s: PrSet) => s.completed && s.setType !== 'warmup';
 
 /**
  * Detects PRs in `current` sets of one exercise against all `prior` sets of the same
- * exercise (and same load type — different measurement methods aren't comparable).
+ * exercise (and same load type and machine — see `prBucket`; different measurement methods
+ * and machines aren't comparable). Warm-ups and unfinished sets never count, on either side.
  * Returns at most one hit per kind (the best set). No PRs on the first-ever session.
  */
 export function detectPrs(current: PrSet[], prior: PrSet[], metric: TrackingMetric, loadType: LoadType, ctx: LoadContext = {}): PrHit[] {
