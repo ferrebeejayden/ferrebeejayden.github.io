@@ -958,3 +958,43 @@ for (const [side, list] of [
     if (!sides.includes(side)) sides.push(side);
   }
 }
+
+// ---------------------------------------------------------------------------------
+// Static SVG markup (share images): the same layers `MuscleMap` draws
+// ---------------------------------------------------------------------------------
+
+export interface FigureMarkupColors {
+  /** Untrained muscle fill. */
+  base: string;
+  /** Seams and outline (usually the colour the figure sits on). */
+  outline: string;
+  /** Silhouette fill (head, hands, joints). */
+  body: string;
+}
+
+/**
+ * One figure as an SVG `<g>` string in viewBox units (FIGURE_WIDTH × FIGURE_HEIGHT), each
+ * muscle filled with `fills[muscle]` or `colors.base`. Colours must be plain hex or rgb().
+ */
+export function figureMarkup(side: MuscleMapSide, fills: Partial<Record<MuscleId, string>>, colors: FigureMarkupColors): string {
+  const outline = side === 'front' ? FRONT_OUTLINE : BACK_OUTLINE;
+  const muscles = side === 'front' ? FRONT_MUSCLES : BACK_MUSCLES;
+  const untracked = side === 'front' ? FRONT_UNTRACKED : BACK_UNTRACKED;
+  const paths = (list: readonly string[]) => list.map((d) => `<path d="${d}"/>`).join('');
+  const byFill = new Map<string, string[]>();
+  for (const m of muscles) {
+    const f = fills[m.muscle] ?? colors.base;
+    const list = byFill.get(f);
+    if (list) list.push(m.d);
+    else byFill.set(f, [m.d]);
+  }
+  const s = MUSCLE_MAP_STYLE;
+  return [
+    `<g fill="none" stroke="${colors.outline}" stroke-width="${s.outlineWidth}" stroke-linejoin="round">${paths(outline)}</g>`,
+    `<g fill="${colors.body}">${paths(outline)}</g>`,
+    `<g stroke="${colors.outline}" stroke-width="${s.muscleStrokeWidth}" stroke-linejoin="round">`,
+    untracked.length ? `<g fill="${colors.base}">${paths(untracked)}</g>` : '',
+    ...[...byFill].map(([fill, ds]) => `<g fill="${fill}">${paths(ds)}</g>`),
+    '</g>',
+  ].join('');
+}

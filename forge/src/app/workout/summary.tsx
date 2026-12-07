@@ -1,133 +1,183 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
-import { formatDuration } from '@/core/dates';
-import { PR_LABELS } from '@/core/training/prs';
-import { fromKg } from '@/core/units';
-import { getSession, updateSessionMeta } from '@/db/repos/sessions';
-import { templateFromSession } from '@/db/repos/templates';
-import { SessionComparison } from '@/features/analytics/SessionComparison';
+import { PR_SHORT } from '@/core/training/prs';
+import type { LoadType, MuscleGroup } from '@/core/types';
+import { updateSessionMeta } from '@/db/repos/sessions';
+import { loadSummaryComparison, loadSummaryCore } from '@/features/summary/data';
+import { heatFills } from '@/features/summary/muscles';
+import { normalizeRating } from '@/features/summary/rating';
+import { SaveOptionsCard } from '@/features/summary/SaveOptionsCard';
+import { compactSets } from '@/features/summary/setsText';
+import type { ShareSource } from '@/features/summary/shareCard';
+import { ShareSheet } from '@/features/summary/ShareSheet';
+import { ComparisonCard, MuscleHeatCard, PrCard, RatingPicker, SummaryHero } from '@/features/summary/SummaryCards';
 import { prValueText, sessionText } from '@/features/workout/format';
 import { SessionView } from '@/features/workout/SessionView';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
-import { shareMessage, shareText } from '@/services/share';
-import { TextField, toast } from '@/ui/inputs';
-import { Screen, StatTile } from '@/ui/layout';
-import { Button, Card, Icon, Row, Stack, Text } from '@/ui/primitives';
+import { TextField } from '@/ui/inputs';
+import { EmptyState, Screen } from '@/ui/layout';
+import { Button, Card, Row, Stack } from '@/ui/primitives';
+import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
-import { space } from '@/ui/tokens';
+import { space, type MuscleGroupKey } from '@/ui/tokens';
 
 export default function WorkoutSummary() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, deload } = useLocalSearchParams<{ id: string; deload?: string }>();
+  const deloadFlag = deload === '1';
   const { c } = useTheme();
+  const { wide } = useBreakpoint();
   const prefs = usePrefs();
   const u = prefs.unit_weight;
-  const d = useLive(() => getSession(id), [id], ['workout_sessions', 'sets', 'personal_records']);
-  const [notes, setNotes] = useState(d?.session.notes ?? '');
-  const [templateId, setTemplateId] = useState<string | null>(null);
-  if (!d) return null;
-  const s = d.session;
-  const sets = d.logs.reduce((n, l) => n + l.sets.filter((x) => x.completed && x.set_type !== 'warmup').length, 0);
-  const vol = Math.round(fromKg(d.volumeKg, u)).toLocaleString();
+  const du = prefs.unit_distance;
+  // Name, notes and rating edits touch the session row only; the comparison re-runs on set changes.
+  const core = useLive(() => loadSummaryCore(id), [id], ['workout_sessions', 'exercise_logs', 'sets', 'personal_records']);
+  const cmp = useLive(() => loadSummaryComparison(id, { deloadFlag }), [id, deloadFlag], ['exercise_logs', 'sets', 'personal_records']);
+  const [nameEdit, setNameEdit] = useState<string | null>(null);
+  const [notesEdit, setNotesEdit] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [showLog, setShowLog] = useState(false);
 
-  const saveTemplate = () => {
-    const tid = templateFromSession(id, s.template_id ? `${s.name} (as done)` : undefined);
-    if (!tid) return;
-    setTemplateId(tid);
-    toast('Saved to My workouts', { label: 'Open', onPress: () => router.push({ pathname: '/templates/[id]', params: { id: tid } }) });
+  const s = core?.detail.session;
+  const name = nameEdit ?? s?.name ?? '';
+  const notes = notesEdit ?? s?.notes ?? '';
+
+  const shareSource = useMemo<ShareSource | null>(() => {
+    if (!core || !s) return null;
+    const colorOf = (g: MuscleGroup) => c.muscle[g as MuscleGroupKey] ?? c.accent;
+    return {
+      name,
+      date: s.date,
+      startedAt: s.started_at,
+      durationSec: s.duration_sec,
+      volumeKg: core.detail.volumeKg,
+      unit: u,
+      workingSets: core.totals.workingSets,
+      prs: core.prs.flatMap((g) => g.hits.map((p) => ({ exercise: g.name, label: PR_SHORT[p.kind], value: prValueText(p, u, du) }))),
+      exercises: core.detail.logs.flatMap((l) => {
+        const working = l.sets.filter((x) => x.completed && x.set_type !== 'warmup');
+        if (!working.length) return [];
+        const detail = l.metric === 'weight_reps' || l.metric === 'reps_only' ? compactSets(working.map((x) => ({ weightKg: x.weight_kg, reps: x.reps })), l.load_type as LoadType, u) : `${working.length} set${working.length === 1 ? '' : 's'}`;
+        return [{ name: l.exercise_name, detail }];
+      }),
+      muscleFills: heatFills(core.muscles, colorOf, c.surface3),
+      muscleGroups: core.muscles.groups.filter((g) => g.direct > 0).map((g) => g.group),
+      bodyweightKg: s.bodyweight_kg,
+      notes: notes || null,
+      gymName: core.gymName,
+    };
+  }, [core, s, name, notes, u, du, c]);
+
+  if (!core || !s) {
+    return (
+      <Screen title="Workout complete">
+        <EmptyState icon="barbell-outline" title="Workout not found" message="It may have been deleted. Your other workouts are in Workout history." action="Go to Training" onAction={() => router.replace('/training')} />
+      </Screen>
+    );
+  }
+
+  const commitName = () => {
+    const n = name.trim();
+    if (n && n !== s.name) updateSessionMeta(id, { name: n });
+    setNameEdit(null);
   };
+  const commitNotes = () => {
+    if (notes !== (s.notes ?? '')) updateSessionMeta(id, { notes: notes || null });
+    setNotesEdit(null);
+  };
+  const finish = () => {
+    commitName();
+    commitNotes();
+    router.replace('/training');
+  };
+  const fullLogText = (includeNotes: boolean) =>
+    sessionText(
+      {
+        ...core.detail,
+        session: { ...s, name: name.trim() || s.name, notes: includeNotes ? notes || null : null },
+        logs: core.detail.logs.map((l) => ({ ...l, notes: includeNotes ? l.notes : null })),
+      },
+      u,
+      du,
+    );
+
+  const prCount = core.prs.reduce((n, g) => n + g.hits.length, 0);
+  const hero = (
+    <SummaryHero
+      name={name}
+      onChangeName={setNameEdit}
+      onCommitName={commitName}
+      date={s.date}
+      startedAt={s.started_at}
+      durationSec={s.duration_sec}
+      gymName={core.gymName}
+      totals={core.totals}
+      volumeKg={core.detail.volumeKg}
+      unit={u}
+      prCount={prCount}
+      deload={!!cmp?.deload}
+    />
+  );
+  const prs = <PrCard groups={core.prs} previous={cmp?.prPrevious} unit={u} distanceUnit={du} />;
+  const muscles = <MuscleHeatCard muscles={core.muscles} />;
+  const comparison = cmp && cmp.rows.length > 0 ? <ComparisonCard cmp={cmp} unit={u} /> : null;
+  const reflect = (
+    <Card style={{ gap: space.md }}>
+      <RatingPicker value={normalizeRating(s.rating)} onChange={(r) => updateSessionMeta(id, { rating: r })} />
+      <TextField label="Notes" value={notes} onChangeText={setNotesEdit} onBlur={commitNotes} multiline placeholder="Energy, sleep, anything notable" />
+    </Card>
+  );
+  const save = <SaveOptionsCard sessionId={id} sessionName={name.trim() || s.name} sourceTemplateId={s.template_id} />;
+  const log = (
+    <Stack gap={space.sm}>
+      <Button
+        title={showLog ? 'Hide sets' : `Show all sets (${core.totals.workingSets + core.totals.warmupSets})`}
+        icon={showLog ? 'chevron-up' : 'list-outline'}
+        variant="secondary"
+        onPress={() => setShowLog((v) => !v)}
+        accessibilityState={{ expanded: showLog }}
+      />
+      {showLog && <SessionView detail={core.detail} />}
+    </Stack>
+  );
 
   return (
     <Screen
       title="Workout complete"
-      subtitle={s.name}
+      width="wide"
       footer={
         <Row gap={space.sm}>
-          <Button
-            title="Share"
-            icon="share-outline"
-            variant="secondary"
-            onPress={async () => {
-              // Same helper as the history screen: closing the share sheet is not an error and must not copy anything.
-              const msg = shareMessage(await shareText({ message: sessionText(d, u, prefs.unit_distance), title: s.name, filename: `forge-workout-${s.date}.txt` }));
-              if (msg) toast(msg);
-            }}
-          />
-          <Button
-            title="Done"
-            onPress={() => {
-              if (notes !== (s.notes ?? '')) updateSessionMeta(id, { notes: notes || null });
-              router.replace('/training');
-            }}
-            style={{ flex: 1 }}
-          />
+          <Button title="Share" icon="share-outline" variant="secondary" onPress={() => setShareOpen(true)} />
+          <Button title="Finish and save" icon="checkmark" onPress={finish} accessibilityHint="Saves the name and notes and returns to Training" style={{ flex: 1 }} />
         </Row>
       }
     >
-      <Row gap={space.sm} align="stretch">
-        <StatTile label="Duration" value={formatDuration(s.duration_sec ?? 0)} style={{ flex: 1 }} />
-        <StatTile label="Volume" value={vol} sub={u} style={{ flex: 1 }} />
-        {/* "Sets / working" like "Volume / kg": a two-line label would push this value below the others. */}
-        <StatTile label="Sets" value={String(sets)} sub="working" style={{ flex: 1 }} />
-      </Row>
-      {d.prs.length > 0 && (
-        <Card style={{ backgroundColor: c.accentDim }}>
-          <Row gap={space.sm}>
-            <Icon name="trophy" size={22} color={c.accent} />
-            <Text variant="h3">
-              {d.prs.length} personal record{d.prs.length > 1 ? 's' : ''}
-            </Text>
-          </Row>
-          <Stack gap={4} style={{ marginTop: space.sm }}>
-            {d.prs.slice(0, 8).map((p) => (
-              <Text key={p.id} variant="small">
-                {d.logs.find((l) => l.exercise_id === p.exercise_id)?.exercise_name} · {PR_LABELS[p.kind]}: {prValueText(p, u, prefs.unit_distance)}
-              </Text>
-            ))}
-            {d.prs.length > 8 && (
-              <Text variant="caption" tone="muted">
-                +{d.prs.length - 8} more in the list below
-              </Text>
-            )}
+      {hero}
+      {wide ? (
+        <Row gap={space.lg} align="flex-start">
+          <Stack gap={space.md} style={{ flex: 1, minWidth: 0 }}>
+            {prs}
+            {comparison}
+            {log}
           </Stack>
-        </Card>
+          <Stack gap={space.md} style={{ width: 380 }}>
+            {muscles}
+            {reflect}
+            {save}
+          </Stack>
+        </Row>
+      ) : (
+        <>
+          {prs}
+          {muscles}
+          {comparison}
+          {reflect}
+          {save}
+          {log}
+        </>
       )}
-      <Card level={2}>
-        <Row gap={space.sm} align="flex-start">
-          <Icon name="bookmark-outline" size={20} color={c.accent} />
-          <Stack gap={space.xs} style={{ flex: 1 }}>
-            <Text variant="bodyStrong">{templateId ? 'Saved to My workouts' : s.template_id ? 'Save what you did as a new workout' : 'Do this workout again?'}</Text>
-            <Text variant="small" tone="muted">
-              {templateId ? 'Find it under Training › My workouts. The workout you started from is unchanged.' : 'Keeps these exercises, set counts, rep ranges and rest. Start it from Training next time.'}
-            </Text>
-            {templateId ? (
-              <Button title="Open workout" variant="tonal" size="sm" onPress={() => router.push({ pathname: '/templates/[id]', params: { id: templateId } })} />
-            ) : (
-              <Button title="Save workout for later" icon="bookmark-outline" variant="tonal" size="sm" onPress={saveTemplate} />
-            )}
-          </Stack>
-        </Row>
-      </Card>
-      <Stack gap={space.xs}>
-        <Text variant="smallStrong">How did it feel?</Text>
-        <Row gap={space.xs}>
-          {[1, 2, 3, 4, 5].map((r) => (
-            <Button
-              key={r}
-              title={['😫', '😕', '🙂', '💪', '🔥'][r - 1]}
-              accessibilityLabel={`Rating ${r} of 5`}
-              variant={s.rating === r ? 'tonal' : 'secondary'}
-              size="sm"
-              onPress={() => updateSessionMeta(id, { rating: r })}
-              style={{ flex: 1 }}
-            />
-          ))}
-        </Row>
-      </Stack>
-      <TextField label="Notes" value={notes} onChangeText={setNotes} onBlur={() => notes !== (s.notes ?? '') && updateSessionMeta(id, { notes: notes || null })} multiline placeholder="Energy, sleep, anything notable" />
-      <SessionComparison sessionId={id} />
-      <SessionView detail={d} />
+      {shareSource && <ShareSheet visible={shareOpen} onClose={() => setShareOpen(false)} source={shareSource} fullLogText={fullLogText} />}
     </Screen>
   );
 }
