@@ -27,7 +27,7 @@ export default function WorkoutSummary() {
   const { id, deload } = useLocalSearchParams<{ id: string; deload?: string }>();
   const deloadFlag = deload === '1';
   const { c } = useTheme();
-  const { wide } = useBreakpoint();
+  const { wide, desktop } = useBreakpoint();
   const prefs = usePrefs();
   const u = prefs.unit_weight;
   const du = prefs.unit_distance;
@@ -161,7 +161,8 @@ export default function WorkoutSummary() {
             {comparison}
             {log}
           </Stack>
-          <Stack gap={space.md} style={{ width: 380 }}>
+          {/* A fixed side column on desktop; even halves on a tablet so the comparison isn't squeezed. */}
+          <Stack gap={space.md} style={desktop ? { width: 380 } : { flex: 1, minWidth: 0 }}>
             {muscles}
             {reflect}
             {save}

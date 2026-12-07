@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { Pressable, TextInput, View, type LayoutChangeEvent } from 'react-native';
 
-import { formatDay, formatDuration } from '@/core/dates';
+import { formatDay, formatMinutes } from '@/core/dates';
 import { METRIC_LABELS, type MetricDelta } from '@/core/training/compare';
 import { PR_SHORT } from '@/core/training/prs';
 import type { LoadType, MuscleGroup } from '@/core/types';
@@ -36,6 +36,14 @@ const clock = (ms: number) => {
 
 // ───────────────────────── Hero ─────────────────────────
 
+/** Duration for a stat tile: short enough for a third of a small phone ("48 min", "1h 12m"). */
+function heroDuration(sec: number | null): { value: string; sub?: string } {
+  if (!sec) return { value: '—' };
+  if (sec < 60) return { value: String(Math.round(sec)), sub: 'sec' };
+  const min = Math.round(sec / 60);
+  return min < 60 ? { value: String(min), sub: 'min' } : { value: formatMinutes(min) };
+}
+
 export function SummaryHero({
   name,
   onChangeName,
@@ -64,18 +72,20 @@ export function SummaryHero({
   deload: boolean;
 }) {
   const { c } = useTheme();
-  const { wide } = useBreakpoint();
+  const { wide, desktop } = useBreakpoint();
   const [focus, setFocus] = useState(false);
   const end = durationSec ? startedAt + durationSec * 1000 : null;
   const stats: { label: string; value: string; sub?: string }[] = [
-    { label: 'Duration', value: durationSec ? formatDuration(durationSec) : '—' },
+    { label: 'Duration', ...heroDuration(durationSec) },
     { label: 'Volume', value: Math.round(fromKg(volumeKg, unit)).toLocaleString(), sub: unit },
-    { label: 'Working sets', value: String(totals.workingSets) },
+    // Short labels on a phone keep the three tiles in a row on one line, so the numbers line up.
+    wide ? { label: 'Working sets', value: String(totals.workingSets) } : { label: 'Sets', value: String(totals.workingSets), sub: 'working' },
     { label: 'Reps', value: totals.reps.toLocaleString() },
     { label: 'Exercises', value: String(totals.exercisesCompleted), sub: totals.exercisesLogged > totals.exercisesCompleted ? `of ${totals.exercisesLogged}` : undefined },
-    { label: 'Warm-up sets', value: String(totals.warmupSets) },
+    { label: wide ? 'Warm-up sets' : 'Warm-ups', value: String(totals.warmupSets) },
   ];
-  const perRow = wide ? 6 : 3;
+  // Six across only where each tile has room for its label on one line.
+  const perRow = desktop ? 6 : 3;
   const rows: (typeof stats)[] = [];
   for (let i = 0; i < stats.length; i += perRow) rows.push(stats.slice(i, i + perRow));
   return (
@@ -83,7 +93,7 @@ export function SummaryHero({
       <Row gap={space.sm} wrap>
         <Icon name="checkmark-circle" size={18} color={c.success} />
         <Text variant="overline" tone="muted">
-          Workout complete
+          Saved to workout history
         </Text>
         {deload && <Badge label="Deload" tone="info" />}
         {prCount > 0 && <Badge label={prCount === 1 ? '1 PR' : `${prCount} PRs`} tone="gold" />}
@@ -105,7 +115,7 @@ export function SummaryHero({
           selectionColor={c.accent}
           accessibilityLabel="Workout name"
           accessibilityHint="Edit to rename this workout in your history"
-          style={[type.h1, { flex: 1, color: c.text, paddingVertical: space.xs, minWidth: 0 }]}
+          style={[type.h1, { flex: 1, color: c.text, paddingVertical: space.xs, minWidth: 0, minHeight: touch.min }]}
         />
         <Icon name="pencil" size={16} color={c.textFaint} />
       </Row>
@@ -196,7 +206,7 @@ export function MuscleHeatCard({ muscles }: { muscles: MuscleSummary }) {
   const colorOf = (g: MuscleGroup) => c.muscle[g as MuscleGroupKey] ?? c.accent;
   const fills = heatFills(muscles, colorOf, c.surface3);
   const onLayout = (e: LayoutChangeEvent) => setW(Math.round(e.nativeEvent.layout.width));
-  const mapW = Math.max(0, Math.min(wide ? 300 : w, 340));
+  const mapW = Math.max(0, Math.min(wide ? 300 : w, 270));
   const maxDirect = Math.max(1, muscles.maxDirect);
   const legendStrong = mixColor(c.surface3, c.textMuted, 1);
   const legendLight = mixColor(c.surface3, c.textMuted, 0.3);
@@ -389,6 +399,9 @@ const RATING_ICONS: IconName[] = ['sad-outline', 'cloudy-outline', 'remove-circl
 
 export function RatingPicker({ value, onChange }: { value: Rating | null; onChange: (r: Rating) => void }) {
   const { c } = useTheme();
+  const [rowW, setRowW] = useState(0);
+  // Below ~64 pt a button can't fit "Excellent" on one line: show icons in the row and the scale underneath.
+  const compact = rowW > 0 && (rowW - space.xs * 4) / 5 < 64;
   return (
     <Stack gap={space.sm}>
       <Row gap={space.sm}>
@@ -397,7 +410,12 @@ export function RatingPicker({ value, onChange }: { value: Rating | null; onChan
         </Text>
         <InfoButton topic="summary_rating" />
       </Row>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Session rating" style={{ flexDirection: 'row', gap: space.xs }}>
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel="Session rating"
+        onLayout={(e) => setRowW(Math.round(e.nativeEvent.layout.width))}
+        style={{ flexDirection: 'row', gap: space.xs }}
+      >
         {RATINGS.map((r) => {
           const sel = value === r;
           return (
@@ -426,14 +444,29 @@ export function RatingPicker({ value, onChange }: { value: Rating | null; onChan
                 opacity: pressed ? 0.85 : 1,
               })}
             >
-              <Icon name={RATING_ICONS[r - 1]} size={20} color={sel ? c.accent : c.textMuted} />
-              <Text variant="caption" weight={sel ? '700' : '500'} color={sel ? c.text : c.textMuted} center numberOfLines={2}>
-                {RATING_LABELS[r - 1]}
-              </Text>
+              <Icon name={RATING_ICONS[r - 1]} size={compact ? 22 : 20} color={sel ? c.accent : c.textMuted} />
+              {!compact && (
+                <Text variant="caption" weight={sel ? '700' : '500'} color={sel ? c.text : c.textMuted} center numberOfLines={2}>
+                  {RATING_LABELS[r - 1]}
+                </Text>
+              )}
             </Pressable>
           );
         })}
       </View>
+      {compact && (
+        <Row gap={space.sm} aria-hidden>
+          <Text variant="caption" tone="faint" style={{ flex: 1 }}>
+            {RATING_LABELS[0]}
+          </Text>
+          <Text variant="caption" weight="700" color={value ? c.text : c.textFaint} center style={{ flex: 1 }}>
+            {value ? RATING_LABELS[value - 1] : 'Tap to rate'}
+          </Text>
+          <Text variant="caption" tone="faint" style={{ flex: 1, textAlign: 'right' }}>
+            {RATING_LABELS[4]}
+          </Text>
+        </Row>
+      )}
     </Stack>
   );
 }

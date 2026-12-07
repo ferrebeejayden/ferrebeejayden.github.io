@@ -8,12 +8,13 @@ import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { dayKey, formatDay } from '@/core/dates';
-import { EQUIPMENT_LABELS, LOAD_TYPE_LABELS, MUSCLE_LABELS, type MuscleId } from '@/core/types';
-import { fromKg, trimNumber, type WeightUnit } from '@/core/units';
+import { EQUIPMENT_LABELS, LOAD_TYPE_LABELS, MUSCLE_LABELS, type LoadType, type MuscleId } from '@/core/types';
+import type { WeightUnit } from '@/core/units';
 import type { Exercise, ExercisePrefs } from '@/db/repos/exercises';
 import { settingLabel, type EquipmentSettings } from '@/db/repos/gyms';
 import type { PreviousPerformance } from '@/db/repos/sessions';
 import { GROUP_OF } from '@/features/summary/muscles';
+import { compactSets } from '@/features/summary/setsText';
 import { mixColor } from '@/ui/color';
 import { HeroCard, InfoButton } from '@/ui/components';
 import { Group, ListRow, Section } from '@/ui/layout';
@@ -149,15 +150,28 @@ function TipList({ title, items, icon, color }: { title: string; items: string[]
   );
 }
 
-function LastTime({ last, unit }: { last: PreviousPerformance; unit: WeightUnit }) {
+function LastTime({ last, unit, loadType }: { last: PreviousPerformance; unit: WeightUnit; loadType: LoadType }) {
+  const done = last.sets.filter((s) => !!s.completed);
+  const working = done.filter((s) => s.set_type !== 'warmup');
+  const warmups = done.length - working.length;
+  const shown = working.length ? working : done;
   return (
     <Card level={2} style={{ gap: 4 }}>
       <Text variant="overline" tone="muted">
         Last time · {formatDay(dayKey(last.performedAt), 'short')}
       </Text>
       <Text variant="bodyStrong" tabular>
-        {last.sets.map((s) => (s.weight_kg != null ? `${trimNumber(fromKg(s.weight_kg, unit), 1)}×${s.reps ?? '—'}` : `${s.reps ?? '—'}`)).join('  ·  ')}
+        {compactSets(
+          shown.map((s) => ({ weightKg: s.weight_kg, reps: s.reps })),
+          loadType,
+          unit,
+        )}
       </Text>
+      {warmups > 0 && working.length > 0 && (
+        <Text variant="caption" tone="muted">
+          Working sets · plus {warmups === 1 ? '1 warm-up' : `${warmups} warm-ups`}
+        </Text>
+      )}
     </Card>
   );
 }
@@ -216,7 +230,7 @@ export function AboutTab({
   const { wide } = useBreakpoint();
   const howTo = (
     <>
-      {last && <LastTime last={last} unit={unit} />}
+      {last && <LastTime last={last} unit={unit} loadType={ex.prefs?.load_type ?? ex.loadType} />}
       {ex.instructions.length > 0 && <Steps steps={ex.instructions} />}
       {ex.cues.length > 0 && <TipList title="Coaching cues" items={ex.cues} icon="checkmark-circle-outline" color={c.success} />}
       {ex.mistakes.length > 0 && <TipList title="Common mistakes" items={ex.mistakes} icon="alert-circle-outline" color={c.warning} />}

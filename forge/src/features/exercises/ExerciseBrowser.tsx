@@ -407,16 +407,16 @@ const ExerciseRow = memo(function ExerciseRow({ item, media, sel, selectable, mu
         <Text variant="bodyStrong" numberOfLines={2}>
           {item.name}
         </Text>
-        <Text variant="caption" numberOfLines={1}>
-          <Text variant="caption" weight="600" color={c.textMuted}>
+        <Row gap={6} style={{ minWidth: 0 }}>
+          <Text variant="caption" weight="600" color={c.textMuted} numberOfLines={1} style={{ flexShrink: 0, maxWidth: '65%' }}>
             {primary || '—'}
           </Text>
           {secondary ? (
-            <Text variant="caption" tone="faint">
-              {`  +${secondary}`}
+            <Text variant="caption" tone="faint" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+              {`+${secondary}`}
             </Text>
           ) : null}
-        </Text>
+        </Row>
         <Row gap={4}>
           <EquipmentGlyph equipment={item.equipment} size={13} color={c.textFaint} />
           <Text variant="caption" tone="faint" numberOfLines={1} style={{ flexShrink: 1 }}>

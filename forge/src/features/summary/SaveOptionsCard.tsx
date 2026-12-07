@@ -57,7 +57,7 @@ export function SaveOptionsCard({ sessionId, sessionName, sourceTemplateId }: { 
       <Group>
         <ListRow icon="bookmark-outline" title="Save workout for later" subtitle="Adds it to My workouts with today’s exercises and sets" onPress={quickSave} />
         <ListRow icon="add-circle-outline" title="Create workout" subtitle="Choose a name, collection and favourite" onPress={() => setCreateOpen(true)} />
-        <ListRow icon="sync-outline" title="Update a saved workout" subtitle="Copy today’s exercises and targets into one you already have" onPress={() => setUpdateOpen(true)} />
+        <ListRow icon="sync-outline" title="Update a saved workout" subtitle="Copy today’s targets into one of My workouts" onPress={() => setUpdateOpen(true)} />
       </Group>
       <CreateWorkoutSheet
         visible={createOpen}
