@@ -73,6 +73,27 @@ and weigh-ins the assistant logged before v7 (notes "Logged via assistant") are 
 read-only in the app; when several sources cover a day, the user's source priority picks one
 (assistant entries rank with manual ones).
 
+Version 8 (personalization, 1.2.0) is additive only. Every column is new and either nullable
+or has a default, so data saved by 1.1 reads the same and 1.1 still opens a database that has
+been through v8 (it ignores the extra columns):
+
+| Table | New columns | Used for |
+|---|---|---|
+| `preferences` | `custom_accent` | Custom accent colour (Appearance) |
+| `profile` | `secondary_goals_json` (`'[]'`), `training_prefs_json` (`'{}'`), `current_sessions_per_week` | Up to two extra goals; style, experience, sets, reps, days, equipment, priority muscles; training done now (vs planned days) for maintenance |
+| `goals` | `target_date`, `rate_pct_per_week`, `maintenance_override_kcal` | Target date and pace; the user's own maintenance number |
+| `workout_templates` | `favorite` (0), `defaults_json` (`'{}'`), `source_id`, `variant_group`, `variant_label` | Favourites; workout-wide defaults; which premade workout it was copied from; A/B variations |
+| `template_exercises` | `target_rpe`, `tempo`, `unilateral`, `slot`, `equipment_id` | Builder targets, movement slot for like-for-like swaps, chosen machine |
+| `template_sets` | `rep_min`, `rep_max`, `target_rpe` | Per-set rep ranges and effort (`target_rir` already existed) |
+| `programs` | `schedule_mode` (`'calendar'`), `source_id`, `meta_json` (`'{}'`) | Fixed weekdays or rotation; premade origin; split, days, level, equipment, focus |
+
+Existing rows get the defaults: no favourites, no variations, every training plan on fixed
+weekdays, no maintenance override. Home's widget layout (stored as JSON in preferences) is
+merged on read, so a saved 1.1 layout keeps its order and visibility and the new widgets are
+added at the end (only Goal progress visible). Workout history tables are not touched.
+`tests/personalization.test.ts` upgrades a v7 database to v8 and checks the round trips;
+`tests/migrationsAdditive.test.ts` checks that no migration renames or drops anything.
+
 ## Backup, export and sync
 
 - **JSON backup** (`db/repos/backup.ts`): every portable table, including soft-deleted rows
