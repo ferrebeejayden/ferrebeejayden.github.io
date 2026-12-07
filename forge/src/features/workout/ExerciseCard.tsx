@@ -25,6 +25,7 @@ import { radius, space, touch } from '@/ui/tokens';
 
 import { fieldsFor, showWeight } from './format';
 import { COL, SetRow, setTypeColor, type PrevLike } from './SetRow';
+import { planLines } from './plan';
 
 export interface ExerciseCardProps {
   ex: DraftExercise;
@@ -71,7 +72,8 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
   const [setSheet, setSetSheet] = useState<string | null>(null);
   const [plates, setPlates] = useState(false);
   const [replaceWith, setReplaceWith] = useState<{ id: string; name: string } | null>(null);
-  const [showRir, setShowRir] = useState(ex.targetRir != null || ex.sets.some((s) => s.rir != null));
+  const [showRir, setShowRir] = useState(ex.targetRir != null || ex.sets.some((s) => s.rir != null || s.targetRir != null));
+  const plan = useMemo(() => planLines(ex, u), [ex, u]);
   const rowsY = useRef(0);
 
   // Drafts from older versions have no snapshot: fall back to a live lookup.
@@ -230,6 +232,25 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
             )}
             {ex.suggestion.reason}
           </Text>
+        </View>
+      )}
+      {plan.length > 0 && !allDone && (
+        <View
+          accessible
+          accessibilityLabel={`Plan. ${plan.join('. ')}`}
+          style={{ marginTop: space.sm, padding: space.sm, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' }}
+        >
+          <Icon name="flag-outline" size={16} color={c.accent} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="overline" tone="faint">
+              Plan
+            </Text>
+            {plan.map((l) => (
+              <Text key={l} variant="caption" tone="muted">
+                {l}
+              </Text>
+            ))}
+          </View>
         </View>
       )}
       {ex.notes ? (

@@ -81,7 +81,9 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
   const saved = getEquipmentSettings(exerciseId, ctx.gymId);
   const gymPrev = ctx.gymId ? previousPerformance(exerciseId, ctx.gymId, opts.before) : null;
   const lastHere = gymPrev?.match === 'gym' ? gymPrev.log.equipment_id : null;
-  const equipment = usableEquipment(opts.equipmentId !== undefined ? opts.equipmentId : (saved?.equipment_id ?? lastHere), ctx.gymId);
+  // A machine chosen in the saved workout wins when it's usable at this gym.
+  const planned = opts.equipmentId === undefined ? usableEquipment(tpl?.equipmentId, ctx.gymId) : null;
+  const equipment = planned ?? usableEquipment(opts.equipmentId !== undefined ? opts.equipmentId : (saved?.equipment_id ?? lastHere), ctx.gymId);
   const equipmentId = equipment?.id ?? null;
   const incrementKg = equipment?.increment_kg ?? p?.increment_kg ?? defaultIncrementFor(loadType, ctx.prefs.unit_weight);
 
@@ -106,7 +108,18 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
   // Set list: template → previous session's structure → 3 working sets.
   let sets: DraftSet[];
   if (tpl?.sets.length) {
-    sets = tpl.sets.map((s) => newSet({ setType: s.setType, targetReps: s.targetReps, targetWeightKg: s.targetWeightKg, durationSec: null }));
+    sets = tpl.sets.map((s) =>
+      newSet({
+        setType: s.setType,
+        targetReps: s.targetReps,
+        targetWeightKg: s.targetWeightKg,
+        durationSec: null,
+        targetRepMin: s.repMin ?? null,
+        targetRepMax: s.repMax ?? null,
+        targetRir: s.targetRir ?? null,
+        targetRpe: s.targetRpe ?? null,
+      }),
+    );
   } else if (prev?.sets.length) {
     sets = prev.sets.map((s) => newSet({ setType: s.set_type, side: s.side }));
   } else {
@@ -146,7 +159,11 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
       s.targetReps ??= pw?.reps ?? null;
     } else if (suggestion) {
       s.targetWeightKg ??= suggestion.weightKg;
-      s.targetReps ??= suggestion.targetReps;
+      // A set with its own planned range keeps the suggestion inside that range.
+      const lo = s.targetRepMin ?? null;
+      const hi = s.targetRepMax ?? null;
+      const r = suggestion.targetReps;
+      s.targetReps ??= r == null ? null : Math.min(hi ?? r, Math.max(lo ?? r, r));
     }
   }
 
@@ -157,7 +174,7 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
     name: ex.name,
     loadType,
     metric: ex.metric,
-    unilateral: ex.unilateral,
+    unilateral: ex.unilateral || !!tpl?.unilateral,
     mechanic: ex.mechanic,
     category: ex.category,
     supersetGroup: tpl?.supersetGroup ?? null,
@@ -172,6 +189,8 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
     incrementKg,
     settings,
     notes: tpl?.notes ?? null,
+    tempo: tpl?.tempo ?? null,
+    targetRpe: tpl?.targetRpe ?? null,
     sets,
     suggestion,
     previous,

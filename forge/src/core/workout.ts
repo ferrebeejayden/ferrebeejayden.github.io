@@ -33,6 +33,14 @@ export interface DraftSet {
   /** Only when the two sides used different weights; otherwise `weightKg` applies to both. */
   leftWeightKg?: number | null;
   rightWeightKg?: number | null;
+  /**
+   * Planned targets copied from a saved workout (per-set rep range and effort). Shown as the
+   * plan, never as history, and never recorded as what was done. Optional: older drafts load.
+   */
+  targetRepMin?: number | null;
+  targetRepMax?: number | null;
+  targetRir?: number | null;
+  targetRpe?: number | null;
 }
 
 /** Where the "previous" numbers came from (machines and gyms differ). */
@@ -79,6 +87,10 @@ export interface DraftExercise {
   incrementKg?: number | null;
   /** Name of the selected machine/equipment at this gym (display only). */
   equipmentName?: string | null;
+  /** Planned lifting tempo from the saved workout, e.g. "3-1-1-0" (display only). */
+  tempo?: string | null;
+  /** Planned effort on the RPE scale for the whole exercise (display only). */
+  targetRpe?: number | null;
 }
 
 export interface WorkoutDraft {
