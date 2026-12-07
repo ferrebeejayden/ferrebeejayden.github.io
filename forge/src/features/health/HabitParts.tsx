@@ -50,7 +50,7 @@ export function HabitRow({ item, date, onEdit }: { item: HabitDay; date: DayKey;
           <Text variant="bodyStrong" numberOfLines={1}>
             {h.name}
           </Text>
-          <Text variant="small" tone="muted" tabular numberOfLines={1}>
+          <Text variant="small" tone="muted" tabular numberOfLines={2}>
             {sub}
           </Text>
         </View>

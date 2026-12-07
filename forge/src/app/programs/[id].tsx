@@ -80,7 +80,7 @@ export default function ProgramDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const prefs = usePrefs();
   const t = useToday();
-  const { wide } = useBreakpoint();
+  const { wide, desktop } = useBreakpoint();
   const lookup = usePlanLookup();
   const p = useLive(() => getProgram(id), [id], TABLES);
   const templates = useLive(listTemplates, [], ['workout_templates']);
@@ -318,7 +318,7 @@ export default function ProgramDetail() {
       right={<IconButton name="create-outline" label="Edit training plan" onPress={() => router.push({ pathname: '/programs/edit', params: { id } })} />}
     >
       <FadeIn>
-        {wide ? (
+        {desktop ? (
           <Row align="flex-start" gap={space.lg}>
             <Stack gap={space.lg} style={{ flex: 1, minWidth: 0 }}>
               {status}
@@ -331,6 +331,23 @@ export default function ProgramDetail() {
               {manage}
             </Stack>
           </Row>
+        ) : wide ? (
+          // Tablet: the status and the week strip take the full width (seven day tiles need it),
+          // then the days and the plan details sit side by side.
+          <Stack gap={space.lg}>
+            {status}
+            {schedule}
+            <Row align="flex-start" gap={space.lg}>
+              <Stack gap={space.lg} style={{ flex: 1, minWidth: 0 }}>
+                {days}
+              </Stack>
+              <Stack gap={space.lg} style={{ flex: 1, minWidth: 0 }}>
+                {volumeCard}
+                {blocks}
+                {manage}
+              </Stack>
+            </Row>
+          </Stack>
         ) : (
           <Stack gap={space.lg}>
             {status}

@@ -73,7 +73,10 @@ export default function WorkoutBuilder() {
       warmupNotes: null,
       color: null,
       exercises: [],
-      defaults: { workingSets: tp.workingSets ?? 3, warmupSets: 0, repMin: tp.repRange?.[0] ?? null, repMax: tp.repRange?.[1] ?? null },
+      // Rep ranges start from each exercise's own (a barbell press 5–8, a raise 12–15) rather than
+      // one range for everything; the preferred range from training preferences shapes generated
+      // plans, and Workout defaults can still set one range for all.
+      defaults: { workingSets: tp.workingSets ?? 3, warmupSets: 0 },
     };
   });
   const [dirty, setDirty] = useState(isNew);

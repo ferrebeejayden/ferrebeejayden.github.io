@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import type { MuscleGroup } from '@/core/types';
@@ -28,14 +29,17 @@ export function ScheduleStrip({ cells, onPress, selected, bleed = 0, action = 'C
   const { c } = useTheme();
   const groupColor = useMuscleColor();
   const { wide } = useBreakpoint();
-  // Phones fit 7 tiles of at least 44 pt; longer rotations wrap into even rows (8 days: 4 + 4).
-  const rowsNeeded = Math.ceil(cells.length / (wide ? 10 : 7)) || 1;
+  const [width, setWidth] = useState(0);
+  // Every tile stays at least 44 pt wide: phones fit 7, a narrow column on a tablet may not, so
+  // the row count follows the measured width. Longer rotations wrap into even rows (8 days: 4 + 4).
+  const fit = width > 0 ? Math.max(1, Math.floor((width + 2) / (touch.min + 2))) : 7;
+  const rowsNeeded = Math.ceil(cells.length / Math.min(wide ? 10 : 7, fit)) || 1;
   const perRow = Math.max(1, Math.ceil(cells.length / rowsNeeded));
   const gap = perRow >= 7 ? 2 : space.xs;
   const rows: StripCell[][] = [];
   for (let i = 0; i < cells.length; i += perRow) rows.push(cells.slice(i, i + perRow));
   return (
-    <View style={{ gap, marginHorizontal: -bleed }} accessibilityRole="list">
+    <View style={{ gap, marginHorizontal: -bleed }} accessibilityRole="list" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {rows.map((row, r) => (
         <View key={r} style={{ flexDirection: 'row', gap }}>
           {row.map((cell, j) => {

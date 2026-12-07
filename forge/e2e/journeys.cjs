@@ -948,20 +948,24 @@ J[6] = async (S, j) => {
   const body = await page.evaluate(() => document.body.innerText);
   const vol = /Volume\s*\n\s*([\d,]+)/.exec(body);
   const sets = /(?:^|\n)Sets\s*\n\s*(\d+)\s*\n\s*working/.exec(body);
-  const dur = /Duration\s*\n\s*([\d:]+)/.exec(body);
+  // The stat tile shows whole minutes ("38" over "min"); older builds showed "38:12".
+  const dur = /Duration\s*\n\s*(\d+)(?::\d\d)?\s*\n?\s*(min)?/.exec(body);
   j.ok(vol && Number(vol[1].replace(/,/g, '')) === VOLUME_1, 'summary volume = Σ weight × reps of working sets (dumbbells counted ×2)', vol && `${vol[1]} lb, expected ${VOLUME_1.toLocaleString('en-US')}`);
   j.ok(sets && Number(sets[1]) === 12, 'summary counts 12 working sets (warm-ups excluded)', sets && sets[1]);
-  j.ok(dur && /^(3\d|4\d|5\d):\d\d$/.test(dur[1]), 'duration matches the ~40 minutes that passed on the story clock', dur && dur[1]);
+  j.ok(dur && Number(dur[1]) >= 30 && Number(dur[1]) < 60, 'duration matches the ~40 minutes that passed on the story clock', dur && `${dur[1]} min`);
   await j.shot(page, 'summary', { key: true });
   await btn(page, 'Share').click();
+  await vis(btn(page, 'Share as text')).click();
   await toast(page, /Copied|clipboard/i).catch(() => {});
   const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
   j.ok(
-    /Push · 2026-11-16/.test(clip) && clip.includes(`${VOLUME_1.toLocaleString('en-US')} lb volume`) && clip.includes(EX.bench),
-    'Share copies a plain-text summary (no account needed)',
-    clip.split('\n').slice(0, 2).join(' / '),
+    /^Push\n/.test(clip) && /November 16/.test(clip) && clip.includes(`${VOLUME_1.toLocaleString('en-US')} lb`) && clip.includes(EX.bench),
+    'Share as text copies a plain-text summary (no account needed)',
+    clip.split('\n').slice(0, 3).join(' / '),
   );
-  await btn(page, 'Done').click();
+  j.ok(!clip.includes(GYM), 'private details (gym) are left out of the shared summary by default', GYM);
+  await vis(btn(page, 'Close')).click();
+  await btn(page, 'Finish and save').click();
   await page.waitForURL(/\/training/);
   await vis(btn(page, 'Workout history')).click();
   const row = await text(page, /^Push$/);
@@ -1064,7 +1068,7 @@ J[9] = async (S, j) => {
   await page.waitForURL(/\/workout\/summary/, { timeout: 30_000 });
   await text(page, 'Workout complete');
   j.ok(true, 'second Push workout finished with the chest press at 140 lb');
-  await btn(page, 'Done').click();
+  await btn(page, 'Finish and save').click();
   await page.waitForURL(/\/training/);
   await waitSaved(page);
 };

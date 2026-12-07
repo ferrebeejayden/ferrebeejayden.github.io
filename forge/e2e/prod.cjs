@@ -575,7 +575,8 @@ async function deviceFirstRun(key, build) {
     await page.waitForURL(/\/workout\/summary/, { timeout: 30_000 });
     await text(page, 'Workout complete');
     await shot(page, key, 'summary');
-    await vis(btn(page, 'Done')).click();
+    // 1.1 says "Done"; 1.2 says "Finish and save".
+    await vis(page.getByRole('button', { name: /^(Done|Finish and save)$/ })).click();
     await page.waitForURL((u) => !/\/workout/.test(u.pathname), { timeout: 30_000 });
     await waitSaved(page);
     const resume = await page.getByRole('button', { name: /^Resume/ }).count();
