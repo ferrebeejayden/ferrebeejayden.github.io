@@ -87,7 +87,7 @@ export default function ActiveWorkout() {
           <EmptyState
             icon="barbell-outline"
             title="No workout in progress"
-            message="Start today’s planned workout, a template or an empty workout from Training."
+            message="Start today’s planned workout, a saved workout or a freestyle workout from Training."
             action="Go to Training"
             onAction={() => router.replace('/training')}
           />

@@ -94,7 +94,7 @@ export default function History() {
   const rows = usePagedHistory(filter, key, limit);
   const total = useLive(() => countHistory(filter), [key], TABLES);
   const templates = useLive(historyTemplates, [], ['workout_sessions', 'workout_templates']);
-  const tplName = templateId ? (templates.find((t) => t.id === templateId)?.name ?? 'Template') : null;
+  const tplName = templateId ? (templates.find((t) => t.id === templateId)?.name ?? 'Saved workout') : null;
   const filtered = !!(q.trim() || from || prsOnly || templateId);
   // Changing a filter starts again from the first page.
   const change = (fn: () => void) => {
@@ -119,7 +119,7 @@ export default function History() {
         initialNumToRender={12}
         ListHeaderComponent={
           <View style={{ gap: space.sm }}>
-            <ScreenHeader back title="History" subtitle={total ? `${total.toLocaleString()} workout${total === 1 ? '' : 's'}${filtered ? ' match' : ''}` : undefined} />
+            <ScreenHeader back title="Workout history" subtitle={total ? `${total.toLocaleString()} workout${total === 1 ? '' : 's'}${filtered ? ' match' : ''}` : undefined} />
             <TextField
               icon="search"
               placeholder="Search workouts or exercises"
@@ -138,11 +138,11 @@ export default function History() {
               <Chip label="Records" icon="trophy-outline" selected={prsOnly} onPress={() => change(() => setPrsOnly(!prsOnly))} accessibilityLabel="Only workouts with personal records" />
               {templates.length > 0 && (
                 <Chip
-                  label={tplName ?? 'Template'}
+                  label={tplName ?? 'Saved workout'}
                   icon="albums-outline"
                   selected={!!templateId}
                   onPress={() => setPickTemplate(true)}
-                  accessibilityLabel={tplName ? `Template: ${tplName}. Change` : 'Filter by template'}
+                  accessibilityLabel={tplName ? `Saved workout: ${tplName}. Change` : 'Filter by saved workout'}
                 />
               )}
               {filtered && <Chip label="Clear" icon="close" onPress={clear} accessibilityLabel="Clear search and filters" />}
@@ -183,9 +183,9 @@ export default function History() {
           );
         }}
       />
-      <Sheet visible={pickTemplate} onClose={() => setPickTemplate(false)} title="Filter by template">
+      <Sheet visible={pickTemplate} onClose={() => setPickTemplate(false)} title="Filter by saved workout">
         <OptionList
-          options={[{ value: '', label: 'Any template' }, ...templates.map((t) => ({ value: t.id, label: t.name, hint: `${t.count} workout${t.count === 1 ? '' : 's'}` }))]}
+          options={[{ value: '', label: 'Any workout' }, ...templates.map((t) => ({ value: t.id, label: t.name, hint: `${t.count} workout${t.count === 1 ? '' : 's'}` }))]}
           value={templateId ?? ''}
           onChange={(v) => {
             change(() => setTemplateId(v || null));

@@ -64,7 +64,7 @@ export default function ProgramEditor() {
       blocks,
     });
     setDirty(false);
-    toast(existing ? (existing.status === 'active' ? 'Program updated · upcoming days rescheduled' : 'Program updated') : 'Program created');
+    toast(existing ? (existing.status === 'active' ? 'Training plan updated · upcoming days rescheduled' : 'Training plan updated') : 'Training plan created');
     router.replace({ pathname: '/programs/[id]', params: { id: pid } });
   };
 
@@ -72,7 +72,7 @@ export default function ProgramEditor() {
     setBlocks((b) => [...b, { id: uuid(), name: 'Deload', kind: 'deload', startWeek: lengthWeeks, endWeek: lengthWeeks, volumeTargets: {}, intensityNote: '~50–60% of normal volume, same exercises, ~10% lighter' }]),
   );
   const leave = async () => {
-    if (dirty && !(await confirm({ title: 'Discard changes?', message: 'Your edits to this program haven’t been saved.', confirm: 'Discard', cancel: 'Keep editing', destructive: true }))) return;
+    if (dirty && !(await confirm({ title: 'Discard changes?', message: 'Your edits to this training plan haven’t been saved.', confirm: 'Discard', cancel: 'Keep editing', destructive: true }))) return;
     if (router.canGoBack()) router.back();
     else router.replace('/training');
   };
@@ -83,7 +83,7 @@ export default function ProgramEditor() {
   });
 
   return (
-    <Screen back onBack={() => void leave()} title={existing ? 'Edit program' : 'New program'} footer={<Button title="Save program" onPress={save} disabled={!!err} full />}>
+    <Screen back onBack={() => void leave()} title={existing ? 'Edit training plan' : 'Build a training plan'} footer={<Button title="Save training plan" onPress={save} disabled={!!err} full />}>
       <TextField label="Name" value={name} onChangeText={touch(setName)} placeholder="e.g. Upper / Lower — 4 day" maxLength={60} />
       <TextField label="Description" value={description} onChangeText={touch(setDescription)} multiline placeholder="Goal, notes, progression approach" />
       <Card level={2} padded={space.md}>
@@ -106,14 +106,14 @@ export default function ProgramEditor() {
                 level={2}
                 padded={space.md}
                 onPress={() => setPicking(d.dayIndex)}
-                accessibilityLabel={`${dayLabel(d.dayIndex)}: ${d.kind === 'workout' ? (tpl?.name ?? 'workout, no template chosen') : (d.label ?? KIND_LABEL[d.kind])}. Edit day`}
+                accessibilityLabel={`${dayLabel(d.dayIndex)}: ${d.kind === 'workout' ? (tpl?.name ?? 'workout, none chosen') : (d.label ?? KIND_LABEL[d.kind])}. Edit day`}
               >
                 <Row gap={space.md} style={{ minHeight: 24 }}>
                   <Text variant="smallStrong" style={{ width: 48 }}>
                     {dayLabel(d.dayIndex)}
                   </Text>
                   <Text variant="body" tone={d.kind === 'rest' ? 'muted' : d.kind === 'workout' && !tpl ? 'warning' : 'default'} style={{ flex: 1 }} numberOfLines={1}>
-                    {d.kind === 'workout' ? (tpl?.name ?? 'Choose template') : (d.label ?? KIND_LABEL[d.kind])}
+                    {d.kind === 'workout' ? (tpl?.name ?? 'Choose a workout') : (d.label ?? KIND_LABEL[d.kind])}
                   </Text>
                   <Icon name="chevron-forward" size={18} color={c.textFaint} />
                 </Row>
@@ -185,7 +185,7 @@ export default function ProgramEditor() {
                     onPress={() => (setDirty(true), setDay(picking, { kind: 'workout', templateId: t.id }), setPicking(null))}
                   />
                 ))}
-                {!templates.length && <Text tone="muted">Create a template first (Training › Templates).</Text>}
+                {!templates.length && <Text tone="muted">Build a workout first (Training › Build a workout).</Text>}
               </View>
             ) : (
               <TextField

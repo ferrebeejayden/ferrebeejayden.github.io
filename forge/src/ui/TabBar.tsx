@@ -6,7 +6,9 @@ import { ActiveWorkoutBar } from '@/features/workout/ActiveWorkoutBar';
 import { haptic } from '@/services/haptics';
 
 import { contentColumn, TAB_BAR_HEIGHT } from './layout';
+import { NAV_SECTIONS } from './nav';
 import { Icon, Text, type IconName } from './primitives';
+import { useBreakpoint } from './responsive';
 import { useTheme } from './theme';
 import { radius } from './tokens';
 import { insetFocus } from './web';
@@ -17,17 +19,14 @@ import { insetFocus } from './web';
  */
 const webBlur = Platform.OS === 'web' ? ({ backdropFilter: 'saturate(180%) blur(20px)' } as unknown as ViewStyle) : null;
 
-const ICONS: Record<string, [IconName, IconName]> = {
-  index: ['home-outline', 'home'],
-  training: ['barbell-outline', 'barbell'],
-  nutrition: ['nutrition-outline', 'nutrition'],
-  health: ['heart-outline', 'heart'],
-  profile: ['person-circle-outline', 'person-circle'],
-};
+const ICONS: Record<string, [IconName, IconName]> = Object.fromEntries(NAV_SECTIONS.map((s) => [s.key, s.icon]));
 
+/** Bottom tab bar on phones. Tablets and desktop windows use the side navigation (Sidebar.tsx). */
 export function TabBar({ state, descriptors, navigateToTab, emitter }: BottomTabBarProps) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  const { wide } = useBreakpoint();
+  if (wide) return null;
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
       <View pointerEvents="box-none" style={contentColumn}>

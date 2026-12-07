@@ -123,13 +123,13 @@ export interface FilterChipText {
 /** Human labels for each filter dimension (value null = "Any"). Unknown ids (deleted gym…) say so. */
 export function filterChips(f: ProgressFilters, o: FilterOptions | null): FilterChipText[] {
   const gym = f.gymId ? (o?.gyms.find((g) => g.id === f.gymId)?.name ?? 'Removed gym') : null;
-  const program = f.programId ? (o?.programs.find((p) => p.id === f.programId)?.name ?? 'Removed program') : null;
+  const program = f.programId ? (o?.programs.find((p) => p.id === f.programId)?.name ?? 'Removed training plan') : null;
   const fam = f.family ? o?.families.find((x) => x.family === f.family) : null;
   const variant = f.exerciseId ? o?.families.flatMap((x) => x.exercises).find((e) => e.id === f.exerciseId) : null;
   const exercise = f.exerciseId ? (variant?.name ?? 'Exercise') : f.family ? `${fam?.label ?? f.family} (all variations)` : null;
   return [
     { key: 'gym', label: 'Gym', value: gym },
-    { key: 'program', label: 'Program', value: program },
+    { key: 'program', label: 'Training plan', value: program },
     { key: 'equipment', label: 'Equipment', value: f.equipment ? EQUIPMENT_LABELS[f.equipment] : null },
     { key: 'exercise', label: 'Exercise', value: exercise },
   ];

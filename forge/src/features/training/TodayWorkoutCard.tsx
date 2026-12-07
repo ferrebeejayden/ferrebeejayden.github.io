@@ -52,7 +52,7 @@ export function TodayWorkoutCard({ readinessHint, showDate = true, compact = fal
           ? ['Rest day', 'Recovery is part of the plan', 'Train', startEmptyFlow]
           : last
             ? [plan?.status === 'completed' ? 'Done for today' : 'Ready when you are', `Last: ${last.name} · ${relativeDay(last.date, t)}`, 'Repeat', () => repeatSessionFlow(last.id)]
-            : ['Ready when you are', 'Start an empty workout', 'Start', startEmptyFlow];
+            : ['Ready when you are', 'Start a freestyle workout', 'Start', startEmptyFlow];
     return (
       <Card>
         <Row gap={space.md}>
@@ -131,9 +131,9 @@ export function TodayWorkoutCard({ readinessHint, showDate = true, compact = fal
               />
             )}
             <Row gap={space.sm}>
-              <Button title="Empty workout" icon="add" variant={last ? 'secondary' : 'primary'} onPress={startEmptyFlow} style={{ flex: 1 }} />
+              <Button title="Freestyle workout" icon="add" variant={last ? 'secondary' : 'primary'} onPress={startEmptyFlow} style={{ flex: 1 }} />
               {recent && recent.name !== last?.name && (
-                <Button title={recent.name} variant="secondary" onPress={() => startTemplateFlow(recent.id)} style={{ flex: 1 }} accessibilityLabel={`Start template ${recent.name}`} />
+                <Button title={recent.name} variant="secondary" onPress={() => startTemplateFlow(recent.id)} style={{ flex: 1 }} accessibilityLabel={`Start saved workout ${recent.name}`} />
               )}
             </Row>
             {last && (

@@ -67,7 +67,8 @@ export function Card({ level = 1, padded = true, style, onPress, onLongPress, ch
   const { c } = useTheme();
   const bg = level === 1 ? c.surface : level === 2 ? c.surface2 : c.surface3;
   const pad = padded === true ? space.lg : padded === false ? 0 : padded;
-  const s: StyleProp<ViewStyle> = [{ backgroundColor: bg, borderRadius: level === 1 ? radius.xl : radius.lg, padding: pad, borderWidth: c.mode === 'light' && level === 1 ? 1 : 0, borderColor: c.border }, style];
+  // Top-level cards get a hairline border in every theme: depth without shadows or gradients.
+  const s: StyleProp<ViewStyle> = [{ backgroundColor: bg, borderRadius: level === 1 ? radius.xl : radius.lg, padding: pad, borderWidth: level === 1 ? 1 : 0, borderColor: c.border }, style];
   if (onPress || onLongPress) {
     return (
       <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" style={({ pressed }) => [s, pressed && { opacity: 0.85, transform: [{ scale: 0.995 }] }]} {...(rest as PressableProps)}>

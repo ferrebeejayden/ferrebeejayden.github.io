@@ -193,13 +193,13 @@ function build(a: A): Omit<ProposedAction, 'key'> {
     case 'create_template': {
       const name = text(a.name, 60);
       const list = Array.isArray(a.exercises) ? (a.exercises as A[]) : [];
-      if (!name || !list.length || list.length > 15) return invalid(type, name ?? 'Template', 'Needs a name and 1–15 exercises.');
+      if (!name || !list.length || list.length > 15) return invalid(type, name ?? 'Workout', 'Needs a name and 1–15 exercises.');
       const resolved = list.map((e) => ({ e, ex: text(e.exercise) ? resolveExercise(text(e.exercise)!) : null }));
       const missing = resolved.filter((r) => !r.ex).map((r) => String(r.e.exercise));
       if (missing.length) return invalid(type, name, `Couldn't find: ${missing.join(', ')}`);
       return {
         type,
-        title: `Template: ${name}`,
+        title: `Workout: ${name}`,
         detail: resolved.map(({ e, ex }) => `${ex!.name} ${Math.max(1, Math.min(10, num(e.sets) ?? 3))}×${num(e.rep_min) ?? 8}–${num(e.rep_max) ?? 12}`).join(' · '),
         apply: () => {
           const id = saveTemplate({
@@ -236,7 +236,7 @@ function build(a: A): Omit<ProposedAction, 'key'> {
               };
             }),
           });
-          return { message: `Template "${name}" created`, undo: { table: 'workout_templates', id } };
+          return { message: `Workout "${name}" saved to My workouts`, undo: { table: 'workout_templates', id } };
         },
       };
     }
@@ -245,7 +245,7 @@ function build(a: A): Omit<ProposedAction, 'key'> {
       const ref = text(a.template);
       if (!DATE.test(date) || date < today()) return invalid(type, 'Schedule workout', 'Date must be today or later (YYYY-MM-DD).');
       const tpl = listTemplates().find((t) => t.id === ref || t.name.toLowerCase() === ref?.toLowerCase());
-      if (!tpl) return invalid(type, 'Schedule workout', `No template named "${ref ?? ''}".`);
+      if (!tpl) return invalid(type, 'Schedule workout', `No saved workout named "${ref ?? ''}".`);
       return {
         type,
         title: tpl.name,

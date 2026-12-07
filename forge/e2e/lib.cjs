@@ -15,6 +15,7 @@ const path = require('node:path');
 const { makeBackup } = require('./seed.cjs');
 
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+const IPAD_UA = 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 
 /**
@@ -29,6 +30,10 @@ const VIEWPORTS = {
   pixel7: { label: 'Pixel 7', width: 412, height: 915, dpr: 2.625, mobile: true, ua: ANDROID_UA, safe: { top: 0, bottom: 0 } },
   small: { label: 'Small Android', width: 360, height: 800, dpr: 3, mobile: true, ua: ANDROID_UA, safe: { top: 0, bottom: 0 } },
   desktop: { label: 'Desktop', width: 1280, height: 800, dpr: 1, mobile: false, ua: undefined, safe: { top: 0, bottom: 0 } },
+  // Browser emulation of tablet sizes (not a physical iPad): portrait uses the rail, landscape the sidebar.
+  tablet: { label: 'Tablet portrait (emulated)', width: 820, height: 1180, dpr: 2, mobile: true, ua: IPAD_UA, safe: { top: 24, bottom: 20 } },
+  tabletLandscape: { label: 'Tablet landscape (emulated)', width: 1180, height: 820, dpr: 2, mobile: true, ua: IPAD_UA, safe: { top: 24, bottom: 20 } },
+  wide: { label: 'Wide desktop', width: 1600, height: 960, dpr: 1, mobile: false, ua: undefined, safe: { top: 0, bottom: 0 } },
 };
 
 const MIME = {

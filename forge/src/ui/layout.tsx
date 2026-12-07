@@ -1,5 +1,5 @@
 import { router, useIsFocused } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { Children, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, View, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -7,6 +7,7 @@ import { haptic } from '@/services/haptics';
 import { useWorkout } from '@/state/workout';
 
 import { Button, Icon, IconButton, Row, Text, type IconName } from './primitives';
+import { columnsFor, CONTENT_WIDTHS, useBreakpoint, type ContentWidth } from './responsive';
 import { useTheme } from './theme';
 import { useToastBottom } from './toastHooks';
 import { radius, space, touch } from './tokens';
@@ -42,13 +43,24 @@ export interface ScreenProps {
   onRefresh?: () => void;
   scrollProps?: ScrollViewProps;
   largeTitle?: boolean;
+  /**
+   * Maximum content width on tablets and desktop: "narrow" (forms, settings; the default),
+   * "default" (lists and detail screens) or "wide" (dashboards with columns). Phones always
+   * use the full width.
+   */
+  width?: ContentWidth;
 }
 
-export function Screen({ title, subtitle, overline, back, close, onBack, right, children, scroll = true, tabBar, footer, contentStyle, refreshing, onRefresh, scrollProps, largeTitle = true }: ScreenProps) {
+export function Screen({ title, subtitle, overline, back, close, onBack, right, children, scroll = true, tabBar: tabBarProp, footer, contentStyle, refreshing, onRefresh, scrollProps, largeTitle = true, width = 'narrow' }: ScreenProps) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboard = useWebKeyboard();
   const workoutActive = useWorkout((s) => !!s.draft);
+  const { wide } = useBreakpoint();
+  // Tablets and desktop navigate with the side bar: no bottom tab bar to leave room for.
+  const tabBar = tabBarProp && !wide;
+  const column: ViewStyle = { width: '100%', maxWidth: CONTENT_WIDTHS[width], alignSelf: 'center' };
+  const sidePad = wide ? space.xl : space.lg;
   const bottomPad = (tabBar ? TAB_BAR_HEIGHT + space.lg + (workoutActive ? 64 : 0) : space.xl) + insets.bottom;
   // Toasts sit above the tab bar (and the "workout in progress" bar) or this screen's footer.
   const focused = useIsFocused();
@@ -60,7 +72,7 @@ export function Screen({ title, subtitle, overline, back, close, onBack, right, 
     <ScrollView
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
-      contentContainerStyle={[{ paddingHorizontal: space.lg, paddingBottom: footer ? space.xl : bottomPad, gap: space.md }, contentColumn, contentStyle]}
+      contentContainerStyle={[{ paddingHorizontal: sidePad, paddingBottom: footer ? space.xl : bottomPad, gap: space.md }, column, contentStyle]}
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.accent} /> : undefined}
       {...scrollProps}
     >
@@ -68,7 +80,7 @@ export function Screen({ title, subtitle, overline, back, close, onBack, right, 
       {children}
     </ScrollView>
   ) : (
-    <View style={[{ flex: 1, paddingHorizontal: space.lg }, contentColumn, contentStyle]}>
+    <View style={[{ flex: 1, paddingHorizontal: sidePad }, column, contentStyle]}>
       {header}
       {children}
     </View>
@@ -89,7 +101,7 @@ export function Screen({ title, subtitle, overline, back, close, onBack, right, 
               borderTopColor: c.border,
             }}
           >
-            <View style={[{ paddingHorizontal: space.lg }, contentColumn]}>{footer}</View>
+            <View style={[{ paddingHorizontal: sidePad }, column]}>{footer}</View>
           </View>
         )}
       </KeyboardAvoidingView>
@@ -257,7 +269,7 @@ export function Group({ children, style }: { children: ReactNode; style?: StyleP
   const { c } = useTheme();
   const items = (Array.isArray(children) ? children : [children]).flat().filter(Boolean);
   return (
-    <View style={[{ backgroundColor: c.surface, borderRadius: radius.xl, overflow: 'hidden', borderWidth: c.mode === 'light' ? 1 : 0, borderColor: c.border }, style]}>
+    <View style={[{ backgroundColor: c.surface, borderRadius: radius.xl, overflow: 'hidden', borderWidth: 1, borderColor: c.border }, style]}>
       {items.map((child, i) => (
         <View key={i}>
           {i > 0 && <View style={{ height: 1, backgroundColor: c.border, marginLeft: space.lg }} />}
@@ -268,22 +280,112 @@ export function Group({ children, style }: { children: ReactNode; style?: StyleP
   );
 }
 
-export function EmptyState({ icon = 'sparkles-outline', title, message, action, onAction }: { icon?: IconName; title: string; message?: string; action?: string; onAction?: () => void }) {
+/**
+ * Empty state: what this place is for and the one thing to do next. Never placeholder numbers.
+ */
+export function EmptyState({
+  icon = 'sparkles-outline',
+  title,
+  message,
+  action,
+  onAction,
+  secondary,
+  onSecondary,
+  compact,
+}: {
+  icon?: IconName;
+  title: string;
+  message?: string;
+  action?: string;
+  onAction?: () => void;
+  secondary?: string;
+  onSecondary?: () => void;
+  /** Smaller version for use inside a card or widget. */
+  compact?: boolean;
+}) {
   const { c } = useTheme();
+  const size = compact ? 44 : 64;
   return (
-    <View style={{ alignItems: 'center', paddingVertical: space.xxl, paddingHorizontal: space.xl, gap: space.sm }}>
-      <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: c.accentDim, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name={icon} size={26} color={c.accent} />
+    <View style={{ alignItems: 'center', paddingVertical: compact ? space.lg : space.xxl, paddingHorizontal: compact ? space.md : space.xl, gap: space.sm }}>
+      <View style={{ width: size + 16, height: size + 16, borderRadius: (size + 16) / 2, borderWidth: 1, borderColor: c.border, alignItems: 'center', justifyContent: 'center', marginBottom: space.xs }}>
+        <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={icon} size={compact ? 20 : 28} color={c.accent} />
+        </View>
       </View>
-      <Text variant="h3" center>
+      <Text variant={compact ? 'bodyStrong' : 'h3'} center>
         {title}
       </Text>
       {message && (
-        <Text variant="small" tone="muted" center>
+        <Text variant="small" tone="muted" center style={{ maxWidth: 420 }}>
           {message}
         </Text>
       )}
-      {action && <Button title={action} onPress={onAction} style={{ marginTop: space.sm }} />}
+      {(action || secondary) && (
+        <Row gap={space.sm} wrap justify="center" style={{ marginTop: space.sm }}>
+          {action && <Button title={action} onPress={onAction} size={compact ? 'sm' : 'md'} />}
+          {secondary && <Button title={secondary} variant="secondary" onPress={onSecondary} size={compact ? 'sm' : 'md'} />}
+        </Row>
+      )}
+    </View>
+  );
+}
+
+/**
+ * Equal-width grid: one column on phones, two on tablets, up to `max` on desktop. Children in
+ * a row share its height; give a child `flex: 1` to fill it.
+ */
+export function Columns({ children, max = 3, cols, gap = space.md, style }: { children: ReactNode; max?: number; cols?: number; gap?: number; style?: StyleProp<ViewStyle> }) {
+  const { bp } = useBreakpoint();
+  const n = cols ?? columnsFor(bp, max);
+  const items = Children.toArray(children).filter(Boolean);
+  if (n <= 1) return <View style={[{ gap }, style]}>{items}</View>;
+  return (
+    <View style={[{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -gap / 2, rowGap: gap }, style]}>
+      {items.map((child, i) => (
+        <View key={i} style={{ width: `${100 / n}%`, paddingHorizontal: gap / 2 }}>
+          {child}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Dashboard columns for cards of different heights: items fill the columns in order (1, 2, 3,
+ * 1, 2, 3…), each column stacking its own. One column on phones.
+ */
+export function Masonry({ children, max = 3, cols, gap = space.md }: { children: ReactNode; max?: number; cols?: number; gap?: number }) {
+  const { bp } = useBreakpoint();
+  const n = cols ?? columnsFor(bp, max);
+  const items = Children.toArray(children).filter(Boolean);
+  if (n <= 1) return <View style={{ gap }}>{items}</View>;
+  const columns: ReactNode[][] = Array.from({ length: n }, () => []);
+  items.forEach((child, i) => columns[i % n]!.push(child));
+  return (
+    <View style={{ flexDirection: 'row', gap, alignItems: 'flex-start' }}>
+      {columns.map((col, i) => (
+        <View key={i} style={{ flex: 1, minWidth: 0, gap }}>
+          {col}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Main content with a side column on tablets and desktop; stacked (main first) on phones. */
+export function Split({ main, side, gap = space.lg, sideWidth = 360 }: { main: ReactNode; side: ReactNode; gap?: number; sideWidth?: number }) {
+  const { wide } = useBreakpoint();
+  if (!wide)
+    return (
+      <View style={{ gap: space.md }}>
+        {main}
+        {side}
+      </View>
+    );
+  return (
+    <View style={{ flexDirection: 'row', gap, alignItems: 'flex-start' }}>
+      <View style={{ flex: 1, minWidth: 0, gap: space.md }}>{main}</View>
+      <View style={{ width: sideWidth, gap: space.md }}>{side}</View>
     </View>
   );
 }

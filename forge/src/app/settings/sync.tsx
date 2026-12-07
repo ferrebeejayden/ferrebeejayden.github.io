@@ -122,7 +122,7 @@ export default function SyncSettings() {
                 const ok = await confirm({
                   title: 'Delete your Forge account?',
                   message:
-                    'Permanently deletes your sign-in and everything stored on the server: the cloud copy, your Friends profile, friendships, posts, kudos, shared templates and challenges. Data on this device stays and Forge keeps working offline.',
+                    'Permanently deletes your sign-in and everything stored on the server: the cloud copy, your Friends profile, friendships, posts, kudos, shared workouts, training plans and challenges. Data on this device stays and Forge keeps working offline.',
                   confirm: 'Delete account',
                   destructive: true,
                 });

@@ -83,7 +83,7 @@ describe('migration 7 (additive)', () => {
     const before = Object.fromEntries(['hydration_logs', 'sleep_records', 'body_measurements', 'progress_photos'].map((tb) => [tb, d.get<{ n: number }>(`SELECT COUNT(*) AS n FROM ${tb}`)!.n]));
 
     expect(migrate(d)).toEqual({ from: 1, to: LATEST_VERSION });
-    expect(currentVersion(d)).toBe(7);
+    expect(currentVersion(d)).toBe(LATEST_VERSION);
     const after = Object.fromEntries(Object.keys(before).map((tb) => [tb, d.get<{ n: number }>(`SELECT COUNT(*) AS n FROM ${tb}`)!.n]));
     expect(after).toEqual(before);
     expect(d.get('SELECT amount_ml, beverage, sodium_mg, source, source_id FROM hydration_logs WHERE id = ?', ['h1'])).toEqual({ amount_ml: 500, beverage: 'tea', sodium_mg: 120, source: 'manual', source_id: null });

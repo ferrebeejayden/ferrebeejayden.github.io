@@ -16,17 +16,17 @@ export function FolderSheet({ visible, onClose, onCreated, onDeleted }: { visibl
   const create = () => {
     const n = name.trim().slice(0, 40);
     if (!n) return;
-    if (folders.some((f) => f.name.toLowerCase() === n.toLowerCase())) return toast('A folder with that name already exists');
+    if (folders.some((f) => f.name.toLowerCase() === n.toLowerCase())) return toast('A collection with that name already exists');
     const id = saveFolder(n);
     setName('');
     onCreated?.(id);
-    toast(`Folder “${n}” created`);
+    toast(`Collection “${n}” created`);
   };
   return (
-    <Sheet visible={visible} onClose={() => (setRenaming(null), onClose())} title="Folders">
+    <Sheet visible={visible} onClose={() => (setRenaming(null), onClose())} title="Workout collections">
       <Stack gap={space.sm}>
         <Row gap={space.sm} align="flex-end">
-          <TextField containerStyle={{ flex: 1 }} label="New folder" placeholder="e.g. Hypertrophy block" value={name} onChangeText={setName} maxLength={40} onSubmitEditing={create} returnKeyType="done" />
+          <TextField containerStyle={{ flex: 1 }} label="New collection" placeholder="e.g. Hypertrophy block" value={name} onChangeText={setName} maxLength={40} onSubmitEditing={create} returnKeyType="done" />
           <Button title="Create" disabled={!name.trim()} onPress={create} />
         </Row>
         {folders.length === 0 && (
@@ -64,8 +64,8 @@ export function FolderSheet({ visible, onClose, onCreated, onDeleted }: { visibl
                   if (
                     !(await confirm({
                       title: `Delete “${f.name}”?`,
-                      message: count ? `Its ${count} template${count === 1 ? '' : 's'} move to “Other”. No templates are deleted.` : undefined,
-                      confirm: 'Delete folder',
+                      message: count ? `Its ${count} workout${count === 1 ? '' : 's'} move to “Other”. No workouts are deleted.` : undefined,
+                      confirm: 'Delete collection',
                       destructive: true,
                     }))
                   )

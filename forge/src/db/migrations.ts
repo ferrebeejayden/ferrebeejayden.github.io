@@ -794,6 +794,41 @@ ALTER TABLE sleep_records ADD COLUMN is_nap INTEGER NOT NULL DEFAULT 0;
 UPDATE body_measurements SET source = 'assistant' WHERE source = 'manual' AND notes = 'Logged via assistant';
 `;
 
+/**
+ * v8 (Forge 1.2): themes and personal accent colours; several goals with one primary goal,
+ * training preferences and current vs planned activity; target date, preferred rate and a
+ * maintenance override on the goal; favourite, defaults, origin (premade library) and A/B
+ * variants on saved workouts; RPE, tempo, unilateral, movement slot and gym equipment per
+ * exercise; per-set rep ranges and RPE; fixed-weekday or rotating training plans. Additive
+ * only: every column is new and nullable or has a default, so data saved by 1.1 is untouched
+ * and 1.1 keeps working if it is ever put back (docs/12-RELEASES-AND-ROLLBACK.md).
+ */
+const V8_PERSONALIZATION: [table: string, column: string, type: string][] = [
+  ['preferences', 'custom_accent', 'TEXT'],
+  ['profile', 'secondary_goals_json', "TEXT NOT NULL DEFAULT '[]'"],
+  ['profile', 'training_prefs_json', "TEXT NOT NULL DEFAULT '{}'"],
+  ['profile', 'current_sessions_per_week', 'REAL'],
+  ['goals', 'target_date', 'TEXT'],
+  ['goals', 'rate_pct_per_week', 'REAL'],
+  ['goals', 'maintenance_override_kcal', 'INTEGER'],
+  ['workout_templates', 'favorite', 'INTEGER NOT NULL DEFAULT 0'],
+  ['workout_templates', 'defaults_json', "TEXT NOT NULL DEFAULT '{}'"],
+  ['workout_templates', 'source_id', 'TEXT'],
+  ['workout_templates', 'variant_group', 'TEXT'],
+  ['workout_templates', 'variant_label', 'TEXT'],
+  ['template_exercises', 'target_rpe', 'REAL'],
+  ['template_exercises', 'tempo', 'TEXT'],
+  ['template_exercises', 'unilateral', 'INTEGER'],
+  ['template_exercises', 'slot', 'TEXT'],
+  ['template_exercises', 'equipment_id', 'TEXT'],
+  ['template_sets', 'rep_min', 'INTEGER'],
+  ['template_sets', 'rep_max', 'INTEGER'],
+  ['template_sets', 'target_rpe', 'REAL'],
+  ['programs', 'schedule_mode', "TEXT NOT NULL DEFAULT 'calendar'"],
+  ['programs', 'source_id', 'TEXT'],
+  ['programs', 'meta_json', "TEXT NOT NULL DEFAULT '{}'"],
+];
+
 export const MIGRATIONS: Migration[] = [
   {
     version: 1,
@@ -839,6 +874,17 @@ CREATE INDEX IF NOT EXISTS idx_sessions_template ON workout_sessions(template_id
     version: 7,
     name: 'health: hydration source, naps',
     up: (db) => db.exec(V7_HEALTH),
+  },
+  {
+    version: 8,
+    name: 'personalization: themes, goals, workout builder, training plans',
+    up: (db) => {
+      for (const [table, column, type] of V8_PERSONALIZATION) {
+        const have = new Set(db.all<{ name: string }>(`PRAGMA table_info(${table})`).map((c) => c.name));
+        if (!have.has(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+      }
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_templates_variant ON workout_templates(variant_group);`);
+    },
   },
 ];
 

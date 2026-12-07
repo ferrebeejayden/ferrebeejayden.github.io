@@ -1,0 +1,200 @@
+/**
+ * Shared visual building blocks for the Phase 9 redesign: hero and icon tiles, muscle chips,
+ * meta rows, loading skeletons, a gentle fade-in and the coaching info button. Kept small and
+ * themed from the palette so every theme (and the custom accent) applies everywhere.
+ */
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+
+import { EXPLANATIONS, type Explanation, type ExplanationKey } from '@/core/explanations';
+import type { MuscleGroup } from '@/core/types';
+import { haptic } from '@/services/haptics';
+
+import { mixColor } from './color';
+import { Sheet } from './inputs';
+import { Icon, Row, Text, type IconName } from './primitives';
+import { useTheme } from './theme';
+import { motion, radius, space, touch, type MuscleGroupKey } from './tokens';
+import { insetFocus } from './web';
+
+/** Colour for a muscle group (validated categorical palette, theme-aware). */
+export function useMuscleColor(): (g: MuscleGroup | MuscleGroupKey) => string {
+  const { c } = useTheme();
+  return (g) => c.muscle[g as MuscleGroupKey] ?? c.accent;
+}
+
+/** Rounded icon on a tint of its colour (quick actions, categories, list leading icons). */
+export function IconTile({ icon, color, size = 40, iconSize, style }: { icon: IconName; color?: string; size?: number; iconSize?: number; style?: StyleProp<ViewStyle> }) {
+  const { c } = useTheme();
+  const fg = color ?? c.accent;
+  return (
+    <View style={[{ width: size, height: size, borderRadius: Math.round(size * 0.3), backgroundColor: mixColor(c.surface, fg, c.mode === 'light' ? 0.12 : 0.18), alignItems: 'center', justifyContent: 'center' }, style]}>
+      <Icon name={icon} size={iconSize ?? Math.round(size * 0.5)} color={fg} />
+    </View>
+  );
+}
+
+/**
+ * The most important card on a screen (today's workout, the active plan). A faint accent tint
+ * and a stronger border lift it above ordinary cards without a gradient.
+ */
+export function HeroCard({ children, style, color, onPress, accessibilityLabel }: { children: ReactNode; style?: StyleProp<ViewStyle>; color?: string; onPress?: () => void; accessibilityLabel?: string }) {
+  const { c } = useTheme();
+  const tint = color ?? c.accent;
+  const s: StyleProp<ViewStyle> = [
+    {
+      backgroundColor: mixColor(c.surface, tint, c.mode === 'light' ? 0.05 : 0.07),
+      borderRadius: radius.xl,
+      borderWidth: 1,
+      borderColor: mixColor(c.border, tint, 0.35),
+      padding: space.lg,
+      gap: space.md,
+    },
+    style,
+  ];
+  if (onPress)
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} style={({ pressed }) => [s, pressed && { opacity: 0.9 }]} {...insetFocus}>
+        {children}
+      </Pressable>
+    );
+  return <View style={s}>{children}</View>;
+}
+
+/** Small pill naming a muscle group in its colour, optionally with a set count. */
+export function MuscleChip({ group, sets, style }: { group: MuscleGroup | MuscleGroupKey; sets?: number; style?: StyleProp<ViewStyle> }) {
+  const { c } = useTheme();
+  const color = c.muscle[group as MuscleGroupKey] ?? c.accent;
+  return (
+    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border }, style]}>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+      <Text variant="caption" weight="600">
+        {group}
+        {sets != null ? ` · ${Number.isInteger(sets) ? sets : sets.toFixed(1)}` : ''}
+      </Text>
+    </View>
+  );
+}
+
+/** Row of icon + text facts ("6 exercises · 18 sets · 55 min"). */
+export function MetaRow({ items, style }: { items: ({ icon: IconName; label: string } | null | false)[]; style?: StyleProp<ViewStyle> }) {
+  const { c } = useTheme();
+  const list = items.filter((x): x is { icon: IconName; label: string } => !!x);
+  return (
+    <Row gap={space.md} wrap style={style}>
+      {list.map((x) => (
+        <Row key={x.label} gap={4}>
+          <Icon name={x.icon} size={14} color={c.textFaint} />
+          <Text variant="small" tone="muted">
+            {x.label}
+          </Text>
+        </Row>
+      ))}
+    </Row>
+  );
+}
+
+/** Placeholder block while data loads (static with reduced motion). */
+export function Skeleton({ width = '100%', height = 16, radius: r = radius.sm, style }: { width?: number | `${number}%`; height?: number; radius?: number; style?: StyleProp<ViewStyle> }) {
+  const { c, reduceMotion } = useTheme();
+  const pulse = useRef(new Animated.Value(0.55)).current;
+  useEffect(() => {
+    if (reduceMotion) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: Platform.OS !== 'web' }),
+        Animated.timing(pulse, { toValue: 0.55, duration: 700, useNativeDriver: Platform.OS !== 'web' }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse, reduceMotion]);
+  return <Animated.View accessibilityElementsHidden importantForAccessibility="no" style={[{ width, height, borderRadius: r, backgroundColor: c.surface3, opacity: pulse }, style]} />;
+}
+
+/** A card-shaped skeleton (title line and two text lines). */
+export function SkeletonCard({ lines = 2 }: { lines?: number }) {
+  const { c } = useTheme();
+  return (
+    <View accessibilityLabel="Loading" style={{ backgroundColor: c.surface, borderRadius: radius.xl, padding: space.lg, gap: space.sm, borderWidth: 1, borderColor: c.border }}>
+      <Skeleton width="45%" height={20} />
+      {Array.from({ length: lines }, (_, i) => (
+        <Skeleton key={i} width={i === lines - 1 ? '70%' : '100%'} height={14} />
+      ))}
+    </View>
+  );
+}
+
+/** Fades content in (and up by a few points) once, on mount. Instant with reduced motion. */
+export function FadeIn({ children, delay = 0, style }: { children: ReactNode; delay?: number; style?: StyleProp<ViewStyle> }) {
+  const { reduceMotion } = useTheme();
+  const v = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
+  useEffect(() => {
+    if (reduceMotion) return;
+    const a = Animated.timing(v, { toValue: 1, duration: motion.base, delay, useNativeDriver: Platform.OS !== 'web' });
+    a.start();
+    return () => a.stop();
+  }, [v, delay, reduceMotion]);
+  return <Animated.View style={[{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }, style]}>{children}</Animated.View>;
+}
+
+/**
+ * "i" button that opens a short, plain-language explanation (free; no AI needed). Use next to
+ * a number or recommendation the user may want to understand.
+ */
+export function InfoButton({ topic, size = 18, label }: { topic: ExplanationKey; size?: number; label?: string }) {
+  const { c } = useTheme();
+  const [open, setOpen] = useState(false);
+  const e = EXPLANATIONS[topic];
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label ?? `About ${e.title.toLowerCase()}`}
+        onPress={() => {
+          haptic('selection');
+          setOpen(true);
+        }}
+        hitSlop={(touch.min - size) / 2}
+        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, borderRadius: radius.pill })}
+        {...insetFocus}
+      >
+        <Icon name="information-circle-outline" size={size} color={c.textMuted} />
+      </Pressable>
+      <ExplanationSheet topic={topic} visible={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+export function ExplanationSheet({ topic, visible, onClose }: { topic: ExplanationKey; visible: boolean; onClose: () => void }) {
+  const e: Explanation = EXPLANATIONS[topic];
+  return (
+    <Sheet visible={visible} onClose={onClose} title={e.title}>
+      {e.body.map((p, i) => (
+        <Text key={i} variant="body" tone={i === 0 ? 'default' : 'muted'}>
+          {p}
+        </Text>
+      ))}
+      {e.tip && (
+        <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' }}>
+          <Icon name="bulb-outline" size={18} />
+          <Text variant="small" tone="muted" style={{ flex: 1 }}>
+            {e.tip}
+          </Text>
+        </View>
+      )}
+    </Sheet>
+  );
+}
+
+/** Section title with an optional info button and trailing action. */
+export function TitleWithInfo({ title, topic, variant = 'h2' }: { title: string; topic?: ExplanationKey; variant?: 'h2' | 'h3' | 'bodyStrong' }) {
+  return (
+    <Row gap={6} style={{ flexShrink: 1 }}>
+      <Text variant={variant} accessibilityRole="header" style={{ flexShrink: 1 }}>
+        {title}
+      </Text>
+      {topic && <InfoButton topic={topic} />}
+    </Row>
+  );
+}

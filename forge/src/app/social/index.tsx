@@ -78,7 +78,7 @@ function Feed() {
                 key={s.id}
                 icon={s.kind === 'program' ? 'calendar-outline' : 'document-text-outline'}
                 title={s.title}
-                subtitle={`${s.kind === 'program' ? 'Program' : 'Template'} from ${s.owner?.display_name ?? 'a friend'} · ${relativeDay(s.created_at.slice(0, 10))}`}
+                subtitle={`${s.kind === 'program' ? 'Training plan' : 'Workout'} from ${s.owner?.display_name ?? 'a friend'} · ${relativeDay(s.created_at.slice(0, 10))}`}
                 onPress={() => router.push({ pathname: '/social/shared/[id]', params: { id: s.id } })}
               />
             ))}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseColor } from '@/ui/color';
-import { ACCENTS, badgeColors, palette, type AccentKey, type ThemeMode } from '@/ui/tokens';
+import { ACCENTS, badgeColors, palette, resolveTheme, THEME_IDS, THEMES, type AccentChoice, type AccentKey, type ThemeId, type ThemeMode } from '@/ui/tokens';
 
 /** WCAG 2.x relative luminance / contrast ratio. */
 function lum(hex: string): number {
@@ -17,8 +17,11 @@ export function contrast(a: string, b: string): number {
   return (x + 0.05) / (y + 0.05);
 }
 
-const MODES: ThemeMode[] = ['dark', 'oled', 'light'];
-const ACCENT_KEYS = Object.keys(ACCENTS) as AccentKey[];
+/** Every theme, plus the pre-1.2 mode names (`dark` = Forge Original) that stored preferences may still hold. */
+const MODES: (ThemeId | ThemeMode)[] = [...THEME_IDS, 'dark'];
+const ACCENT_KEYS: AccentChoice[] = ['theme', ...(Object.keys(ACCENTS) as AccentKey[])];
+/** Awkward custom accents: near-black, near-white, mid-grey, saturated primaries, pastel. */
+const CUSTOM = ['#000000', '#FFFFFF', '#808080', '#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#3A86FF', '#E0B0FF', '#123456', '#FEDCBA'];
 
 describe('theme tokens meet WCAG AA contrast', () => {
   it('every text tone is ≥ 4.5:1 on the screen, card and input surfaces', () => {
@@ -39,7 +42,7 @@ describe('theme tokens meet WCAG AA contrast', () => {
   it('secondary text stays readable on raised (surface3) chips and pressed rows', () => {
     const fails: string[] = [];
     for (const mode of MODES) {
-      const c = palette(mode, 'lime');
+      const c = palette(mode, 'theme');
       for (const [tone, fg] of Object.entries({ text: c.text, textMuted: c.textMuted })) {
         const r = contrast(fg, c.surface3);
         if (r < 4.5) fails.push(`${mode} ${tone} on surface3: ${r.toFixed(2)}`);
@@ -74,9 +77,63 @@ describe('theme tokens meet WCAG AA contrast', () => {
 
   it('keeps a visible hierarchy: faint text is lighter-weight than muted, muted than primary', () => {
     for (const mode of MODES) {
-      const c = palette(mode, 'lime');
+      const c = palette(mode, 'theme');
       expect(contrast(c.text, c.surface)).toBeGreaterThan(contrast(c.textMuted, c.surface));
       expect(contrast(c.textMuted, c.surface)).toBeGreaterThan(contrast(c.textFaint, c.surface) + 0.4);
     }
+  });
+
+  it('custom accents are fitted to every theme: accent text, button labels and tonal fills stay ≥ 4.5:1', () => {
+    const fails: string[] = [];
+    for (const theme of THEME_IDS)
+      for (const hex of CUSTOM) {
+        const c = palette(theme, 'custom', hex);
+        for (const [sname, bg] of Object.entries({ bg: c.bg, surface: c.surface, surface2: c.surface2 })) {
+          const r = contrast(c.accent, bg);
+          if (r < 4.5) fails.push(`${theme}/${hex} accent ${c.accent} on ${sname}: ${r.toFixed(2)}`);
+        }
+        const on = contrast(c.onAccent, c.accent);
+        if (on < 4.5) fails.push(`${theme}/${hex} onAccent on accent: ${on.toFixed(2)}`);
+        const dim = contrast(c.accent, c.accentDim);
+        if (dim < 4.5) fails.push(`${theme}/${hex} accent on accentDim: ${dim.toFixed(2)}`);
+      }
+    expect(fails).toEqual([]);
+  });
+
+  it('muscle-group, macro and achievement colours are visible against cards', () => {
+    // Dark themes: ≥ 3:1 (WCAG non-text contrast). The light theme uses the validated
+    // categorical chart steps, whose lightest members sit between 2:1 and 3:1 on white; the
+    // data-viz rule for that case is that the colour never carries meaning alone, so every
+    // use (muscle chips, legends, heat-map labels) shows the group's name next to it.
+    const fails: string[] = [];
+    for (const theme of THEME_IDS) {
+      const c = palette(theme, 'theme');
+      const min = c.mode === 'light' ? 2 : 3;
+      const marks = { ...c.muscle, protein: c.protein, carbs: c.carbs, fat: c.fat, gold: c.gold };
+      for (const [k, fg] of Object.entries(marks)) {
+        const r = contrast(fg, c.surface);
+        if (r < min) fails.push(`${theme} ${k} ${fg} on surface: ${r.toFixed(2)}`);
+      }
+    }
+    expect(fails).toEqual([]);
+  });
+
+  it('Forge Original keeps the exact colours of earlier versions (existing users see no change)', () => {
+    const before = { bg: '#0B0C0E', accent: '#C6F36B' };
+    const c = palette('original', 'lime');
+    expect(c.bg).toBe(before.bg);
+    expect(c.accent).toBe(before.accent);
+    expect(palette('dark', 'lime')).toEqual(palette('original', 'lime'));
+  });
+
+  it('resolves stored preferences from older versions and unknown values safely', () => {
+    expect(resolveTheme('dark')).toBe('original');
+    expect(resolveTheme('oled')).toBe('oled');
+    expect(resolveTheme('light')).toBe('light');
+    expect(resolveTheme('system', 'light')).toBe('light');
+    expect(resolveTheme('system', 'dark')).toBe('original');
+    expect(resolveTheme('nonsense')).toBe('original');
+    expect(resolveTheme(null)).toBe('original');
+    for (const id of THEME_IDS) expect(THEMES[id].id).toBe(id);
   });
 });

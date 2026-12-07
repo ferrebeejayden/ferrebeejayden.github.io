@@ -45,7 +45,7 @@ function Body({ item, mine }: { item: SharedItem; mine: boolean }) {
             <Stack gap={0} style={{ flex: 1 }}>
               <Text variant="smallStrong">{mine ? 'You shared' : `${item.owner?.display_name ?? 'A friend'} shared`}</Text>
               <Text variant="caption" tone="faint">
-                {item.kind === 'program' ? 'Program' : 'Template'} · {item.created_at.slice(0, 10)}
+                {item.kind === 'program' ? 'Training plan' : 'Workout'} · {item.created_at.slice(0, 10)}
               </Text>
             </Stack>
           </Row>
@@ -70,7 +70,7 @@ function Body({ item, mine }: { item: SharedItem; mine: boolean }) {
         </Text>
       )}
       <Text variant="caption" tone="faint">
-        Importing creates your own copy{item.kind === 'program' ? ' as a draft program' : ''}. Your workout history and existing templates are not changed, and later edits by your friend don’t affect your copy.
+        Importing creates your own copy{item.kind === 'program' ? ' as a draft training plan' : ''}. Your workout history and saved workouts are not changed, and later edits by your friend don’t affect your copy.
       </Text>
       <Button
         title="Import as my copy"

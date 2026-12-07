@@ -38,6 +38,8 @@ export function applyWebTheme(c: Palette, reduceMotion: boolean): void {
   root.style.colorScheme = c.mode === 'light' ? 'light' : 'dark';
   root.dataset.reduceMotion = reduceMotion ? '1' : '0';
   if (document.body) document.body.style.backgroundColor = c.bg;
+  // Browser chrome (address bar, installed-app title bar) follows the theme's background.
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', c.bg));
   if (!document.getElementById(STYLE_ID)) {
     const s = document.createElement('style');
     s.id = STYLE_ID;

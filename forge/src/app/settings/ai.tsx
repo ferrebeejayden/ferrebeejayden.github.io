@@ -75,7 +75,7 @@ export default function AiSettings() {
           {[
             'Your message and a short summary of the data you allow go to Forge’s server, which forwards them to the provider and returns the reply.',
             'When the assistant needs details (say, your last 4 weeks of bench press), it asks the app, and the app answers from this device only within the categories above.',
-            'Anything that would change your data — logging a set, a meal or your weight, creating a template, changing targets — is shown as a card. Nothing is saved until you tap Apply.',
+            'Anything that would change your data — logging a set, a meal or your weight, creating a workout, changing targets — is shown as a card. Nothing is saved until you tap Apply.',
             'Calorie targets below safe minimums, out-of-range values and invented history are rejected by the app, whatever the assistant suggests.',
             'Health data is never used for advertising or sold. Conversations are stored on this device; Forge’s server keeps only request counts for rate limiting.',
           ].map((t) => (

@@ -51,7 +51,7 @@ export default function Profile() {
       title: 'Training',
       items: [
         { icon: 'time-outline', title: 'Workout history', href: '/history', value: totals.count ? `${totals.count.toLocaleString()}` : undefined },
-        { icon: 'calendar-outline', title: 'Programs & templates', href: '/training' },
+        { icon: 'calendar-outline', title: 'My workouts & training plans', href: '/training' },
         { icon: 'document-text-outline', title: 'Reports', href: '/progress/report' },
       ],
     },

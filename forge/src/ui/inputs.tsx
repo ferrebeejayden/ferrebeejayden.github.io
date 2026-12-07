@@ -6,6 +6,7 @@ import { haptic } from '@/services/haptics';
 
 import { CONTENT_MAX_WIDTH } from './layout';
 import { Button, Icon, Row, Text, type IconName } from './primitives';
+import { useBreakpoint } from './responsive';
 import { useTheme } from './theme';
 import { radius, segmentsFit, space, touch } from './tokens';
 import { useCurrentToast, useReservedBottom, useToastLayer } from './toastHooks';
@@ -414,29 +415,38 @@ export function Sheet({ visible, onClose, title, children, footer, maxHeight = 0
   const insets = useSafeAreaInsets();
   const keyboard = useWebKeyboard();
   const kbOpen = keyboard.inset > 0 && keyboard.visibleHeight != null;
+  // Tablets and desktop: a centred dialog rather than a sheet stretched along the bottom edge.
+  const { wide } = useBreakpoint();
   return (
-    <Modal visible={visible} transparent animationType={reduceMotion ? 'fade' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType={reduceMotion || wide ? 'fade' : 'slide'} onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={{ flex: 1, backgroundColor: c.overlay }} onPress={onClose} accessibilityLabel="Dismiss" accessible={false} />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         pointerEvents="box-none"
-        style={{ position: 'absolute', left: 0, right: 0, bottom: keyboard.inset, top: 0, justifyContent: 'flex-end', alignItems: 'center' }}
+        style={{ position: 'absolute', left: 0, right: 0, bottom: keyboard.inset, top: 0, justifyContent: wide ? 'center' : 'flex-end', alignItems: 'center', padding: wide ? space.xxl : 0 }}
       >
         <View
           accessibilityViewIsModal
           style={{
             width: '100%',
-            maxWidth: CONTENT_MAX_WIDTH,
+            maxWidth: wide ? 560 : CONTENT_MAX_WIDTH,
             maxHeight: kbOpen ? keyboard.visibleHeight! - Math.max(insets.top, space.md) : `${maxHeight * 100}%`,
             backgroundColor: c.surface,
+            borderRadius: wide ? radius.xxl : 0,
             borderTopLeftRadius: radius.xxl,
             borderTopRightRadius: radius.xxl,
-            paddingBottom: kbOpen ? space.sm : Math.max(insets.bottom, space.lg),
+            borderWidth: wide ? 1 : 0,
+            borderColor: c.border,
+            paddingBottom: kbOpen ? space.sm : wide ? space.lg : Math.max(insets.bottom, space.lg),
           }}
         >
-          <View style={{ alignItems: 'center', paddingTop: 8 }}>
-            <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: c.surface3 }} />
-          </View>
+          {wide ? (
+            <View style={{ height: space.sm }} />
+          ) : (
+            <View style={{ alignItems: 'center', paddingTop: 8 }}>
+              <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: c.surface3 }} />
+            </View>
+          )}
           {title && (
             <Row justify="space-between" style={{ paddingLeft: space.lg, paddingRight: space.sm, paddingTop: space.xs }}>
               <Text variant="h2" accessibilityRole="header" style={{ flexShrink: 1 }}>

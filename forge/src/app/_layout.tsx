@@ -1,4 +1,4 @@
-import { router, Stack, type Href } from 'expo-router';
+import { router, Stack, usePathname, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
@@ -22,6 +22,8 @@ import { preloadRoutes } from '@/services/preloadRoutes';
 import { startAutoSync } from '@/services/sync';
 import { GestureRoot } from '@/ui/GestureRoot';
 import { DialogHost, ToastHost } from '@/ui/inputs';
+import { useBreakpoint } from '@/ui/responsive';
+import { Sidebar } from '@/ui/Sidebar';
 import { ThemeProvider, useTheme } from '@/ui/theme';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -100,7 +102,7 @@ function AppShell() {
   return (
     <GestureRoot style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <ThemeProvider pref={prefs.theme} accent={prefs.accent} textScale={prefs.text_scale} reduceMotion={prefs.reduce_motion}>
+        <ThemeProvider pref={prefs.theme} accent={prefs.accent} customAccent={prefs.custom_accent} textScale={prefs.text_scale} reduceMotion={prefs.reduce_motion}>
           <Navigator />
         </ThemeProvider>
       </SafeAreaProvider>
@@ -108,12 +110,22 @@ function AppShell() {
   );
 }
 
+/** Screens shown without side navigation, even on wide screens. */
+const NO_NAV = ['/onboarding', '/invite'];
+
 function Navigator() {
   const { c, dark } = useTheme();
+  const { bp } = useBreakpoint();
+  const path = usePathname();
+  const sideNav = bp !== 'phone' && !NO_NAV.some((p) => path === p || path.startsWith(`${p}/`));
   return (
     <>
       <StatusBar style={dark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: 'default' }}>
+      {/* Same tree shape with or without the sidebar, so the navigator never remounts on resize. */}
+      <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.bg }}>
+        {sideNav && <Sidebar compact={bp === 'tablet'} />}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, animation: 'default' }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="onboarding" options={{ gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="workout/index" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
@@ -122,7 +134,9 @@ function Navigator() {
         <Stack.Screen name="assistant" options={{ presentation: 'modal' }} />
         <Stack.Screen name="nutrition/scan" options={{ presentation: 'modal' }} />
         <Stack.Screen name="nutrition/quick-add" options={{ presentation: 'modal' }} />
-      </Stack>
+          </Stack>
+        </View>
+      </View>
       <RestWatcher />
       <PwaBanners />
       <DialogHost />

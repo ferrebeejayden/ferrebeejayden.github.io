@@ -34,6 +34,22 @@ export interface ProgramBlock {
   intensityNote: string | null;
 }
 
+/**
+ * How a training plan maps onto the calendar. "calendar": a 7-day cycle pinned to weekdays
+ * (Push on Monday). "rotation": the cycle simply repeats (Push A, Pull A, Legs A, Rest, Push B…),
+ * whatever the weekday.
+ */
+export type ScheduleMode = 'calendar' | 'rotation';
+
+/** Descriptive facts about a plan, used by the library and the plan card. All optional. */
+export interface ProgramMeta {
+  split?: string;
+  daysPerWeek?: number;
+  level?: 'beginner' | 'intermediate' | 'advanced';
+  equipment?: string;
+  focus?: string;
+}
+
 export interface Program {
   id: string;
   name: string;
@@ -46,6 +62,10 @@ export interface Program {
   notes: string | null;
   days: ProgramDay[];
   blocks: ProgramBlock[];
+  scheduleMode?: ScheduleMode;
+  /** Premade plan this was copied from. */
+  sourceId?: string | null;
+  meta?: ProgramMeta;
 }
 
 export interface ScheduledWorkout {
@@ -86,6 +106,9 @@ function mapProgram(r: Record<string, unknown>): Omit<Program, 'days' | 'blocks'
     startDate: (r.start_date as string) ?? null,
     status: r.status as Program['status'],
     notes: (r.notes as string) ?? null,
+    scheduleMode: r.schedule_mode === 'rotation' ? 'rotation' : 'calendar',
+    sourceId: (r.source_id as string) ?? null,
+    meta: parseJson<ProgramMeta>(r.meta_json, {}),
   };
 }
 
@@ -139,8 +162,17 @@ export function saveProgram(p: Omit<Program, 'id' | 'status' | 'startDate'> & { 
     db().tx(() => {
       const t = now();
       const exists = !!p.id && !!db().get('SELECT id FROM programs WHERE id = ?', [p.id]);
-      if (exists) update('programs', id, { name: p.name.trim(), description: p.description, goal: p.goal, length_weeks: p.lengthWeeks, cycle_days: p.cycleDays, notes: p.notes }, { emit: false });
-      else insert('programs', { id, name: p.name.trim(), description: p.description, goal: p.goal, length_weeks: p.lengthWeeks, cycle_days: p.cycleDays, status: 'draft', notes: p.notes }, { emit: false });
+      const extra: Record<string, unknown> = {};
+      if (p.scheduleMode !== undefined) extra.schedule_mode = p.scheduleMode;
+      if (p.sourceId !== undefined) extra.source_id = p.sourceId;
+      if (p.meta !== undefined) extra.meta_json = json(p.meta);
+      if (exists) update('programs', id, { name: p.name.trim(), description: p.description, goal: p.goal, length_weeks: p.lengthWeeks, cycle_days: p.cycleDays, notes: p.notes, ...extra }, { emit: false });
+      else
+        insert(
+          'programs',
+          { id, name: p.name.trim(), description: p.description, goal: p.goal, length_weeks: p.lengthWeeks, cycle_days: p.cycleDays, status: 'draft', notes: p.notes, schedule_mode: 'calendar', meta_json: '{}', ...extra },
+          { emit: false },
+        );
       db().run(`UPDATE program_days SET deleted_at = ?, updated_at = ? WHERE program_id = ? AND ${ALIVE}`, [t, t, id]);
       db().run(`UPDATE program_blocks SET deleted_at = ?, updated_at = ? WHERE program_id = ? AND ${ALIVE}`, [t, t, id]);
       for (const d of p.days) insert('program_days', { program_id: id, day_index: d.dayIndex, week: d.week, kind: d.kind, template_id: d.templateId, label: d.label, notes: d.notes }, { emit: false });
@@ -226,8 +258,12 @@ export function startProgram(id: string, startDate: DayKey = today(), opts: { fr
 }
 
 /** Start options for a program: weekly cycles start on the first day of a week (per `weekStart`). */
-export function startChoices(p: Pick<Program, 'cycleDays'>, weekStart: number, on: DayKey = today()): { label: 'This week' | 'Next week' | 'In 2 weeks' | null; startDate: DayKey; from: DayKey }[] {
-  if (p.cycleDays === 7) {
+export function startChoices(
+  p: Pick<Program, 'cycleDays'> & { scheduleMode?: ScheduleMode },
+  weekStart: number,
+  on: DayKey = today(),
+): { label: 'This week' | 'Next week' | 'In 2 weeks' | null; startDate: DayKey; from: DayKey }[] {
+  if (p.cycleDays === 7 && p.scheduleMode !== 'rotation') {
     const w = startOfWeek(on, weekStart);
     return [
       { label: 'This week', startDate: w, from: on },

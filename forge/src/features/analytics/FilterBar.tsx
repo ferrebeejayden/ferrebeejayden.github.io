@@ -47,15 +47,15 @@ export function FilterBar({ filters, options, onChange }: { filters: ProgressFil
         )}
       </Sheet>
 
-      <Sheet visible={open === 'program'} onClose={close} title="Training program">
+      <Sheet visible={open === 'program'} onClose={close} title="Training plan">
         {options.programs.length ? (
           <OptionList
-            options={[{ value: ANY, label: 'Any program' }, ...options.programs.map((p) => ({ value: p.id, label: p.name, hint: `${p.sessions} workout${p.sessions === 1 ? '' : 's'}` }))]}
+            options={[{ value: ANY, label: 'Any training plan' }, ...options.programs.map((p) => ({ value: p.id, label: p.name, hint: `${p.sessions} workout${p.sessions === 1 ? '' : 's'}` }))]}
             value={filters.programId ?? ANY}
             onChange={(v) => set({ programId: v === ANY ? null : v })}
           />
         ) : (
-          <Text tone="muted">No workouts are linked to a program yet. Workouts started from a program’s schedule show up here.</Text>
+          <Text tone="muted">No workouts are linked to a training plan yet. Workouts started from a plan’s schedule show up here.</Text>
         )}
       </Sheet>
 

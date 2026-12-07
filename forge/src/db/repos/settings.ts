@@ -1,6 +1,6 @@
-import type { ActivityLevel, Experience, FitnessGoal, Sex } from '@/core/types';
+import type { ActivityLevel, Experience, FitnessGoal, Sex, TrainingPrefs } from '@/core/types';
 import type { CalorieStrategy } from '@/core/nutrition/targets';
-import type { AccentKey, ThemePreference } from '@/ui/tokens';
+import type { AccentChoice, ThemePreference } from '@/ui/tokens';
 
 import { emit } from '../bus';
 import { db } from '../driver';
@@ -27,6 +27,15 @@ export interface Profile {
   sleep_wake: string | null;
   injuries: string | null;
   onboarded_at: number | null;
+  /** Up to two goals besides the primary one (the active row in `goals`). Training and health only. */
+  secondary_goals: FitnessGoal[];
+  /** Training preferences from setup (style, sets, reps, equipment, priorities, schedule). */
+  training_prefs: TrainingPrefs;
+  /**
+   * Sessions a week the user trains NOW (null = same as the planned days). Maintenance is
+   * estimated from current activity; planned activity is shown as a what-if.
+   */
+  current_sessions_per_week: number | null;
 }
 
 export type WidgetId =
@@ -122,7 +131,9 @@ export interface Preferences {
   unit_length: 'cm' | 'in';
   unit_fluid: 'ml' | 'oz';
   theme: ThemePreference;
-  accent: AccentKey;
+  accent: AccentChoice;
+  /** `#rrggbb` used when `accent` is "custom" (fitted to each theme for contrast). */
+  custom_accent: string | null;
   text_scale: number;
   reduce_motion: boolean;
   haptics: boolean;
@@ -163,7 +174,8 @@ function mapPrefs(r: PrefRow): Preferences {
     unit_length: r.unit_length as Preferences['unit_length'],
     unit_fluid: r.unit_fluid as Preferences['unit_fluid'],
     theme: r.theme as ThemePreference,
-    accent: r.accent as AccentKey,
+    accent: r.accent as AccentChoice,
+    custom_accent: (r.custom_accent as string) ?? null,
     text_scale: Number(r.text_scale),
     reduce_motion: !!r.reduce_motion,
     haptics: !!r.haptics,
@@ -257,6 +269,9 @@ function mapProfile(r: Record<string, unknown>): Profile {
     sleep_wake: (r.sleep_wake as string) ?? null,
     injuries: (r.injuries as string) ?? null,
     onboarded_at: (r.onboarded_at as number) ?? null,
+    secondary_goals: parseJson<FitnessGoal[]>(r.secondary_goals_json, []),
+    training_prefs: parseJson<TrainingPrefs>(r.training_prefs_json, {}),
+    current_sessions_per_week: r.current_sessions_per_week == null ? null : Number(r.current_sessions_per_week),
   };
 }
 
@@ -273,7 +288,7 @@ export function updateProfile(patch: Partial<Profile>): void {
   const row: Record<string, string | number | null> = {};
   for (const [k, v] of Object.entries(patch)) {
     if (v === undefined || k === 'id') continue;
-    if (Array.isArray(v)) row[`${k}_json`] = json(v);
+    if (Array.isArray(v) || k === 'training_prefs') row[`${k}_json`] = json(v);
     else row[k] = v as string | number | null;
   }
   update('profile', ME, row);
@@ -290,6 +305,12 @@ export interface Goal {
   custom_adjust_kcal: number | null;
   is_active: number;
   notes: string | null;
+  /** Optional date to reach the target weight by ('YYYY-MM-DD'). */
+  target_date?: string | null;
+  /** Preferred rate of weight change, % of body weight per week (negative = loss). */
+  rate_pct_per_week?: number | null;
+  /** Maintenance calories the user set themselves (replaces the estimate when set). */
+  maintenance_override_kcal?: number | null;
 }
 
 export function getActiveGoal(): Goal | null {

@@ -80,7 +80,7 @@ export default function TemplateEditor() {
     if (err) return toast(err);
     const savedId = saveTemplate({ ...t, id: isNew ? undefined : id, exercises: t.exercises.map((e) => ({ ...e, name: names.get(e.exerciseId)?.name ?? e.name })) });
     setDirty(false);
-    toast('Template saved · past workouts are unchanged');
+    toast('Workout saved · past workouts are unchanged');
     // A new template gets its real URL first, so coming back from the workout lands on it.
     if (isNew) router.replace({ pathname: '/templates/[id]', params: { id: savedId } });
     if (thenStart) startTemplateFlow(savedId);
@@ -90,7 +90,7 @@ export default function TemplateEditor() {
     if (dirty && (t.name.trim() || t.exercises.length)) {
       const discard = await confirm({
         title: 'Discard changes?',
-        message: isNew ? 'This template hasn’t been saved yet.' : 'Your edits to this template haven’t been saved.',
+        message: isNew ? 'This workout hasn’t been saved yet.' : 'Your edits to this workout haven’t been saved.',
         confirm: 'Discard',
         cancel: 'Keep editing',
         destructive: true,
@@ -104,7 +104,7 @@ export default function TemplateEditor() {
   const addExercises = () =>
     openExercisePicker({
       multi: true,
-      title: 'Add to template',
+      title: 'Add to workout',
       onPick: (r) => {
         const items = r.ids.map(teFor).filter((x): x is TemplateExercise => !!x);
         setT((x) => {
@@ -120,10 +120,10 @@ export default function TemplateEditor() {
 
   if (missing)
     return (
-      <Screen back title="Template">
+      <Screen back title="Workout">
         <EmptyState
           icon="list-outline"
-          title="Template not found"
+          title="Workout not found"
           message="It may have been deleted. Workouts you logged from it are still in your history."
           action="Back to Training"
           onAction={() => router.replace('/training')}
@@ -135,8 +135,8 @@ export default function TemplateEditor() {
     <Screen
       back
       onBack={() => void leave()}
-      title={isNew ? 'New template' : 'Template'}
-      right={!isNew && <IconButton name="ellipsis-horizontal" label="Template options" onPress={() => setMenu(true)} />}
+      title={isNew ? 'Build a workout' : 'Edit workout'}
+      right={!isNew && <IconButton name="ellipsis-horizontal" label="Workout options" onPress={() => setMenu(true)} />}
       footer={
         <Row gap={space.sm}>
           <Button title={dirty ? 'Save' : 'Saved'} variant="secondary" onPress={() => save()} disabled={!dirty || !!err} style={{ flex: 1 }} />
@@ -150,14 +150,14 @@ export default function TemplateEditor() {
           <Text variant="smallStrong" tone="muted">
             Folder
           </Text>
-          <Button title="Manage" size="sm" variant="ghost" onPress={() => setFolderSheet(true)} accessibilityLabel="Manage folders" />
+          <Button title="Manage" size="sm" variant="ghost" onPress={() => setFolderSheet(true)} accessibilityLabel="Manage collections" />
         </Row>
         <Row gap={space.sm} wrap>
           <Chip label="None" selected={!t.folderId} onPress={() => patch({ folderId: null })} />
           {folders.map((f) => (
             <Chip key={f.id} label={f.name} selected={t.folderId === f.id} onPress={() => patch({ folderId: f.id })} />
           ))}
-          <Chip icon="add" label="New folder" onPress={() => setFolderSheet(true)} />
+          <Chip icon="add" label="New collection" onPress={() => setFolderSheet(true)} />
         </Row>
       </Stack>
       <TextField label="Notes" value={t.notes ?? ''} onChangeText={(v) => patch({ notes: v || null })} multiline placeholder="Focus, intent, cues" />
@@ -203,7 +203,7 @@ export default function TemplateEditor() {
 
       <FolderSheet visible={folderSheet} onClose={() => setFolderSheet(false)} onCreated={(fid) => patch({ folderId: fid })} onDeleted={(fid) => t.folderId === fid && setT((x) => ({ ...x, folderId: null }))} />
 
-      <Sheet visible={menu} onClose={() => setMenu(false)} title="Template options">
+      <Sheet visible={menu} onClose={() => setMenu(false)} title="Workout options">
         <View>
           <ListRow
             icon="copy-outline"
@@ -229,14 +229,14 @@ export default function TemplateEditor() {
           />
           <ListRow
             icon="trash-outline"
-            title="Delete template"
+            title="Delete workout"
             subtitle="Workouts you already logged from it are kept."
             destructive
             onPress={async () => {
               setMenu(false);
-              if (!(await confirm({ title: 'Delete template?', message: 'Past workouts are not affected.', confirm: 'Delete', destructive: true }))) return;
+              if (!(await confirm({ title: 'Delete this saved workout?', message: 'Your workout history is not affected.', confirm: 'Delete', destructive: true }))) return;
               deleteTemplate(id);
-              toast('Template deleted');
+              toast('Workout deleted');
               if (router.canGoBack()) router.back();
               else router.replace('/training');
             }}
@@ -448,7 +448,7 @@ export default function TemplateEditor() {
               />
               <ListRow
                 icon="trash-outline"
-                title="Remove from template"
+                title="Remove from workout"
                 destructive
                 onPress={() => {
                   const removed = current;

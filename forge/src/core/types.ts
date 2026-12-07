@@ -277,6 +277,10 @@ export const FITNESS_GOALS = [
   'athletic',
   'general_health',
   'endurance',
+  'cardio_fitness',
+  'mobility',
+  'recovery',
+  'habits',
 ] as const;
 export type FitnessGoal = (typeof FITNESS_GOALS)[number];
 
@@ -289,7 +293,52 @@ export const FITNESS_GOAL_LABELS: Record<FitnessGoal, string> = {
   athletic: 'Athletic performance',
   general_health: 'General health & fitness',
   endurance: 'Endurance',
+  cardio_fitness: 'Cardiovascular fitness',
+  mobility: 'Mobility & flexibility',
+  recovery: 'Better recovery',
+  habits: 'Consistent habits',
 };
+
+/** One-line description shown under each goal in setup and settings. */
+export const FITNESS_GOAL_HINTS: Record<FitnessGoal, string> = {
+  fat_loss: 'Lose body fat while keeping muscle',
+  muscle_building: 'Add muscle size with a small surplus',
+  recomposition: 'Lose fat and build muscle at about the same weight',
+  maintenance: 'Stay at your current weight',
+  strength: 'Lift heavier on the main lifts',
+  athletic: 'Speed, power and conditioning for sport',
+  general_health: 'Feel better, move well, stay healthy',
+  endurance: 'Go longer: running, cycling, rowing',
+  cardio_fitness: 'A stronger heart and better stamina',
+  mobility: 'Move freely with less stiffness',
+  recovery: 'Sleep, stress and soreness under control',
+  habits: 'Show up regularly and make it stick',
+};
+
+/** Goals that change body weight on purpose (the primary one sets the calorie strategy). */
+export const WEIGHT_GOALS: readonly FitnessGoal[] = ['fat_loss', 'muscle_building', 'recomposition', 'maintenance'];
+
+/** Most goals a person can pick (one primary plus two more). */
+export const MAX_GOALS = 3;
+
+export type TrainingStyle = 'hypertrophy' | 'strength' | 'powerbuilding' | 'general' | 'athletic' | 'endurance';
+export type EquipmentPreference = 'machines' | 'free_weights' | 'cables' | 'mixed';
+
+/** Training preferences from setup; every field is optional and editable later. */
+export interface TrainingPrefs {
+  style?: TrainingStyle;
+  /** Preferred working sets per exercise (1–6). */
+  workingSets?: number;
+  /** Preferred rep range for most exercises. */
+  repRange?: [number, number];
+  equipmentPref?: EquipmentPreference;
+  /** Muscles to give extra volume. */
+  priorityMuscles?: MuscleId[];
+  /** Fixed weekdays or a rotating sequence that moves on after each workout. */
+  schedule?: 'weekdays' | 'rotation';
+  /** Preferred rest weekdays (0 = Sunday). */
+  restDays?: number[];
+}
 
 export type Experience = 'beginner' | 'intermediate' | 'advanced';
 

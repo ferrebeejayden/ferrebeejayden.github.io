@@ -80,7 +80,7 @@ export default function Training() {
       </Card>
 
       {/* Programs */}
-      <Section title="Programs" action="New" onAction={() => router.push('/programs/edit')}>
+      <Section title="Training plans" action="New" onAction={() => router.push('/programs/edit')}>
         {programs.length ? (
           <Group>
             {programs.map((p) => {
@@ -100,16 +100,16 @@ export default function Training() {
           </Group>
         ) : (
           <Card level={2} onPress={() => router.push('/programs/edit')}>
-            <Text variant="bodyStrong">Build a program</Text>
+            <Text variant="bodyStrong">Build a training plan</Text>
             <Text variant="small" tone="muted">
-              Schedule your templates across the week, add blocks and deloads. Missed days can be shifted; rest days are never counted as missed.
+              Schedule your saved workouts across the week, add blocks and deloads. Missed days can be shifted; rest days are never counted as missed.
             </Text>
           </Card>
         )}
       </Section>
 
       {/* Templates */}
-      <Section title="Templates" action="New" onAction={() => router.push({ pathname: '/templates/[id]', params: { id: 'new' } })}>
+      <Section title="My workouts" action="New" onAction={() => router.push({ pathname: '/templates/[id]', params: { id: 'new' } })}>
         {templates.length ? (
           <Stack gap={space.sm}>
             {groups.map((g) => (
@@ -118,7 +118,7 @@ export default function Training() {
                   <Row justify="space-between">
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={`${g.name}, ${g.list.length} templates`}
+                      accessibilityLabel={`${g.name}, ${g.list.length} workouts`}
                       aria-expanded={!closed[g.id ?? 'none']}
                       onPress={() => setClosed((x) => ({ ...x, [g.id ?? 'none']: !x[g.id ?? 'none'] }))}
                       onLongPress={g.id ? () => setFolderSheet(true) : undefined}
@@ -132,7 +132,7 @@ export default function Training() {
                         </Text>
                       </Row>
                     </Pressable>
-                    {g.id && <IconButton name="ellipsis-horizontal" size={18} color={c.textMuted} label={`Manage folders`} onPress={() => setFolderSheet(true)} />}
+                    {g.id && <IconButton name="ellipsis-horizontal" size={18} color={c.textMuted} label={`Manage collections`} onPress={() => setFolderSheet(true)} />}
                   </Row>
                 )}
                 {!closed[g.id ?? 'none'] && g.list.map((tp) => <TemplateCard key={tp.id} tp={tp} />)}
@@ -142,9 +142,9 @@ export default function Training() {
         ) : (
           <EmptyState
             icon="list-outline"
-            title="No templates yet"
-            message="Create a template, or save any finished workout as one."
-            action="Create template"
+            title="No saved workouts yet"
+            message="Build a workout, or save any finished workout for later."
+            action="Build a workout"
             onAction={() => router.push({ pathname: '/templates/[id]', params: { id: 'new' } })}
           />
         )}
@@ -209,7 +209,7 @@ function DaySheet({ day, onClose, templates }: { day: CalendarDay | null; onClos
         )}
         {adding ? (
           <Stack gap={space.xs}>
-            <Text variant="smallStrong">Schedule a template</Text>
+            <Text variant="smallStrong">Schedule a saved workout</Text>
             {templates.map((tp) => (
               <ListRow key={tp.id} title={tp.name} onPress={() => (scheduleWorkout({ date: day.date, templateId: tp.id }), setAdding(false))} />
             ))}
@@ -219,7 +219,7 @@ function DaySheet({ day, onClose, templates }: { day: CalendarDay | null; onClos
         ) : (
           <Row gap={space.sm}>
             <Button title="Plan something" icon="calendar-outline" variant="secondary" onPress={() => setAdding(true)} style={{ flex: 1 }} />
-            {day.date === t && <Button title="Start empty" onPress={() => (onClose(), startEmptyFlow())} style={{ flex: 1 }} />}
+            {day.date === t && <Button title="Freestyle workout" onPress={() => (onClose(), startEmptyFlow())} style={{ flex: 1 }} />}
           </Row>
         )}
         {day.date < t && !day.sessions.length && (

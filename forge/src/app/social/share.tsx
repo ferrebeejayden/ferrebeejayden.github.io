@@ -31,7 +31,7 @@ function Body({ kind, id }: { kind: SharedKind; id: string }) {
   const [busy, setBusy] = useState(false);
   const chosen = Object.keys(to).filter((k) => to[k]);
 
-  if (!snapshot || !preview) return <EmptyState icon="alert-circle-outline" title="Nothing to share" message="This template or program no longer exists." />;
+  if (!snapshot || !preview) return <EmptyState icon="alert-circle-outline" title="Nothing to share" message="This workout or training plan no longer exists." />;
   const customCount = snapshot.exercises.filter((e) => !e.builtin).length;
 
   return (
@@ -39,7 +39,7 @@ function Body({ kind, id }: { kind: SharedKind; id: string }) {
       <Card>
         <Stack gap={space.xs}>
           <Text variant="overline" tone="muted">
-            {kind === 'program' ? 'Program' : 'Template'}
+            {kind === 'program' ? 'Training plan' : 'Workout'}
           </Text>
           <Text variant="h2">{preview.name}</Text>
           <Text variant="small" tone="muted">

@@ -38,8 +38,8 @@ export default function ProgramDetail() {
   const [shifting, setShifting] = useState(false);
   if (!p)
     return (
-      <Screen back title="Program">
-        <EmptyState title="Program not found" message="It may have been deleted. Completed workouts are still in your history." action="Back to Training" onAction={() => router.replace('/training')} />
+      <Screen back title="Training plan">
+        <EmptyState title="Training plan not found" message="It may have been deleted. Completed workouts are still in your history." action="Back to Training" onAction={() => router.replace('/training')} />
       </Screen>
     );
   const pos = p.status === 'active' ? programPosition(p, t) : null;
@@ -64,7 +64,7 @@ export default function ProgramDetail() {
   };
 
   return (
-    <Screen back title={p.name} subtitle={p.description ?? undefined} right={<IconButton name="create-outline" label="Edit program" onPress={() => router.push({ pathname: '/programs/edit', params: { id } })} />}>
+    <Screen back title={p.name} subtitle={p.description ?? undefined} right={<IconButton name="create-outline" label="Edit training plan" onPress={() => router.push({ pathname: '/programs/edit', params: { id } })} />}>
       <Card>
         <Stack gap={space.sm}>
           <Row justify="space-between">
@@ -83,12 +83,12 @@ export default function ProgramDetail() {
           {pos && isDeloadWeek(p, week) && <Badge label="Deload week" tone="info" />}
           {p.status === 'paused' && (
             <Text variant="small" tone="muted">
-              {canResume ? `Paused in week ${resumeWeek}. Resume to carry on from there, or restart from week 1.` : 'Paused. Nothing is scheduled while a program is paused.'}
+              {canResume ? `Paused in week ${resumeWeek}. Resume to carry on from there, or restart from week 1.` : 'Paused. Nothing is scheduled while a training plan is paused.'}
             </Text>
           )}
           {finished ? (
             <Row gap={space.sm}>
-              <Button title="Mark complete" icon="checkmark" onPress={() => (completeProgram(id), toast('Program completed'))} style={{ flex: 1 }} />
+              <Button title="Mark complete" icon="checkmark" onPress={() => (completeProgram(id), toast('Training plan completed'))} style={{ flex: 1 }} />
               <Button title="Run again" variant="secondary" onPress={() => setStarting(true)} />
             </Row>
           ) : p.status !== 'active' ? (
@@ -106,7 +106,7 @@ export default function ProgramDetail() {
                 <Button title="Restart" variant="secondary" onPress={() => setStarting(true)} />
               </Row>
             ) : (
-              <Button title={p.status === 'completed' ? 'Run again' : 'Start program'} icon="play" onPress={() => setStarting(true)} />
+              <Button title={p.status === 'completed' ? 'Run again' : 'Start training plan'} icon="play" onPress={() => setStarting(true)} />
             )
           ) : (
             <Row gap={space.sm}>
@@ -116,9 +116,9 @@ export default function ProgramDetail() {
                 icon="pause"
                 variant="ghost"
                 onPress={async () => {
-                  if (!(await confirm({ title: 'Pause program?', message: 'Upcoming planned days are removed from your calendar. Completed workouts stay. You can resume where you left off.', confirm: 'Pause' }))) return;
+                  if (!(await confirm({ title: 'Pause training plan?', message: 'Upcoming planned days are removed from your calendar. Completed workouts stay. You can resume where you left off.', confirm: 'Pause' }))) return;
                   pauseProgram(id);
-                  toast('Program paused');
+                  toast('Training plan paused');
                 }}
               />
             </Row>
@@ -163,23 +163,23 @@ export default function ProgramDetail() {
       <Group>
         <ListRow
           icon="trash-outline"
-          title="Delete program"
+          title="Delete training plan"
           subtitle="Completed workouts are kept."
           destructive
           onPress={async () => {
-            if (!(await confirm({ title: 'Delete program?', message: 'Planned days are removed; completed workouts are kept.', confirm: 'Delete', destructive: true }))) return;
+            if (!(await confirm({ title: 'Delete training plan?', message: 'Planned days are removed; completed workouts are kept.', confirm: 'Delete', destructive: true }))) return;
             deleteProgram(id);
-            toast('Program deleted');
+            toast('Training plan deleted');
             if (router.canGoBack()) router.back();
             else router.replace('/training');
           }}
         />
       </Group>
 
-      <Sheet visible={starting} onClose={() => setStarting(false)} title={p.status === 'draft' ? 'Start program' : 'Start from week 1'}>
+      <Sheet visible={starting} onClose={() => setStarting(false)} title={p.status === 'draft' ? 'Start training plan' : 'Start from week 1'}>
         <Stack gap={space.sm}>
           <Text variant="small" tone="muted">
-            {p.cycleDays === 7 ? 'Weekly programs start on the first day of a week. Days already past this week are left empty, never marked as missed.' : 'Choose day 1 of the cycle.'} Starting pauses any other active
+            {p.cycleDays === 7 ? 'Weekly plans start on the first day of a week. Days already past this week are left empty, never marked as missed.' : 'Choose day 1 of the cycle.'} Starting pauses any other active
             program.
           </Text>
           <Group>
@@ -191,7 +191,7 @@ export default function ProgramDetail() {
                 onPress={() => {
                   startProgram(id, ch.startDate, { from: ch.from });
                   setStarting(false);
-                  toast('Program scheduled on your calendar');
+                  toast('Training plan scheduled on your calendar');
                 }}
               />
             ))}

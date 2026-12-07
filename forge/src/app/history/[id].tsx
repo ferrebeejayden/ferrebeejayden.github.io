@@ -52,10 +52,10 @@ export default function SessionDetailScreen() {
         <ListRow icon="create-outline" title="Edit workout" subtitle="Fix weights, reps or exercises" onPress={() => !busy() && useWorkout.getState().startEdit(id) && router.push('/workout')} />
         <ListRow
           icon="bookmark-outline"
-          title="Save as template"
+          title="Save workout for later"
           onPress={() => {
             const tid = templateFromSession(id);
-            if (tid) toast('Saved as a template', { label: 'Open', onPress: () => router.push({ pathname: '/templates/[id]', params: { id: tid } }) });
+            if (tid) toast('Saved to My workouts', { label: 'Open', onPress: () => router.push({ pathname: '/templates/[id]', params: { id: tid } }) });
           }}
         />
         <ListRow

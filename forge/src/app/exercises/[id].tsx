@@ -47,7 +47,7 @@ async function removeExercise(id: string, name: string) {
   if (u.inUse) {
     const where = [
       u.logs ? `${u.logs} logged ${u.logs === 1 ? 'session' : 'sessions'}` : '',
-      u.templates ? `${u.templates} ${u.templates === 1 ? 'template' : 'templates'}` : '',
+      u.templates ? `${u.templates} saved ${u.templates === 1 ? 'workout' : 'workouts'}` : '',
       u.inActiveWorkout ? 'your current workout' : '',
     ]
       .filter(Boolean)
@@ -60,7 +60,7 @@ async function removeExercise(id: string, name: string) {
       }))
     )
       return;
-  } else if (!(await confirm({ title: `Delete ${name}?`, message: 'It has never been logged or added to a template.', confirm: 'Delete', destructive: true }))) return;
+  } else if (!(await confirm({ title: `Delete ${name}?`, message: 'It has never been logged or added to a saved workout.', confirm: 'Delete', destructive: true }))) return;
   const result = deleteCustomExercise(id);
   if (result === 'deleted') {
     router.back();

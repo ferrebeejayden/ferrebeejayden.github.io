@@ -35,7 +35,7 @@ export default function WorkoutSummary() {
     const tid = templateFromSession(id, s.template_id ? `${s.name} (as done)` : undefined);
     if (!tid) return;
     setTemplateId(tid);
-    toast('Saved as a template', { label: 'Open', onPress: () => router.push({ pathname: '/templates/[id]', params: { id: tid } }) });
+    toast('Saved to My workouts', { label: 'Open', onPress: () => router.push({ pathname: '/templates/[id]', params: { id: tid } }) });
   };
 
   return (
@@ -97,14 +97,14 @@ export default function WorkoutSummary() {
         <Row gap={space.sm} align="flex-start">
           <Icon name="bookmark-outline" size={20} color={c.accent} />
           <Stack gap={space.xs} style={{ flex: 1 }}>
-            <Text variant="bodyStrong">{templateId ? 'Saved as a template' : s.template_id ? 'Save what you did as a new template' : 'Do this workout again?'}</Text>
+            <Text variant="bodyStrong">{templateId ? 'Saved to My workouts' : s.template_id ? 'Save what you did as a new workout' : 'Do this workout again?'}</Text>
             <Text variant="small" tone="muted">
-              {templateId ? 'Find it under Training › Templates. Your original template is unchanged.' : 'Keeps these exercises, set counts, rep ranges and rest. Start it from Training next time.'}
+              {templateId ? 'Find it under Training › My workouts. The workout you started from is unchanged.' : 'Keeps these exercises, set counts, rep ranges and rest. Start it from Training next time.'}
             </Text>
             {templateId ? (
-              <Button title="Open template" variant="tonal" size="sm" onPress={() => router.push({ pathname: '/templates/[id]', params: { id: templateId } })} />
+              <Button title="Open workout" variant="tonal" size="sm" onPress={() => router.push({ pathname: '/templates/[id]', params: { id: templateId } })} />
             ) : (
-              <Button title="Save as template" icon="bookmark-outline" variant="tonal" size="sm" onPress={saveTemplate} />
+              <Button title="Save workout for later" icon="bookmark-outline" variant="tonal" size="sm" onPress={saveTemplate} />
             )}
           </Stack>
         </Row>

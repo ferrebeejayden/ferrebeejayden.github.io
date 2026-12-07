@@ -1,20 +1,21 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, useColorScheme } from 'react-native';
 
-import { palette, type AccentKey, type Palette, type ThemeMode, type ThemePreference } from './tokens';
+import { palette, resolveTheme, type AccentChoice, type Palette, type ThemeId, type ThemeMode, type ThemePreference } from './tokens';
 import { applyWebTheme } from './web';
 
 export interface Theme {
   c: Palette;
   mode: ThemeMode;
-  accent: AccentKey;
+  theme: ThemeId;
+  accent: AccentChoice;
   textScale: number;
   /** The app setting OR the system "reduce motion" preference. */
   reduceMotion: boolean;
   dark: boolean;
 }
 
-const ThemeCtx = createContext<Theme>({ c: palette('dark', 'lime'), mode: 'dark', accent: 'lime', textScale: 1, reduceMotion: false, dark: true });
+const ThemeCtx = createContext<Theme>({ c: palette('original', 'theme'), mode: 'dark', theme: 'original', accent: 'theme', textScale: 1, reduceMotion: false, dark: true });
 
 /** System reduce-motion setting (iOS/Android accessibility, `prefers-reduced-motion` on web). */
 function useSystemReduceMotion(): boolean {
@@ -33,12 +34,29 @@ function useSystemReduceMotion(): boolean {
   return on;
 }
 
-export function ThemeProvider({ pref, accent, textScale = 1, reduceMotion = false, children }: { pref: ThemePreference; accent: AccentKey; textScale?: number; reduceMotion?: boolean; children: ReactNode }) {
+export function ThemeProvider({
+  pref,
+  accent,
+  customAccent = null,
+  textScale = 1,
+  reduceMotion = false,
+  children,
+}: {
+  pref: ThemePreference;
+  accent: AccentChoice;
+  customAccent?: string | null;
+  textScale?: number;
+  reduceMotion?: boolean;
+  children: ReactNode;
+}) {
   const system = useColorScheme();
   const systemReduce = useSystemReduceMotion();
-  const mode: ThemeMode = pref === 'system' ? (system === 'light' ? 'light' : 'dark') : pref;
+  const theme = resolveTheme(pref, system === 'light' ? 'light' : 'dark');
   const reduce = reduceMotion || systemReduce;
-  const value = useMemo<Theme>(() => ({ c: palette(mode, accent), mode, accent, textScale, reduceMotion: reduce, dark: mode !== 'light' }), [mode, accent, textScale, reduce]);
+  const value = useMemo<Theme>(() => {
+    const c = palette(theme, accent, customAccent);
+    return { c, mode: c.mode, theme, accent, textScale, reduceMotion: reduce, dark: c.mode !== 'light' };
+  }, [theme, accent, customAccent, textScale, reduce]);
   useEffect(() => {
     if (Platform.OS === 'web') applyWebTheme(value.c, reduce);
   }, [value.c, reduce]);

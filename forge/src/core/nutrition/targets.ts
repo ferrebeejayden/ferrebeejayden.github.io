@@ -32,6 +32,10 @@ export function defaultStrategyForGoal(goal: FitnessGoal): CalorieStrategy {
     case 'endurance':
     case 'maintenance':
     case 'general_health':
+    case 'cardio_fitness':
+    case 'mobility':
+    case 'recovery':
+    case 'habits':
       return 'maintenance';
   }
 }
@@ -157,6 +161,10 @@ export const PROTEIN_G_PER_KG: Record<FitnessGoal, number> = {
   athletic: 1.7,
   general_health: 1.4,
   endurance: 1.6,
+  cardio_fitness: 1.6,
+  mobility: 1.4,
+  recovery: 1.6,
+  habits: 1.4,
 };
 
 /**

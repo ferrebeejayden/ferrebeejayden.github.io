@@ -133,7 +133,7 @@ function Body({ me, userId, refresh }: { me: PublicProfile; userId: string; refr
       </Section>
 
       <Section title="Shared by me">
-        {shares.data && !shares.data.length && <Text tone="muted">Templates and programs you share appear here. Deleting one removes it for everyone you sent it to; copies they imported stay theirs.</Text>}
+        {shares.data && !shares.data.length && <Text tone="muted">Workouts and training plans you share appear here. Deleting one removes it for everyone you sent it to; copies they imported stay theirs.</Text>}
         {!!shares.data?.length && (
           <Group>
             {shares.data.map((it) => (
