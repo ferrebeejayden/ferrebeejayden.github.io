@@ -773,7 +773,7 @@ J[3] = async (S, j) => {
   const page = await jordanAt(S, at(0, '07:40'));
   await home(page);
   await tab(page, 'Training');
-  await vis(btn(page, 'New · Templates')).click();
+  await vis(btn(page, 'New · My workouts')).click();
   await page.getByLabel('Name', { exact: true }).fill('Push');
   await btn(page, 'Add exercises').click();
   for (const [q, name] of PICK) {
@@ -785,11 +785,11 @@ J[3] = async (S, j) => {
   }
   await btn(page, 'Add 4').click();
   for (const [, name] of PICK) await vis(page.getByText(name, { exact: true })).waitFor();
-  j.ok(true, 'template editor lists the 4 picked exercises', PICK.map((p) => p[1]).join(', '));
+  j.ok(true, 'workout builder lists the 4 picked exercises', PICK.map((p) => p[1]).join(', '));
   await j.shot(page, 'template', { key: true });
-  await btn(page, 'Save').click();
-  await toast(page, /Template saved/);
-  j.ok(true, 'saving shows "Template saved"');
+  await btn(page, 'Create workout').click();
+  await toast(page, /Workout created/);
+  j.ok(true, 'saving shows "Workout created"');
   await home(page);
   await tab(page, 'Training');
   await vis(btn(page, 'Start Push')).waitFor();
@@ -1280,8 +1280,8 @@ J[12] = async (S, j) => {
   await vis(p2.getByRole('button', { name: new RegExp(`^Push\\b.*${esc(EX.bench)}`) })).click();
   await p2.waitForURL(/\/templates\//);
   await p2.getByLabel('Name', { exact: true }).fill('Push A'); // an item that is also in the backup, now newer here
-  await btn(p2, 'Save').click();
-  await toast(p2, /Template saved/);
+  await btn(p2, 'Save changes').click();
+  await toast(p2, /Changes saved/);
   await home(p2);
   await tab(p2, 'Profile');
   await vis(p2.getByRole('button', { name: /^Export & import/ })).click();
@@ -1346,23 +1346,23 @@ J[13] = async (S, j) => {
   await toast(sp, /You and Jordan are now friends/);
   j.ok(true, 'Sam opens the invite code and accepts: "You and Jordan are now friends"');
 
-  // Jordan shares the Push template with Sam.
+  // Jordan shares the Push workout with Sam.
   await home(page);
   await tab(page, 'Training');
   await vis(page.getByRole('button', { name: new RegExp(`^Push\\b.*${esc(EX.bench)}`) })).click();
   await page.waitForURL(/\/templates\//);
-  await vis(btn(page, 'Template options')).click();
+  await vis(btn(page, 'Workout options')).click();
   await vis(page.getByRole('button', { name: /^Share with friends/ })).click();
   await vis(btn(page, 'Sam')).click();
   await vis(btn(page, 'Share with 1')).click();
   await toast(page, /^Shared$/);
-  j.ok(true, 'Jordan: Template options → Share with friends → Sam → "Shared"');
+  j.ok(true, 'Jordan: Workout options → Share with friends → Sam → "Shared"');
 
   // Sam imports it.
   await home(sp);
   await tab(sp, 'Profile');
   await vis(sp.getByRole('button', { name: /^Friends/ })).click();
-  const row = vis(sp.getByText(/^Template from Jordan/));
+  const row = vis(sp.getByText(/^Workout from Jordan/));
   j.ok(true, 'Sam\'s Friends feed lists it under "Shared with you"', `Push — ${await row.innerText()}`);
   await row.click();
   await text(sp, 'Jordan shared');

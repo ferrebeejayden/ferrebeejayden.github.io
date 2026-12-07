@@ -207,7 +207,7 @@ const FLOWS = [
       const field = page.getByLabel('Name', { exact: true }).first();
       await tap(field);
       await field.fill(`${name.name} (edited)`);
-      await tap(page.getByRole('button', { name: 'Save', exact: true }).first());
+      await tap(page.getByRole('button', { name: 'Save changes', exact: true }).first());
       await page.waitForTimeout(FLUSH_MS);
       await page.reload({ waitUntil: 'load' });
       await go(page, server, `/history/${meta.lastSessionId}`);

@@ -233,7 +233,7 @@ const waterLabel = async (page) =>
     .getAttribute('aria-label')) || '';
 
 async function startWorkoutAndLogSet(page) {
-  await page.getByText('Empty workout', { exact: true }).first().click();
+  await page.getByText('Freestyle workout', { exact: true }).first().click();
   await page.waitForURL(/\/forge\/workout/);
   await page.getByText('Add exercises', { exact: true }).first().click();
   await page.getByLabel('Search exercises').fill('bench press');

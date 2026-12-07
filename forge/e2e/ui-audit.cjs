@@ -278,6 +278,12 @@ const ROUTES = [
   { id: 'template-new', group: 'training', path: '/templates/new' },
   { id: 'program', group: 'training', path: (m) => `/programs/${m.programId}`, shot: '10-program' },
   { id: 'program-edit', group: 'training', path: (m) => `/programs/edit?id=${m.programId}` },
+  // Training plans (Phase 9): library, premade plan and workout previews, guided builder.
+  { id: 'plans', group: 'plans', path: '/plans', shot: '10a-plans' },
+  { id: 'plans-filtered', group: 'plans', path: '/plans?category=push-pull-legs' },
+  { id: 'plan-detail', group: 'plans', path: '/plans/ppl-6', shot: '10b-plan-detail' },
+  { id: 'plan-session', group: 'plans', path: '/plans/session/push-a', shot: '10c-plan-session' },
+  { id: 'plan-build', group: 'plans', path: '/plans/build', shot: '10d-plan-build' },
   { id: 'history', group: 'training', path: '/history', shot: '11-history' },
   { id: 'history-detail', group: 'training', path: (m) => `/history/${m.lastSessionId}`, shot: '12-history-detail' },
   { id: 'exercises', group: 'exercises', path: '/exercises', shot: '13-exercise-library', android: true },
@@ -371,7 +377,7 @@ const ROUTES = [
   { id: 'grocery', group: 'nutrition', path: (m) => `/nutrition/grocery?planId=${m.mealPlanId}`, shot: '27-grocery' },
   { id: 'nutrition-insights', group: 'nutrition', path: '/nutrition/insights', shot: '28-nutrition-insights' },
   { id: 'nutrition-checkin', group: 'nutrition', path: '/nutrition/checkin', shot: '29-weekly-checkin' },
-  { id: 'nutrition-targets', group: 'nutrition', path: '/nutrition/targets' },
+  { id: 'nutrition-targets', group: 'nutrition', path: '/nutrition/targets', shot: '29a-nutrition-targets' },
   { id: 'nutrition-settings', group: 'nutrition', path: '/nutrition/settings' },
 
   // Body and health
@@ -465,6 +471,7 @@ const ROUTES = [
     },
   },
   { id: 'settings-goals', group: 'settings', path: '/settings/goals', shot: '51-settings-goals' },
+  { id: 'settings-training-prefs', group: 'settings', path: '/settings/training-prefs', shot: '51a-settings-training-prefs' },
   { id: 'settings-units', group: 'settings', path: '/settings/units' },
   { id: 'settings-appearance', group: 'settings', path: '/settings/appearance', shot: '52-settings-appearance' },
   { id: 'settings-training', group: 'settings', path: '/settings/training', shot: '53-settings-training' },
@@ -496,7 +503,7 @@ const EMPTY_ROUTES = [
     path: '/training',
     shot: '65-empty-workout',
     prepare: async (p) => {
-      await tap(p, 'Empty workout');
+      await tap(p, 'Freestyle workout');
       await settle(p, 900);
     },
   },
