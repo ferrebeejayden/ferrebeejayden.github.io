@@ -1,102 +1,148 @@
+/**
+ * Workout builder (`/templates/new` builds a new workout; `/templates/<id>` edits a saved one).
+ *
+ * Exercises come first: each card shows every set's own targets ("Set 1 · 70 lb per side ×
+ * 6–8 at 1 RIR") and, muted, what was done last time. Tap a card for the full editor (sets,
+ * targets, machine and setup); drag the grip or use the arrows to reorder. "Movements" shows
+ * the same workout as movement categories with like-for-like swaps. Workout defaults, notes,
+ * the collection and a live summary (duration, sets, muscles, weekly volume) sit below — or,
+ * on wide screens, in a side panel. Saving never changes workout history.
+ */
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { ScrollView, View } from 'react-native';
 
-import { uuid } from '@/core/ids';
-import { SET_TYPE_LABELS, type SetType } from '@/core/types';
-import { fromKg, toKg, trimNumber } from '@/core/units';
-import { getEffectiveExercise, getExercises } from '@/db/repos/exercises';
-import { deleteTemplate, duplicateTemplate, getTemplate, listFolders, saveTemplate, validateTemplate, type Template, type TemplateExercise, type TemplateSet } from '@/db/repos/templates';
+import { applyDefaultsChange, duplicateExerciseIn, materializeDefaults, moveTo, timesPerWeek, type BuilderDefaults } from '@/core/training/builder';
+import { addSlotGroup, moveSlotGroup, removeSlotGroup, setSlotGroupCount, swapExercise } from '@/core/training/builderSlots';
+import { getSlot, type EquipmentFocus } from '@/core/training/slots';
+import { kvGet, kvSet } from '@/db/helpers';
+import { getEffectiveExercise } from '@/db/repos/exercises';
+import { activeProgram } from '@/db/repos/programs';
+import { deleteTemplate, getTemplate, listFolders, listVariants, saveTemplate, statsForTemplate, validateTemplate, type Template, type TemplateExercise } from '@/db/repos/templates';
+import { BuilderPreview } from '@/features/builder/BuilderPreview';
+import { exerciseForSlotPick, exerciseFromLibrary, machineById, slotOfExercise } from '@/features/builder/data';
+import { DefaultsSheet } from '@/features/builder/DefaultsSheet';
+import { DragList } from '@/features/builder/DragList';
+import { ExerciseCard } from '@/features/builder/ExerciseCard';
+import { ExerciseEditor } from '@/features/builder/ExerciseEditor';
+import { useExerciseInfo, useLastPerformances, useLibrary, useMachines } from '@/features/builder/hooks';
+import { AddMovementSheet, MovementView, SwapSheet } from '@/features/builder/Movements';
+import { DefaultsSummary, MuscleSummary, SummaryStats, SummaryStrip } from '@/features/builder/Summary';
+import { VariationSheet } from '@/features/builder/VariationSheet';
+import { createVariation, duplicateWorkout } from '@/features/builder/variants';
 import { openExercisePicker } from '@/features/exercises/picker';
-import { duplicateSet, moveItem, newTemplateSet, normalizeSupersets, setSummary, toggleSupersetWithNext } from '@/features/templates/helpers';
+import { moveItem, normalizeSupersets, toggleSupersetWithNext } from '@/features/templates/helpers';
 import { FolderSheet } from '@/features/training/FolderSheet';
 import { startTemplateFlow } from '@/features/workout/start';
 import { useLive } from '@/hooks/useLive';
-import { usePrefs } from '@/hooks/usePrefs';
-import { confirm, NumberField, Segmented, Sheet, Stepper, TextField, toast } from '@/ui/inputs';
+import { usePrefs, useProfile } from '@/hooks/usePrefs';
+import { confirm, Segmented, Sheet, TextField, toast } from '@/ui/inputs';
 import { EmptyState, ListRow, Screen } from '@/ui/layout';
-import { Badge, Button, Card, Chip, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
-import { useTheme } from '@/ui/theme';
-import { radius, space } from '@/ui/tokens';
+import { useBreakpoint } from '@/ui/responsive';
+import { Badge, Button, Card, Chip, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { space } from '@/ui/tokens';
 
 type Draft = Omit<Template, 'id' | 'position' | 'lastUsedAt' | 'archived'> & { id?: string };
+type View_ = 'exercises' | 'movements';
 
-/** Set types offered in templates (rest-pause and myo-reps are logged live, not planned). */
-const TEMPLATE_SET_TYPES: SetType[] = ['warmup', 'normal', 'drop', 'failure', 'amrap'];
+const PROGRAM_TABLES = ['programs', 'program_days', 'program_blocks'];
+/** Side panel from this content width (narrower screens stack the summary under the list). */
+const TWO_PANE_MIN = 960;
+const SIDE_WIDTH = 360;
 
-function teFor(exerciseId: string): TemplateExercise | null {
-  const e = getEffectiveExercise(exerciseId);
-  if (!e) return null;
-  const repMin = e.prefs?.rep_min ?? e.repMin;
-  const repMax = e.prefs?.rep_max ?? e.repMax;
-  return {
-    id: uuid(),
-    exerciseId,
-    name: e.name,
-    supersetGroup: null,
-    repMin,
-    repMax,
-    targetRir: e.mechanic === 'compound' ? 2 : 1,
-    restSec: e.prefs?.rest_sec ?? null,
-    loadType: null,
-    progression: e.prefs?.progression ?? 'double',
-    notes: null,
-    alternatives: [],
-    sets: [newTemplateSet(), newTemplateSet(), newTemplateSet()],
-  };
-}
-
-const fmtRest = (v: number) => (v === 0 ? 'None' : `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`);
-
-export default function TemplateEditor() {
+export default function WorkoutBuilder() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const isNew = id === 'new';
-  const { c } = useTheme();
   const prefs = usePrefs();
+  const profile = useProfile();
   const u = prefs.unit_weight;
+  const layout = useBreakpoint();
+  const twoPane = layout.contentWidth >= TWO_PANE_MIN;
+
   const [missing] = useState(() => !isNew && !getTemplate(id));
   const [t, setT] = useState<Draft>(() => {
     const ex = !isNew ? getTemplate(id) : null;
-    return ex ? { ...ex } : { name: '', folderId: null, notes: null, warmupNotes: null, color: null, exercises: [] };
+    // Workouts built before movements existed get each exercise's natural movement, so Swap
+    // can suggest like-for-like replacements (saved with the next change; nothing else moves).
+    if (ex) return { ...ex, defaults: ex.defaults ?? {}, exercises: ex.exercises.map((e) => (e.slot ? e : { ...e, slot: slotOfExercise(e.exerciseId) })) };
+    const tp = profile.training_prefs ?? {};
+    return {
+      name: '',
+      folderId: null,
+      notes: null,
+      warmupNotes: null,
+      color: null,
+      exercises: [],
+      defaults: { workingSets: tp.workingSets ?? 3, warmupSets: 0, repMin: tp.repRange?.[0] ?? null, repMax: tp.repRange?.[1] ?? null },
+    };
   });
   const [dirty, setDirty] = useState(isNew);
   const [editing, setEditing] = useState<string | null>(null);
-  const [openSet, setOpenSet] = useState<string | null>(null);
+  const [swapping, setSwapping] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [folderSheet, setFolderSheet] = useState(false);
-  const folders = useLive(listFolders, [], ['template_folders']);
-  const err = validateTemplate(t);
-  const names = getExercises(t.exercises.map((e) => e.exerciseId));
+  const [defaultsSheet, setDefaultsSheet] = useState(false);
+  const [movementSheet, setMovementSheet] = useState(false);
+  const [variationSheet, setVariationSheet] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [view, setViewState] = useState<View_>(() => (kvGet<string>('builder.view', 'exercises') === 'movements' ? 'movements' : 'exercises'));
 
-  const patch = (p: Partial<Draft>) => {
-    setT((x) => ({ ...x, ...p }));
+  const folders = useLive(listFolders, [], ['template_folders']);
+  const siblings = useLive(() => (t.variantGroup ? listVariants(t.variantGroup) : []), [t.variantGroup], ['workout_templates']);
+  const weekly = useLive(() => (isNew ? 0 : timesPerWeek(activeProgram(), id)), [id, isNew], PROGRAM_TABLES);
+  const info = useExerciseInfo(t.exercises.map((e) => e.exerciseId));
+  const last = useLastPerformances(t.exercises, prefs.active_gym_id);
+  const machines = useMachines(prefs.active_gym_id);
+  const lib = useLibrary();
+  const stats = statsForTemplate(t, prefs.default_rest_sec);
+  const err = validateTemplate(t);
+  const d = t.defaults ?? {};
+  const focus: EquipmentFocus = profile.training_prefs?.equipmentPref ?? 'mixed';
+  const nameOf = (e: TemplateExercise) => info.get(e.exerciseId)?.name ?? e.name;
+  const machineName = (eqId: string | null | undefined) => (eqId ? (machines.find((m) => m.id === eqId)?.name ?? machineById(eqId)?.name ?? null) : null);
+
+  // ── Draft updates (functional, so callbacks from the exercise picker never use a stale draft) ──
+  const update = (fn: (x: Draft) => Draft) => {
+    setT(fn);
     setDirty(true);
   };
-  const setExercises = (list: TemplateExercise[]) => patch({ exercises: normalizeSupersets(list) });
-  const patchEx = (teId: string, p: Partial<TemplateExercise>) => patch({ exercises: t.exercises.map((e) => (e.id === teId ? { ...e, ...p } : e)) });
-  const patchSet = (ex: TemplateExercise, setId: string, p: Partial<TemplateSet>) => patchEx(ex.id, { sets: ex.sets.map((s) => (s.id === setId ? { ...s, ...p } : s)) });
+  const patch = (p: Partial<Draft>) => update((x) => ({ ...x, ...p }));
+  const updateExercises = (fn: (list: TemplateExercise[]) => TemplateExercise[]) => update((x) => ({ ...x, exercises: normalizeSupersets(fn(x.exercises)) }));
+  const patchEx = (teId: string, p: Partial<TemplateExercise>) => update((x) => ({ ...x, exercises: x.exercises.map((e) => (e.id === teId ? { ...e, ...p } : e)) }));
+  const setView = (v: View_) => {
+    setViewState(v);
+    kvSet('builder.view', v);
+  };
+  const makeForSlot = (exerciseId: string, slot: NonNullable<ReturnType<typeof getSlot>>, like: TemplateExercise | null) => exerciseForSlotPick(exerciseId, slot, like, d);
 
-  const save = (thenStart = false) => {
-    if (err) return toast(err);
-    const savedId = saveTemplate({ ...t, id: isNew ? undefined : id, exercises: t.exercises.map((e) => ({ ...e, name: names.get(e.exerciseId)?.name ?? e.name })) });
+  const save = (thenStart = false): string | null => {
+    if (err) {
+      toast(err);
+      return null;
+    }
+    const exercises = materializeDefaults(t.exercises, t.defaults).map((e) => ({ ...e, name: nameOf(e) }));
+    const savedId = saveTemplate({ ...t, id: isNew ? undefined : id, exercises });
+    setT((x) => ({ ...x, exercises }));
     setDirty(false);
-    toast('Workout saved · past workouts are unchanged');
-    // A new template gets its real URL first, so coming back from the workout lands on it.
+    toast(isNew ? 'Workout created' : 'Changes saved · past workouts are unchanged');
+    // A new workout gets its real URL first, so coming back from the workout lands on it.
     if (isNew) router.replace({ pathname: '/templates/[id]', params: { id: savedId } });
     if (thenStart) startTemplateFlow(savedId);
+    return savedId;
   };
 
+  const confirmDiscard = async () => {
+    if (!dirty || (!t.name.trim() && !t.exercises.length)) return true;
+    return confirm({
+      title: 'Discard changes?',
+      message: isNew ? 'This workout hasn’t been created yet.' : 'Your edits to this workout haven’t been saved.',
+      confirm: 'Discard',
+      cancel: 'Keep editing',
+      destructive: true,
+    });
+  };
   const leave = async () => {
-    if (dirty && (t.name.trim() || t.exercises.length)) {
-      const discard = await confirm({
-        title: 'Discard changes?',
-        message: isNew ? 'This workout hasn’t been saved yet.' : 'Your edits to this workout haven’t been saved.',
-        confirm: 'Discard',
-        cancel: 'Keep editing',
-        destructive: true,
-      });
-      if (!discard) return;
-    }
+    if (!(await confirmDiscard())) return;
     if (router.canGoBack()) router.back();
     else router.replace('/training');
   };
@@ -106,17 +152,98 @@ export default function TemplateEditor() {
       multi: true,
       title: 'Add to workout',
       onPick: (r) => {
-        const items = r.ids.map(teFor).filter((x): x is TemplateExercise => !!x);
-        setT((x) => {
+        update((x) => {
+          const items = r.ids.map((eid) => exerciseFromLibrary(eid, x.defaults)).filter((e): e is TemplateExercise => !!e);
           const group = r.superset && items.length > 1 ? Math.max(0, ...x.exercises.map((e) => e.supersetGroup ?? 0)) + 1 : null;
           return { ...x, exercises: normalizeSupersets([...x.exercises, ...items.map((i) => ({ ...i, supersetGroup: group }))]) };
         });
-        setDirty(true);
       },
     });
 
+  const removeExercise = (teId: string) => {
+    const at = t.exercises.findIndex((e) => e.id === teId);
+    const removed = t.exercises[at];
+    if (!removed) return;
+    setEditing(null);
+    updateExercises((list) => list.filter((e) => e.id !== teId));
+    toast(`Removed ${nameOf(removed)}`, {
+      label: 'Undo',
+      onPress: () =>
+        updateExercises((list) => {
+          const next = [...list];
+          next.splice(Math.min(at, next.length), 0, removed);
+          return next;
+        }),
+    });
+  };
+
+  /** Swap for another exercise, keeping sets and targets (weights only when the equipment is the same). */
+  const replaceWith = (teId: string, exerciseId: string) => {
+    const ex = getEffectiveExercise(exerciseId);
+    if (!ex) return;
+    update((x) => ({
+      ...x,
+      exercises: x.exercises.map((e) => {
+        if (e.id !== teId) return e;
+        const sameEquipment = lib.equipmentOf(e.exerciseId) === ex.equipment;
+        const next = swapExercise(e, exerciseId, ex.name, { clearWeights: !sameEquipment, unilateral: ex.unilateral });
+        return { ...next, slot: next.slot ?? slotOfExercise(exerciseId) };
+      }),
+    }));
+    toast(`Swapped to ${ex.name} · sets and targets kept`);
+  };
+
+  const pickReplacement = (teId: string, replacing: string) => {
+    setEditing(null);
+    setSwapping(null);
+    openExercisePicker({ title: 'Replace exercise', replacing, onPick: (r) => r.ids[0] && replaceWith(teId, r.ids[0]) });
+  };
+
+  const addAlternative = (teId: string, exerciseId: string) => {
+    setEditing(null);
+    openExercisePicker({
+      title: 'Add an alternative',
+      replacing: exerciseId,
+      onPick: (r) => {
+        update((x) => ({
+          ...x,
+          exercises: x.exercises.map((e) => (e.id === teId ? { ...e, alternatives: [...new Set([...e.alternatives, ...r.ids.filter((a) => a !== e.exerciseId)])] } : e)),
+        }));
+        setEditing(teId);
+      },
+    });
+  };
+
+  const changeDefaults = (next: BuilderDefaults) => update((x) => ({ ...x, defaults: next, exercises: applyDefaultsChange(x.exercises, x.defaults, next) }));
+
+  const duplicate = () => {
+    setMenu(false);
+    if (dirty && !save()) return;
+    const nid = duplicateWorkout(id);
+    if (nid) {
+      toast('Duplicated · this is the copy');
+      router.replace({ pathname: '/templates/[id]', params: { id: nid } });
+    }
+  };
+
+  const makeVariation = (mode: 'same' | 'swap', f: EquipmentFocus) => {
+    setVariationSheet(false);
+    if (dirty && !save()) return;
+    const r = createVariation(id, { mode, focus: f });
+    if (!r) return;
+    setT((x) => ({ ...x, name: r.originalName, variantLabel: r.originalLabel }));
+    toast(mode === 'swap' ? `Created ${r.name} · ${r.swapped} exercise${r.swapped === 1 ? '' : 's'} swapped` : `Created ${r.name}`);
+    router.push({ pathname: '/templates/[id]', params: { id: r.id } });
+  };
+
+  const openSibling = async (sid: string) => {
+    if (sid === id || !(await confirmDiscard())) return;
+    router.replace({ pathname: '/templates/[id]', params: { id: sid } });
+  };
+
   const current = t.exercises.find((e) => e.id === editing) ?? null;
   const curIndex = current ? t.exercises.indexOf(current) : -1;
+  const swapTarget = t.exercises.find((e) => e.id === swapping) ?? null;
 
   if (missing)
     return (
@@ -131,26 +258,133 @@ export default function TemplateEditor() {
       </Screen>
     );
 
-  return (
-    <Screen
-      back
-      onBack={() => void leave()}
-      title={isNew ? 'Build a workout' : 'Edit workout'}
-      right={!isNew && <IconButton name="ellipsis-horizontal" label="Workout options" onPress={() => setMenu(true)} />}
-      footer={
-        <Row gap={space.sm}>
-          <Button title={dirty ? 'Save' : 'Saved'} variant="secondary" onPress={() => save()} disabled={!dirty || !!err} style={{ flex: 1 }} />
-          <Button title="Start workout" icon="play" onPress={() => (dirty ? save(true) : startTemplateFlow(id))} disabled={!!err || !t.exercises.length} style={{ flex: 1.6 }} />
-        </Row>
-      }
-    >
-      <TextField label="Name" value={t.name} onChangeText={(v) => patch({ name: v })} placeholder="e.g. Upper A" maxLength={60} />
+  // ── Pieces ──
+  const variantRow = t.variantGroup && siblings.length > 1 && (
+    <Row gap={space.xs} wrap>
+      <Text variant="small" tone="muted">
+        Variations
+      </Text>
+      {siblings.map((s) => (
+        <Chip key={s.id} label={s.id === id ? t.name || s.name : s.name} selected={s.id === id} onPress={() => void openSibling(s.id)} accessibilityLabel={s.id === id ? `${s.name}, open now` : `Open ${s.name}`} />
+      ))}
+    </Row>
+  );
+
+  const exerciseList = (
+    <Stack gap={space.md}>
+      {t.exercises.length === 0 ? (
+        <Card>
+          <EmptyState
+            compact
+            icon="barbell-outline"
+            title="No exercises yet"
+            message="Add exercises, or plan by movement. Each set can have its own weight, reps and effort."
+            action="Add exercises"
+            onAction={addExercises}
+          />
+        </Card>
+      ) : (
+        <DragList
+          items={t.exercises}
+          keyOf={(e) => e.id}
+          onMove={(from, to) => updateExercises((list) => moveTo(list, from, to))}
+          handleLabel={(e) => `Reorder ${nameOf(e)}`}
+          renderItem={(e, i, { handle, dragging }) => {
+            const ssStart = e.supersetGroup != null && t.exercises[i - 1]?.supersetGroup !== e.supersetGroup;
+            return (
+              <ExerciseCard
+                exercise={e}
+                index={i}
+                total={t.exercises.length}
+                info={info.get(e.exerciseId)}
+                defaults={d}
+                unit={u}
+                last={last.get(e.id)}
+                machineName={machineName(e.equipmentId)}
+                supersetLabel={ssStart ? `Superset ${e.supersetGroup}` : null}
+                inSuperset={e.supersetGroup != null}
+                handle={handle}
+                dragging={dragging}
+                compact={layout.bp === 'phone'}
+                onPress={() => setEditing(e.id)}
+                onMove={(dir) => updateExercises((list) => moveItem(list, i, dir))}
+              />
+            );
+          }}
+        />
+      )}
+      {t.exercises.length > 0 && <Button title="Add exercises" icon="add" variant="tonal" onPress={addExercises} />}
+    </Stack>
+  );
+
+  const movementList = (
+    <MovementView
+      exercises={t.exercises}
+      info={info}
+      unit={u}
+      defaults={d}
+      onOpen={setEditing}
+      onSwap={setSwapping}
+      onCount={(gi, n) => updateExercises((list) => setSlotGroupCount(list, gi, n, lib.equipmentOf, makeForSlot))}
+      onMoveGroup={(gi, dir) => updateExercises((list) => moveSlotGroup(list, gi, dir))}
+      onRemoveGroup={(gi) => {
+        const before = t.exercises;
+        updateExercises((list) => removeSlotGroup(list, gi));
+        toast('Movement removed', { label: 'Undo', onPress: () => update((x) => ({ ...x, exercises: before })) });
+      }}
+      onAddMovement={() => setMovementSheet(true)}
+      onMatchMovements={() => updateExercises((list) => list.map((e) => (getSlot(e.slot) ? e : { ...e, slot: slotOfExercise(e.exerciseId) })))}
+    />
+  );
+
+  const main = (
+    <Stack gap={space.lg}>
+      <Stack gap={space.sm}>
+        <TextField label="Name" value={t.name} onChangeText={(v) => patch({ name: v })} placeholder="e.g. Push A" maxLength={60} />
+        {variantRow}
+        {!twoPane && <SummaryStrip stats={stats} />}
+      </Stack>
+      {!preview && (
+        <Segmented
+          accessibilityLabel="Show the workout as"
+          options={[
+            { value: 'exercises', label: 'Exercises' },
+            { value: 'movements', label: 'Movements' },
+          ]}
+          value={view}
+          onChange={setView}
+        />
+      )}
+      {preview ? (
+        <BuilderPreview exercises={t.exercises} info={info} defaults={d} unit={u} defaultRestSec={prefs.default_rest_sec} last={last} machineName={machineName} notes={t.notes} warmupNotes={t.warmupNotes} />
+      ) : view === 'movements' ? (
+        movementList
+      ) : (
+        exerciseList
+      )}
+      {err && t.name.trim() ? (
+        <Text variant="small" tone="warning">
+          {err}
+        </Text>
+      ) : null}
+      {!twoPane && <DefaultsSummary defaults={d} onEdit={() => setDefaultsSheet(true)} />}
+      {!twoPane && (
+        <Card padded={space.lg}>
+          <MuscleSummary stats={stats} timesPerWeek={weekly} mapWidth={Math.min(320, layout.contentWidth - 4 * space.lg)} />
+        </Card>
+      )}
+      {!preview && (
+        <Stack gap={space.md}>
+          <TextField label="Workout notes" value={t.notes ?? ''} onChangeText={(v) => patch({ notes: v || null })} multiline placeholder="Focus, intent, cues" />
+          <TextField label="Warm-up notes" value={t.warmupNotes ?? ''} onChangeText={(v) => patch({ warmupNotes: v || null })} multiline placeholder="e.g. 5 min bike, band pull-aparts" />
+        </Stack>
+      )}
       <Stack gap={space.xs}>
         <Row justify="space-between">
           <Text variant="smallStrong" tone="muted">
-            Folder
+            Collection
           </Text>
-          <Button title="Manage" size="sm" variant="ghost" onPress={() => setFolderSheet(true)} accessibilityLabel="Manage collections" />
+          <Button title="Manage" size="sm" variant="ghost" onPress={() => setFolderSheet(true)} accessibilityLabel="Manage workout collections" />
         </Row>
         <Row gap={space.sm} wrap>
           <Chip label="None" selected={!t.folderId} onPress={() => patch({ folderId: null })} />
@@ -160,62 +394,127 @@ export default function TemplateEditor() {
           <Chip icon="add" label="New collection" onPress={() => setFolderSheet(true)} />
         </Row>
       </Stack>
-      <TextField label="Notes" value={t.notes ?? ''} onChangeText={(v) => patch({ notes: v || null })} multiline placeholder="Focus, intent, cues" />
-      <TextField label="Warm-up" value={t.warmupNotes ?? ''} onChangeText={(v) => patch({ warmupNotes: v || null })} multiline placeholder="e.g. 5 min bike, band pull-aparts" />
+    </Stack>
+  );
 
-      <Text variant="h2" accessibilityRole="header" style={{ marginTop: space.sm }}>
-        Exercises
-      </Text>
-      {t.exercises.length === 0 && <EmptyState icon="barbell-outline" title="No exercises" message="Add exercises, then set sets, rep ranges and rest." action="Add exercises" onAction={addExercises} />}
-      {t.exercises.map((e, i) => {
-        const inSs = e.supersetGroup != null;
-        const ssStart = inSs && t.exercises[i - 1]?.supersetGroup !== e.supersetGroup;
-        return (
-          <Card
-            key={e.id}
-            padded={space.md}
-            style={inSs ? { borderLeftWidth: 3, borderLeftColor: c.accent, marginTop: ssStart ? 0 : -space.xs } : undefined}
-            onPress={() => setEditing(e.id)}
-            accessibilityLabel={`${names.get(e.exerciseId)?.name ?? e.name}. ${setSummary(e)}. Edit`}
-          >
-            <Row justify="space-between" align="flex-start">
-              <View style={{ flex: 1, gap: 4 }}>
-                {ssStart && <Badge label={`Superset ${e.supersetGroup}`} />}
-                <Text variant="h3">{names.get(e.exerciseId)?.name ?? e.name}</Text>
-                <Text variant="small" tone="muted">
-                  {setSummary(e)}
-                </Text>
-              </View>
-              <Row gap={0}>
-                <IconButton name="chevron-up" label={`Move ${e.name} up`} onPress={() => setExercises(moveItem(t.exercises, i, -1))} disabled={i === 0} box={36} />
-                <IconButton name="chevron-down" label={`Move ${e.name} down`} onPress={() => setExercises(moveItem(t.exercises, i, 1))} disabled={i === t.exercises.length - 1} box={36} />
-              </Row>
-            </Row>
-          </Card>
-        );
-      })}
-      {t.exercises.length > 0 && <Button title="Add exercises" icon="add" variant="tonal" onPress={addExercises} />}
-      {err && t.name ? (
-        <Text variant="small" tone="warning">
-          {err}
-        </Text>
-      ) : null}
+  const side = (
+    <Stack gap={space.md}>
+      <Card padded={space.lg}>
+        <SummaryStats stats={stats} />
+      </Card>
+      <Card padded={space.lg}>
+        <MuscleSummary stats={stats} timesPerWeek={weekly} mapWidth={240} />
+      </Card>
+      <DefaultsSummary defaults={d} onEdit={() => setDefaultsSheet(true)} />
+    </Stack>
+  );
 
+  const header: ReactNode = (
+    <>
+      {t.variantLabel ? <Badge label={`Variation ${t.variantLabel}`} style={{ alignSelf: 'center' }} /> : null}
+      <IconButton name={preview ? 'create-outline' : 'eye-outline'} label={preview ? 'Back to editing' : 'Preview workout'} onPress={() => setPreview((p) => !p)} />
+      {!isNew && <IconButton name="ellipsis-horizontal" label="Workout options" onPress={() => setMenu(true)} />}
+    </>
+  );
+
+  const footer = (
+    <Row gap={space.sm}>
+      <Button title={isNew ? 'Create workout' : 'Save changes'} variant="secondary" onPress={() => save()} disabled={!dirty || !!err} style={{ flex: 1 }} />
+      <Button
+        title="Start workout"
+        icon="play"
+        onPress={() => (dirty ? save(true) : startTemplateFlow(id))}
+        disabled={!!err || !t.exercises.length}
+        accessibilityHint={dirty ? 'Saves your changes first' : undefined}
+        style={{ flex: 1.4 }}
+      />
+    </Row>
+  );
+
+  const sheets = (
+    <>
       <FolderSheet visible={folderSheet} onClose={() => setFolderSheet(false)} onCreated={(fid) => patch({ folderId: fid })} onDeleted={(fid) => t.folderId === fid && setT((x) => ({ ...x, folderId: null }))} />
+
+      <DefaultsSheet visible={defaultsSheet} onClose={() => setDefaultsSheet(false)} defaults={d} exercises={t.exercises} onChange={changeDefaults} />
+
+      <AddMovementSheet
+        visible={movementSheet}
+        onClose={() => setMovementSheet(false)}
+        onAdd={(slotId, count) => {
+          const before = t.exercises.length;
+          const next = addSlotGroup(t.exercises, slotId, count, lib.equipmentOf, makeForSlot, focus);
+          if (next.length === before) return toast('No exercises in your library for that movement yet');
+          updateExercises(() => next);
+        }}
+      />
+
+      <SwapSheet
+        exercise={swapTarget}
+        name={swapTarget ? nameOf(swapTarget) : ''}
+        equipmentOf={lib.equipmentOf}
+        nameOf={lib.nameOf}
+        inWorkout={new Set(t.exercises.map((e) => e.exerciseId))}
+        onClose={() => setSwapping(null)}
+        onPick={(eid) => {
+          if (swapTarget) replaceWith(swapTarget.id, eid);
+          setSwapping(null);
+        }}
+        onChooseAny={() => swapTarget && pickReplacement(swapTarget.id, swapTarget.exerciseId)}
+      />
+
+      <VariationSheet
+        visible={variationSheet}
+        onClose={() => setVariationSheet(false)}
+        name={t.name}
+        label={t.variantLabel}
+        usedLabels={siblings.map((s) => s.variant_label)}
+        slotted={t.exercises.filter((e) => getSlot(e.slot ?? slotOfExercise(e.exerciseId))).length}
+        total={t.exercises.length}
+        unsaved={dirty}
+        onCreate={makeVariation}
+      />
+
+      <ExerciseEditor
+        exercise={current}
+        index={curIndex}
+        total={t.exercises.length}
+        info={current ? info.get(current.exerciseId) : undefined}
+        defaults={d}
+        unit={u}
+        defaultRestSec={prefs.default_rest_sec}
+        last={current ? (last.get(current.id) ?? null) : null}
+        machines={machines}
+        nextName={current && t.exercises[curIndex + 1] ? nameOf(t.exercises[curIndex + 1]!) : null}
+        onClose={() => setEditing(null)}
+        onPatch={(p) => current && patchEx(current.id, p)}
+        onSwap={() => {
+          if (!current) return;
+          setEditing(null);
+          setSwapping(current.id);
+        }}
+        onReplace={() => current && pickReplacement(current.id, current.exerciseId)}
+        onDuplicate={() => {
+          if (!current) return;
+          updateExercises((list) => duplicateExerciseIn(list, current.id));
+          setEditing(null);
+          toast(`Duplicated ${nameOf(current)}`);
+        }}
+        onRemove={() => current && removeExercise(current.id)}
+        onMove={(dir) => curIndex >= 0 && updateExercises((list) => moveItem(list, curIndex, dir))}
+        onToggleSuperset={() => curIndex >= 0 && updateExercises((list) => toggleSupersetWithNext(list, curIndex))}
+        onAddAlternative={() => current && addAlternative(current.id, current.exerciseId)}
+      />
 
       <Sheet visible={menu} onClose={() => setMenu(false)} title="Workout options">
         <View>
+          <ListRow icon="copy-outline" title="Duplicate" subtitle={dirty ? 'Saves your changes first, then makes a copy' : 'Makes an independent copy'} onPress={duplicate} />
           <ListRow
-            icon="copy-outline"
-            title="Duplicate"
-            subtitle={dirty ? 'Duplicates the saved version' : undefined}
+            icon="git-branch-outline"
+            title="Create variation"
+            subtitle={t.variantLabel ? `Adds another version of ${t.name}` : 'Turns this into an A/B pair, e.g. Push A and Push B'}
             onPress={() => {
               setMenu(false);
-              const nid = duplicateTemplate(id);
-              if (nid) {
-                toast('Duplicated');
-                router.replace({ pathname: '/templates/[id]', params: { id: nid } });
-              }
+              setVariationSheet(true);
             }}
           />
           <ListRow
@@ -243,239 +542,34 @@ export default function TemplateEditor() {
           />
         </View>
       </Sheet>
+    </>
+  );
 
-      <Sheet visible={!!current} onClose={() => (setEditing(null), setOpenSet(null))} title={current ? (names.get(current.exerciseId)?.name ?? current.name) : ''} maxHeight={0.92}>
-        {current && (
-          <Stack gap={space.md}>
-            <Row gap={space.md}>
-              <Stack gap={4} style={{ flex: 1, alignItems: 'center' }}>
-                <Text variant="smallStrong" tone="muted">
-                  Min reps
-                </Text>
-                <Stepper label="Min reps" value={current.repMin ?? 8} min={1} max={100} onChange={(v) => patchEx(current.id, { repMin: v, repMax: Math.max(v, current.repMax ?? v) })} />
-              </Stack>
-              <Stack gap={4} style={{ flex: 1, alignItems: 'center' }}>
-                <Text variant="smallStrong" tone="muted">
-                  Max reps
-                </Text>
-                <Stepper label="Max reps" value={current.repMax ?? 12} min={1} max={100} onChange={(v) => patchEx(current.id, { repMax: v, repMin: Math.min(v, current.repMin ?? v) })} />
-              </Stack>
-            </Row>
-            <Stepper showLabel label="Target RIR" hint="Reps in reserve: how many more you could do" value={current.targetRir ?? 2} min={0} max={5} step={0.5} onChange={(v) => patchEx(current.id, { targetRir: v })} />
-            <Stepper
-              showLabel
-              label="Rest"
-              hint={current.restSec == null ? `Your default (${fmtRest(prefs.default_rest_sec)})` : 'Between working sets'}
-              value={current.restSec ?? prefs.default_rest_sec}
-              min={0}
-              max={900}
-              step={15}
-              onChange={(v) => patchEx(current.id, { restSec: v })}
-              format={fmtRest}
-            />
-            <Stack gap={space.xs}>
-              <Text variant="smallStrong">Progression</Text>
-              <Segmented
-                size="sm"
-                accessibilityLabel="Progression"
-                options={[
-                  { value: 'double', label: 'Double' },
-                  { value: 'linear', label: 'Linear' },
-                  { value: 'percentage', label: '% 1RM' },
-                  { value: 'manual', label: 'Manual' },
-                ]}
-                value={(current.progression as 'double') ?? 'double'}
-                onChange={(v) => patchEx(current.id, { progression: v })}
-              />
-              <Text variant="caption" tone="muted">
-                {current.progression === 'linear'
-                  ? 'Linear: add a little weight each session while you hit the target reps.'
-                  : current.progression === 'percentage'
-                    ? '% 1RM: targets follow a percentage of your estimated one-rep max.'
-                    : current.progression === 'manual'
-                      ? 'Manual: no suggestions; targets stay as you set them.'
-                      : 'Double: add reps within the range, then add weight when every working set reaches the top with good form. Suggestions are never forced.'}
-              </Text>
-            </Stack>
+  const title = isNew ? 'Build a workout' : 'Edit workout';
+  if (!twoPane)
+    return (
+      <Screen back onBack={() => void leave()} title={preview ? 'Preview' : title} right={header} footer={footer} width="default">
+        {main}
+        {sheets}
+      </Screen>
+    );
 
-            <Stack gap={space.xs}>
-              <Row justify="space-between">
-                <Text variant="smallStrong">Sets</Text>
-                <Text variant="caption" tone="muted">
-                  Targets are optional · blank uses the suggestion
-                </Text>
-              </Row>
-              <Row gap={space.sm} style={{ paddingLeft: 52, paddingRight: 44 }}>
-                <Text variant="caption" tone="faint" style={{ flex: 1 }}>
-                  Reps
-                </Text>
-                <Text variant="caption" tone="faint" style={{ flex: 1.3 }}>
-                  Weight
-                </Text>
-              </Row>
-              {current.sets.map((s, k) => {
-                const open = openSet === s.id;
-                const working = current.sets.slice(0, k + 1).filter((x) => x.setType !== 'warmup').length;
-                const tag = s.setType === 'warmup' ? 'W' : SET_TYPE_LABELS[s.setType].short || String(working);
-                return (
-                  <View key={s.id} style={{ gap: space.xs }}>
-                    <Row gap={space.sm}>
-                      <Pressable
-                        onPress={() => setOpenSet(open ? null : s.id)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Set ${k + 1}, ${SET_TYPE_LABELS[s.setType].long}. Change type or move`}
-                        aria-expanded={open}
-                        style={({ pressed }) => ({
-                          width: 44,
-                          height: 44,
-                          borderRadius: radius.md,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          backgroundColor: s.setType === 'normal' ? c.surface2 : c.accentDim,
-                          opacity: pressed ? 0.7 : 1,
-                        })}
-                      >
-                        <Text variant="smallStrong" tone={s.setType === 'normal' ? 'default' : 'accent'}>
-                          {tag}
-                        </Text>
-                      </Pressable>
-                      <NumberField
-                        containerStyle={{ flex: 1 }}
-                        value={s.targetReps}
-                        onChangeValue={(v) => patchSet(current, s.id, { targetReps: v == null ? null : Math.max(0, Math.round(v)) })}
-                        decimals={0}
-                        keyboardType="number-pad"
-                        placeholder={current.repMin != null ? `${current.repMin}–${current.repMax ?? current.repMin}` : 'reps'}
-                        accessibilityLabel={`Set ${k + 1} target reps`}
-                      />
-                      <NumberField
-                        containerStyle={{ flex: 1.3 }}
-                        value={s.targetWeightKg == null ? null : Number(trimNumber(fromKg(s.targetWeightKg, u), 2))}
-                        onChangeValue={(v) => patchSet(current, s.id, { targetWeightKg: v == null || v < 0 ? null : toKg(v, u) })}
-                        decimals={2}
-                        suffix={u}
-                        placeholder="auto"
-                        accessibilityLabel={`Set ${k + 1} target weight in ${u}`}
-                      />
-                      <IconButton name={open ? 'chevron-up' : 'ellipsis-horizontal'} label={open ? 'Close set options' : `Set ${k + 1} options`} onPress={() => setOpenSet(open ? null : s.id)} size={20} />
-                    </Row>
-                    {open && (
-                      <View style={{ backgroundColor: c.surface2, borderRadius: radius.lg, padding: space.sm, gap: space.sm }}>
-                        <Row gap={space.xs} wrap>
-                          {TEMPLATE_SET_TYPES.map((st) => (
-                            <Chip key={st} label={SET_TYPE_LABELS[st].long} selected={s.setType === st} onPress={() => patchSet(current, s.id, { setType: st })} />
-                          ))}
-                        </Row>
-                        <Row gap={space.xs} wrap>
-                          <Button
-                            title="Up"
-                            icon="arrow-up"
-                            size="sm"
-                            variant="secondary"
-                            disabled={k === 0}
-                            onPress={() => patchEx(current.id, { sets: moveItem(current.sets, k, -1) })}
-                            accessibilityLabel={`Move set ${k + 1} up`}
-                          />
-                          <Button
-                            title="Down"
-                            icon="arrow-down"
-                            size="sm"
-                            variant="secondary"
-                            disabled={k === current.sets.length - 1}
-                            onPress={() => patchEx(current.id, { sets: moveItem(current.sets, k, 1) })}
-                            accessibilityLabel={`Move set ${k + 1} down`}
-                          />
-                          <Button title="Duplicate" icon="copy-outline" size="sm" variant="secondary" onPress={() => patchEx(current.id, { sets: duplicateSet(current.sets, s.id) })} />
-                          <Button
-                            title="Remove"
-                            icon="trash-outline"
-                            size="sm"
-                            variant="ghost"
-                            onPress={() => {
-                              patchEx(current.id, { sets: current.sets.filter((x) => x.id !== s.id) });
-                              setOpenSet(null);
-                            }}
-                            accessibilityLabel={`Remove set ${k + 1}`}
-                          />
-                        </Row>
-                      </View>
-                    )}
-                  </View>
-                );
-              })}
-              {current.sets.length === 0 && (
-                <Text variant="small" tone="muted">
-                  No sets yet.
-                </Text>
-              )}
-              <Row gap={space.sm}>
-                <Button
-                  title="Add set"
-                  icon="add"
-                  size="sm"
-                  variant="secondary"
-                  onPress={() => {
-                    const last = [...current.sets].reverse().find((x) => x.setType !== 'warmup');
-                    patchEx(current.id, { sets: [...current.sets, newTemplateSet(last?.setType ?? 'normal', last?.targetReps ?? null, last?.targetWeightKg ?? null)] });
-                  }}
-                  style={{ flex: 1 }}
-                />
-                <Button title="Add warm-up" icon="add" size="sm" variant="ghost" onPress={() => patchEx(current.id, { sets: [newTemplateSet('warmup'), ...current.sets] })} />
-              </Row>
-            </Stack>
-            <TextField label="Notes" value={current.notes ?? ''} onChangeText={(v) => patchEx(current.id, { notes: v || null })} multiline placeholder="Setup, cues, machine settings" />
-            <View style={{ marginHorizontal: -space.lg }}>
-              {(curIndex < t.exercises.length - 1 || current.supersetGroup != null) && (
-                <ListRow
-                  icon="link"
-                  title={current.supersetGroup != null ? 'Remove from superset' : 'Superset with next'}
-                  subtitle={current.supersetGroup == null ? `With ${names.get(t.exercises[curIndex + 1]?.exerciseId ?? '')?.name ?? t.exercises[curIndex + 1]?.name ?? ''}` : undefined}
-                  onPress={() => setExercises(toggleSupersetWithNext(t.exercises, curIndex))}
-                />
-              )}
-              <ListRow
-                icon="swap-horizontal"
-                title="Replace exercise"
-                subtitle="Keeps the sets and targets"
-                onPress={() => {
-                  setEditing(null);
-                  openExercisePicker({
-                    title: 'Replace exercise',
-                    replacing: current.exerciseId,
-                    onPick: (r) => r.ids[0] && patchEx(current.id, { exerciseId: r.ids[0], name: getEffectiveExercise(r.ids[0])?.name ?? '' }),
-                  });
-                }}
-              />
-              <ListRow
-                icon="trash-outline"
-                title="Remove from workout"
-                destructive
-                onPress={() => {
-                  const removed = current;
-                  const at = curIndex;
-                  setExercises(t.exercises.filter((e) => e.id !== removed.id));
-                  setEditing(null);
-                  toast(`Removed ${names.get(removed.exerciseId)?.name ?? removed.name}`, {
-                    label: 'Undo',
-                    onPress: () =>
-                      setT((x) => {
-                        const list = [...x.exercises];
-                        list.splice(Math.min(at, list.length), 0, removed);
-                        return { ...x, exercises: normalizeSupersets(list) };
-                      }),
-                  });
-                }}
-              />
-            </View>
-            <Row gap={space.xs} justify="center">
-              <Icon name="information-circle-outline" size={14} color={c.textFaint} />
-              <Text variant="caption" tone="faint">
-                Changes apply to future workouts only.
-              </Text>
-            </Row>
-          </Stack>
-        )}
-      </Sheet>
+  return (
+    <Screen back onBack={() => void leave()} title={preview ? 'Preview' : title} right={header} footer={footer} width="wide" scroll={false}>
+      <View style={{ flex: 1, minHeight: 0, flexDirection: 'row', gap: space.xl }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: space.xl, paddingTop: space.xs }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          {main}
+        </ScrollView>
+        <ScrollView
+          style={{ width: SIDE_WIDTH, flexGrow: 0, flexShrink: 0 }}
+          contentContainerStyle={{ paddingBottom: space.xl, paddingTop: space.xs }}
+          accessibilityLabel="Workout summary"
+          showsVerticalScrollIndicator={false}
+        >
+          {side}
+        </ScrollView>
+      </View>
+      {sheets}
     </Screen>
   );
 }
