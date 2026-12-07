@@ -464,7 +464,7 @@ async function deviceFirstRun(key, build) {
 
   await check(g, 'workout: start, add an exercise, log a set; rest timer counts down', async () => {
     await home(page);
-    await vis(page.getByText('Empty workout', { exact: true })).click();
+    await vis(page.getByText(/^(Empty|Freestyle) workout$/)).click();
     await page.waitForURL(/\/workout/);
     await vis(page.getByText('Add exercises', { exact: true })).click();
     await page.getByLabel('Search exercises').fill('bench press');
