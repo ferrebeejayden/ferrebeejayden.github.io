@@ -77,6 +77,22 @@ export function contrastRatio(a: string, b: string): number {
   return (x + 0.05) / (y + 0.05);
 }
 
+/**
+ * `fg` adjusted until it reaches `min` contrast against `bg`: mixed towards black on light
+ * backgrounds and towards white on dark ones, in small steps, so it keeps as much of its hue as
+ * possible. Used for coloured icons on a tint of their own colour (3:1 is the WCAG minimum for
+ * meaningful graphics; text needs 4.5:1).
+ */
+export function readableOn(fg: string, bg: string, min = 3): string {
+  if (contrastRatio(fg, bg) >= min) return fg;
+  const toward = luminance(bg) > 0.18 ? '#000000' : '#ffffff';
+  for (let t = 0.05; t < 1; t += 0.05) {
+    const c = mixColor(fg, toward, t);
+    if (contrastRatio(c, bg) >= min) return c;
+  }
+  return toward;
+}
+
 /** Whether a string is a 3- or 6-digit hex colour (`#` optional). */
 export function isHexColor(s: string): boolean {
   return /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s.trim());

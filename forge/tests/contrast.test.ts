@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseColor } from '@/ui/color';
+import { mixColor, parseColor, readableOn } from '@/ui/color';
 import { ACCENTS, badgeColors, palette, resolveTheme, THEME_IDS, THEMES, type AccentChoice, type AccentKey, type ThemeId, type ThemeMode } from '@/ui/tokens';
 
 /** WCAG 2.x relative luminance / contrast ratio. */
@@ -135,5 +135,29 @@ describe('theme tokens meet WCAG AA contrast', () => {
     expect(resolveTheme('nonsense')).toBe('original');
     expect(resolveTheme(null)).toBe('original');
     for (const id of THEME_IDS) expect(THEMES[id].id).toBe(id);
+  });
+});
+
+describe('coloured icon tiles', () => {
+  // IconTile draws a coloured icon on a tint of the same colour; light muscle and category
+  // colours (teal, pink, orange) fell under 3:1 in light mode before readableOn adjusted them.
+  it('every muscle, category, status and accent icon is ≥ 3:1 on its tile in every theme', () => {
+    const fails: string[] = [];
+    for (const mode of MODES)
+      for (const accent of ACCENT_KEYS) {
+        const c = palette(mode, accent);
+        const colours = { ...c.muscle, ...c.category, accent: c.accent, success: c.success, warning: c.warning, danger: c.danger, info: c.info, gold: c.gold };
+        for (const [name, fg] of Object.entries(colours)) {
+          const bg = mixColor(c.surface, fg, c.mode === 'light' ? 0.12 : 0.18);
+          const r = contrast(readableOn(fg, bg), bg);
+          if (r < 3) fails.push(`${mode}/${accent} ${name} ${fg} on ${bg}: ${r.toFixed(2)}`);
+        }
+      }
+    expect(fails).toEqual([]);
+  });
+
+  it('keeps a colour unchanged when it already has enough contrast', () => {
+    expect(readableOn('#000000', '#FFFFFF')).toBe('#000000');
+    expect(readableOn('#F47230', '#FEEEE6')).not.toBe('#F47230');
   });
 });

@@ -10,7 +10,7 @@ import { EXPLANATIONS, type Explanation, type ExplanationKey } from '@/core/expl
 import type { MuscleGroup } from '@/core/types';
 import { haptic } from '@/services/haptics';
 
-import { mixColor } from './color';
+import { mixColor, readableOn } from './color';
 import { Sheet } from './inputs';
 import { Icon, Row, Text, type IconName } from './primitives';
 import { useTheme } from './theme';
@@ -27,9 +27,11 @@ export function useMuscleColor(): (g: MuscleGroup | MuscleGroupKey) => string {
 export function IconTile({ icon, color, size = 40, iconSize, style }: { icon: IconName; color?: string; size?: number; iconSize?: number; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme();
   const fg = color ?? c.accent;
+  const bg = mixColor(c.surface, fg, c.mode === 'light' ? 0.12 : 0.18);
   return (
-    <View style={[{ width: size, height: size, borderRadius: Math.round(size * 0.3), backgroundColor: mixColor(c.surface, fg, c.mode === 'light' ? 0.12 : 0.18), alignItems: 'center', justifyContent: 'center' }, style]}>
-      <Icon name={icon} size={iconSize ?? Math.round(size * 0.5)} color={fg} />
+    <View style={[{ width: size, height: size, borderRadius: Math.round(size * 0.3), backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }, style]}>
+      {/* Light colours (teal, pink, orange) on their own pale tint fall under 3:1 in light mode. */}
+      <Icon name={icon} size={iconSize ?? Math.round(size * 0.5)} color={readableOn(fg, bg)} />
     </View>
   );
 }
