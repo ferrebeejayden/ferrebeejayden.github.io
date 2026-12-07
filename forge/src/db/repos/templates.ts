@@ -390,3 +390,19 @@ export function templateFromSession(sessionId: string, name?: string): string | 
     })),
   });
 }
+
+// ── Builder (Phase 9) ──
+
+/** Saved workouts in a variation group (Push A, Push B…), by label. */
+export function listVariants(group: string): { id: string; name: string; variant_label: string | null }[] {
+  return db().all(`SELECT id, name, variant_label FROM workout_templates WHERE variant_group = ? AND ${ALIVE} AND archived = 0 ORDER BY variant_label, name`, [group]);
+}
+
+/**
+ * Puts a saved workout in a variation group with a label (and optionally a new name), touching
+ * only that row: its exercises and the workout history are left exactly as they are.
+ */
+export function setVariantInfo(id: string, info: { group: string; label: string; name?: string }): void {
+  db().run(`UPDATE workout_templates SET variant_group = ?, variant_label = ?, name = COALESCE(?, name), updated_at = ? WHERE id = ?`, [info.group, info.label, info.name?.trim() || null, now(), id]);
+  emit('workout_templates');
+}
