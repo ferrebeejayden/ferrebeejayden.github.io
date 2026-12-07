@@ -110,7 +110,7 @@ export default function NutritionScreen() {
 
   const actions = (
     <>
-      <Row gap={space.sm}>
+      <Row gap={space.sm} align="stretch">
         <QuickAction icon="barcode-outline" label="Scan" color={c.info} onPress={() => nutritionNav.scan({ date })} />
         <QuickAction icon="flash-outline" label="Quick add" color={c.accent} onPress={() => nutritionNav.quickAdd({ date })} />
         <QuickAction icon="copy-outline" label={isToday ? 'Copy yesterday' : 'Copy prev. day'} color={c.success} onPress={copyPrevDay} />

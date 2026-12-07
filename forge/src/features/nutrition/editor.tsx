@@ -107,7 +107,7 @@ export function MaintenanceSummary({ kcal, range, source, confidence, children }
   );
 }
 
-function Part({ label, hint, kcal, topic, color }: { label: string; hint?: string; kcal: number; topic?: Parameters<typeof InfoButton>[0]['topic']; color: string }) {
+function Part({ label, hint, kcal, topic, color, base }: { label: string; hint?: string; kcal: number; topic?: Parameters<typeof InfoButton>[0]['topic']; color: string; base?: boolean }) {
   return (
     <Row gap={space.sm} style={{ minHeight: 40 }}>
       <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
@@ -123,7 +123,7 @@ function Part({ label, hint, kcal, topic, color }: { label: string; hint?: strin
         )}
       </View>
       <Text variant="smallStrong" tabular>
-        {`${kcal >= 0 ? '+' : '−'}${formatKcal(Math.abs(kcal))}`}
+        {base ? formatKcal(kcal) : `${kcal >= 0 ? '+' : '−'}${formatKcal(Math.abs(kcal))}`}
       </Text>
     </Row>
   );
@@ -162,7 +162,7 @@ export function MaintenanceBreakdown({
         {parts.map((p) => (p.kcal > 0 ? <View key={p.key} style={{ flex: p.kcal, backgroundColor: p.color }} /> : null))}
       </View>
       {parts.map((p) => (
-        <Part key={p.key} label={p.label} hint={p.hint} kcal={p.key === 'bmr' ? p.kcal : p.kcal} topic={p.topic} color={p.color} />
+        <Part key={p.key} label={p.label} hint={p.hint} kcal={p.kcal} topic={p.topic} color={p.color} base={p.key === 'bmr'} />
       ))}
       <Row justify="space-between" style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.sm }}>
         <Text variant="bodyStrong">Estimated maintenance</Text>

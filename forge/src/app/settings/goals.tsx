@@ -163,6 +163,7 @@ export default function Goals() {
           afterPrimary={
             weightGoal ? (
               <TargetFields
+                goal={goal}
                 unit={u}
                 currentKg={weightKg}
                 targetKg={targetKg}

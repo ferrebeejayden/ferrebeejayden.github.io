@@ -275,6 +275,7 @@ export default function Onboarding() {
               weightGoal ? (
                 <Card level={2}>
                   <TargetFields
+                    goal={f.goal}
                     unit={f.unitWeight}
                     currentKg={f.weightKg}
                     targetKg={f.targetWeightKg}

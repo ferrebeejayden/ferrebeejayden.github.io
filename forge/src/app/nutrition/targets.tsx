@@ -385,7 +385,7 @@ export default function TargetsScreen() {
           </Row>
           {change && maintenance != null && (
             <Text variant="small" tone="muted" tabular>
-              {`${macros.kcal - maintenance >= 0 ? '+' : '−'}${formatKcal(Math.abs(macros.kcal - maintenance))} vs maintenance · ${weeklyLabel(change.kgPerWeek, change.pctPerWeek, u)}`}
+              {`${adjustment === 0 ? 'At maintenance' : `${adjustment > 0 ? '+' : '−'}${formatKcal(Math.abs(adjustment))} vs maintenance`} · ${weeklyLabel(change.kgPerWeek, change.pctPerWeek, u)}`}
             </Text>
           )}
         </Stack>

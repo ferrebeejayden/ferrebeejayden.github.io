@@ -156,7 +156,8 @@ export function InfoButton({ topic, size = 18, label }: { topic: ExplanationKey;
           setOpen(true);
         }}
         hitSlop={(touch.min - size) / 2}
-        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, borderRadius: radius.pill })}
+        // A full 44 pt target on the web too (hitSlop isn't applied there); the negative margin keeps the icon's layout size.
+        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, borderRadius: radius.pill, width: touch.min, height: touch.min, margin: -(touch.min - size) / 2, alignItems: 'center', justifyContent: 'center' })}
         {...insetFocus}
       >
         <Icon name="information-circle-outline" size={size} color={c.textMuted} />
