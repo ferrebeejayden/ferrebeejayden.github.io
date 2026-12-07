@@ -4,6 +4,7 @@
  *
  * What it understands:
  * - Abbreviations and gym slang ("db", "bb", "kb", "ohp", "rdl", "sldl", "sl dl", "ghr", "bss",
+ *   "bp", "cgbp", "lpd", "csr", "tbdl", "hlr", "t2b", "ssb", "hpc", "cg"/"wg"/"ng" grips,
  *   "lat raise", "rear raise", "rev fly", "pec dec", "hammies", "tri", "bi", "chins"...).
  *   The same rewrites are applied to exercise names and aliases, so both sides meet in one
  *   canonical vocabulary.
@@ -48,6 +49,29 @@ const WORD_SYNONYMS: Record<string, string> = {
   bss: 'bulgarian split squat',
   rfess: 'bulgarian split squat',
   cgbp: 'close grip bench press',
+  bp: 'bench press',
+  mp: 'overhead press',
+  ohs: 'overhead squat',
+  fsq: 'front squat',
+  ssb: 'safety bar',
+  lp: 'leg press',
+  lpd: 'lat pulldown',
+  csr: 'chest supported row',
+  bor: 'bent over row',
+  tbdl: 'trap bar deadlift',
+  hlr: 'hanging leg raise',
+  gm: 'good morning',
+  pc: 'power clean',
+  hpc: 'hang power clean',
+  ttb: 'toes to bar',
+  t2b: 'toes to bar',
+  cg: 'close grip',
+  wg: 'wide grip',
+  ng: 'neutral grip',
+  facepull: 'face pull',
+  facepulls: 'face pull',
+  hipthrust: 'hip thrust',
+  hipthrusts: 'hip thrust',
   hspu: 'handstand push up',
   tgu: 'turkish get up',
   pullup: 'pull up',

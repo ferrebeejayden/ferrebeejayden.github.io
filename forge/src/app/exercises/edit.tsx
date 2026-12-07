@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { Platform } from 'react-native';
 
 import {
   EQUIPMENT,
@@ -19,14 +20,34 @@ import {
   type MuscleId,
   type TrackingMetric,
 } from '@/core/types';
+import { isMachineLoad } from '@/core/training/prs';
 import { duplicateExercise, getEffectiveExercise, invalidateExerciseIndex, saveCustomExercise, setExercisePrefs, validateExerciseInput, type ExerciseInput } from '@/db/repos/exercises';
+import { getEquipmentSettings, listGyms, saveEquipmentSettings, SETTING_FIELDS } from '@/db/repos/gyms';
+import { EquipmentGlyph, ExerciseThumb } from '@/features/exercises/ExerciseVisuals';
+import { pickExercisePhoto } from '@/features/exercises/media';
+import { setExercisePhoto } from '@/features/exercises/photos';
 import { notifyExerciseCreated } from '@/features/exercises/picker';
+import { PATTERN_LABELS } from '@/features/exercises/pictograms';
 import { useMuscleColors } from '@/features/exercises/useMuscleColors';
+import { InfoButton } from '@/ui/components';
 import { Segmented, Stepper, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { Screen, Section } from '@/ui/layout';
 import { MuscleMap } from '@/ui/MuscleMap';
 import { Button, Card, Chip, Row, Stack, Text } from '@/ui/primitives';
 import { space, touch } from '@/ui/tokens';
+
+/** Machine setup fields shown first; the rest are behind "More settings". */
+const MAIN_SETTINGS = ['seat', 'backrest', 'pad', 'chest_pad', 'cable_height', 'attachment'];
+
+const LOAD_HELP: Record<LoadType, string> = {
+  total: 'Everything you lift: bar plus plates, or the machine total.',
+  per_side: 'Plates on one side only (e.g. 70 per side). Machine base weight is added from your gym settings.',
+  per_dumbbell: 'The number on one dumbbell.',
+  stack: 'The number at the pin on the weight stack.',
+  bodyweight_added: 'Extra weight on a belt or vest; your body weight is added.',
+  assisted: 'The assistance on the machine: a lower number is harder.',
+  none: 'Bodyweight only; no weight to enter.',
+};
 
 /** Chips here meet the 44 pt minimum touch target. */
 const CHIP = { minHeight: touch.min } as const;
@@ -95,6 +116,25 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
         },
   );
   const [role, setRole] = useState<'primary' | 'secondary'>('primary');
+  const [photo, setPhoto] = useState<string | null>(existing?.mediaUri ?? null);
+  // Machine settings are saved for the default gym (or for any gym when there is none).
+  const [gym] = useState(() => listGyms()[0] ?? null);
+  const [machine, setMachine] = useState<Record<string, string>>(() => (existing ? (getEquipmentSettings(existing.id, gym?.id ?? null)?.values ?? {}) : {}));
+  const [machineDirty, setMachineDirty] = useState(false);
+  const [moreSettings, setMoreSettings] = useState(false);
+  const isMachine = isMachineLoad(f.loadType ?? 'total', f.equipment);
+
+  const choosePhoto = async (source: 'camera' | 'library') => {
+    const r = await pickExercisePhoto(source);
+    if (r.ok) return setPhoto(r.uri);
+    if (r.reason === 'denied') toast(source === 'camera' ? 'Camera access is off for Forge. Turn it on in Settings.' : 'Photo access is off for Forge. Turn it on in Settings.');
+    else if (r.reason === 'too_large') toast('That photo is too large. Try another one.');
+    else if (r.reason === 'error') toast('Could not use that photo.');
+  };
+  const saveExtras = (exerciseId: string) => {
+    if (!builtin && photo !== (existing?.mediaUri ?? null)) setExercisePhoto(exerciseId, photo);
+    if (machineDirty) saveEquipmentSettings(exerciseId, gym?.id ?? null, { values: machine });
+  };
   const [texts, setTexts] = useState({ instructions: (f.instructions ?? []).join('\n'), cues: (f.cues ?? []).join('\n'), mistakes: (f.mistakes ?? []).join('\n'), aliases: (f.aliases ?? []).join(', ') });
   const set = <K extends keyof ExerciseInput>(k: K, v: ExerciseInput[K]) => setF((p) => ({ ...p, [k]: v }));
   const err = validateExerciseInput(f);
@@ -110,6 +150,7 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
     if (builtin && existing) {
       // Built-in exercises: only personal preferences change (library data stays intact).
       setExercisePrefs(existing.id, { rep_min: f.repMin ?? null, rep_max: f.repMax ?? null, rest_sec: f.restSec ?? null, load_type: f.loadType ?? null });
+      saveExtras(existing.id);
       toast('Preferences saved');
       router.back();
       return;
@@ -135,6 +176,7 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
       toast(e instanceof Error ? e.message : 'Could not save the exercise');
       return;
     }
+    saveExtras(newId);
     invalidateExerciseIndex();
     toast(id ? 'Exercise updated' : 'Exercise created');
     if (id) router.back();
@@ -174,6 +216,23 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
         <>
           <TextField label="Name" value={f.name} onChangeText={(v) => set('name', v)} placeholder="e.g. Hammer Strength Iso-Lateral Row" error={f.name && err === 'Name is too long' ? err : undefined} />
           <TextField label="Also known as (comma separated)" value={texts.aliases} onChangeText={(v) => setTexts((t) => ({ ...t, aliases: v }))} placeholder="e.g. HS row, iso row" />
+          <Section title="Picture" hint="Your own photo of the machine or setup, or the movement drawing">
+            <Card>
+              <Row gap={space.md} align="flex-start">
+                <ExerciseThumb pattern={f.pattern} primary={f.primary} mediaUri={photo} size={88} />
+                <Stack gap={space.xs} style={{ flex: 1 }}>
+                  <Text variant="small" tone="muted">
+                    {photo ? 'Your photo is shown in lists and on the exercise page. It stays on this device and in your backups.' : 'Without a photo, a drawing of the movement is shown in its muscle colour.'}
+                  </Text>
+                  <Row gap={space.xs} wrap>
+                    <Button title={photo ? 'Change photo' : 'Choose photo'} icon="image-outline" size="sm" variant="tonal" onPress={() => void choosePhoto('library')} />
+                    {Platform.OS !== 'web' && <Button title="Take photo" icon="camera-outline" size="sm" variant="secondary" onPress={() => void choosePhoto('camera')} />}
+                    {photo && <Button title="Remove" icon="trash-outline" size="sm" variant="ghost" onPress={() => setPhoto(null)} />}
+                  </Row>
+                </Stack>
+              </Row>
+            </Card>
+          </Section>
           <Section title="Muscles" hint="Tap the body or the chips">
             <Segmented
               options={[
@@ -201,13 +260,17 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
             ))}
           </Section>
           <Section title="Equipment">
+            <Row gap={space.xs}>
+              <EquipmentGlyph equipment={f.equipment} size={18} />
+              <Text variant="smallStrong">{EQUIPMENT_LABELS[f.equipment]}</Text>
+            </Row>
             <Row gap={space.xs} wrap>
               {EQUIPMENT.map((e) => (
                 <Chip key={e} label={EQUIPMENT_LABELS[e]} selected={f.equipment === e} onPress={() => set('equipment', e as EquipmentType)} style={CHIP} />
               ))}
             </Row>
           </Section>
-          <Section title="Type">
+          <Section title="Type" hint="The movement decides the drawing shown for this exercise">
             <Segmented
               options={[
                 { value: 'compound', label: 'Compound' },
@@ -223,7 +286,7 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
             </Row>
             <Row gap={space.xs} wrap>
               {MOVEMENT_PATTERNS.map((p) => (
-                <Chip key={p} label={human(p)} selected={f.pattern === p} onPress={() => set('pattern', p)} style={CHIP} />
+                <Chip key={p} label={PATTERN_LABELS[p]} selected={f.pattern === p} onPress={() => set('pattern', p)} style={CHIP} />
               ))}
             </Row>
           </Section>
@@ -238,15 +301,44 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
         </>
       )}
       <Section title="How weight is entered">
+        <Row gap={space.sm}>
+          <Text variant="small" tone="muted" style={{ flex: 1 }}>
+            Records and comparisons only compare sets entered the same way.
+          </Text>
+          <InfoButton topic="exercise_load_method" />
+        </Row>
         <Row gap={space.xs} wrap>
           {LOAD_TYPES.map((t) => (
             <Chip key={t} label={LOAD_TYPE_LABELS[t]} selected={f.loadType === t} onPress={() => set('loadType', t as LoadType)} style={CHIP} />
           ))}
         </Row>
         <Text variant="caption" tone="muted">
-          Per side: enter the plates on one side (e.g. 70 per side). Stack: the pin number weight. Assisted: assistance amount (lower = harder).
+          {LOAD_HELP[f.loadType ?? 'total']}
         </Text>
       </Section>
+      {isMachine && (
+        <Section title="Machine settings" hint={gym ? `Saved for ${gym.name}` : 'Saved for any gym'}>
+          <Card style={{ gap: space.sm }}>
+            {SETTING_FIELDS.filter((fd) => moreSettings || MAIN_SETTINGS.includes(fd.key) || machine[fd.key]).map((fd) => (
+              <TextField
+                key={fd.key}
+                label={fd.label}
+                value={machine[fd.key] ?? ''}
+                placeholder={fd.placeholder}
+                onChangeText={(v) => {
+                  setMachine((m) => ({ ...m, [fd.key]: v }));
+                  setMachineDirty(true);
+                }}
+                maxLength={40}
+              />
+            ))}
+            {!moreSettings && <Button title="More settings" icon="add" variant="ghost" size="sm" onPress={() => setMoreSettings(true)} />}
+            <Text variant="caption" tone="faint">
+              Shown when you log this exercise, so you can set the machine up the same way each time.
+            </Text>
+          </Card>
+        </Section>
+      )}
       <Section title="Defaults">
         <Row gap={space.sm}>
           <Stack style={{ flex: 1 }}>
