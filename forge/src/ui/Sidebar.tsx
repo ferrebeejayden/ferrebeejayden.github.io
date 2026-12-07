@@ -132,7 +132,7 @@ function Shortcut({ label, icon, href, current }: { label: string; icon: IconNam
         flexDirection: 'row',
         alignItems: 'center',
         gap: space.md,
-        minHeight: 40,
+        minHeight: touch.min,
         paddingHorizontal: space.md,
         borderRadius: radius.md,
         backgroundColor: pressed ? c.surface3 : hovered || current ? c.surface2 : 'transparent',

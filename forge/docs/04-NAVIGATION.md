@@ -1,15 +1,24 @@
 # Navigation map
 
-Expo Router, file-based (`src/app`). Five bottom tabs; everything else is a stack screen pushed
-on top. The active workout and its summary are full-screen modals that cannot be swiped away,
-so a workout is never lost by accident. A floating "workout in progress" bar sits above the tab
-bar whenever a draft exists.
+Expo Router, file-based (`src/app`). Five sections — Home, Training, Nutrition, Health,
+Profile — shown as bottom tabs on phones, an icon rail on tablets (768–1099 px) and a sidebar
+on desktop (≥ 1100 px; it also lists training shortcuts: My workouts, Training plans, Workout
+history, Exercise library, Progress). Everything else is a stack screen pushed on top. The
+active workout and its summary are full-screen modals that cannot be swiped away, so a workout
+is never lost by accident. A "workout in progress" bar sits above the tab bar (or in the
+sidebar) whenever a draft exists. Sections and icons are defined once in `src/ui/nav.ts`.
+
+**Words used in the app.** A *workout* is one session (saved workouts live under My workouts;
+"Freestyle workout" starts one with nothing planned). A *training split* is the repeating
+sequence of workouts (Push / Pull / Legs). A *training plan* puts a split on a schedule for a
+number of weeks, on fixed weekdays or as a rotation. Internally the tables are still called
+templates and programs.
 
 ```
 /onboarding                     9-step setup (units, body, goal, training, lifestyle, food, sleep, plan)
 (tabs)
 ├── /                Home       dashboard widgets (configurable in /settings/dashboard)
-├── /training        Training   today card, calendar, programs, templates, recent workouts
+├── /training        Training   today, quick actions, my training plan, my workouts, explore plans, calendar
 ├── /nutrition       Nutrition  day view: ring, macros, meals, quick actions
 ├── /health          Health     readiness, steps, sleep, water, weight, habits
 └── /profile         Profile    stats and all settings
@@ -18,8 +27,12 @@ Training
   /workout              active workout (modal)      /workout/summary   post-workout summary (modal)
   /exercises            library browser (?muscle=)  /exercises/[id]    detail, history, PRs, settings
   /exercises/edit       create/edit custom          /exercises/pick    multi-select picker (modal)
-  /templates/[id]       template editor             /programs/[id]     program detail
-  /programs/edit        program builder             /history, /history/[id]
+  /templates/[id]       workout builder (id "new")  /history, /history/[id]  workout history
+  /plans                explore training plans (?category=push-pull-legs, upper-lower, full-body, home-dumbbell, …)
+  /plans/[id]           premade plan preview, customise, save
+  /plans/session/[id]   premade workout preview, save or start
+  /plans/build          guided training-plan builder (6 steps)
+  /programs/[id]        my training plan            /programs/edit      edit a training plan (weekdays or rotation)
   /progress             analytics                   /progress/records  personal records
   /gyms, /gyms/[id]     gyms, equipment, saved machine settings
 
@@ -29,7 +42,7 @@ Nutrition
   /nutrition/scan       barcode scanner (modal)     /nutrition/quick-add  calories/macros only (modal)
   /nutrition/recipes, /nutrition/recipe/[id]        /nutrition/saved-meals
   /nutrition/plans, /nutrition/plan/[id]            /nutrition/grocery
-  /nutrition/targets    targets and day split       /nutrition/checkin    adaptive weekly check-in
+  /nutrition/targets    target editor, maintenance  /nutrition/checkin    adaptive weekly check-in
   /nutrition/insights   adherence and trends        /nutrition/settings   meals, sources, USDA key
 
 Health and body
@@ -39,7 +52,7 @@ Health and body
 
 Assistant and settings
   /assistant (modal; ?text, task=log from the workout quick-log bar)
-  /settings/goals  /settings/units  /settings/appearance  /settings/training
+  /settings/goals  /settings/training-prefs  /settings/units  /settings/appearance  /settings/training
   /settings/notifications  /settings/dashboard  /settings/ai  /settings/sync
   /settings/data  /settings/about
 ```
