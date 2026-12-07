@@ -260,7 +260,18 @@ function makeBackup(opts = {}) {
         alternatives_json: '[]',
       });
       const sets = i === 0 ? ['warmup', 'normal', 'normal', 'normal'] : ['normal', 'normal', 'normal'];
-      sets.forEach((st, j) => push('template_sets', { id: id(), template_exercise_id: teId, position: j, set_type: st, target_reps: st === 'warmup' ? 8 : e.reps[1] }));
+      // Upper A's first lift has a set-by-set plan (1.2.0 builder): 6–8 reps at 1 RIR, last set at 0 RIR.
+      const perSet = ti === 0 && i === 0;
+      sets.forEach((st, j) =>
+        push('template_sets', {
+          id: id(),
+          template_exercise_id: teId,
+          position: j,
+          set_type: st,
+          target_reps: st === 'warmup' ? 8 : perSet ? null : e.reps[1],
+          ...(perSet && st !== 'warmup' ? { rep_min: e.reps[0], rep_max: e.reps[1], target_rir: j === sets.length - 1 ? 0 : 1 } : {}),
+        }),
+      );
     });
   });
 
