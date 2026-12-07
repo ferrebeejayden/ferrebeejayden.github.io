@@ -4,6 +4,8 @@
 
 - `dark/` and `light/`: iPhone 13 / 14 size, 390 × 844 CSS px at 2× (780 × 1688 JPEG), dark and light mode (`prefers-color-scheme`).
 - `android/`: the tightest layouts at 360 × 800 CSS px at 2× (small Android phones), `-dark` and `-light`.
+- `tablet/` and `desktop/`: 820 × 1180 and 1280 × 800 CSS px at 1×, dark and light. These use the tablet rail and the desktop sidebar, with layouts built for the wider screen rather than a stretched phone layout.
+- `phase9/`: before (1.1.0) and after (1.2.0) side by side, dark mode.
 - iPhone 13 shots emulate the status bar and home indicator as 47 / 34 px safe-area insets (the bands themselves are not drawn); the 360 × 800 shots have none, as in Android Chrome.
 
 Refresh:
@@ -14,7 +16,7 @@ EXPO_PUBLIC_SOCIAL_STUB=1 node scripts/build-pwa.mjs --base /forge --out dist
 NODE_PATH=$(npm root -g) node e2e/ui-audit.cjs dist /tmp/forge-shots --base /forge/ --viewports iphone13,small --dpr 2 --jpeg 80 --shots docs/screenshots --shots-only
 ```
 
-Build `20261204.220741-e255784`.
+Build `20261207.214452-902e710` (1.2.0). The workout summary rows were retaken from the same build after a test-order fix in the audit script.
 
 ## iPhone 13 (390 × 844)
 
@@ -82,7 +84,7 @@ Build `20261204.220741-e255784`.
 | 54  | Install & offline   | PWA install and offline status                                         | [dark](dark/54-install-offline.jpg)     | [light](light/54-install-offline.jpg)     |
 | 59  | Onboarding          | First run                                                              | [dark](dark/59-onboarding.jpg)          | [light](light/59-onboarding.jpg)          |
 | 60  | Home (empty)        | Fresh profile                                                          | [dark](dark/60-empty-home.jpg)          | [light](light/60-empty-home.jpg)          |
-| 61 | Training (empty) | Fresh profile: premade plans and Build a workout | [dark](dark/61-empty-training.jpg) | [light](light/61-empty-training.jpg) |
+| 61 | Training (empty) | Fresh profile: start options, quick actions, training plan prompt | [dark](dark/61-empty-training.jpg) | [light](light/61-empty-training.jpg) |
 | 62  | Nutrition (empty)   | Fresh profile                                                          | [dark](dark/62-empty-nutrition.jpg)     | [light](light/62-empty-nutrition.jpg)     |
 | 63 | Workout history (empty) | Empty state | [dark](dark/63-empty-history.jpg) | [light](light/63-empty-history.jpg) |
 | 64  | Progress (empty)    | "No workouts yet" empty state                                          | [dark](dark/64-empty-progress.jpg)      | [light](light/64-empty-progress.jpg)      |
@@ -103,3 +105,55 @@ Build `20261204.220741-e255784`.
 | Food search      | [dark](android/21-food-search-dark.jpg)        | [light](android/21-food-search-light.jpg)        |
 | Recovery         | [dark](android/39-recovery-dark.jpg)           | [light](android/39-recovery-light.jpg)           |
 | Home (empty)     | [dark](android/60-empty-home-dark.jpg)         | [light](android/60-empty-home-light.jpg)         |
+
+## Tablet (820 × 1180) and desktop (1280 × 800)
+
+Chromium emulation at 1×, not physical devices.
+
+| Screen | Shows | Tablet | Desktop |
+| --- | --- | --- | --- |
+| Home | Widget grid; today's workout with its exercises, Start and Preview | [dark](tablet/dark/home.jpg) · [light](tablet/light/home.jpg) | [dark](desktop/dark/home.jpg) · [light](desktop/light/home.jpg) |
+| Training | Today's workout, plan week and My workouts side by side | [dark](tablet/dark/training.jpg) · [light](tablet/light/training.jpg) | [dark](desktop/dark/training.jpg) · [light](desktop/light/training.jpg) |
+| Active workout | Set table with the planned sets and current-set dock | [dark](tablet/dark/workout.jpg) · [light](tablet/light/workout.jpg) | [dark](desktop/dark/workout.jpg) · [light](desktop/light/workout.jpg) |
+| Workout complete | Stats, PRs, comparison with last time and muscles trained | [dark](tablet/dark/workout-summary.jpg) · [light](tablet/light/workout-summary.jpg) | [dark](desktop/dark/workout-summary.jpg) · [light](desktop/light/workout-summary.jpg) |
+| Workout builder | Exercises with movement slots, set plans and A/B variations | [dark](tablet/dark/template.jpg) · [light](tablet/light/template.jpg) | [dark](desktop/dark/template.jpg) · [light](desktop/light/template.jpg) |
+| Training plan | Schedule, days, weekly volume and blocks | [dark](tablet/dark/program.jpg) · [light](tablet/light/program.jpg) | [dark](desktop/dark/program.jpg) · [light](desktop/light/program.jpg) |
+| Explore training plans | Build a training plan, then 17 premade plans with filters | [dark](tablet/dark/plans.jpg) · [light](tablet/light/plans.jpg) | [dark](desktop/dark/plans.jpg) · [light](desktop/light/plans.jpg) |
+| Premade plan detail | Week, weekly sets per muscle and workouts; Customise or save | [dark](tablet/dark/plan-detail.jpg) · [light](tablet/light/plan-detail.jpg) | [dark](desktop/dark/plan-detail.jpg) · [light](desktop/light/plan-detail.jpg) |
+| Guided plan builder | One question per step, with your answers so far alongside | [dark](tablet/dark/plan-build.jpg) · [light](tablet/light/plan-build.jpg) | [dark](desktop/dark/plan-build.jpg) · [light](desktop/light/plan-build.jpg) |
+| Workout history | Calendar and session list | [dark](tablet/dark/history.jpg) · [light](tablet/light/history.jpg) | [dark](desktop/dark/history.jpg) · [light](desktop/light/history.jpg) |
+| Exercise library | Search, filters and original illustrations | [dark](tablet/dark/exercises.jpg) · [light](tablet/light/exercises.jpg) | [dark](desktop/dark/exercises.jpg) · [light](desktop/light/exercises.jpg) |
+| Exercise detail | How-to, muscles, history and records | [dark](tablet/dark/exercise-detail.jpg) · [light](tablet/light/exercise-detail.jpg) | [dark](desktop/dark/exercise-detail.jpg) · [light](desktop/light/exercise-detail.jpg) |
+| Progress | Charts and records | [dark](tablet/dark/progress.jpg) · [light](tablet/light/progress.jpg) | [dark](desktop/dark/progress.jpg) · [light](desktop/light/progress.jpg) |
+| Nutrition | Day log next to targets | [dark](tablet/dark/nutrition.jpg) · [light](tablet/light/nutrition.jpg) | [dark](desktop/dark/nutrition.jpg) · [light](desktop/light/nutrition.jpg) |
+| Nutrition targets | Quick adjustments, maintenance breakdown and what-ifs | [dark](tablet/dark/nutrition-targets.jpg) · [light](tablet/light/nutrition-targets.jpg) | [dark](desktop/dark/nutrition-targets.jpg) · [light](desktop/light/nutrition-targets.jpg) |
+| Health | Recovery, sleep, steps and habits | [dark](tablet/dark/health.jpg) · [light](tablet/light/health.jpg) | [dark](desktop/dark/health.jpg) · [light](desktop/light/health.jpg) |
+| Body weight | Trend and log | [dark](tablet/dark/body-weight.jpg) · [light](tablet/light/body-weight.jpg) | [dark](desktop/dark/body-weight.jpg) · [light](desktop/light/body-weight.jpg) |
+| Profile | Goals, settings and tools | [dark](tablet/dark/profile.jpg) · [light](tablet/light/profile.jpg) | [dark](desktop/dark/profile.jpg) · [light](desktop/light/profile.jpg) |
+| Appearance | Themes and custom accent | [dark](tablet/dark/settings-appearance.jpg) · [light](tablet/light/settings-appearance.jpg) | [dark](desktop/dark/settings-appearance.jpg) · [light](desktop/light/settings-appearance.jpg) |
+| Customize Home | Reorder, hide and size widgets | [dark](tablet/dark/settings-dashboard.jpg) · [light](tablet/light/settings-dashboard.jpg) | [dark](desktop/dark/settings-dashboard.jpg) · [light](desktop/light/settings-dashboard.jpg) |
+
+## Before and after: 1.1.0 → 1.2.0
+
+Each image shows 1.1.0 on the left and 1.2.0 on the right, in dark mode. All of them are Chromium emulation.
+
+| Screen | Phone | Tablet | Desktop |
+| --- | --- | --- | --- |
+| Home | [phone](phase9/phone-home.jpg) | [tablet](phase9/tablet-home.jpg) | [desktop](phase9/desktop-home.jpg) |
+| Training | [phone](phase9/phone-training.jpg) | [tablet](phase9/tablet-training.jpg) | [desktop](phase9/desktop-training.jpg) |
+| Active workout | [phone](phase9/phone-workout.jpg) | [tablet](phase9/tablet-workout.jpg) | [desktop](phase9/desktop-workout.jpg) |
+| Workout complete | [phone](phase9/phone-workout-summary.jpg) | — | — |
+| Workout builder (was the template editor) | [phone](phase9/phone-template.jpg) | [tablet](phase9/tablet-template.jpg) | [desktop](phase9/desktop-template.jpg) |
+| Training plan (was Program) | [phone](phase9/phone-program.jpg) | [tablet](phase9/tablet-program.jpg) | [desktop](phase9/desktop-program.jpg) |
+| Workout history | [phone](phase9/phone-history.jpg) | [tablet](phase9/tablet-history.jpg) | [desktop](phase9/desktop-history.jpg) |
+| Exercise library | [phone](phase9/phone-exercises.jpg) | [tablet](phase9/tablet-exercises.jpg) | [desktop](phase9/desktop-exercises.jpg) |
+| Exercise detail | [phone](phase9/phone-exercise-detail.jpg) | — | — |
+| Create exercise | [phone](phase9/phone-exercise-edit.jpg) | — | — |
+| Progress | [phone](phase9/phone-progress.jpg) | [tablet](phase9/tablet-progress.jpg) | [desktop](phase9/desktop-progress.jpg) |
+| Nutrition targets | [phone](phase9/phone-nutrition-targets.jpg) | — | — |
+| Setup | [phone](phase9/phone-onboarding.jpg) | — | — |
+| Appearance | [phone](phase9/phone-settings-appearance.jpg) | [tablet](phase9/tablet-settings-appearance.jpg) | [desktop](phase9/desktop-settings-appearance.jpg) |
+| Customize Home | [phone](phase9/phone-settings-dashboard.jpg) | — | — |
+| Goals | [phone](phase9/phone-settings-goals.jpg) | — | — |
+| Home, new user | [phone](phase9/phone-empty-home.jpg) | — | — |
+| Training, new user | [phone](phase9/phone-empty-training.jpg) | — | — |

@@ -1,5 +1,9 @@
 # 8. Phase 7 QA report: optimisation, independent QA and $0 deployment
 
+> **Later phases.** Phase 9 (1.2.0: training experience, personalization and redesign) has its own
+> report in [`qa/phase9.md`](qa/phase9.md), with test results, screenshots, migration details and
+> remaining limitations. Live-site checks for each release are in [`qa/prod-results.md`](qa/prod-results.md).
+
 This report covers Phase 7: making Forge a polished, reliable app that the owner and a few
 friends can install and use for **$0 a month**. It summarises what was checked, what was found
 and fixed, how it was measured, and what the owner has to do to put it online. The detail is in

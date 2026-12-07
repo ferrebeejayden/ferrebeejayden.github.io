@@ -256,6 +256,13 @@ const ROUTES = [
     prepare: async (p, x) => {
       await ensureWorkout(p, x);
       await tap(p, 'Finish');
+      // Run on its own, nothing has been ticked yet and the sheet only offers "Discard workout":
+      // keep training, tick two sets, then finish.
+      if (await p.getByRole('button', { name: 'Discard workout', exact: true }).count()) {
+        await tap(p, 'Keep training');
+        await tickSets(p, 2);
+        await tap(p, 'Finish');
+      }
       const btn = p.getByRole('button', { name: /^(Finish workout|Finish without them)$/ }).first();
       await btn.click({ timeout: 8000 });
       await p.waitForURL(/workout\/summary/, { timeout: 15000 });

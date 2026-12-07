@@ -205,18 +205,19 @@ now). The step goal and the planned training days appear only as what-ifs (for e
 ## 7. Test results
 
 All browser suites ran in **Chromium with device emulation** on Linux, against release-candidate
-builds of version 1.2.0: the journeys on build `20261207.210636-78f7527`, everything else on
-`bdcffcd` (the only app change between the two is the wording of the device checklist). None of
-them is a physical-device test.
+builds of version 1.2.0. The journeys ran on build `20261207.210636-78f7527` and the full screen
+audit on `bdcffcd`; the fixes they led to were then re-checked on the final build
+`20261207.214528-902e710` (the screens they touch, in both themes and all three sizes), where the
+PWA and flow suites also ran. None of them is a physical-device test.
 
 | Suite | What it covers | Result |
 |---|---|---|
 | Type check | `npx tsc --noEmit` | 0 errors |
-| Unit and database tests | `npx vitest run`: calculations, migrations, repositories, premade plans, generator, slots, builder, summary, share, targets, goals, Home layout, contrast of every theme | **@@UNIT@@** |
+| Unit and database tests | `npx vitest run`: calculations, migrations, repositories, premade plans, generator, slots, builder, summary, share, targets, goals, Home layout, contrast of every theme | **1,484 passed**, 3 skipped (90 files) |
 | Your 14 journeys | `node e2e/journeys.cjs`: onboarding to install, driven through the UI on a story clock, as iPhone 13 and as Pixel 7 | **28 of 28 runs passed** (256 checks), no console errors |
-| PWA and durability | `node e2e/pwa.spec.cjs`: install, offline, reload/crash/restart durability, update prompt between two builds, two tabs, deep links, large database | **@@PWA@@** |
-| Key flows | `node e2e/flows.cjs`: taps for common tasks and whether results survive a reload | **@@FLOWS@@** |
-| Screen audit | `node e2e/ui-audit.cjs`: every major screen at phone (390 × 844), tablet (820 × 1180) and desktop (1280 × 800), dark and light, with demo data and on a fresh profile | **@@AUDIT@@** |
+| PWA and durability | `node e2e/pwa.spec.cjs`: install, offline, reload/crash/restart durability, update prompt between two builds, two tabs, deep links, large database | **63 of 63 passed** (update from `20261207.214452` to `20261207.214528`: downloaded in the background, no automatic reload, running workout and food log kept; large database of 1,500 workouts and 30,000 food entries reopens in under 1 s) |
+| Key flows | `node e2e/flows.cjs`: taps for common tasks and whether results survive a reload | **9 of 9 passed** (including: editing a saved workout leaves history identical; a write right before a reload is kept) |
+| Screen audit | `node e2e/ui-audit.cjs`: every major screen at phone (390 × 844), tablet (820 × 1180) and desktop (1280 × 800), dark and light, with demo data and on a fresh profile | **744 screen checks** (124 screens × 3 sizes × 2 themes). After the fixes below: no horizontal overflow, no touch target under 44 pt, no text or icon under WCAG AA contrast, no missing ARIA state, no console or navigation errors. Reviewed and left: one-line previews that open the full text, and toasts over scrolling content (never over a fixed control) |
 | Production site | `node e2e/prod.cjs` against the live URL after deployment | Section 10 |
 
 **What the tests found and what was fixed in this phase's final pass**
@@ -231,7 +232,13 @@ them is a physical-device test.
   during the workout. The workout screen now shows a "Plan" box and uses the planned machine at
   the gym where it exists (`tests/workoutFromPlan.test.ts`).
 - Info buttons and sidebar shortcuts had touch targets under 44 pt on the web; fixed.
-- Habit status lines were cut off in narrow Home columns; they now wrap to two lines.
+- Light theme: teal, pink and orange icons on their own pale tint were 2.3–2.6:1 (50 hits on
+  Home, Customize Home, Training plans and Goals). Icon tiles now adjust the icon colour until
+  it reaches 3:1, tested for every muscle, category, status and accent colour in every theme.
+- Workout history's info button reached 3 px past the right edge of a phone screen; it now sits
+  in a 44 pt header slot.
+- Habit status lines were cut off in narrow Home columns; they now wrap to two lines. Exercise
+  shelf tiles show up to three lines so long names fit.
 - Test updates for the new wording and screens (Freestyle workout, Create workout, Save
   changes, Finish and save, share-as-text format) and one race in the journeys' weight-logging
   helper during a screen transition.
