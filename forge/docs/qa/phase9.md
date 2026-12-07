@@ -329,7 +329,49 @@ PWA and flow suites also ran. None of them is a physical-device test.
 
 ## 10. Deployment
 
-‹pending›
+**Live: Forge 1.2.0, build `20261207.220221-2832c84`**, at
+https://ferrebeejayden.github.io/forge/ since 7 December 2026, 22:03 UTC. Still free: GitHub
+Pages and the built-in Actions token, no secrets, nothing paid. The portfolio page at the site
+root is byte-identical.
+
+How it went out:
+
+1. The release commit `2832c84` was fast-forwarded onto `main` (no other branches or history
+   changed). Outside `forge/`, the only differences were the two workflows and `_config.yml`
+   described below.
+2. GitHub started its automatic "pages build and deployment" run for that push. The new **Pages
+   guard** workflow cancelled it 3 seconds later, before it built or published anything (run
+   47929227778, conclusion "cancelled").
+3. "Deploy site + Forge to GitHub Pages" was started by hand on `main` (run 47929298681): build,
+   deploy and the post-deploy **verify** job all succeeded.
+4. The production checks ran against the live URL (Chromium emulation, not physical phones):
+
+| Run | Result |
+|---|---|
+| Two phone profiles saved on the live 1.1.0 site (a workout with 2 sets, a food entry, 16 oz of water), reopened after the deploy: update offered without reloading, Restart, then data checked | **18 of 18 passed.** Data moved from v7 to v8 and nothing was lost: 1 workout, 2 sets, 1 food entry and 16 oz of water in both profiles. "What's new in Forge 1.2.0" shown once |
+| Fresh visitor on 1.2.0: static checks, then setup, workout, rest timer, food, water, relaunch, offline, finish, backup and restore on each profile | **42 of 42 passed**; no console errors or failed requests |
+
+Details: [prod-results.md](prod-results.md).
+
+**The earlier deployment issue and what now prevents it.** Before 1.1.0, a push to `main` let
+GitHub's automatic branch build publish the repository as it is, so the raw source of `forge/`
+could replace the built app at `/forge/`. Three independent safeguards now stop that:
+
+- `_config.yml` excludes `forge/`, `README.md`, `node_modules`, `_site` and `.github`, so even a
+  branch build that does publish can't put source files at `/forge/`.
+- The Pages guard cancels the automatic branch build on every push to `main` (it did so for this
+  release), and after any `page_build` it checks that the live app's service worker and manifest
+  still exist. If they don't, it redeploys the app from `main` with the deploy workflow.
+- The deploy workflow's verify job checks the live site after every deploy. `e2e/prod.cjs` also
+  checks that 8 source and config paths return 404 and that no source maps or development URLs
+  ship.
+
+Roll back: run the deploy workflow with **ref** `cda779b` (1.1.0). 1.1.0 is built to open data
+from a newer version without migrating it (it says so under Profile › App), and v8 only added
+fields, so nothing is removed; a rollback was not rehearsed on the live site in this phase
+([12-RELEASES-AND-ROLLBACK.md](../12-RELEASES-AND-ROLLBACK.md)). The release tag `forge-v1.2.0`
+still has to be created by you (commands in that document); GitHub refused tag pushes from this
+session.
 
 ## 11. Recommended next phase
 

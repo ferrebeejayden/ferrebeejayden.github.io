@@ -8,9 +8,9 @@ is in [09-DEPLOYMENT.md](09-DEPLOYMENT.md).
 
 | What | Example | Where it comes from | Where you see it |
 |---|---|---|---|
-| Version | `1.1.0` | `package.json` and `app.json` (tests keep them equal) | Bottom of Profile, Profile › Release notes, Install & offline, About, problem reports |
-| Build | `20261205.155323-ebd5cb6` | Build time (UTC) and commit, stamped by `scripts/build-pwa.mjs` | Same places, plus `<meta name="forge-build">`, `sw.js` and `/forge/version.json` |
-| Data format | `v7` | Highest schema migration applied (`PRAGMA user_version`) | Install & offline, problem reports |
+| Version | `1.2.0` | `package.json` and `app.json` (tests keep them equal) | Bottom of Profile, Profile › Release notes, Install & offline, About, problem reports |
+| Build | `20261207.220221-2832c84` | Build time (UTC) and commit, stamped by `scripts/build-pwa.mjs` | Same places, plus `<meta name="forge-build">`, `sw.js` and `/forge/version.json` |
+| Data format | `v8` | Highest schema migration applied (`PRAGMA user_version`) | Install & offline, problem reports |
 
 - **PATCH** (1.1.0 → 1.1.1): fixes only.
 - **MINOR** (1.1.0 → 1.2.0): new features. May add tables or columns.
@@ -123,21 +123,22 @@ Releases so far. **ref** accepts the commit as well as the tag:
 
 | Release | Commit | Build on the live site | Tag |
 |---|---|---|---|
-| 1.1.0 | `cda779b` | `20261205.163532-cda779b` (live since 5 Dec 2026) | `forge-v1.1.0` |
+| 1.2.0 | `2832c84` | `20261207.220221-2832c84` (live since 7 Dec 2026) | `forge-v1.2.0` |
+| 1.1.0 | `cda779b` | `20261205.163532-cda779b` | `forge-v1.1.0` |
 | 1.0.0 | `ebd5cb6` | `20261205.155323-ebd5cb6` | `forge-v1.0.0` |
 
-The two tags could not be pushed from the development session (GitHub refused the tag push).
+The tags could not be pushed from the development session (GitHub refused the tag push).
 To create them, run these once on a computer with the repository:
 
 ```
 git fetch origin main
-git tag forge-v1.0.0 ebd5cb6 && git tag forge-v1.1.0 cda779b
-git push origin forge-v1.0.0 forge-v1.1.0
+git tag forge-v1.0.0 ebd5cb6 && git tag forge-v1.1.0 cda779b && git tag forge-v1.2.0 2832c84
+git push origin forge-v1.0.0 forge-v1.1.0 forge-v1.2.0
 ```
 
-Or on GitHub: **Releases** → **Draft a new release** → **Choose a tag** → type `forge-v1.1.0` →
-**Create new tag** → Target: the commit `cda779b` (Recent commits) → **Publish release**. Until
-then, roll back with the commit (for example `ebd5cb6`) in **ref**.
+Or on GitHub: **Releases** → **Draft a new release** → **Choose a tag** → type `forge-v1.2.0` →
+**Create new tag** → Target: the commit `2832c84` (Recent commits) → **Publish release**. Repeat for the older releases. Until
+then, roll back with the commit (for example `cda779b` for 1.1.0) in **ref**.
 
 ## Where things live
 

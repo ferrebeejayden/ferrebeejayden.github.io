@@ -235,10 +235,10 @@ phone emulation against the live site, not a physical phone or Safari.
 
 | Item | Status |
 |---|---|
-| Free hosting with a shareable URL: https://ferrebeejayden.github.io/forge/ (GitHub Pages, $0, no payment details) | Done (live 5 Dec 2026; 1.1.0, build 20261205.163532-cda779b) |
+| Free hosting with a shareable URL: https://ferrebeejayden.github.io/forge/ (GitHub Pages, $0, no payment details) | Done (live since 5 Dec 2026; now 1.2.0, build 20261207.220221-2832c84, deployed 7 Dec 2026) |
 | Portfolio unchanged; no source, docs, keys or private data published | Done (checked on the live site: root byte-identical, 8 source paths 404, no development URLs) |
 | Production check of the live URL: loading, deep links, manifest, service worker, installability, offline, persistence, food search, barcode, workout, rest timer, nutrition, backup and restore, phone viewports | Done (live site, emulated: 39/39 on 1.0.0, 42/42 on 1.1.0) |
-| Installing a new version keeps existing data | Done (live site, emulated: 1.0.0 → 1.1.0 with saved data, 18/18; workout, sets, food and water kept) · Device: "Install an update" check |
+| Installing a new version keeps existing data | Done (live site, emulated: 1.0.0 → 1.1.0 and 1.1.0 → 1.2.0 with saved data, 18/18 each; workout, sets, food and water kept) · Device: "Install an update" check |
 | Visible version and build; release notes; "What's new" once after an update; update pill names the version | Done (tested) |
 | Safe migrations: safety copy, restore on failure, additive only, older builds never touch newer data | Done (tested) |
 | Backup reminders | Done (tested) |
@@ -273,7 +273,8 @@ phone, tablet and desktop sizes, not physical devices.
 | Free explanations for coaching and calculations; the assistant stays optional | Done |
 | Backward-compatible migration (v8, additive only) and data kept on update | Done (tested: v7 → v8 upgrade; 1.1.0 → 1.2.0 update with saved data, see deployment row) |
 | Release 1.2.0: version, release notes, changelog | Done |
-| GitHub Pages safeguards so a branch build of the repository can't replace the app | Done (Jekyll excludes, guard workflow, post-deploy check; docs/09 §2) |
+| GitHub Pages safeguards so a branch build of the repository can't replace the app | Done (Jekyll excludes, guard workflow, post-deploy check; docs/09 §2). On the 1.2.0 deploy the guard cancelled the branch build before it published |
+| Deployed 1.2.0 to GitHub Pages (build `20261207.220221-2832c84`) | Done (live checks in Chromium emulation: 1.1.0 → 1.2.0 update with saved data 18/18, data kept; fresh visitor 42/42; docs/qa/prod-results.md) |
 | Physical iPhone, Android, tablet and desktop checks of 1.2.0 | Device: not done yet (docs/11) |
 
 ## Non-functional requirements

@@ -9,7 +9,7 @@ possible later. Nothing in this setup blocks them.
 | | |
 |---|---|
 | App | https://ferrebeejayden.github.io/forge/ |
-| Live version | **1.1.0**, build `20261205.163532-cda779b` (deployed 5 December 2026; checked on the live site, [qa/prod-results.md](qa/prod-results.md)) |
+| Live version | **1.2.0**, build `20261207.220221-2832c84` (deployed 7 December 2026; checked on the live site, [qa/prod-results.md](qa/prod-results.md)). Previous: 1.1.0, build `20261205.163532-cda779b` |
 | Portfolio | https://ferrebeejayden.github.io/ (unchanged, byte-identical to `index.html` in the repo) |
 | Hosting | GitHub Pages, deployed by the workflow "Deploy site + Forge to GitHub Pages" (manual) |
 | Backend | None (local-only mode). Friends and sync need the optional free backend: [10-FRIENDS-AND-BACKEND.md](10-FRIENDS-AND-BACKEND.md) |
@@ -148,8 +148,8 @@ It contains no source code, docs, tests or keys.
 update like any other, and the older version opens the newer data without changing it. Step by
 step: [12-RELEASES-AND-ROLLBACK.md](12-RELEASES-AND-ROLLBACK.md).
 
-**Version shown to users:** the bottom of Profile shows "Forge 1.1.0 · build
-20261205.163532-cda779b" (release version, then UTC build time and commit). The same is under
+**Version shown to users:** the bottom of Profile shows "Forge 1.2.0 · build
+20261207.220221-2832c84" (release version, then UTC build time and commit). The same is under
 Profile → Install & offline and in Release notes, and `https://…/forge/version.json` shows it
 for the deployed copy. After an update, Home shows "What's new" once.
 
