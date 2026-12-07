@@ -8,23 +8,28 @@ import { isPosted, markPosted, rememberSettings } from '@/features/social/autopo
 import { prPost, prSourceId, sessionPrs, workoutPost } from '@/features/social/summary';
 import type { FeedItem, PublicProfile } from '@/features/social/types';
 import { ErrorCard, PostCard, prLabel, prLine, SocialGate, useResult } from '@/features/social/ui';
+import { toneColor } from '@/features/profile/settingsGroups';
+import { InfoSection } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { SwitchRow, toast } from '@/ui/inputs';
-import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
+import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
 import { Button, Card, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 export default function PostScreen() {
   const { session } = useLocalSearchParams<{ session?: string }>();
   return (
-    <Screen back title="Post to friends">
+    <Screen back title="Post to friends" subtitle="Share a finished workout">
       <SocialGate>{(me, account) => <Body me={me} userId={account.userId!} initial={session ? String(session) : null} />}</SocialGate>
     </Screen>
   );
 }
 
 function Body({ me, userId, initial }: { me: PublicProfile; userId: string; initial: string | null }) {
+  const { c } = useTheme();
+  const tone = toneColor(c, 'info');
   const prefs = usePrefs();
   const settings = useResult(() => socialApi().getSettings(), []);
   const recent = useLive(
@@ -73,7 +78,7 @@ function Body({ me, userId, initial }: { me: PublicProfile; userId: string; init
 
   return (
     <Stack gap={space.lg}>
-      <Section title="Workout">
+      <InfoSection icon="barbell-outline" iconColor={tone} title="Workout">
         <Group>
           {recent.slice(0, 6).map((w) => (
             <ListRow
@@ -86,16 +91,16 @@ function Body({ me, userId, initial }: { me: PublicProfile; userId: string; init
             />
           ))}
         </Group>
-      </Section>
+      </InfoSection>
       {s.share_workouts && preview && (
-        <Section title="Friends will see">
+        <InfoSection icon="eye-outline" iconColor={tone} title="Friends will see">
           <PostCard item={preview} unit={prefs.unit_weight} />
           <SwitchRow label={postedWorkout ? 'Already posted' : 'Post this workout'} value={withWorkout && !postedWorkout} onChange={setWithWorkout} />
-        </Section>
+        </InfoSection>
       )}
       {s.share_workouts && !post && id && <Text tone="muted">This workout has no completed working sets to share.</Text>}
       {s.share_prs && !!prs.length && (
-        <Section title="PRs in this workout" hint="Pick the ones to share. PRs that depend on body weight are left out.">
+        <InfoSection icon="trophy-outline" iconColor={tone} title="PRs in this workout" hint="Pick the ones to share. PRs that depend on body weight are left out.">
           <Group>
             {prs.map((p) => {
               const done = isPosted('pr', prSourceId(p));
@@ -110,7 +115,7 @@ function Body({ me, userId, initial }: { me: PublicProfile; userId: string; init
               );
             })}
           </Group>
-        </Section>
+        </InfoSection>
       )}
       <Button
         title={busy ? 'Posting…' : 'Post'}

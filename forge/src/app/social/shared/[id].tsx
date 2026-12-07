@@ -7,9 +7,12 @@ import { importSnapshot, previewSnapshot } from '@/features/social/share';
 import { parseSnapshot } from '@/features/social/shareSchema';
 import type { SharedItem } from '@/features/social/types';
 import { Avatar, ErrorCard, SocialGate, useResult } from '@/features/social/ui';
+import { toneColor } from '@/features/profile/settingsGroups';
+import { InfoSection } from '@/features/settings/ui';
 import { toast } from '@/ui/inputs';
-import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
+import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
 import { Button, Card, Row, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 export default function SharedItemScreen() {
@@ -30,6 +33,8 @@ function Load({ id, meId }: { id: string; meId: string }) {
 }
 
 function Body({ item, mine }: { item: SharedItem; mine: boolean }) {
+  const { c } = useTheme();
+  const tone = toneColor(c, 'strength');
   const parsed = useMemo(() => parseSnapshot(item.snapshot, item.kind), [item]);
   const preview = useMemo(() => (parsed.ok ? previewSnapshot(parsed.snapshot) : null), [parsed]);
   const [busy, setBusy] = useState(false);
@@ -56,13 +61,13 @@ function Body({ item, mine }: { item: SharedItem; mine: boolean }) {
         </Stack>
       </Card>
       {preview.templates.map((t, i) => (
-        <Section key={i} title={preview.templates.length > 1 ? t.name : 'Exercises'}>
+        <InfoSection icon="barbell-outline" iconColor={tone} title={preview.templates.length > 1 ? t.name : 'Exercises'} key={i}>
           <Group>
             {t.exercises.map((e, j) => (
               <ListRow key={j} title={e.name} value={`${e.sets} × ${e.reps || '—'}`} dense />
             ))}
           </Group>
-        </Section>
+        </InfoSection>
       ))}
       {!!preview.newExercises.length && (
         <Text variant="small" tone="muted">

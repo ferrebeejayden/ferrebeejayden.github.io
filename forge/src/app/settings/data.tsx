@@ -5,23 +5,28 @@ import { parseWorkoutCsv, type ImportResult } from '@/core/data/importers';
 import { dayKey, formatDay, today } from '@/core/dates';
 import { countOf, type WeightUnit } from '@/core/units';
 import { wipeLocalCopies } from '@/db/open';
-import { backupSummary, bodyCsv, deleteAllData, exportBackup, nutritionCsv, parseBackup, planImport, restoreBackup, runImport, workoutsCsv, type Backup, type ImportPlan } from '@/db/repos/backup';
+import { bodyCsv, deleteAllData, exportBackup, nutritionCsv, parseBackup, planImport, restoreBackup, runImport, workoutsCsv, type Backup, type ImportPlan } from '@/db/repos/backup';
 import { deleteAllPhotoFiles } from '@/features/body/photoStore';
 import { lastBackupAt, recordBackup } from '@/features/app/notices';
 import { RestoreBackupDetails } from '@/features/settings/RestoreBackupDetails';
+import { toneColor } from '@/features/profile/settingsGroups';
+import { InfoSection } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { pickTextFile, saveAndShare } from '@/services/files';
 import { useAssistant } from '@/state/assistant';
 import { useWorkout } from '@/state/workout';
 import { confirm, Segmented, Sheet, TextField, toast } from '@/ui/inputs';
-import { Group, ListRow, Screen, Section } from '@/ui/layout';
+import { Group, ListRow, Screen } from '@/ui/layout';
 import { Button, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 type Pending = { kind: 'backup'; backup: Backup; name: string } | { kind: 'workouts'; result: ImportResult; plan: ImportPlan; name: string } | null;
 
 export default function DataSettings() {
+  const { c } = useTheme();
+  const tone = toneColor(c, 'success');
   const prefs = usePrefs();
   const [unit, setUnit] = useState<WeightUnit>(prefs.unit_weight);
   const [pending, setPending] = useState<Pending>(null);
@@ -82,8 +87,10 @@ export default function DataSettings() {
   };
 
   return (
-    <Screen back title="Export & import">
-      <Section
+    <Screen back title="Export & import" subtitle="Backups, spreadsheets and moving from another app">
+      <InfoSection
+        icon="download-outline"
+        iconColor={tone}
         title="Export"
         hint={`Your data, in open formats. Files are created on this device and shared only where you choose. Last full backup: ${lastBackup ? formatDay(dayKey(new Date(lastBackup)), 'long') : 'never'}.`}
       >
@@ -107,9 +114,9 @@ export default function DataSettings() {
           <ListRow icon="nutrition-outline" title="Food log (CSV)" subtitle="Entries with calories and macros; estimates are marked" onPress={() => share(`forge-nutrition-${stamp}.csv`, nutritionCsv(), 'text/csv')} />
           <ListRow icon="body-outline" title="Body measurements (CSV)" onPress={() => share(`forge-body-${stamp}.csv`, bodyCsv(prefs.unit_weight), 'text/csv')} />
         </Group>
-      </Section>
+      </InfoSection>
 
-      <Section title="Import">
+      <InfoSection icon="push-outline" iconColor={tone} title="Import">
         <Group>
           <ListRow icon="refresh-circle-outline" title="Restore a Forge backup" subtitle="Merges with what’s here; the newest version of each item wins" subtitleLines={3} onPress={() => pick('backup')} />
           <ListRow icon="swap-horizontal-outline" title="Import workouts from Strong or Hevy" subtitle="CSV export from the other app (Settings → Export data)" onPress={() => pick('workouts')} />
@@ -126,14 +133,14 @@ export default function DataSettings() {
         <Text variant="caption" tone="faint">
           Used for Strong files, which don’t record the unit. Hevy and Forge files say which unit they use. Importing the same file twice won’t create duplicates.
         </Text>
-      </Section>
+      </InfoSection>
 
-      <Section title="Delete">
+      <InfoSection icon="trash-outline" iconColor={tone} title="Delete">
         <Button title="Delete all data on this device" variant="danger" icon="trash-outline" onPress={() => setDeleting(true)} />
         <Text variant="caption" tone="faint">
           To delete your cloud copy too, use Backup & sync first.
         </Text>
-      </Section>
+      </InfoSection>
 
       <Sheet
         visible={!!pending}
@@ -211,7 +218,7 @@ export default function DataSettings() {
       >
         <Stack gap={space.sm}>
           <Text variant="small" tone="muted">
-            Workouts, templates, programs, food log, body measurements, progress photos, sleep, habits and settings on this device will be erased. Export a backup first if you might want it later.
+            Workout history, saved workouts, training plans, food log, body measurements, progress photos, sleep, habits and settings on this device will be erased. Export a backup first if you might want it later.
           </Text>
           <TextField label="Type DELETE to confirm" value={confirmText} onChangeText={setConfirmText} autoCapitalize="characters" />
         </Stack>

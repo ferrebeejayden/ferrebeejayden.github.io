@@ -4,10 +4,13 @@ import { useState } from 'react';
 import { socialApi } from '@/features/social/api';
 import { rememberSettings } from '@/features/social/autopost';
 import { Avatar, challengeDates, ErrorCard, METRIC_LABEL, SocialGate, useResult, volumeText } from '@/features/social/ui';
+import { toneColor } from '@/features/profile/settingsGroups';
+import { InfoSection } from '@/features/settings/ui';
 import { usePrefs } from '@/hooks/usePrefs';
 import { confirm, toast } from '@/ui/inputs';
-import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
+import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
 import { Button, Card, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 export default function ChallengeScreen() {
@@ -20,6 +23,8 @@ export default function ChallengeScreen() {
 }
 
 function ChallengeBody({ id, meId, userId }: { id: string; meId: string; userId: string | null }) {
+  const { c } = useTheme();
+  const tone = toneColor(c, 'gold');
   const prefs = usePrefs();
   const list = useResult(() => socialApi().challenges(), [id]);
   const ch = list.data?.find((c) => c.id === id);
@@ -69,7 +74,7 @@ function ChallengeBody({ id, meId, userId }: { id: string; meId: string; userId:
         </Stack>
       </Card>
       {ch.joined ? (
-        <Section title="Leaderboard" hint="From workouts members posted to Friends. Volume counts weight on the bar only.">
+        <InfoSection icon="podium-outline" iconColor={tone} title="Leaderboard" hint="From workouts members posted to Friends. Volume counts weight on the bar only.">
           {board.error && <ErrorCard error={board.error} onRetry={() => void board.reload()} />}
           {board.data && !board.data.length && <Text tone="muted">No posted workouts in this date range yet.</Text>}
           {!!board.data?.length && (
@@ -79,7 +84,7 @@ function ChallengeBody({ id, meId, userId }: { id: string; meId: string; userId:
               ))}
             </Group>
           )}
-        </Section>
+        </InfoSection>
       ) : (
         <Button title="Join challenge" icon="enter-outline" loading={busy} disabled={busy} onPress={() => void join()} />
       )}

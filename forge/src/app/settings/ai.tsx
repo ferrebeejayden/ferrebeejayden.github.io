@@ -3,12 +3,15 @@ import { useEffect } from 'react';
 
 import { updatePreferences, type AiPermissions } from '@/db/repos/settings';
 import { SNAPSHOT_DESCRIPTION } from '@/features/assistant/context';
+import { toneColor } from '@/features/profile/settingsGroups';
+import { InfoSection } from '@/features/settings/ui';
 import { usePrefs } from '@/hooks/usePrefs';
 import { aiAvailable } from '@/services/ai/client';
 import { useAssistant } from '@/state/assistant';
 import { confirm, Segmented, SwitchRow, toast } from '@/ui/inputs';
-import { Group, Screen, Section } from '@/ui/layout';
+import { Group, Screen } from '@/ui/layout';
 import { Button, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 const CATEGORIES: { key: DataCategory; label: string }[] = [
@@ -21,6 +24,8 @@ const CATEGORIES: { key: DataCategory; label: string }[] = [
 ];
 
 export default function AiSettings() {
+  const { c } = useTheme();
+  const tone = toneColor(c, 'info');
   const prefs = usePrefs();
   const conv = useAssistant((s) => s.conv);
   const clear = useAssistant((s) => s.clear);
@@ -29,7 +34,7 @@ export default function AiSettings() {
   const setPerm = (k: DataCategory, v: boolean) => updatePreferences({ ai_permissions: { ...prefs.ai_permissions, [k]: v } as AiPermissions });
 
   return (
-    <Screen back title="AI assistant">
+    <Screen back title="AI assistant" subtitle="Optional, off by default, and limited to what you allow">
       <Group>
         <SwitchRow
           label="Use the assistant"
@@ -45,7 +50,7 @@ export default function AiSettings() {
         </Text>
       )}
 
-      <Section title="Provider" hint="Keys live only on Forge's server, never in the app.">
+      <InfoSection icon="server-outline" iconColor={tone} title="Provider" hint="Keys live only on Forge's server, never in the app.">
         <Segmented
           options={[
             { value: 'anthropic', label: 'Anthropic (Claude)' },
@@ -57,9 +62,9 @@ export default function AiSettings() {
         <Text variant="caption" tone="faint">
           Applies to new conversations. The server may not have every provider enabled.
         </Text>
-      </Section>
+      </InfoSection>
 
-      <Section title="What the assistant can see" hint="Applies to new conversations. Read only: it cannot change anything without your confirmation.">
+      <InfoSection icon="eye-outline" iconColor={tone} title="What the assistant can see" hint="Applies to new conversations. Read only: it cannot change anything without your confirmation.">
         <Group>
           {CATEGORIES.map((cat) => (
             <SwitchRow key={cat.key} label={cat.label} value={!!prefs.ai_permissions[cat.key]} onChange={(v) => setPerm(cat.key, v)} hint={SNAPSHOT_DESCRIPTION[cat.key]} />
@@ -68,14 +73,14 @@ export default function AiSettings() {
         <Text variant="caption" tone="faint">
           Always sent: {SNAPSHOT_DESCRIPTION.always}
         </Text>
-      </Section>
+      </InfoSection>
 
-      <Section title="How it works">
+      <InfoSection icon="help-circle-outline" iconColor={tone} title="How it works">
         <Stack gap={space.xs}>
           {[
             'Your message and a short summary of the data you allow go to Forge’s server, which forwards them to the provider and returns the reply.',
             'When the assistant needs details (say, your last 4 weeks of bench press), it asks the app, and the app answers from this device only within the categories above.',
-            'Anything that would change your data — logging a set, a meal or your weight, creating a workout, changing targets — is shown as a card. Nothing is saved until you tap Apply.',
+            'Anything that would change your data (logging a set, a meal or your weight, creating a workout, changing targets) is shown as a card. Nothing is saved until you tap Apply.',
             'Calorie targets below safe minimums, out-of-range values and invented history are rejected by the app, whatever the assistant suggests.',
             'Health data is never used for advertising or sold. Conversations are stored on this device; Forge’s server keeps only request counts for rate limiting.',
           ].map((t) => (
@@ -84,9 +89,9 @@ export default function AiSettings() {
             </Text>
           ))}
         </Stack>
-      </Section>
+      </InfoSection>
 
-      <Section title="Conversation">
+      <InfoSection icon="chatbubbles-outline" iconColor={tone} title="Conversation">
         <Text variant="small" tone="muted">
           {conv ? `${conv.items.filter((i) => i.role === 'user').length} messages in the current conversation${conv.model ? ` · ${conv.model}` : ''}.` : 'No saved conversation.'}
         </Text>
@@ -101,7 +106,7 @@ export default function AiSettings() {
             }
           }}
         />
-      </Section>
+      </InfoSection>
     </Screen>
   );
 }

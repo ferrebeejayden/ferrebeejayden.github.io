@@ -57,6 +57,6 @@ export const REMINDER_MESSAGES: Record<ReminderOutcome, string | null> = {
   none: null,
   denied: 'Notifications are off for Forge — enable them in system settings to get reminders.',
   quiet_hours: 'That time is inside your quiet hours, so no reminder will fire.',
-  disabled: 'Supplement reminders are turned off in Settings → Notifications.',
+  disabled: 'Supplement reminders are turned off in Profile → Notifications.',
   unsupported: 'Saved. Reminders only fire in the iPhone or Android app — the web app can’t send scheduled notifications.',
 };

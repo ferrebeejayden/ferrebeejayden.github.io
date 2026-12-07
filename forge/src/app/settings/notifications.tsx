@@ -5,10 +5,12 @@ import { WEEKDAY_SHORT } from '@/core/dates';
 import { updatePreferences, type NotificationPrefs } from '@/db/repos/settings';
 import { intervalTimes } from '@/features/settings/reminders';
 import { TimeInput } from '@/features/settings/TimeInput';
+import { toneColor } from '@/features/profile/settingsGroups';
+import { InfoSection } from '@/features/settings/ui';
 import { usePrefs } from '@/hooks/usePrefs';
 import { ensurePermission, hasPermission } from '@/services/notifications';
 import { Stepper, SwitchRow, toast } from '@/ui/inputs';
-import { Group, Screen, Section } from '@/ui/layout';
+import { Group, Screen } from '@/ui/layout';
 import { Button, Card, Chip, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
@@ -20,6 +22,7 @@ function Detail({ children }: { children: ReactNode }) {
 
 export default function NotificationSettings() {
   const { c } = useTheme();
+  const tone = toneColor(c, 'warning');
   const p = usePrefs();
   const n = p.notifications;
   const web = Platform.OS === 'web';
@@ -31,7 +34,7 @@ export default function NotificationSettings() {
   const mealTimes = n.meals.times;
 
   return (
-    <Screen back title="Notifications">
+    <Screen back title="Notifications" subtitle="Reminders, alerts and quiet hours">
       {web ? (
         <Card level={2}>
           <Row gap={space.sm} align="flex-start">
@@ -66,7 +69,7 @@ export default function NotificationSettings() {
         )
       )}
 
-      <Section title="Quiet hours" hint="No reminders during these hours. The rest timer still alerts during a workout.">
+      <InfoSection icon="moon-outline" iconColor={tone} title="Quiet hours" hint="No reminders during these hours. The rest timer still alerts during a workout.">
         <Group>
           <SwitchRow label="Quiet hours" value={n.quiet_hours.enabled} onChange={(v) => set('quiet_hours', { enabled: v })} />
           {n.quiet_hours.enabled && (
@@ -78,21 +81,21 @@ export default function NotificationSettings() {
             </Detail>
           )}
         </Group>
-      </Section>
+      </InfoSection>
 
-      <Section title="Training">
+      <InfoSection icon="barbell-outline" iconColor={tone} title="Training">
         <Group>
           <SwitchRow label="Rest timer finished" value={n.rest_timer.enabled} onChange={(v) => set('rest_timer', { enabled: v })} />
-          <SwitchRow label="Workout reminders" hint="Only on days with a planned workout — never on rest days." value={n.workouts.enabled} onChange={(v) => set('workouts', { enabled: v })} />
+          <SwitchRow label="Workout reminders" hint="Only on days with a planned workout, never on rest days." value={n.workouts.enabled} onChange={(v) => set('workouts', { enabled: v })} />
           {n.workouts.enabled && (
             <Detail>
               <TimeInput label="Remind at" value={n.workouts.time} onChange={(v) => set('workouts', { time: v })} />
             </Detail>
           )}
         </Group>
-      </Section>
+      </InfoSection>
 
-      <Section title="Nutrition">
+      <InfoSection icon="nutrition-outline" iconColor={tone} title="Nutrition">
         <Group>
           <SwitchRow label="Meal logging reminders" value={n.meals.enabled} onChange={(v) => set('meals', { enabled: v })} />
           {n.meals.enabled && (
@@ -121,9 +124,9 @@ export default function NotificationSettings() {
             </Detail>
           )}
         </Group>
-      </Section>
+      </InfoSection>
 
-      <Section title="Health">
+      <InfoSection icon="heart-outline" iconColor={tone} title="Health">
         <Group>
           <SwitchRow label="Water reminders" value={n.water.enabled} onChange={(v) => set('water', { enabled: v })} />
           {n.water.enabled && (
@@ -167,7 +170,7 @@ export default function NotificationSettings() {
           )}
           <SwitchRow label="Supplement & habit reminders" hint="Set times on each supplement or habit." value={n.supplements.enabled} onChange={(v) => set('supplements', { enabled: v })} />
         </Group>
-      </Section>
+      </InfoSection>
     </Screen>
   );
 }

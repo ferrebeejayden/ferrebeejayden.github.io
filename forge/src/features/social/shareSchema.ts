@@ -121,7 +121,7 @@ export function parseSnapshot(raw: unknown, expected?: SharedKind): { ok: true; 
   const s = r.data;
   if (s.version > SHARE_VERSION) return { ok: false, error: 'This was shared from a newer version of Forge. Update the app to import it.' };
   if (expected && s.kind !== expected) return { ok: false, error: 'This shared item is damaged.' };
-  if (s.kind === 'template' && !s.template) return { ok: false, error: 'This shared template is empty.' };
-  if (s.kind === 'program' && !s.program) return { ok: false, error: 'This shared program is empty.' };
+  if (s.kind === 'template' && !s.template) return { ok: false, error: 'This shared workout is empty.' };
+  if (s.kind === 'program' && !s.program) return { ok: false, error: 'This shared training plan is empty.' };
   return { ok: true, snapshot: s };
 }

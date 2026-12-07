@@ -4,9 +4,12 @@ import { Share } from 'react-native';
 import { socialApi } from '@/features/social/api';
 import type { Invite } from '@/features/social/types';
 import { ErrorCard, inviteLink, prettyCode, SocialGate, useResult } from '@/features/social/ui';
+import { toneColor } from '@/features/profile/settingsGroups';
+import { InfoSection } from '@/features/settings/ui';
 import { Segmented, toast } from '@/ui/inputs';
-import { Group, ListRow, Screen, Section } from '@/ui/layout';
+import { Group, ListRow, Screen } from '@/ui/layout';
 import { Button, Card, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 const left = (i: Invite) => {
@@ -18,13 +21,15 @@ const left = (i: Invite) => {
 
 export default function InviteScreen() {
   return (
-    <Screen back title="Invite a friend">
+    <Screen back title="Invite a friend" subtitle="Friends are only added through invites">
       <SocialGate>{(me) => <Body name={me.display_name} />}</SocialGate>
     </Screen>
   );
 }
 
 function Body({ name }: { name: string }) {
+  const { c } = useTheme();
+  const tone = toneColor(c, 'info');
   const invites = useResult(() => socialApi().invites(), []);
   const [uses, setUses] = useState(1);
   const [days, setDays] = useState(7);
@@ -110,7 +115,7 @@ function Body({ name }: { name: string }) {
         </Card>
       )}
 
-      <Section title="Your invites">
+      <InfoSection icon="mail-outline" iconColor={tone} title="Your invites">
         {invites.error && <ErrorCard error={invites.error} onRetry={() => void invites.reload()} />}
         {invites.data && !invites.data.length && <Text tone="muted">No open invites.</Text>}
         {!!invites.data?.length && (
@@ -140,7 +145,7 @@ function Body({ name }: { name: string }) {
             ))}
           </Group>
         )}
-      </Section>
+      </InfoSection>
     </Stack>
   );
 }

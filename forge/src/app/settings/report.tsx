@@ -8,13 +8,18 @@ import { Linking } from 'react-native';
 
 import { githubIssueUrl, reportBody, reportTitle, type ProblemReport } from '@/core/app/feedback';
 import { diagnostics } from '@/features/app/diagnostics';
+import { toneColor } from '@/features/profile/settingsGroups';
+import { InfoSection } from '@/features/settings/ui';
 import { shareMessage, shareText } from '@/services/share';
 import { TextField, toast } from '@/ui/inputs';
-import { Screen, Section } from '@/ui/layout';
+import { Screen } from '@/ui/layout';
 import { Button, Card, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 export default function Report() {
+  const { c } = useTheme();
+  const tone = toneColor(c, 'warning');
   const [r, setR] = useState<ProblemReport>({ what: '', expected: '', steps: '', where: '' });
   const diag = useMemo(() => diagnostics(), []);
   const ready = r.what.trim().length > 0;
@@ -22,7 +27,7 @@ export default function Report() {
   const field = (k: keyof ProblemReport) => (v: string) => setR((x) => ({ ...x, [k]: v }));
 
   return (
-    <Screen back title="Report a problem">
+    <Screen back title="Report a problem" subtitle="Tell us what went wrong">
       <Text variant="small" tone="muted">
         Something broken, confusing or slow? Describe it here. A screenshot helps a lot: take one and attach it when you send the report.
       </Text>
@@ -31,7 +36,7 @@ export default function Report() {
       <TextField label="Steps to make it happen again (optional)" value={r.steps} onChangeText={field('steps')} multiline placeholder={'1. Start a workout\n2. …'} />
       <TextField label="Where in the app? (optional)" value={r.where} onChangeText={field('where')} placeholder="Screen or tab" />
 
-      <Section title="Send it">
+      <InfoSection icon="send-outline" iconColor={tone} title="Send it">
         <Stack gap={space.sm}>
           <Button
             title="Share report"
@@ -46,21 +51,14 @@ export default function Report() {
           <Text variant="caption" tone="faint">
             Opens your phone’s share sheet (Messages, Mail, Notes …) so you can send it to whoever looks after Forge.
           </Text>
-          <Button
-            title="Open a GitHub issue"
-            icon="logo-github"
-            variant="secondary"
-            full
-            disabled={!ready}
-            onPress={() => void Linking.openURL(githubIssueUrl(reportTitle(r), body()))}
-          />
+          <Button title="Open a GitHub issue" icon="logo-github" variant="secondary" full disabled={!ready} onPress={() => void Linking.openURL(githubIssueUrl(reportTitle(r), body()))} />
           <Text variant="caption" tone="warning">
             GitHub issues are public. Needs a free GitHub account. Don’t include health details, weights or anything personal.
           </Text>
         </Stack>
-      </Section>
+      </InfoSection>
 
-      <Section title="Included automatically" hint="No workouts, food, body data or your name.">
+      <InfoSection icon="information-circle-outline" iconColor={tone} title="Included automatically" hint="No workouts, food, body data or your name.">
         <Card>
           <Stack gap={2}>
             {diag.map((d, i) => (
@@ -70,7 +68,7 @@ export default function Report() {
             ))}
           </Stack>
         </Card>
-      </Section>
+      </InfoSection>
     </Screen>
   );
 }

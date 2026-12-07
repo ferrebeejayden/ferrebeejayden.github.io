@@ -5,13 +5,15 @@ import { formatDay } from '@/core/dates';
 import { dayKey } from '@/core/dates';
 import { updatePreferences } from '@/db/repos/settings';
 import { EmailSignIn } from '@/features/account/EmailSignIn';
+import { toneColor } from '@/features/profile/settingsGroups';
+import { InfoSection } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { deleteAccount } from '@/services/account';
 import { backendConfigured } from '@/services/supabase';
 import { deleteCloudData, lastSyncStatus, signOut, syncAccount, syncNow } from '@/services/sync';
 import { confirm, SwitchRow, toast } from '@/ui/inputs';
-import { Screen, Section } from '@/ui/layout';
+import { Screen } from '@/ui/layout';
 import { Button, Card, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
@@ -31,6 +33,7 @@ const minutes = (ms: number) => {
 
 export default function SyncSettings() {
   const { c } = useTheme();
+  const tone = toneColor(c, 'info');
   const prefs = usePrefs();
   const status = useLive(lastSyncStatus, [], ['kv:sync.status']);
   const [account, setAccount] = useState<{ email: string | null; anonymous: boolean } | null | undefined>(undefined);
@@ -49,9 +52,10 @@ export default function SyncSettings() {
   };
 
   return (
-    <Screen back title="Backup & sync">
+    <Screen back title="Backup & sync" subtitle="An optional copy in your account">
       <Text variant="small" tone="muted">
-        Forge keeps everything on this device and works offline. Sync is optional: it keeps a copy in your Forge account so you can restore it or use a second device. The copy is encrypted in transit but not end-to-end, so whoever runs the Forge server can see it; other users can’t.
+        Forge keeps everything on this device and works offline. Sync is optional: it keeps a copy in your Forge account so you can restore it or use a second device. The copy is encrypted in transit but not end-to-end,
+        so whoever runs the Forge server can see it; other users can’t.
       </Text>
 
       {!configured ? (
@@ -93,7 +97,7 @@ export default function SyncSettings() {
             icon="sync-outline"
           />
           <Button title={busy ? 'Syncing…' : 'Sync now'} icon="cloud-upload-outline" loading={busy} onPress={run} />
-          <Section title="Account">
+          <InfoSection icon="person-circle-outline" iconColor={tone} title="Account">
             <Button
               title="Sign out"
               variant="secondary"
@@ -134,10 +138,10 @@ export default function SyncSettings() {
                 toast(err ?? 'Account deleted. Your data stays on this device.');
               }}
             />
-          </Section>
+          </InfoSection>
         </>
       ) : (
-        <Section title="Sign in with email" hint="We email you a 6-digit code. No password.">
+        <InfoSection icon="mail-outline" iconColor={tone} title="Sign in with email" hint="We email you a 6-digit code. No password.">
           <EmailSignIn
             onSignedIn={() => {
               refresh();
@@ -145,12 +149,13 @@ export default function SyncSettings() {
               void run();
             }}
           />
-        </Section>
+        </InfoSection>
       )}
 
-      <Section title="What syncs">
+      <InfoSection icon="cloud-outline" iconColor={tone} title="What syncs">
         <Text variant="small" tone="muted">
-          Workouts, templates, programs, gyms and equipment settings, custom exercises, food log, recipes and meal plans, targets, body measurements, sleep, water, activity, habits, supplements and settings.
+          Workout history, saved workouts, training plans, gyms and equipment settings, custom exercises, food log, recipes and meal plans, targets, body measurements, sleep, water, activity, habits, supplements and
+          settings.
         </Text>
         <Text variant="small" tone="muted">
           Not synced: progress photos (they never leave this device), assistant conversations, and the assistant and sync switches (each device asks for itself).
@@ -158,7 +163,7 @@ export default function SyncSettings() {
         <Text variant="caption" tone="faint">
           If the same item is edited on two devices, the most recent edit wins. Your health data is never sold or used for advertising.
         </Text>
-      </Section>
+      </InfoSection>
     </Screen>
   );
 }

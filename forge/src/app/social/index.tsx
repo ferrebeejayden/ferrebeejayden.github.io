@@ -6,10 +6,13 @@ import { kvGet } from '@/db/helpers';
 import { socialApi } from '@/features/social/api';
 import type { Challenge, ChallengeMetric, FeedItem, PublicProfile } from '@/features/social/types';
 import { Avatar, challengeDates, ErrorCard, isoDay, METRIC_LABEL, PostCard, SocialGate, useResult } from '@/features/social/ui';
+import { toneColor } from '@/features/profile/settingsGroups';
+import { InfoSection, TileRow } from '@/features/settings/ui';
 import { usePrefs } from '@/hooks/usePrefs';
 import { confirm, Segmented, Sheet, TextField, toast } from '@/ui/inputs';
-import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
-import { Button, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
+import { Button, Card, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 type Tab = 'feed' | 'friends' | 'challenges';
@@ -17,11 +20,16 @@ type Tab = 'feed' | 'friends' | 'challenges';
 export default function Friends() {
   const [tab, setTab] = useState<Tab>('feed');
   return (
-    <Screen back title="Friends" right={<IconButton name="settings-outline" label="Friends settings and privacy" onPress={() => router.push('/social/settings')} />}>
+    <Screen
+      back
+      title="Friends"
+      subtitle="Share workouts, cheer each other on and run challenges"
+      right={<IconButton name="settings-outline" label="Friends settings and privacy" onPress={() => router.push('/social/settings')} />}
+    >
       <SocialGate
         intro={
           <Text variant="small" tone="muted">
-            Train with friends: share templates and programs, cheer each other on, and run small challenges. Nothing is shared until you choose to.
+            Train with friends: share workouts and training plans, cheer each other on, and run small challenges. Nothing is shared until you choose to.
           </Text>
         }
       >
@@ -57,6 +65,7 @@ function PendingInvite() {
 }
 
 function Feed() {
+  const { c } = useTheme();
   const prefs = usePrefs();
   const feed = useResult(() => socialApi().feed({ limit: 50 }), []);
   const inbox = useResult(() => socialApi().inbox(), []);
@@ -71,19 +80,20 @@ function Feed() {
   return (
     <Stack gap={space.md}>
       {!!inbox.data?.length && (
-        <Section title="Shared with you">
+        <InfoSection title="Shared with you" icon="gift-outline" iconColor={toneColor(c, 'info')}>
           <Group>
             {inbox.data.map((s) => (
-              <ListRow
+              <TileRow
                 key={s.id}
-                icon={s.kind === 'program' ? 'calendar-outline' : 'document-text-outline'}
+                icon={s.kind === 'program' ? 'calendar-outline' : 'barbell-outline'}
+                color={toneColor(c, s.kind === 'program' ? 'hypertrophy' : 'strength')}
                 title={s.title}
                 subtitle={`${s.kind === 'program' ? 'Training plan' : 'Workout'} from ${s.owner?.display_name ?? 'a friend'} · ${relativeDay(s.created_at.slice(0, 10))}`}
                 onPress={() => router.push({ pathname: '/social/shared/[id]', params: { id: s.id } })}
               />
             ))}
           </Group>
-        </Section>
+        </InfoSection>
       )}
       <Row gap={space.sm}>
         <Button title="Post a workout" icon="share-outline" variant="tonal" style={{ flex: 1 }} onPress={() => router.push('/social/post')} />
@@ -91,7 +101,9 @@ function Feed() {
       {feed.error && <ErrorCard error={feed.error} onRetry={() => void feed.reload()} />}
       {feed.data && !feed.data.length && (
         <>
-          <EmptyState icon="newspaper-outline" title="No posts yet" message="When you or your friends post a finished workout or a PR, it shows up here. Only friends ever see posts." />
+          <Card padded={false}>
+            <EmptyState icon="newspaper-outline" title="No posts yet" message="When you or your friends post a finished workout or a PR, it shows up here. Only friends ever see posts." />
+          </Card>
           <Button title="Invite a friend" icon="person-add-outline" onPress={() => router.push('/social/invite')} />
         </>
       )}
@@ -149,6 +161,7 @@ function Feed() {
 }
 
 function FriendsList({ me }: { me: PublicProfile }) {
+  const { c } = useTheme();
   const friends = useResult(() => socialApi().friends(), []);
   const [code, setCode] = useState('');
   const [sel, setSel] = useState<PublicProfile | null>(null);
@@ -160,22 +173,26 @@ function FriendsList({ me }: { me: PublicProfile }) {
         <ListRow left={<Avatar profile={me} size={36} />} title={`${me.display_name} (you)`} subtitle={`@${me.handle}`} onPress={() => router.push('/social/settings')} />
       </Group>
       <Button title="Invite a friend" icon="person-add-outline" onPress={() => router.push('/social/invite')} />
-      <Section title="Have an invite code?">
+      <InfoSection title="Have an invite code?" icon="key-outline" iconColor={toneColor(c, 'info')}>
         <Row gap={space.sm} align="flex-end">
           <TextField label="Invite code" accessibilityLabel="Invite code" value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false} containerStyle={{ flex: 1 }} placeholder="ABCD-EFGH-JKMN" />
           <Button title="Open" variant="secondary" disabled={cleaned.length !== 12} onPress={() => router.push({ pathname: '/invite/[code]', params: { code: cleaned } })} />
         </Row>
-      </Section>
+      </InfoSection>
       {friends.error && <ErrorCard error={friends.error} onRetry={() => void friends.reload()} />}
-      {friends.data && !friends.data.length && <EmptyState icon="people-outline" title="No friends yet" message="Send an invite link. Friends are only added through invites, so nobody can find you by searching." />}
+      {friends.data && !friends.data.length && (
+        <Card padded={false}>
+          <EmptyState icon="people-outline" title="No friends yet" message="Send an invite link. Friends are only added through invites, so nobody can find you by searching." />
+        </Card>
+      )}
       {!!friends.data?.length && (
-        <Section title={`Friends · ${friends.data.length}`}>
+        <InfoSection title={`Friends · ${friends.data.length}`} icon="people-outline" iconColor={toneColor(c, 'info')}>
           <Group>
             {friends.data.map((f) => (
               <ListRow key={f.id} left={<Avatar profile={f} size={36} />} title={f.display_name} subtitle={`@${f.handle}`} onPress={() => setSel(f)} />
             ))}
           </Group>
-        </Section>
+        </InfoSection>
       )}
       <Sheet visible={!!sel} onClose={() => setSel(null)} title={sel?.display_name}>
         {sel && (
@@ -223,6 +240,7 @@ function FriendsList({ me }: { me: PublicProfile }) {
 }
 
 function Challenges() {
+  const { c } = useTheme();
   const list = useResult(() => socialApi().challenges(), []);
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
@@ -231,9 +249,10 @@ function Challenges() {
   const [busy, setBusy] = useState(false);
 
   const row = (ch: Challenge) => (
-    <ListRow
+    <TileRow
       key={ch.id}
       icon="trophy-outline"
+      color={toneColor(c, 'gold')}
       title={ch.title}
       subtitle={`${METRIC_LABEL[ch.metric]} · ${challengeDates(ch)} · ${ch.members} joined${ch.joined ? ' · you’re in' : ''}`}
       onPress={() => router.push({ pathname: '/social/challenge/[id]', params: { id: ch.id } })}
@@ -247,7 +266,11 @@ function Challenges() {
       </Text>
       <Button title="New challenge" icon="add" onPress={() => setCreating(true)} />
       {list.error && <ErrorCard error={list.error} onRetry={() => void list.reload()} />}
-      {list.data && !list.data.length && <EmptyState icon="trophy-outline" title="No challenges" message="Start one, like “most workouts this month”, and your friends can join." />}
+      {list.data && !list.data.length && (
+        <Card padded={false}>
+          <EmptyState icon="trophy-outline" title="No challenges" message="Start one, like “most workouts this month”, and your friends can join." />
+        </Card>
+      )}
       {!!list.data?.length && <Group>{list.data.map(row)}</Group>}
       <Sheet
         visible={creating}

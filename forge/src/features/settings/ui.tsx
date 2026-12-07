@@ -31,6 +31,8 @@ export function InfoSection({
   children,
   style,
   right,
+  icon,
+  iconColor,
 }: {
   title: string;
   topic?: ExplanationKey;
@@ -41,11 +43,22 @@ export function InfoSection({
   style?: StyleProp<ViewStyle>;
   /** Custom trailing element (instead of a text action). */
   right?: ReactNode;
+  /** Small tinted icon before the title (settings screens). */
+  icon?: IconName;
+  iconColor?: string;
 }) {
+  const { c } = useTheme();
   return (
     <View style={[{ gap: space.sm, marginTop: space.sm }, style]}>
       <Row justify="space-between" style={{ paddingHorizontal: 2, minHeight: 28 }}>
-        <TitleWithInfo title={title} topic={topic} />
+        {icon ? (
+          <Row gap={space.sm} style={{ flexShrink: 1 }}>
+            <IconTile icon={icon} color={iconColor ?? c.accent} size={28} iconSize={15} />
+            <TitleWithInfo title={title} topic={topic} />
+          </Row>
+        ) : (
+          <TitleWithInfo title={title} topic={topic} />
+        )}
         {right ?? (action ? <TextAction label={action} onPress={onAction} accessibilityLabel={`${action} · ${title}`} /> : null)}
       </Row>
       {hint && (
