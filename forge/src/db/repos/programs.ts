@@ -410,3 +410,28 @@ export function calendarRange(from: DayKey, to: DayKey): CalendarDay[] {
   }
   return out;
 }
+
+// ── Plans (Phase 9) ──
+
+/** True when a plan rotates through its cycle instead of pinning workouts to weekdays. */
+export function isRotation(p: Pick<Program, 'cycleDays' | 'scheduleMode'>): boolean {
+  return p.scheduleMode === 'rotation' || p.cycleDays !== 7;
+}
+
+/**
+ * Resumes a paused plan where it left off. Weekly plans keep their weekday pattern (see
+ * `resumeProgram`); a rotation simply continues with its next day today, whatever the weekday.
+ */
+export function resumeTrainingPlan(id: string, weekStart: number, on: DayKey = today()): void {
+  const p = getProgram(id);
+  if (!p) return;
+  if (!isRotation(p)) return resumeProgram(id, weekStart, on);
+  const idx = pausedIndex(p);
+  if (idx >= p.lengthWeeks * p.cycleDays) return startProgram(id, on);
+  startProgram(id, addDays(on, -idx), { from: on });
+}
+
+/** Training plans copied from a premade plan, most recent first. */
+export function programsFromSource(sourceId: string): { id: string; name: string; status: Program['status'] }[] {
+  return db().all(`SELECT id, name, status FROM programs WHERE source_id = ? AND ${ALIVE} ORDER BY updated_at DESC`, [sourceId]);
+}
