@@ -9,6 +9,7 @@ import { defaultPortion, formatKcal, formatMacro, gramsFor, macroEnergySplit, qu
 import type { Nutrients } from '@/core/types';
 import { FOOD_SOURCE_LABELS, type Food, type FoodEntry, type MealSlot } from '@/db/repos/nutrition';
 import { Ring } from '@/ui/charts';
+import { HeroCard, IconTile } from '@/ui/components';
 import { Badge, Card, Chip, Icon, IconButton, ProgressBar, Row, Stack, Text, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
@@ -80,15 +81,18 @@ export function MacroBar({ label, value, target, color, unit = 'g' }: { label: s
   return (
     <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
       <Row justify="space-between" gap={space.xs}>
-        <Text variant="smallStrong" numberOfLines={1}>
-          {label}
-        </Text>
+        <Row gap={6} style={{ flexShrink: 1 }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+          <Text variant="smallStrong" numberOfLines={1}>
+            {label}
+          </Text>
+        </Row>
         <Text variant="caption" tone={over ? 'warning' : 'muted'} tabular numberOfLines={1}>
           {formatMacro(value)}
           {has ? ` / ${Math.round(target)}` : ''} {unit}
         </Text>
       </Row>
-      <ProgressBar value={has ? value / target : 0} color={color} height={6} />
+      <ProgressBar value={has ? value / target : 0} color={color} height={8} />
     </View>
   );
 }
@@ -126,8 +130,9 @@ export function DaySummary({
   const remaining = target ? target.kcal - totals.kcal : null;
   const over = remaining != null && remaining < 0;
   const ringLabel = remaining == null ? 'kcal eaten' : over ? 'kcal over' : 'kcal left';
+  const proteinLeft = target && target.protein > 0 ? Math.round(target.protein - totals.protein) : null;
   return (
-    <Card>
+    <HeroCard>
       <Stack gap={space.lg}>
         <Row gap={space.lg}>
           <Ring
@@ -158,13 +163,18 @@ export function DaySummary({
           </Stack>
         </Row>
         <MacroBars totals={totals} target={target} />
+        {proteinLeft != null && proteinLeft > 0 && totals.kcal > 0 ? (
+          <Text variant="caption" tone="muted" tabular>
+            {`${proteinLeft} g protein to go`}
+          </Text>
+        ) : null}
         {dayTypeNote ? (
           <Text variant="caption" tone="muted">
             {dayTypeNote}
           </Text>
         ) : null}
       </Stack>
-    </Card>
+    </HeroCard>
   );
 }
 
@@ -190,19 +200,29 @@ function SummaryStat({ label, value, accent }: { label: string; value: string; a
 
 // ───────────────────────── Quick actions ─────────────────────────
 
-export function QuickAction({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+export function QuickAction({ icon, label, onPress, color }: { icon: IconName; label: string; onPress: () => void; color?: string }) {
   const { c } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => ({ flex: 1, minHeight: 76, borderRadius: radius.lg, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', gap: 6, padding: space.sm, opacity: pressed ? 0.8 : 1 })}
+      style={({ pressed }) => ({
+        flex: 1,
+        minHeight: 80,
+        borderRadius: radius.lg,
+        backgroundColor: c.surface,
+        borderWidth: 1,
+        borderColor: c.border,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+        padding: space.sm,
+        opacity: pressed ? 0.8 : 1,
+      })}
     >
-      <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.accentDim, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name={icon} size={19} color={c.accent} />
-      </View>
-      <Text variant="caption" numberOfLines={2} center>
+      <IconTile icon={icon} color={color ?? c.accent} size={38} iconSize={19} />
+      <Text variant="caption" weight="600" numberOfLines={2} center>
         {label}
       </Text>
     </Pressable>

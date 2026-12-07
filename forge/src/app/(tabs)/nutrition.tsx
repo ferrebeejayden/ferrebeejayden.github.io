@@ -15,7 +15,8 @@ import { usePrefs } from '@/hooks/usePrefs';
 import { aiAvailable } from '@/services/ai/client';
 import { haptic } from '@/services/haptics';
 import { confirm, Sheet, SwitchRow, TextField, toast } from '@/ui/inputs';
-import { Group, ListRow, Screen, Section } from '@/ui/layout';
+import { Group, ListRow, Screen, Section, Split } from '@/ui/layout';
+import { useBreakpoint } from '@/ui/responsive';
 import { Button, Card, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
@@ -40,6 +41,8 @@ export default function NutritionScreen() {
 
   const prev = addDays(date, -1);
   const isToday = date === today();
+  // Two columns only when both fit comfortably (a tablet in portrait keeps one column).
+  const twoColumns = useBreakpoint().contentWidth >= 960;
 
   const undoable = (ids: string[], what: string) => {
     if (!ids.length) return;
@@ -73,18 +76,8 @@ export default function NutritionScreen() {
   const sheetMeal = mealSheet ? meals.find((m) => m.meal === mealSheet) : null;
   const sheetMealName = mealSheet ? mealName(mealSheet, slots) : '';
 
-  return (
-    <Screen
-      title="Nutrition"
-      tabBar
-      right={
-        <>
-          <IconButton name="stats-chart-outline" label="Nutrition insights" onPress={nutritionNav.insights} />
-          <IconButton name="options-outline" label="Nutrition settings" onPress={nutritionNav.settings} />
-        </>
-      }
-    >
-      <DateSwitcher date={date} onChange={setDate} />
+  const summary = (
+    <>
       <DaySummary totals={totals} target={target} dayType={split ? dayType : null} dayTypeNote={split ? dayTypeLabel(dayTypeInfo) : undefined} onPressTarget={nutritionNav.targets} />
 
       {!target && (
@@ -112,12 +105,16 @@ export default function NutritionScreen() {
           </Row>
         </Card>
       )}
+    </>
+  );
 
+  const actions = (
+    <>
       <Row gap={space.sm}>
-        <QuickAction icon="barcode-outline" label="Scan" onPress={() => nutritionNav.scan({ date })} />
-        <QuickAction icon="flash-outline" label="Quick add" onPress={() => nutritionNav.quickAdd({ date })} />
-        <QuickAction icon="copy-outline" label={isToday ? 'Copy yesterday' : 'Copy prev. day'} onPress={copyPrevDay} />
-        <QuickAction icon="bookmark-outline" label="Saved meals" onPress={() => nutritionNav.savedMeals({ date })} />
+        <QuickAction icon="barcode-outline" label="Scan" color={c.info} onPress={() => nutritionNav.scan({ date })} />
+        <QuickAction icon="flash-outline" label="Quick add" color={c.accent} onPress={() => nutritionNav.quickAdd({ date })} />
+        <QuickAction icon="copy-outline" label={isToday ? 'Copy yesterday' : 'Copy prev. day'} color={c.success} onPress={copyPrevDay} />
+        <QuickAction icon="bookmark-outline" label="Saved meals" color={c.warning} onPress={() => nutritionNav.savedMeals({ date })} />
       </Row>
       {isToday && prefs.ai_enabled && aiAvailable() && (
         <Button
@@ -130,7 +127,11 @@ export default function NutritionScreen() {
           style={{ alignSelf: 'flex-start' }}
         />
       )}
+    </>
+  );
 
+  const mealsBlock = (
+    <>
       {meals.map((m) => (
         <MealCard
           key={m.meal}
@@ -147,7 +148,11 @@ export default function NutritionScreen() {
       <Group>
         <SwitchRow icon="checkmark-done-outline" label="Day fully logged" hint="Complete days make your weekly check-in more accurate." value={complete} onChange={(v) => setDayComplete(date, v)} />
       </Group>
+    </>
+  );
 
+  const planCook = (
+    <>
       <Section title="Plan & cook">
         <Group>
           <ListRow icon="restaurant-outline" title="Recipes" subtitle="Batch cooking, per-serving nutrition" onPress={nutritionNav.recipes} />
@@ -160,6 +165,48 @@ export default function NutritionScreen() {
       <Text variant="caption" tone="faint" center style={{ marginTop: space.sm }}>
         Calories and nutrients are estimates from food databases and labels.
       </Text>
+    </>
+  );
+
+  return (
+    <Screen
+      title="Nutrition"
+      tabBar
+      width="wide"
+      right={
+        <>
+          <IconButton name="stats-chart-outline" label="Nutrition insights" onPress={nutritionNav.insights} />
+          <IconButton name="options-outline" label="Nutrition settings" onPress={nutritionNav.settings} />
+        </>
+      }
+    >
+      {twoColumns ? (
+        // Desktop: the day's log on the left, the summary and tools beside it.
+        <Split
+          sideWidth={380}
+          main={
+            <>
+              <DateSwitcher date={date} onChange={setDate} />
+              {mealsBlock}
+            </>
+          }
+          side={
+            <>
+              {summary}
+              {actions}
+              {planCook}
+            </>
+          }
+        />
+      ) : (
+        <>
+          <DateSwitcher date={date} onChange={setDate} />
+          {summary}
+          {actions}
+          {mealsBlock}
+          {planCook}
+        </>
+      )}
 
       {/* Meal options */}
       <Sheet visible={!!mealSheet} onClose={() => setMealSheet(null)} title={sheetMealName}>

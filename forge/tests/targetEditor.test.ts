@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   adjustmentForRate,
+  adjustmentForTarget,
   evaluateAdjustment,
   fiberFor,
   macroEnergy,
@@ -13,6 +14,7 @@ import {
   requiredRate,
   resolveMaintenance,
   safeAdjustmentRange,
+  strategyForAdjustment,
   weeklyChange,
   type EnergyContext,
   type MacroKey,
@@ -159,5 +161,27 @@ describe('macro checks', () => {
     expect(codes({ kcal: 2200, protein: 160, carbs: 330, fat: 46, fiber: 30 })).toContain('fat_low');
     expect(codes({ kcal: 2200, protein: 160, carbs: 200, fat: 70, fiber: 30 })).toContain('macro_mismatch');
     expect(codes({ kcal: 2200, protein: 160, carbs: 247, fat: 70, fiber: 31 })).toEqual([]);
+  });
+});
+
+describe('saved targets and calorie approaches', () => {
+  it('recovers the adjustment behind a saved target (quick adjustment or the goal’s approach)', () => {
+    // 2,885 − 300 = 2,585 → saved as 2,590 (rounded to 10): still the −300 quick adjustment.
+    expect(adjustmentForTarget(2885, 2590)).toBe(-300);
+    // Lean bulk (+250) is not a quick adjustment but is the goal's approach.
+    expect(adjustmentForTarget(2885, 3140, [250])).toBe(250);
+    // A target typed by hand keeps its exact difference.
+    expect(adjustmentForTarget(2885, 2333)).toBe(-552);
+  });
+
+  it('names the approach when an adjustment matches one, else stores it as custom', () => {
+    expect(strategyForAdjustment(0)).toEqual({ strategy: 'maintenance', customAdjust: null });
+    expect(strategyForAdjustment(-200)).toEqual({ strategy: 'mild_deficit', customAdjust: null });
+    expect(strategyForAdjustment(-500)).toEqual({ strategy: 'moderate_deficit', customAdjust: null });
+    expect(strategyForAdjustment(250)).toEqual({ strategy: 'lean_bulk', customAdjust: null });
+    // −100 alone isn't body recomposition, unless that is already the approach.
+    expect(strategyForAdjustment(-100)).toEqual({ strategy: 'custom', customAdjust: -100 });
+    expect(strategyForAdjustment(-100, 'recomp')).toEqual({ strategy: 'recomp', customAdjust: null });
+    expect(strategyForAdjustment(150, 'lean_bulk')).toEqual({ strategy: 'custom', customAdjust: 150 });
   });
 });

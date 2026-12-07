@@ -7,7 +7,7 @@
  * Pure (tests/targetEditor.test.ts); the screen only renders what these functions return.
  */
 import type { FitnessGoal, Sex } from '../types';
-import { calorieFloor, KCAL_PER_KG, MAX_DEFICIT_FRACTION, MAX_LOSS_PCT_PER_WEEK, MAX_SURPLUS } from './targets';
+import { calorieFloor, KCAL_PER_KG, MAX_DEFICIT_FRACTION, MAX_LOSS_PCT_PER_WEEK, MAX_SURPLUS, STRATEGY_ADJUST, type CalorieStrategy } from './targets';
 
 const round10 = (v: number) => Math.round(v / 10) * 10;
 
@@ -166,6 +166,24 @@ export function safeAdjustmentRange(ctx: EnergyContext): { min: number; max: num
   const byFraction = -ctx.maintenance * MAX_DEFICIT_FRACTION;
   const min = Math.ceil(Math.max(byFloor, byRate, byFraction) / 10) * 10;
   return { min: Math.min(0, min), max: MAX_SURPLUS };
+}
+
+/**
+ * The adjustment behind a saved target: a quick adjustment or the goal's approach when it
+ * produces exactly that target, else the plain difference from maintenance.
+ */
+export function adjustmentForTarget(maintenance: number, kcal: number, preferred: readonly number[] = []): number {
+  const candidates = [...preferred, ...QUICK_ADJUSTMENTS.map((q) => q.kcal).filter((k): k is number => k != null)];
+  const hit = candidates.find((q) => round10(maintenance + q) === kcal);
+  return hit ?? Math.round(kcal - maintenance);
+}
+
+/** The calorie approach to store for an adjustment: a named one when it matches, else custom. */
+export function strategyForAdjustment(adjustment: number, current?: CalorieStrategy | null): { strategy: CalorieStrategy; customAdjust: number | null } {
+  if (current && current !== 'custom' && STRATEGY_ADJUST[current] === adjustment) return { strategy: current, customAdjust: null };
+  // Body recomposition is about more than calories, so −100 alone doesn't name it.
+  const named = (Object.keys(STRATEGY_ADJUST) as Exclude<CalorieStrategy, 'custom'>[]).find((s) => s !== 'recomp' && STRATEGY_ADJUST[s] === adjustment);
+  return named ? { strategy: named, customAdjust: null } : { strategy: 'custom', customAdjust: Math.round(adjustment) };
 }
 
 /** Weekly rate needed to reach a target weight by a date (null without a usable date or target). */
