@@ -4,17 +4,22 @@ import { Platform } from 'react-native';
 import { formatDuration } from '@/core/dates';
 import { fromKg, STANDARD_PLATES_KG, STANDARD_PLATES_LB, toKg, trimNumber } from '@/core/units';
 import { updatePreferences } from '@/db/repos/settings';
+import { toneColor } from '@/features/profile/settingsGroups';
+import { InfoSection } from '@/features/settings/ui';
 import { notificationState, requestNotificationPermission, unlockRestAudio, playRestBeep, vibrate, type WebNotificationState } from '@/services/restAlert';
 import { usePrefs } from '@/hooks/usePrefs';
 import { NumberField, Segmented, Stepper, SwitchRow } from '@/ui/inputs';
-import { Group, Screen, Section } from '@/ui/layout';
+import { Group, Screen } from '@/ui/layout';
 import { Button, Chip, Row, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 const EXTRA_PLATES_LB = [100, 55, 1.25, 0.5];
 const EXTRA_PLATES_KG = [50, 0.5, 0.25];
 
 export default function TrainingSettings() {
+  const { c } = useTheme();
+  const tone = toneColor(c, 'strength');
   const p = usePrefs();
   const u = p.unit_weight;
   const all = [...(u === 'kg' ? [...STANDARD_PLATES_KG, ...EXTRA_PLATES_KG] : [...STANDARD_PLATES_LB, ...EXTRA_PLATES_LB])].sort((a, b) => b - a);
@@ -22,8 +27,8 @@ export default function TrainingSettings() {
   const [bar, setBar] = useState<number | null>(Number(trimNumber(fromKg(p.bar_weight_kg, u), 2)));
 
   return (
-    <Screen back title="Training">
-      <Section title="Rest timer">
+    <Screen back title="Workout settings" subtitle="Rest timer, barbell and plates">
+      <InfoSection icon="timer-outline" iconColor={tone} title="Rest timer">
         <Segmented
           options={[
             { value: 'smart', label: 'Smart rest' },
@@ -51,9 +56,9 @@ export default function TrainingSettings() {
           />
         </Group>
         {Platform.OS === 'web' && <WebRestAlerts />}
-      </Section>
+      </InfoSection>
 
-      <Section title="Barbell & plates" hint="Used by the plate calculator and warm-up generator.">
+      <InfoSection icon="barbell-outline" iconColor={tone} title="Barbell & plates" hint="Used by the plate calculator and warm-up generator.">
         <NumberField label={`Bar weight (${u})`} value={bar} onChangeValue={setBar} onBlur={() => bar != null && bar >= 0 && updatePreferences({ bar_weight_kg: toKg(bar, u) })} />
         <Text variant="smallStrong">Plates available (per side)</Text>
         <Row gap={space.xs} wrap>
@@ -72,13 +77,14 @@ export default function TrainingSettings() {
             );
           })}
         </Row>
-      </Section>
+      </InfoSection>
 
-      <Section title="Progression">
+      <InfoSection icon="trending-up-outline" iconColor={tone} title="Progression">
         <Text variant="small" tone="muted">
-          Suggestions appear as targets inside the workout. Weight is never increased automatically — you decide each set. Change the method per exercise from the exercise menu or in a template.
+          Suggestions appear as targets inside the workout. Weight is never increased automatically: you decide each set. Change the method for an exercise from its menu during a workout, or when you edit a saved
+          workout.
         </Text>
-      </Section>
+      </InfoSection>
     </Screen>
   );
 }

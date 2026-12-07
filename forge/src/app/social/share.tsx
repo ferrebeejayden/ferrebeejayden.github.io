@@ -6,8 +6,10 @@ import { socialApi } from '@/features/social/api';
 import { previewSnapshot, programSnapshot, templateSnapshot } from '@/features/social/share';
 import type { SharedKind } from '@/features/social/types';
 import { Avatar, ErrorCard, SocialGate, useResult } from '@/features/social/ui';
+import { toneColor } from '@/features/profile/settingsGroups';
+import { InfoSection } from '@/features/settings/ui';
 import { toast } from '@/ui/inputs';
-import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
+import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
 import { Button, Card, Icon, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
@@ -16,7 +18,7 @@ export default function ShareScreen() {
   const params = useLocalSearchParams<{ kind: string; id: string }>();
   const kind: SharedKind = params.kind === 'program' ? 'program' : 'template';
   return (
-    <Screen back title="Share with friends">
+    <Screen back title="Share with friends" subtitle="Friends get their own copy to import">
       <SocialGate>{() => <Body kind={kind} id={String(params.id ?? '')} />}</SocialGate>
     </Screen>
   );
@@ -24,6 +26,7 @@ export default function ShareScreen() {
 
 function Body({ kind, id }: { kind: SharedKind; id: string }) {
   const { c } = useTheme();
+  const tone = toneColor(c, 'info');
   const snapshot = useMemo(() => (kind === 'program' ? programSnapshot(id) : templateSnapshot(id)), [kind, id]);
   const preview = useMemo(() => (snapshot ? previewSnapshot(snapshot) : null), [snapshot]);
   const friends = useResult(() => socialApi().friends(), []);
@@ -51,7 +54,7 @@ function Body({ kind, id }: { kind: SharedKind; id: string }) {
           </Text>
         </Stack>
       </Card>
-      <Section title="Send to">
+      <InfoSection icon="paper-plane-outline" iconColor={tone} title="Send to">
         {friends.error && <ErrorCard error={friends.error} onRetry={() => void friends.reload()} />}
         {friends.data && !friends.data.length && (
           <>
@@ -75,7 +78,7 @@ function Body({ kind, id }: { kind: SharedKind; id: string }) {
             ))}
           </Group>
         )}
-      </Section>
+      </InfoSection>
       <Button
         title={chosen.length ? `Share with ${chosen.length}` : 'Choose friends'}
         icon="send-outline"

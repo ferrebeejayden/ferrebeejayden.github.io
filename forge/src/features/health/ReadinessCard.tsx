@@ -1,4 +1,5 @@
 import { router, type Href } from 'expo-router';
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { today, type DayKey } from '@/core/dates';
@@ -7,6 +8,7 @@ import { sourcesSummary } from '@/core/health/source';
 import { readinessFor, type ReadinessReport } from '@/db/repos/health';
 import { useLive } from '@/hooks/useLive';
 import { Ring } from '@/ui/charts';
+import { HeroCard, IconTile, InfoButton } from '@/ui/components';
 import { Badge, Button, Card, Row, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
@@ -93,54 +95,94 @@ function Gaps({ gaps, showCta, max }: { gaps: ReadinessGap[]; showCta: boolean; 
   );
 }
 
+/** Card, or a hero tinted with the readiness band colour. */
+function Frame({ hero, color, onPress, accessibilityLabel, children }: { hero: boolean; color?: string; onPress?: () => void; accessibilityLabel?: string; children: ReactNode }) {
+  if (hero)
+    return (
+      <HeroCard color={color} onPress={onPress} accessibilityLabel={accessibilityLabel}>
+        {children}
+      </HeroCard>
+    );
+  return (
+    <Card onPress={onPress} accessibilityLabel={accessibilityLabel} style={{ gap: space.md }}>
+      {children}
+    </Card>
+  );
+}
+
+/** Hero header: icon tile, "Readiness · Good" and the explanation button. */
+function HeroHeader({ label, color }: { label: string; color: string }) {
+  return (
+    <Row justify="space-between">
+      <Row gap={space.sm} style={{ flexShrink: 1 }}>
+        <IconTile icon="pulse-outline" color={color} size={36} iconSize={19} />
+        <Text variant="overline" tone="muted" style={{ flexShrink: 1 }}>
+          {label}
+        </Text>
+      </Row>
+      <InfoButton topic="health_readiness" />
+    </Row>
+  );
+}
+
 /**
  * Readiness in three states: nothing logged yet; some inputs but not enough for a fair estimate
  * ("Not enough data yet", with what is missing and how to add it); and a score with its
- * confidence, the inputs it used and where they came from.
+ * confidence, the inputs it used and where they came from. `hero` shows it as a screen's key
+ * card (Health, Recovery) with an explanation button.
  */
-export function ReadinessCard({ date = today(), showCta = true, maxReasons = 3 }: { date?: DayKey; showCta?: boolean; maxReasons?: number }) {
+export function ReadinessCard({ date = today(), showCta = true, maxReasons = 3, hero = false }: { date?: DayKey; showCta?: boolean; maxReasons?: number; hero?: boolean }) {
   const { c } = useTheme();
   const r = useReadiness(date);
   // Key inputs that are absent from a score (the full list with how-to is on the Recovery screen).
   const missing = r.gaps.filter((g) => g === 'sleep' || g === 'checkin').map((g) => GAP_TEXT[g].title.charAt(0).toLowerCase() + GAP_TEXT[g].title.slice(1));
+  const ctaStyle = hero ? { alignSelf: 'flex-start' as const } : undefined;
   if (r.score == null) {
     const nothing = r.components.length === 0;
     return (
-      <Card style={{ gap: space.md }}>
-        <Text variant="overline" tone="muted">
-          Readiness
-        </Text>
-        <Text variant="h3">{nothing ? 'How are you feeling today?' : 'Not enough data yet'}</Text>
+      <Frame hero={hero}>
+        {hero ? (
+          <HeroHeader label="Readiness" color={c.accent} />
+        ) : (
+          <Text variant="overline" tone="muted">
+            Readiness
+          </Text>
+        )}
+        <Text variant={hero ? 'h2' : 'h3'}>{nothing ? 'How are you feeling today?' : 'Not enough data yet'}</Text>
         <Text variant="small" tone="muted">
           {nothing ? 'A 20-second check-in (sleep, soreness, stress, energy) gives a readiness estimate and a training suggestion.' : 'Forge only shows a readiness number when it has enough to go on. Add one of these:'}
         </Text>
         {!nothing && <BasedOn r={r} />}
-        {nothing ? showCta && <Button title="Check in" icon="pulse-outline" onPress={() => router.push('/health/recovery')} /> : <Gaps gaps={r.gaps} showCta={showCta} max={showCta ? 2 : 4} />}
+        {nothing ? showCta && <Button title="Check in" icon="pulse-outline" onPress={() => router.push('/health/recovery')} style={ctaStyle} /> : <Gaps gaps={r.gaps} showCta={showCta} max={showCta ? 2 : 4} />}
         <Text variant="caption" tone="faint">
           {NOTE}
         </Text>
-      </Card>
+      </Frame>
     );
   }
   const band = readinessBand(r.score, c);
   const conf = r.confidence ? CONFIDENCE_TEXT[r.confidence] : null;
   return (
-    <Card
+    <Frame
+      hero={hero}
+      color={band.color}
       onPress={showCta ? () => router.push('/health/recovery') : undefined}
       accessibilityLabel={`Readiness ${r.score} out of 100, ${band.label}. ${r.adviceText ?? ''}. ${conf ?? ''}. Open recovery details.`}
-      style={{ gap: space.md }}
     >
+      {hero && <HeroHeader label={`Readiness · ${band.label}`} color={band.color} />}
       <Row gap={space.lg} align="center">
-        <Ring value={r.score / 100} size={84} stroke={9} color={band.color} accessibilityLabel={`Readiness ${r.score} of 100`}>
-          <Text variant="h1" tabular>
+        <Ring value={r.score / 100} size={hero ? 96 : 84} stroke={hero ? 10 : 9} color={band.color} accessibilityLabel={`Readiness ${r.score} of 100`}>
+          <Text variant={hero ? 'title' : 'h1'} tabular>
             {r.score}
           </Text>
         </Ring>
         <View style={{ flex: 1, gap: 4 }}>
-          <Text variant="overline" tone="muted">
-            Readiness · {band.label}
-          </Text>
-          <Text variant="h3">{r.adviceText}</Text>
+          {!hero && (
+            <Text variant="overline" tone="muted">
+              Readiness · {band.label}
+            </Text>
+          )}
+          <Text variant={hero ? 'h2' : 'h3'}>{r.adviceText}</Text>
           {r.confidence && <Badge label={r.confidence === 'high' ? 'High confidence' : r.confidence === 'medium' ? 'Medium confidence' : 'Low confidence'} tone={r.confidence === 'low' ? 'warning' : 'muted'} />}
         </View>
       </Row>
@@ -168,10 +210,10 @@ export function ReadinessCard({ date = today(), showCta = true, maxReasons = 3 }
           <Gaps gaps={r.gaps} showCta={false} max={3} />
         </View>
       )}
-      {showCta && !r.signals.hasCheckin && <Button title="Check in" icon="pulse-outline" variant="secondary" onPress={() => router.push('/health/recovery')} />}
+      {showCta && !r.signals.hasCheckin && <Button title="Check in" icon="pulse-outline" variant="secondary" onPress={() => router.push('/health/recovery')} style={ctaStyle} />}
       <Text variant="caption" tone="faint">
         {NOTE}
       </Text>
-    </Card>
+    </Frame>
   );
 }

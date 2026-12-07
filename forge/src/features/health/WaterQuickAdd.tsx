@@ -11,8 +11,10 @@ import { haptic } from '@/services/haptics';
 import { exportWater } from '@/services/health';
 import { Ring } from '@/ui/charts';
 import { toast } from '@/ui/inputs';
-import { Button, Card, Row, Text } from '@/ui/primitives';
+import { Button, Card, Icon, Row, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
+
+import { useMetricColors } from './dashboard';
 
 export function useWater(date: DayKey) {
   return useLive(() => ({ total: waterTotal(date), logs: listWater(date) }), [date], ['hydration_logs']);
@@ -45,18 +47,22 @@ export function WaterQuickAdd({ date = today(), onCustom }: { date?: DayKey; onC
   const { total, logs } = useWater(date);
   const goal = prefs.water_goal_ml;
   const pct = goal > 0 ? total / goal : 0;
+  const color = useMetricColors().water;
   return (
     <Card style={{ gap: space.md }}>
       <Row gap={space.lg}>
-        <Ring value={pct} size={76} stroke={8} accessibilityLabel={`Water ${Math.round(pct * 100)} percent of goal`}>
+        <Ring value={pct} size={76} stroke={8} color={color} accessibilityLabel={`Water ${Math.round(pct * 100)} percent of goal`}>
           <Text variant="smallStrong" tabular>
             {Math.round(pct * 100)}%
           </Text>
         </Ring>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="overline" tone="muted">
-            Water
-          </Text>
+          <Row gap={6}>
+            <Icon name="water" size={14} color={color} />
+            <Text variant="overline" tone="muted">
+              Water
+            </Text>
+          </Row>
           <Text variant="h2" tabular>
             {formatFluid(total, u)}
           </Text>

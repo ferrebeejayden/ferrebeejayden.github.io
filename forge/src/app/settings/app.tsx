@@ -11,12 +11,14 @@ import { usePersistState } from '@/db/persistence';
 import { restartToUpdate } from '@/features/pwa/update';
 import { LATEST_VERSION } from '@/db/migrations';
 import { lastMigration } from '@/db/safeMigrate';
+import { toneColor } from '@/features/profile/settingsGroups';
+import { InfoSection } from '@/features/settings/ui';
 import { checkForUpdate, promptInstall, refreshStorage, requestPersistence, usePwa } from '@/services/pwa';
 import { APP_VERSION, BUILD_ID, BUILD_TIME } from '@/services/version';
 import { formatBytes, installGuide } from '@/services/pwaEnv';
 import type { BackupInfo } from '@/db/webStore';
 import { toast } from '@/ui/inputs';
-import { Group, ListRow, Screen, Section } from '@/ui/layout';
+import { Group, ListRow, Screen } from '@/ui/layout';
 import { Badge, Button, Card, Icon, ProgressBar, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
@@ -33,6 +35,7 @@ function ago(ts: number | null | undefined): string {
 
 export default function AppSettings() {
   const { c } = useTheme();
+  const tone = toneColor(c, 'muted');
   const pwa = usePwa();
   const persist = usePersistState();
   const web = Platform.OS === 'web';
@@ -83,7 +86,7 @@ export default function AppSettings() {
             : `Saved ${ago(persist.lastSavedAt)}`;
 
   return (
-    <Screen back title="Install & offline">
+    <Screen back title="Install & offline" subtitle="Version, updates and storage on this device">
       <Card>
         <Row gap={space.lg}>
           <View style={{ width: 56, height: 56, borderRadius: radius.lg, backgroundColor: c.accentDim, alignItems: 'center', justifyContent: 'center' }}>
@@ -103,7 +106,7 @@ export default function AppSettings() {
       </Card>
 
       {web && !installed && (
-        <Section title={guide.title}>
+        <InfoSection icon="download-outline" iconColor={tone} title={guide.title}>
           <Card>
             <Stack gap={space.md}>
               {guide.steps.map((s, i) => (
@@ -136,10 +139,10 @@ export default function AppSettings() {
               )}
             </Stack>
           </Card>
-        </Section>
+        </InfoSection>
       )}
 
-      <Section title="Updates">
+      <InfoSection icon="refresh-outline" iconColor={tone} title="Updates">
         <Card>
           <Stack gap={space.md}>
             <Text variant="small" tone={pwa.update === 'error' ? 'warning' : 'muted'}>
@@ -177,9 +180,14 @@ export default function AppSettings() {
           />
           <ListRow icon="document-text-outline" title="Release notes" onPress={() => router.push('/settings/releases')} />
         </Group>
-      </Section>
+      </InfoSection>
 
-      <Section title="Storage on this device" hint={web ? 'Your data lives in this browser’s storage for this site. Clearing site data or uninstalling the app deletes it — export a backup now and then.' : undefined}>
+      <InfoSection
+        icon="server-outline"
+        iconColor={tone}
+        title="Storage on this device"
+        hint={web ? 'Your data lives in this browser’s storage for this site. Clearing site data or uninstalling the app deletes it, so export a backup now and then.' : undefined}
+      >
         {web && pwa.storage.supported && usage != null && quota != null && quota > 0 && (
           <Card>
             <Stack gap={space.sm}>
@@ -235,7 +243,7 @@ export default function AppSettings() {
         <Group>
           <ListRow icon="download-outline" title="Export a backup" subtitle="JSON backup or CSV, to keep a copy off this device" onPress={() => router.push('/settings/data')} />
         </Group>
-      </Section>
+      </InfoSection>
     </Screen>
   );
 }

@@ -6,6 +6,7 @@ import { scheduleLabel } from '@/core/health/habits';
 import { toHm } from '@/core/health/time';
 import { deleteHabit, incrementHabit, saveHabit, setHabitValue, type Habit, type HabitDay } from '@/db/repos/health';
 import { haptic } from '@/services/haptics';
+import { IconTile } from '@/ui/components';
 import { confirm, Sheet, Stepper, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { Button, Chip, Icon, IconButton, Row, Text, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -44,9 +45,7 @@ export function HabitRow({ item, date, onEdit }: { item: HabitDay; date: DayKey;
   return (
     <Row gap={space.md} style={{ minHeight: 60, paddingHorizontal: space.lg, paddingVertical: space.sm, opacity: scheduled || value > 0 ? 1 : 0.6 }}>
       <Pressable onPress={onEdit} disabled={!onEdit} accessibilityRole="button" accessibilityLabel={`Edit ${h.name}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: touch.min }}>
-        <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: c.surface3, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={(h.icon as IconName) ?? 'checkmark-circle-outline'} size={18} color={c.accent} />
-        </View>
+        <IconTile icon={(h.icon as IconName) ?? 'checkmark-circle-outline'} color={c.accent} size={36} iconSize={18} />
         <View style={{ flex: 1 }}>
           <Text variant="bodyStrong" numberOfLines={1}>
             {h.name}

@@ -43,7 +43,7 @@ export function FilterBar({ filters, options, onChange }: { filters: ProgressFil
             onChange={(v) => set({ gymId: v === ANY ? null : v })}
           />
         ) : (
-          <Text tone="muted">No gyms yet. Add one in Settings → Gyms and pick it when you start a workout.</Text>
+          <Text tone="muted">No gyms yet. Add one in Profile → Gyms &amp; equipment and pick it when you start a workout.</Text>
         )}
       </Sheet>
 

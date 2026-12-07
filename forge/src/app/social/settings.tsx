@@ -5,20 +5,25 @@ import { socialApi } from '@/features/social/api';
 import { forgetSocialCache, rememberSettings, unmarkPosted } from '@/features/social/autopost';
 import type { PublicProfile, SocialSettings } from '@/features/social/types';
 import { Avatar, ErrorCard, ProfileForm, SocialGate, useResult } from '@/features/social/ui';
+import { toneColor } from '@/features/profile/settingsGroups';
+import { InfoSection } from '@/features/settings/ui';
 import { confirm, Sheet, SwitchRow, toast } from '@/ui/inputs';
-import { Group, ListRow, Screen, Section } from '@/ui/layout';
+import { Group, ListRow, Screen } from '@/ui/layout';
 import { Button, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 export default function FriendsSettings() {
   return (
-    <Screen back title="Friends settings">
+    <Screen back title="Friends settings" subtitle="Privacy, posts and what you have shared">
       <SocialGate>{(me, account, refresh) => <Body me={me} userId={account.userId!} refresh={refresh} />}</SocialGate>
     </Screen>
   );
 }
 
 function Body({ me, userId, refresh }: { me: PublicProfile; userId: string; refresh: () => void }) {
+  const { c } = useTheme();
+  const tone = toneColor(c, 'info');
   const settings = useResult(() => socialApi().getSettings(), []);
   const blocked = useResult(() => socialApi().blocked(), []);
   const posts = useResult(() => socialApi().myPosts(), []);
@@ -39,7 +44,7 @@ function Body({ me, userId, refresh }: { me: PublicProfile; userId: string; refr
         <ListRow left={<Avatar profile={me} size={40} />} title={me.display_name} subtitle={`@${me.handle}`} value="Edit" onPress={() => setEditing(true)} />
       </Group>
 
-      <Section title="What friends can see" hint="Everything starts off. Only friends (people you accepted through an invite) ever see what you share.">
+      <InfoSection icon="eye-outline" iconColor={tone} title="What friends can see" hint="Everything starts off. Only friends (people you accepted through an invite) ever see what you share.">
         {settings.error && <ErrorCard error={settings.error} onRetry={() => void settings.reload()} />}
         {s && (
           <Group>
@@ -87,9 +92,9 @@ function Body({ me, userId, refresh }: { me: PublicProfile; userId: string; refr
         <Text variant="caption" tone="faint">
           Never shared, by design: body weight and measurements, nutrition, sleep, health data, progress photos, notes and gyms. The server has no place to store them.
         </Text>
-      </Section>
+      </InfoSection>
 
-      <Section title="My posts" hint={posts.data ? `${posts.data.length} posted` : undefined}>
+      <InfoSection icon="newspaper-outline" iconColor={tone} title="My posts" hint={posts.data ? `${posts.data.length} posted` : undefined}>
         {!!posts.data?.length && (
           <Group>
             {posts.data.slice(0, 20).map((p) => (
@@ -130,9 +135,9 @@ function Body({ me, userId, refresh }: { me: PublicProfile; userId: string; refr
           />
         )}
         {posts.data && !posts.data.length && <Text tone="muted">You haven’t posted anything.</Text>}
-      </Section>
+      </InfoSection>
 
-      <Section title="Shared by me">
+      <InfoSection icon="share-social-outline" iconColor={tone} title="Shared by me">
         {shares.data && !shares.data.length && <Text tone="muted">Workouts and training plans you share appear here. Deleting one removes it for everyone you sent it to; copies they imported stay theirs.</Text>}
         {!!shares.data?.length && (
           <Group>
@@ -159,9 +164,9 @@ function Body({ me, userId, refresh }: { me: PublicProfile; userId: string; refr
             ))}
           </Group>
         )}
-      </Section>
+      </InfoSection>
 
-      <Section title="Blocked">
+      <InfoSection icon="hand-left-outline" iconColor={tone} title="Blocked">
         {blocked.data && !blocked.data.length && <Text tone="muted">Nobody is blocked.</Text>}
         {!!blocked.data?.length && (
           <Group>
@@ -188,11 +193,11 @@ function Body({ me, userId, refresh }: { me: PublicProfile; userId: string; refr
             ))}
           </Group>
         )}
-      </Section>
+      </InfoSection>
 
-      <Section title="Leave Friends">
+      <InfoSection icon="exit-outline" iconColor={tone} title="Leave Friends">
         <Text variant="small" tone="muted">
-          Deletes your Friends profile and everything you shared: posts, kudos, shared templates and programs, invites, friendships and challenges. Your training data on this device is not touched.
+          Deletes your Friends profile and everything you shared: posts, kudos, shared workouts and training plans, invites, friendships and challenges. Your training data on this device is not touched.
         </Text>
         <Button
           title="Leave Friends"
@@ -206,7 +211,7 @@ function Body({ me, userId, refresh }: { me: PublicProfile; userId: string; refr
             router.back();
           }}
         />
-      </Section>
+      </InfoSection>
 
       <Sheet visible={editing} onClose={() => setEditing(false)} title="Edit profile">
         <ProfileForm

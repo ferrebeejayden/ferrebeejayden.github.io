@@ -1,47 +1,63 @@
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
-import { addDays, today } from '@/core/dates';
-import { sourcesSummary } from '@/core/health/source';
-import { formatFluid, fromKg } from '@/core/units';
+import { addDays, formatDay, today } from '@/core/dates';
+import { fromKg } from '@/core/units';
 import { weightTrendThrough } from '@/db/repos/body';
 import { habitsForDay, HEALTH_TABLES, supplementsForDay, todaySummary } from '@/db/repos/health';
-import { formatDelta, formatKg, formatSleep, formatSteps } from '@/features/health/format';
-import { HabitRow, HabitSheet } from '@/features/health/HabitParts';
-import { ReadinessCard } from '@/features/health/ReadinessCard';
-import { SupplementRow } from '@/features/health/SupplementParts';
-import { Note, withSource } from '@/features/health/ui';
-import { WaterQuickAdd } from '@/features/health/WaterQuickAdd';
 import { WeightSheet } from '@/features/body/WeightSheet';
+import { MetricCard, useMetricColors } from '@/features/health/dashboard';
+import { formatDelta } from '@/features/health/format';
+import { HabitRow, HabitSheet } from '@/features/health/HabitParts';
+import { HEALTH_METRIC_META, type HealthMetric } from '@/features/health/metrics';
+import { ReadinessCard } from '@/features/health/ReadinessCard';
+import { healthTiles, loggedTodayText } from '@/features/health/summary';
+import { SupplementRow } from '@/features/health/SupplementParts';
+import { Note } from '@/features/health/ui';
+import { WaterQuickAdd } from '@/features/health/WaterQuickAdd';
+import { InfoSection, ResponsiveSplit, RowGrid, TileRow } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { maybeAutoSync } from '@/services/health';
 import { Sparkline } from '@/ui/charts';
-import { Group, ListRow, Screen, Section, StatTile } from '@/ui/layout';
+import { FadeIn, IconTile } from '@/ui/components';
+import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
 import { Card, IconButton, Row, Text } from '@/ui/primitives';
-import { useTheme } from '@/ui/theme';
+import { useBreakpoint } from '@/ui/responsive';
 import { space } from '@/ui/tokens';
 
-const LINKS = [
-  { title: 'Sleep', icon: 'moon-outline', href: '/health/sleep' },
-  { title: 'Steps & activity', icon: 'footsteps-outline', href: '/health/activity' },
-  { title: 'Cardio', icon: 'bicycle-outline', href: '/health/cardio' },
-  { title: 'Recovery check-in', icon: 'pulse-outline', href: '/health/recovery' },
-  { title: 'Water', icon: 'water-outline', href: '/health/water' },
-  { title: 'Habits', icon: 'checkmark-done-outline', href: '/health/habits' },
-  { title: 'Supplements', icon: 'medkit-outline', href: '/health/supplements' },
-  { title: 'Body & measurements', icon: 'body-outline', href: '/body' },
-  { title: 'Progress photos', icon: 'images-outline', href: '/body/photos' },
-  { title: 'Health connections', icon: 'sync-outline', href: '/health/connections' },
-  { title: 'Import from a file', icon: 'document-outline', href: '/health/import' },
-] as const;
+/** Where each "Today" card goes. Weight with nothing logged opens the weigh-in sheet instead. */
+const TILE_HREF: Partial<Record<HealthMetric, Href>> = {
+  steps: '/health/activity',
+  sleep: '/health/sleep',
+  water: '/health/water',
+  weight: '/body/weight',
+  heart: '/health/recovery',
+  habits: '/health/habits',
+};
 
-const compact = (n: number) => (n >= 1000 ? `${Number((n / 1000).toFixed(1))}k` : String(n));
+const EXPLORE: { metric: HealthMetric; title?: string; subtitle: string; href: Href }[] = [
+  { metric: 'sleep', subtitle: 'Nights, naps and bedtime consistency', href: '/health/sleep' },
+  { metric: 'steps', title: 'Steps & activity', subtitle: 'Daily steps, active energy and sources', href: '/health/activity' },
+  { metric: 'cardio', subtitle: 'Runs, rides, walks and more', href: '/health/cardio' },
+  { metric: 'recovery', title: 'Recovery check-in', subtitle: 'Soreness, stress, energy and heart rate', href: '/health/recovery' },
+  { metric: 'water', subtitle: 'Drinks and electrolytes', href: '/health/water' },
+  { metric: 'habits', subtitle: 'Daily habits and streaks', href: '/health/habits' },
+  { metric: 'supplements', subtitle: 'What you take and when', href: '/health/supplements' },
+  { metric: 'body', title: 'Body & measurements', subtitle: 'Weight, body fat and tape measurements', href: '/body' },
+  { metric: 'photos', subtitle: 'Private photos to compare over time', href: '/body/photos' },
+];
+
+const DATA_LINKS: { metric: HealthMetric; subtitle: string; href: Href }[] = [
+  { metric: 'connections', subtitle: 'Apple Health and Health Connect', href: '/health/connections' },
+  { metric: 'import', subtitle: 'Weight, sleep and steps from a CSV', href: '/health/import' },
+];
 
 export default function HealthTab() {
-  const { c } = useTheme();
   const prefs = usePrefs();
+  const colors = useMetricColors();
+  const { bp } = useBreakpoint();
   const t = today();
   const [weightOpen, setWeightOpen] = useState(false);
   const [habitOpen, setHabitOpen] = useState(false);
@@ -64,70 +80,41 @@ export default function HealthTab() {
   const u = prefs.unit_weight;
   const scheduledHabits = habits.filter((h) => h.scheduled);
   const doneHabits = scheduledHabits.filter((h) => h.done).length;
+  const tiles = healthTiles(s, prefs, { scheduled: scheduledHabits.length, done: doneHabits, total: habits.length });
   const changeText = formatDelta(spark.change == null ? null : fromKg(spark.change, u), u);
 
-  return (
-    <Screen title="Health" tabBar right={<IconButton name="sync-outline" label="Health connections" onPress={() => router.push('/health/connections')} />}>
-      <ReadinessCard />
+  const openTile = (key: HealthMetric, empty: boolean) => {
+    if (key === 'weight' && empty) return setWeightOpen(true);
+    const href = TILE_HREF[key];
+    if (href) router.push(href);
+  };
 
-      <Row gap={space.sm}>
-        <StatTile
-          subLines={2}
-          label="Steps"
-          value={formatSteps(s.steps)}
-          sub={s.steps == null ? `Tap to add · goal ${compact(prefs.step_goal)}` : withSource([s.stepsSource], `goal ${compact(prefs.step_goal)}`)}
-          onPress={() => router.push('/health/activity')}
-        />
-        <StatTile
-          subLines={2}
-          label="Sleep"
-          value={formatSleep(s.sleepMin)}
-          sub={s.sleepMin == null ? 'Log last night' : withSource(s.sleepSources, `goal ${formatSleep(prefs.sleep_goal_min)}`)}
-          onPress={() => router.push('/health/sleep')}
-        />
-      </Row>
-      <Row gap={space.sm}>
-        <StatTile
-          subLines={2}
-          label="Water"
-          value={formatFluid(s.waterMl, prefs.unit_fluid)}
-          sub={withSource(s.waterSources, `goal ${formatFluid(prefs.water_goal_ml, prefs.unit_fluid)}`)}
-          onPress={() => router.push('/health/water')}
-        />
-        <StatTile
-          subLines={2}
-          label="Weight"
-          value={formatKg(s.weightKg, u)}
-          sub={s.weightKg == null ? 'Tap to log' : withSource([s.weightSource], s.trendKg != null ? `trend ${formatKg(s.trendKg, u)} (est.)` : 'latest')}
-          onPress={() => (s.weightKg == null ? setWeightOpen(true) : router.push('/body/weight'))}
-        />
-      </Row>
+  const main = (
+    <>
+      <FadeIn>
+        <ReadinessCard hero />
+      </FadeIn>
 
-      {spark.values.length > 1 && (
-        <Card onPress={() => router.push('/body/weight')} accessibilityLabel={`Weight trend, last 30 days, change ${changeText}`}>
-          <Row justify="space-between">
-            <View style={{ gap: 2 }}>
-              <Text variant="overline" tone="muted">
-                Weight trend · 30 days
-              </Text>
-              <Text variant="h3" tabular>
-                {changeText}
-              </Text>
-            </View>
-            <Sparkline values={spark.values} width={140} height={36} />
-          </Row>
-        </Card>
-      )}
+      <InfoSection title="Today" hint={loggedTodayText(tiles)}>
+        <RowGrid cols={bp === 'desktop' ? 3 : 2}>
+          {tiles.map((tile) => (
+            <MetricCard
+              key={tile.key}
+              metric={tile.key}
+              label={tile.label}
+              value={tile.value}
+              unit={tile.unit}
+              progress={tile.progress}
+              caption={tile.caption}
+              emptyText={tile.key === 'weight' ? 'Log weight' : 'Not logged'}
+              accessibilityLabel={tile.accessibilityLabel}
+              onPress={() => openTile(tile.key, tile.empty)}
+            />
+          ))}
+        </RowGrid>
+      </InfoSection>
 
-      <WaterQuickAdd onCustom={() => router.push('/health/water')} />
-
-      {s.restingHr != null && (
-        <Text variant="small" tone="muted" tabular style={{ paddingHorizontal: 2 }}>
-          Resting heart rate {Math.round(s.restingHr)} bpm · {sourcesSummary([s.restingHrSource]).join('')}
-        </Text>
-      )}
-
-      <Section
+      <InfoSection
         title="Today's habits"
         action={habits.length ? 'All habits' : undefined}
         onAction={() => router.push('/health/habits')}
@@ -141,34 +128,77 @@ export default function HealthTab() {
             {!scheduledHabits.length && <ListRow title="Nothing scheduled today" subtitle="Enjoy the day off" />}
           </Group>
         ) : (
-          <Card style={{ gap: space.sm }} onPress={() => setHabitOpen(true)} accessibilityLabel="Create a habit">
-            <Text variant="bodyStrong">Build a habit</Text>
-            <Text variant="small" tone="muted">
-              Track anything daily — a walk, stretching, reading — and keep a streak going.
-            </Text>
+          <Card padded={false}>
+            <EmptyState
+              compact
+              icon="checkmark-done-outline"
+              title="Build a habit"
+              message="Track anything daily, like a walk, stretching or reading, and keep a streak going."
+              action="New habit"
+              onAction={() => setHabitOpen(true)}
+            />
           </Card>
         )}
-      </Section>
+      </InfoSection>
 
       {supps.length > 0 && (
-        <Section title="Supplements" action="Manage" onAction={() => router.push('/health/supplements')}>
+        <InfoSection title="Supplements" action="Manage" onAction={() => router.push('/health/supplements')}>
           <Group>
             {supps.map((x) => (
               <SupplementRow key={x.supplement.id} item={x} date={t} />
             ))}
           </Group>
-        </Section>
+        </InfoSection>
       )}
+    </>
+  );
 
-      <Section title="More">
-        <Group>
-          {LINKS.map((l) => (
-            <ListRow key={l.href} title={l.title} icon={l.icon} iconColor={c.accent} onPress={() => router.push(l.href)} />
-          ))}
-        </Group>
-      </Section>
+  const side = [
+    <WaterQuickAdd key="water" onCustom={() => router.push('/health/water')} />,
+    <Card key="trend" onPress={() => router.push('/body/weight')} accessibilityLabel={spark.values.length > 1 ? `Weight trend, last 30 days, change ${changeText}` : 'Weight trend. Open weight'} style={{ gap: space.sm }}>
+      <Row justify="space-between">
+        <Row gap={space.sm} style={{ flexShrink: 1 }}>
+          <IconTile icon="trending-up-outline" color={colors.weight} size={32} iconSize={17} />
+          <Text variant="smallStrong" tone="muted" style={{ flexShrink: 1 }}>
+            Weight trend · 30 days
+          </Text>
+        </Row>
+      </Row>
+      {spark.values.length > 1 ? (
+        <Row justify="space-between" align="flex-end">
+          <Text variant="h2" tabular>
+            {changeText}
+          </Text>
+          <Sparkline values={spark.values} width={140} height={40} color={colors.weight} />
+        </Row>
+      ) : (
+        <Text variant="small" tone="muted">
+          Weigh in on a few mornings and a smoothed trend appears here.
+        </Text>
+      )}
+    </Card>,
+    <InfoSection key="explore" title="Explore" style={{ marginTop: 0 }}>
+      <Group>
+        {EXPLORE.map((l) => (
+          <TileRow key={l.metric} icon={HEALTH_METRIC_META[l.metric].icon} color={colors[l.metric]} title={l.title ?? HEALTH_METRIC_META[l.metric].label} subtitle={l.subtitle} onPress={() => router.push(l.href)} />
+        ))}
+      </Group>
+    </InfoSection>,
+    <InfoSection key="data" title="Your data" style={{ marginTop: 0 }}>
+      <Group>
+        {DATA_LINKS.map((l) => (
+          <TileRow key={l.metric} icon={HEALTH_METRIC_META[l.metric].icon} color={colors[l.metric]} title={HEALTH_METRIC_META[l.metric].label} subtitle={l.subtitle} onPress={() => router.push(l.href)} />
+        ))}
+      </Group>
+      <View style={{ paddingTop: space.xs }}>
+        <Note icon="lock-closed-outline">Your health data stays on this device unless you turn on account sync. Forge never sells or shares it. Estimates are for guidance only and are not medical advice.</Note>
+      </View>
+    </InfoSection>,
+  ];
 
-      <Note icon="lock-closed-outline">Your health data stays on this device unless you turn on account sync. Forge never sells or shares it. Estimates are for guidance only and are not medical advice.</Note>
+  return (
+    <Screen title="Health" subtitle={formatDay(t, 'long')} tabBar width="wide" right={<IconButton name="sync-outline" label="Health connections" onPress={() => router.push('/health/connections')} />}>
+      <ResponsiveSplit main={main} side={side} />
 
       <WeightSheet visible={weightOpen} onClose={() => setWeightOpen(false)} />
       <HabitSheet visible={habitOpen} onClose={() => setHabitOpen(false)} />

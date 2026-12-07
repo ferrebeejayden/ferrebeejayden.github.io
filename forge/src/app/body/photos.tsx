@@ -6,12 +6,16 @@ import { displayWeight, fromKg } from '@/core/units';
 import { latestWeightKg, listPhotos, PHOTO_POSES, updatePhoto, type PhotoPose, type ProgressPhoto } from '@/db/repos/body';
 import { PhotoImage } from '@/features/body/PhotoImage';
 import { addProgressPhoto, migrateLegacyPhotos, PHOTO_PRIVACY_TEXT, PICK_MESSAGES, removeProgressPhoto } from '@/features/body/photoStore';
+import { useMetricColors } from '@/features/health/dashboard';
 import { formatDelta, longDate, shortDate } from '@/features/health/format';
+import { PanelCard, tileIconColor } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { confirm, Sheet, TextField, toast } from '@/ui/inputs';
-import { EmptyState, Screen, Section } from '@/ui/layout';
-import { Button, Card, Chip, Icon, Row, Text } from '@/ui/primitives';
+import { IconTile } from '@/ui/components';
+import { EmptyState, Screen } from '@/ui/layout';
+import { Button, Card, Chip, Row, Text } from '@/ui/primitives';
+import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { radius, space, touch } from '@/ui/tokens';
 
@@ -19,6 +23,9 @@ const POSE_LABELS: Record<PhotoPose, string> = { front: 'Front', side: 'Side', b
 
 export default function PhotosScreen() {
   const { c } = useTheme();
+  const color = useMetricColors().photos;
+  const { bp } = useBreakpoint();
+  const tileWidth = bp === 'desktop' ? '23.5%' : bp === 'tablet' ? '23.5%' : '31.5%';
   const u = usePrefs().unit_weight;
   const [pose, setPose] = useState<PhotoPose>('front');
   const [filter, setFilter] = useState<PhotoPose | 'all'>('all');
@@ -44,18 +51,20 @@ export default function PhotosScreen() {
   };
 
   return (
-    <Screen title="Progress photos" back>
+    <Screen title="Progress photos" subtitle="Private, on this device only" back width="default">
       <Card style={{ gap: space.sm }}>
         <Row gap={space.sm}>
-          <Icon name="lock-closed-outline" size={18} color={c.accent} />
-          <Text variant="bodyStrong">Photos stay on this device</Text>
+          <IconTile icon="lock-closed-outline" color={tileIconColor(c, c.success)} size={32} iconSize={17} />
+          <Text variant="bodyStrong" style={{ flex: 1 }}>
+            Photos stay on this device
+          </Text>
         </Row>
         <Text variant="small" tone="muted">
           {PHOTO_PRIVACY_TEXT}
         </Text>
       </Card>
 
-      <Section title="Add a photo" hint="Same light, distance and pose each time makes comparisons meaningful.">
+      <PanelCard title="Add a photo" icon="camera-outline" iconColor={color} hint="Same light, distance and pose each time makes comparisons meaningful.">
         <Row gap={6} wrap>
           {PHOTO_POSES.map((p) => (
             <Chip key={p} label={POSE_LABELS[p]} selected={pose === p} onPress={() => setPose(p)} style={{ minHeight: touch.min }} accessibilityLabel={`Pose ${POSE_LABELS[p]}`} />
@@ -65,7 +74,7 @@ export default function PhotosScreen() {
           <Button title="Take photo" icon="camera-outline" style={{ flex: 1 }} disabled={busy} onPress={() => add('camera')} />
           <Button title="Library" icon="images-outline" variant="secondary" style={{ flex: 1 }} disabled={busy} onPress={() => add('library')} />
         </Row>
-      </Section>
+      </PanelCard>
 
       {all.length > 0 && (
         <>
@@ -89,7 +98,7 @@ export default function PhotosScreen() {
       {shown.length ? (
         <Row gap={space.sm} wrap align="flex-start">
           {shown.map((p) => (
-            <Pressable key={p.id} onPress={() => setOpen(p)} accessibilityRole="button" accessibilityLabel={`${POSE_LABELS[p.pose]} photo, ${longDate(p.date)}`} style={{ width: '31.5%', gap: 4 }}>
+            <Pressable key={p.id} onPress={() => setOpen(p)} accessibilityRole="button" accessibilityLabel={`${POSE_LABELS[p.pose]} photo, ${longDate(p.date)}`} style={{ width: tileWidth, gap: 4 }}>
               <PhotoImage uri={p.uri} />
               <Text variant="caption" tone="muted" numberOfLines={1}>
                 {shortDate(p.date)} · {POSE_LABELS[p.pose]}
@@ -98,7 +107,13 @@ export default function PhotosScreen() {
           ))}
         </Row>
       ) : (
-        <EmptyState icon="images-outline" title={all.length ? 'No photos for this pose' : 'No photos yet'} message="Progress photos often show changes that the scale and tape don’t." />
+        <Card padded={false}>
+          <EmptyState
+            icon="images-outline"
+            title={all.length ? 'No photos for this pose' : 'No photos yet'}
+            message="Progress photos often show changes that the scale and tape don’t. Pick a pose above, then take a photo."
+          />
+        </Card>
       )}
 
       <PhotoSheet photo={open} onClose={() => setOpen(null)} unit={u} />

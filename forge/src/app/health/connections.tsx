@@ -1,9 +1,12 @@
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Platform, View } from 'react-native';
 
 import { formatClock, relativeDay, dayKey } from '@/core/dates';
+import { useMetricColors } from '@/features/health/dashboard';
+import type { HealthMetric } from '@/features/health/metrics';
 import { Note } from '@/features/health/ui';
+import { InfoSection, TileRow } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import {
   connect,
@@ -21,8 +24,10 @@ import {
   type ProviderStatus,
 } from '@/services/health';
 import { confirm, SwitchRow, toast } from '@/ui/inputs';
-import { Group, ListRow, Screen, Section } from '@/ui/layout';
-import { Badge, Button, Card, Row, Text } from '@/ui/primitives';
+import { IconTile } from '@/ui/components';
+import { Columns, Group, ListRow, Screen, Section } from '@/ui/layout';
+import { Badge, Button, Card, Row, Text, type IconName } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 const REQUIREMENTS = {
@@ -38,25 +43,32 @@ const REQUIREMENTS = {
   ],
 } as const;
 
-const MANUAL_LINKS = [
-  { title: 'Sleep & naps', sub: 'Bedtime, wake time, quality', icon: 'moon-outline', href: '/health/sleep' },
-  { title: 'Steps & active energy', sub: 'Daily totals from any tracker', icon: 'footsteps-outline', href: '/health/activity' },
-  { title: 'Resting heart rate & HRV', sub: 'Under Recovery → What went into it', icon: 'heart-outline', href: '/health/recovery' },
-  { title: 'Weight & body fat', sub: 'Weigh-ins and body-fat readings', icon: 'scale-outline', href: '/body/weight' },
-  { title: 'Measurements', sub: 'Waist, hips, arms and more', icon: 'resize-outline', href: '/body/measurements' },
-  { title: 'Cardio', sub: 'Type, duration, distance, heart rate', icon: 'bicycle-outline', href: '/health/cardio/new' },
-  { title: 'Water & drinks', sub: 'Amount, drink and electrolytes', icon: 'water-outline', href: '/health/water' },
-] as const;
+const MANUAL_LINKS: readonly { title: string; sub: string; icon: IconName; href: Href; metric: HealthMetric }[] = [
+  { title: 'Sleep & naps', sub: 'Bedtime, wake time, quality', icon: 'moon-outline', href: '/health/sleep', metric: 'sleep' },
+  { title: 'Steps & active energy', sub: 'Daily totals from any tracker', icon: 'footsteps-outline', href: '/health/activity', metric: 'steps' },
+  { title: 'Resting heart rate & HRV', sub: 'Under Recovery → What went into it', icon: 'heart-outline', href: '/health/recovery', metric: 'heart' },
+  { title: 'Weight & body fat', sub: 'Weigh-ins and body-fat readings', icon: 'scale-outline', href: '/body/weight', metric: 'weight' },
+  { title: 'Measurements', sub: 'Waist, hips, arms and more', icon: 'resize-outline', href: '/body/measurements', metric: 'measurements' },
+  { title: 'Cardio', sub: 'Type, duration, distance, heart rate', icon: 'bicycle-outline', href: '/health/cardio/new', metric: 'cardio' },
+  { title: 'Water & drinks', sub: 'Amount, drink and electrolytes', icon: 'water-outline', href: '/health/water', metric: 'water' },
+];
 
 export default function ConnectionsScreen() {
+  const { c } = useTheme();
+  const colors = useMetricColors();
   const p = nativeProvider();
   return (
-    <Screen title="Health connections" back>
+    <Screen title="Health connections" subtitle="Apple Health, Health Connect and other ways to add data" back width="default">
       {p ? (
         <ProviderCard p={p} />
       ) : (
         <Card style={{ gap: space.sm }}>
-          <Text variant="h3">{Platform.OS === 'web' ? 'Not available in the web app' : 'Not available on this device'}</Text>
+          <Row gap={space.md}>
+            <IconTile icon="phone-portrait-outline" color={c.textMuted} size={40} iconSize={20} />
+            <Text variant="h3" style={{ flex: 1 }}>
+              {Platform.OS === 'web' ? 'Not available in the web app' : 'Not available on this device'}
+            </Text>
+          </Row>
           <Text variant="small" tone="muted">
             {Platform.OS === 'web'
               ? 'Browsers can’t read Apple Health or Health Connect. Syncing needs the native Forge app for iPhone or Android (a development or store build — not Expo Go).'
@@ -71,31 +83,40 @@ export default function ConnectionsScreen() {
         </Card>
       )}
 
-      <Section title="Add data without a connection" hint="Every entry is labelled Manual or File import, and can be edited or deleted.">
+      <InfoSection title="Add data without a connection" hint="Every entry is labelled Manual or File import, and can be edited or deleted.">
         <Group>
           {MANUAL_LINKS.map((l) => (
-            <ListRow key={l.href} title={l.title} subtitle={l.sub} icon={l.icon} onPress={() => router.push(l.href)} />
+            <TileRow key={l.title} title={l.title} subtitle={l.sub} icon={l.icon} color={colors[l.metric]} onPress={() => router.push(l.href)} />
           ))}
-          <ListRow title="Import a CSV file" subtitle="Weight, body fat, measurements, steps, energy, heart rate, HRV, sleep" subtitleLines={3} icon="document-outline" onPress={() => router.push('/health/import')} />
+          <TileRow
+            title="Import a CSV file"
+            subtitle="Weight, body fat, measurements, steps, energy, heart rate, HRV, sleep"
+            subtitleLines={3}
+            icon="document-outline"
+            color={colors.import}
+            onPress={() => router.push('/health/import')}
+          />
         </Group>
-      </Section>
+      </InfoSection>
 
       <Section title="Requirements">
-        {(['ios', 'android'] as const).map((os) => (
-          <Card key={os} style={{ gap: space.sm }}>
-            <Text variant="bodyStrong">{os === 'ios' ? 'Apple Health (iPhone)' : 'Health Connect (Android)'}</Text>
-            {REQUIREMENTS[os].map((r) => (
-              <Row key={r} gap={space.sm} align="flex-start">
-                <Text variant="small" tone="muted">
-                  •
-                </Text>
-                <Text variant="small" tone="muted" style={{ flex: 1 }}>
-                  {r}
-                </Text>
-              </Row>
-            ))}
-          </Card>
-        ))}
+        <Columns max={2}>
+          {(['ios', 'android'] as const).map((os) => (
+            <Card key={os} style={{ gap: space.sm, flex: 1 }}>
+              <Text variant="bodyStrong">{os === 'ios' ? 'Apple Health (iPhone)' : 'Health Connect (Android)'}</Text>
+              {REQUIREMENTS[os].map((r) => (
+                <Row key={r} gap={space.sm} align="flex-start">
+                  <Text variant="small" tone="muted">
+                    •
+                  </Text>
+                  <Text variant="small" tone="muted" style={{ flex: 1 }}>
+                    {r}
+                  </Text>
+                </Row>
+              ))}
+            </Card>
+          ))}
+        </Columns>
       </Section>
 
       <Section title="How imported data is used">

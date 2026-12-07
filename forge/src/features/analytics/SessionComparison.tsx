@@ -119,7 +119,7 @@ export function SessionComparison({ sessionId }: { sessionId: string }) {
             <Stack gap={6}>
               <Row justify="space-between" align="flex-start">
                 <Text variant="smallStrong" style={{ flex: 1 }}>
-                  {t.name} template
+                  {t.name} · saved workout
                 </Text>
                 {!t.previous && <Badge label="First time" tone="info" />}
               </Row>
@@ -134,7 +134,7 @@ export function SessionComparison({ sessionId }: { sessionId: string }) {
                 </>
               ) : (
                 <Text variant="caption" tone="muted">
-                  First session from this template — next time you will see the change here.
+                  First time doing this saved workout. Next time you will see the change here.
                 </Text>
               )}
               {cmp.exercises.length > 0 && <Divider />}
