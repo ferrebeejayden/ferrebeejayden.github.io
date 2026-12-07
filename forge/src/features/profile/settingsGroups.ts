@@ -52,10 +52,10 @@ export interface ProfileState {
 export function profileGroups(s: ProfileState): SettingsGroupDef[] {
   const prefs = s.trainingPrefs ?? TRAINING_PREFS_ROUTE_READY;
   const you: SettingsRowDef[] = [
-    { key: 'goals', title: 'Goals', subtitle: 'Your details, goal and nutrition targets', value: s.goalLabel ?? undefined, icon: 'flag-outline', tone: 'accent', href: '/settings/goals' },
+    { key: 'goals', title: 'Goals', subtitle: 'Your details, goal and targets', value: s.goalLabel ?? undefined, icon: 'flag-outline', tone: 'accent', href: '/settings/goals' },
     ...(prefs ? [{ key: 'training-prefs', title: 'Training preferences', subtitle: 'Training days, split, experience and equipment', icon: 'options-outline' as IconName, tone: 'strength' as RowTone, href: TRAINING_PREFS_ROUTE }] : []),
-    { key: 'gyms', title: 'Gyms & equipment', subtitle: 'Where you train and the machines there', icon: 'business-outline', tone: 'mobility', href: '/gyms' },
-    { key: 'friends', title: 'Friends', subtitle: 'Share workouts and take on challenges', icon: 'people-outline', tone: 'info', href: '/social' },
+    { key: 'gyms', title: 'Gyms & equipment', subtitle: 'Your gyms and their machines', icon: 'business-outline', tone: 'mobility', href: '/gyms' },
+    { key: 'friends', title: 'Friends', subtitle: 'Share workouts and challenges', icon: 'people-outline', tone: 'info', href: '/social' },
   ];
   return [
     { key: 'you', title: 'You', rows: you },
@@ -64,8 +64,8 @@ export function profileGroups(s: ProfileState): SettingsGroupDef[] {
       title: 'Training',
       rows: [
         { key: 'history', title: 'Workout history', subtitle: 'Every workout you have finished', value: s.workoutCount ? s.workoutCount.toLocaleString() : undefined, icon: 'time-outline', tone: 'strength', href: '/history' },
-        { key: 'workouts', title: 'My workouts & training plans', subtitle: 'Saved workouts, collections and plans', icon: 'albums-outline', tone: 'hypertrophy', href: '/training' },
-        { key: 'progress', title: 'Progress & records', subtitle: 'Strength, volume and personal records', icon: 'trophy-outline', tone: 'gold', href: '/progress' },
+        { key: 'workouts', title: 'My workouts & training plans', subtitle: 'Saved workouts and plans', icon: 'albums-outline', tone: 'hypertrophy', href: '/training' },
+        { key: 'progress', title: 'Progress & records', subtitle: 'Strength, volume and records', icon: 'trophy-outline', tone: 'gold', href: '/progress' },
         { key: 'reports', title: 'Reports', subtitle: 'Weekly and monthly summaries', icon: 'document-text-outline', tone: 'info', href: '/progress/report' },
       ],
     },
@@ -73,7 +73,7 @@ export function profileGroups(s: ProfileState): SettingsGroupDef[] {
       key: 'preferences',
       title: 'Preferences',
       rows: [
-        { key: 'appearance', title: 'Appearance', value: s.themeLabel, icon: 'color-palette-outline', tone: 'accent', href: '/settings/appearance' },
+        { key: 'appearance', title: 'Appearance', subtitle: s.themeLabel, icon: 'color-palette-outline', tone: 'accent', href: '/settings/appearance' },
         { key: 'units', title: 'Units', value: `${s.unitWeight} · ${s.unitDistance}`, icon: 'speedometer-outline', tone: 'info', href: '/settings/units' },
         { key: 'workout-settings', title: 'Workout settings', subtitle: 'Rest timer, barbell and plates', icon: 'barbell-outline', tone: 'strength', href: '/settings/training' },
         { key: 'notifications', title: 'Notifications', subtitle: 'Reminders and quiet hours', icon: 'notifications-outline', tone: 'warning', href: '/settings/notifications' },
@@ -84,10 +84,10 @@ export function profileGroups(s: ProfileState): SettingsGroupDef[] {
       key: 'data',
       title: 'Data & privacy',
       rows: [
-        { key: 'connections', title: 'Health connections', subtitle: 'Apple Health, Health Connect and files', icon: 'heart-outline', tone: 'heart', href: '/health/connections' },
-        { key: 'ai', title: 'AI assistant', subtitle: 'Optional, off unless you turn it on', value: s.aiOn ? 'On' : 'Off', icon: 'sparkles-outline', tone: 'info', href: '/settings/ai' },
+        { key: 'connections', title: 'Health connections', subtitle: 'Apple Health and Health Connect', icon: 'heart-outline', tone: 'heart', href: '/health/connections' },
+        { key: 'ai', title: 'AI assistant', subtitle: 'Optional and off by default', value: s.aiOn ? 'On' : 'Off', icon: 'sparkles-outline', tone: 'info', href: '/settings/ai' },
         { key: 'sync', title: 'Backup & sync', subtitle: 'Keep a copy in your account', value: s.syncOn ? 'On' : 'Off', icon: 'cloud-outline', tone: 'info', href: '/settings/sync' },
-        { key: 'data', title: 'Export & import', subtitle: 'Backups, spreadsheets and moving apps', icon: 'download-outline', tone: 'success', href: '/settings/data' },
+        { key: 'data', title: 'Export & import', subtitle: 'Backups and spreadsheets', icon: 'download-outline', tone: 'success', href: '/settings/data' },
         s.web
           ? { key: 'app', title: 'Install & offline', subtitle: 'Add Forge to your home screen', icon: 'phone-portrait-outline', tone: 'muted', href: '/settings/app' }
           : { key: 'app', title: 'App & storage', subtitle: 'Version, updates and storage', icon: 'phone-portrait-outline', tone: 'muted', href: '/settings/app' },
@@ -97,7 +97,7 @@ export function profileGroups(s: ProfileState): SettingsGroupDef[] {
       key: 'help',
       title: 'Help & about',
       rows: [
-        { key: 'device-test', title: 'Check this device', subtitle: 'A short checklist for your phone or browser', icon: 'checkbox-outline', tone: 'muted', href: '/settings/device-test' },
+        { key: 'device-test', title: 'Check this device', subtitle: 'A quick checklist for this device', icon: 'checkbox-outline', tone: 'muted', href: '/settings/device-test' },
         { key: 'report', title: 'Report a problem', icon: 'bug-outline', tone: 'warning', href: '/settings/report' },
         { key: 'releases', title: 'Release notes', value: s.version, icon: 'newspaper-outline', tone: 'muted', href: '/settings/releases' },
         { key: 'about', title: 'About, privacy & data sources', icon: 'information-circle-outline', tone: 'muted', href: '/settings/about' },

@@ -13,7 +13,7 @@ import { ListRow, Masonry, TextAction, type ListRowProps } from '@/ui/layout';
 import { Row, Text, type IconName } from '@/ui/primitives';
 import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
-import { space } from '@/ui/tokens';
+import { radius, space } from '@/ui/tokens';
 
 /** A list row led by a tinted icon tile in the row's colour (category, metric or setting group). */
 export function TileRow({ icon, color, ...rest }: Omit<ListRowProps, 'icon' | 'iconColor' | 'left'> & { icon: IconName; color?: string }) {
@@ -53,6 +53,50 @@ export function InfoSection({
           {hint}
         </Text>
       )}
+      {children}
+    </View>
+  );
+}
+
+/** Dashboard card with its own header (title, optional "i" button and action) and hint line. */
+export function PanelCard({
+  title,
+  topic,
+  action,
+  onAction,
+  hint,
+  icon,
+  iconColor,
+  children,
+  style,
+}: {
+  title: string;
+  topic?: ExplanationKey;
+  action?: string;
+  onAction?: () => void;
+  hint?: string;
+  icon?: IconName;
+  iconColor?: string;
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { c } = useTheme();
+  return (
+    <View style={[{ backgroundColor: c.surface, borderRadius: radius.xl, borderWidth: 1, borderColor: c.border, padding: space.lg, gap: space.md }, style]}>
+      <View style={{ gap: 4 }}>
+        <Row justify="space-between" gap={space.sm} style={{ minHeight: 28 }}>
+          <Row gap={space.sm} style={{ flexShrink: 1 }}>
+            {icon && <IconTile icon={icon} color={iconColor ?? c.accent} size={32} iconSize={17} />}
+            <TitleWithInfo title={title} topic={topic} variant="h3" />
+          </Row>
+          {action && <TextAction label={action} onPress={onAction} accessibilityLabel={`${action} · ${title}`} />}
+        </Row>
+        {hint && (
+          <Text variant="caption" tone="muted">
+            {hint}
+          </Text>
+        )}
+      </View>
       {children}
     </View>
   );

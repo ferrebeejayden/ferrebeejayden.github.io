@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { compactVolume, percentDelta, periodTitle, progressHero, recordsOverview } from '@/features/analytics/summary';
+import { compactVolume, muscleGroupOf, percentDelta, periodTitle, progressHero, recordsOverview } from '@/features/analytics/summary';
 import { ensureContrast, HEALTH_METRICS, healthMetricColor, healthMetricColors, tileTint } from '@/features/health/metrics';
 import { compactNumber, healthTiles, loggedTodayText, withSourceText, type HealthGoals, type HealthTodayInput } from '@/features/health/summary';
 import { groupStrings, profileGroups, toneColor, TRAINING_PREFS_ROUTE, type ProfileState, type RowTone } from '@/features/profile/settingsGroups';
@@ -156,7 +156,7 @@ describe('Profile settings groups', () => {
 
   it('shows current values', () => {
     const rows = Object.fromEntries(profileGroups(state).flatMap((g) => g.rows.map((r) => [r.key, r])));
-    expect(rows.appearance.value).toBe('Ember');
+    expect(rows.appearance.subtitle).toBe('Ember');
     expect(rows.history.value).toBe((1204).toLocaleString());
     expect(rows.units.value).toBe('lb · mi');
     expect(rows.sync.value).toBe('On');
@@ -222,5 +222,14 @@ describe('Progress and records heroes', () => {
     expect(o).toMatchObject({ total: 3, recent: 2, exercises: 2 });
     expect(o.latest?.exercise_name).toBe('Bench');
     expect(recordsOverview([], now)).toEqual({ total: 0, recent: 0, exercises: 0, latest: null });
+  });
+
+  it('maps every muscle to its colour group', () => {
+    expect(muscleGroupOf('chest')).toBe('Chest');
+    expect(muscleGroupOf('upper_back')).toBe('Back');
+    expect(muscleGroupOf('rear_delts')).toBe('Shoulders');
+    expect(muscleGroupOf('forearms')).toBe('Arms');
+    expect(muscleGroupOf('hip_flexors')).toBe('Legs');
+    expect(muscleGroupOf('obliques')).toBe('Core');
   });
 });

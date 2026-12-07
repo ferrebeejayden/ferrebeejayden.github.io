@@ -6,9 +6,16 @@
  * Pure (no React), unit tested in tests/redesignHelpers.test.ts.
  */
 import { formatMinutes } from '@/core/dates';
+import { MUSCLE_GROUPS, type MuscleGroup, type MuscleId } from '@/core/types';
 import { fromKg, trimNumber, type WeightUnit } from '@/core/units';
 
 import type { PeriodKey } from './filters';
+
+/** The coarse group a muscle belongs to (for its colour), or null (neck). */
+export function muscleGroupOf(m: MuscleId): MuscleGroup | null {
+  for (const [g, list] of Object.entries(MUSCLE_GROUPS) as [MuscleGroup, readonly MuscleId[]][]) if (list.includes(m)) return g;
+  return null;
+}
 
 export interface Totals {
   workouts: number;
