@@ -17,7 +17,7 @@ import { compactVolume, muscleGroupOf, periodTitle, previousLabel, progressHero,
 import { useCoachSummary } from '@/features/coach/useCoach';
 import { useMuscleColors } from '@/features/exercises/useMuscleColors';
 import { useMetricColors } from '@/features/health/dashboard';
-import { PanelCard, TileRow } from '@/features/settings/ui';
+import { PanelCard, tileIconColor, TileRow } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { BarChart, Legend, LineChart } from '@/ui/charts';
@@ -319,6 +319,7 @@ export default function Progress() {
                     ? `${p.changePct >= 0 ? '+' : ''}${trimNumber(p.changePct, 1)}% estimated 1-rep max`
                     : `${p.sessions} session${p.sessions === 1 ? '' : 's'} logged; needs 5 over 3+ weeks`
               }
+              subtitleLines={4}
               right={<Badge label={STATUS[p.status].label} tone={STATUS[p.status].tone} />}
               onPress={() => router.push({ pathname: '/exercises/[id]', params: { id: p.exerciseId } })}
             />
@@ -406,7 +407,7 @@ export default function Progress() {
             <HeroCard color={c.category.strength}>
               <Row justify="space-between" align="flex-start" gap={space.md}>
                 <Row gap={space.sm} style={{ flexShrink: 1 }}>
-                  <IconTile icon="calendar-outline" color={c.category.strength} size={36} iconSize={19} />
+                  <IconTile icon="calendar-outline" color={tileIconColor(c, c.category.strength)} size={36} iconSize={19} />
                   <Text variant="overline" tone="muted" style={{ flexShrink: 1 }}>
                     {periodTitle(filters.period, range.label)}
                   </Text>
@@ -472,7 +473,7 @@ export default function Progress() {
           {coach && coach.count > 0 && (
             <Card onPress={() => router.push('/progress/coach')} accessibilityLabel="Open coach">
               <Row gap={space.md}>
-                <IconTile icon="bulb-outline" color={c.info} size={36} iconSize={19} />
+                <IconTile icon="bulb-outline" color={tileIconColor(c, c.info)} size={36} iconSize={19} />
                 <Stack gap={2} style={{ flex: 1 }}>
                   <Text variant="smallStrong">{coach.headline}</Text>
                   <Text variant="caption" tone="muted">

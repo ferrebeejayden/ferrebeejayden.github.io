@@ -8,7 +8,7 @@ import { filteredPrs, filterOptions } from '@/db/repos/analytics';
 import { listPrs } from '@/db/repos/sessions';
 import { activeFilterCount, dimensionFilters, filterChips, loadFilters } from '@/features/analytics/filters';
 import { recordsOverview } from '@/features/analytics/summary';
-import { FactRow, TileRow } from '@/features/settings/ui';
+import { FactRow, tileIconColor, TileRow } from '@/features/settings/ui';
 import { prValueText } from '@/features/workout/format';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -75,7 +75,7 @@ export default function Records() {
             <HeroCard color={c.gold}>
               <Row justify="space-between">
                 <Row gap={space.sm} style={{ flexShrink: 1 }}>
-                  <IconTile icon="trophy" color={c.gold} size={36} iconSize={19} />
+                  <IconTile icon="trophy" color={tileIconColor(c, c.gold)} size={36} iconSize={19} />
                   <Text variant="overline" tone="muted">
                     Records
                   </Text>

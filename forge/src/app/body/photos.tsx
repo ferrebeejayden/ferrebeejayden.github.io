@@ -8,7 +8,7 @@ import { PhotoImage } from '@/features/body/PhotoImage';
 import { addProgressPhoto, migrateLegacyPhotos, PHOTO_PRIVACY_TEXT, PICK_MESSAGES, removeProgressPhoto } from '@/features/body/photoStore';
 import { useMetricColors } from '@/features/health/dashboard';
 import { formatDelta, longDate, shortDate } from '@/features/health/format';
-import { PanelCard } from '@/features/settings/ui';
+import { PanelCard, tileIconColor } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { confirm, Sheet, TextField, toast } from '@/ui/inputs';
@@ -54,7 +54,7 @@ export default function PhotosScreen() {
     <Screen title="Progress photos" subtitle="Private, on this device only" back width="default">
       <Card style={{ gap: space.sm }}>
         <Row gap={space.sm}>
-          <IconTile icon="lock-closed-outline" color={c.success} size={32} iconSize={17} />
+          <IconTile icon="lock-closed-outline" color={tileIconColor(c, c.success)} size={32} iconSize={17} />
           <Text variant="bodyStrong" style={{ flex: 1 }}>
             Photos stay on this device
           </Text>

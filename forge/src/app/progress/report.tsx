@@ -7,7 +7,7 @@ import { countOf, formatFluid, fromKg, trimNumber } from '@/core/units';
 import { muscleGroupOf } from '@/features/analytics/summary';
 import { useMetricColors } from '@/features/health/dashboard';
 import { buildReport, periodBounds, reportCsv, reportText, shiftAnchor, type ReportPeriod } from '@/features/reports/report';
-import { FactRow, PanelCard } from '@/features/settings/ui';
+import { FactRow, PanelCard, tileIconColor } from '@/features/settings/ui';
 import { prValueText } from '@/features/workout/format';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -108,7 +108,7 @@ export default function ReportScreen() {
         <HeroCard color={c.category.strength}>
           <Row justify="space-between">
             <Row gap={space.sm}>
-              <IconTile icon="barbell-outline" color={c.category.strength} size={36} iconSize={19} />
+              <IconTile icon="barbell-outline" color={tileIconColor(c, c.category.strength)} size={36} iconSize={19} />
               <Text variant="overline" tone="muted">
                 Training
               </Text>

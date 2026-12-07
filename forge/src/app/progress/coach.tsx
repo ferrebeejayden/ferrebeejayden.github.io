@@ -5,7 +5,7 @@ import type { CoachCategory, Recommendation } from '@/core/coach/types';
 import { CATEGORY_LABELS } from '@/core/coach/types';
 import { RecommendationCard } from '@/features/coach/RecommendationCard';
 import { useCoach } from '@/features/coach/useCoach';
-import { InfoSection } from '@/features/settings/ui';
+import { InfoSection, tileIconColor } from '@/features/settings/ui';
 import { IconTile } from '@/ui/components';
 import { EmptyState, Screen } from '@/ui/layout';
 import { Card, Chip, Row, Stack, Text } from '@/ui/primitives';
@@ -46,7 +46,7 @@ export default function CoachScreen() {
     <Screen back title="Coach" subtitle="Suggestions from your own logs" width="default">
       <Card>
         <Row gap={space.md} align="flex-start">
-          <IconTile icon="bulb-outline" color={c.info} size={36} iconSize={19} />
+          <IconTile icon="bulb-outline" color={tileIconColor(c, c.info)} size={36} iconSize={19} />
           <Text variant="small" tone="muted" style={{ flex: 1 }}>
             Simple, open rules applied to what you have logged. No AI, works offline, and nothing leaves your device. Everything here is an option, not an order; tap “Why?” to see the reasoning and the data. Estimates
             are marked est. Not medical advice.

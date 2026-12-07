@@ -8,17 +8,26 @@ import { Children, type ReactNode } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { ExplanationKey } from '@/core/explanations';
+import { ensureContrast, tileTint } from '@/features/health/metrics';
 import { IconTile, TitleWithInfo } from '@/ui/components';
 import { ListRow, Masonry, TextAction, type ListRowProps } from '@/ui/layout';
 import { Row, Text, type IconName } from '@/ui/primitives';
 import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
-import { radius, space } from '@/ui/tokens';
+import { radius, space, type Palette } from '@/ui/tokens';
+
+/**
+ * An icon colour that keeps 3:1 against the card, the raised surface and its own tile tint
+ * (bright oranges and yellows are darkened on light themes).
+ */
+export function tileIconColor(c: Palette, color: string): string {
+  return ensureContrast(color, (x) => [c.surface, c.surface2, tileTint(c, x)], c.text);
+}
 
 /** A list row led by a tinted icon tile in the row's colour (category, metric or setting group). */
 export function TileRow({ icon, color, ...rest }: Omit<ListRowProps, 'icon' | 'iconColor' | 'left'> & { icon: IconName; color?: string }) {
   const { c } = useTheme();
-  return <ListRow {...rest} left={<IconTile icon={icon} color={color ?? c.accent} size={36} iconSize={18} />} />;
+  return <ListRow {...rest} left={<IconTile icon={icon} color={tileIconColor(c, color ?? c.accent)} size={36} iconSize={18} />} />;
 }
 
 /** Section with a header that can carry an "i" explanation, a hint line and a trailing action. */
@@ -53,7 +62,7 @@ export function InfoSection({
       <Row justify="space-between" style={{ paddingHorizontal: 2, minHeight: 28 }}>
         {icon ? (
           <Row gap={space.sm} style={{ flexShrink: 1 }}>
-            <IconTile icon={icon} color={iconColor ?? c.accent} size={28} iconSize={15} />
+            <IconTile icon={icon} color={tileIconColor(c, iconColor ?? c.accent)} size={28} iconSize={15} />
             <TitleWithInfo title={title} topic={topic} />
           </Row>
         ) : (
@@ -99,7 +108,7 @@ export function PanelCard({
       <View style={{ gap: 4 }}>
         <Row justify="space-between" gap={space.sm} style={{ minHeight: 28 }}>
           <Row gap={space.sm} style={{ flexShrink: 1 }}>
-            {icon && <IconTile icon={icon} color={iconColor ?? c.accent} size={32} iconSize={17} />}
+            {icon && <IconTile icon={icon} color={tileIconColor(c, iconColor ?? c.accent)} size={32} iconSize={17} />}
             <TitleWithInfo title={title} topic={topic} variant="h3" />
           </Row>
           {action && <TextAction label={action} onPress={onAction} accessibilityLabel={`${action} · ${title}`} />}
