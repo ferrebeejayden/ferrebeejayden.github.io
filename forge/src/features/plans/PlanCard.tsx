@@ -1,0 +1,122 @@
+import type { ReactNode } from 'react';
+import { Pressable, View } from 'react-native';
+
+import { EQUIPMENT_PLAN_LABELS, GOAL_LABELS, LEVEL_LABELS, SPLIT_LABELS, type PremadePlan, type PremadeSession } from '@/core/training/planTypes';
+import { IconTile, MetaRow } from '@/ui/components';
+import { mixColor } from '@/ui/color';
+import type { IconName } from '@/ui/primitives';
+import { Badge, Row, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
+import { radius, space } from '@/ui/tokens';
+import { insetFocus } from '@/ui/web';
+
+import { categoryColor, EQUIPMENT_ICONS, SPLIT_ICONS } from './format';
+
+function CardShell({ color, onPress, label, children }: { color: string; onPress: () => void; label: string; children: ReactNode }) {
+  const { c } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flex: 1,
+        borderRadius: radius.xl,
+        borderWidth: 1,
+        borderColor: mixColor(c.border, color, 0.25),
+        backgroundColor: c.surface,
+        overflow: 'hidden',
+        opacity: pressed ? 0.9 : 1,
+      })}
+      {...insetFocus}
+    >
+      <View style={{ height: 4, backgroundColor: color }} />
+      <View style={{ flex: 1, padding: space.lg, gap: space.sm, backgroundColor: mixColor(c.surface, color, c.mode === 'light' ? 0.03 : 0.05) }}>{children}</View>
+    </Pressable>
+  );
+}
+
+/** Library card for a premade training plan. */
+export function PlanCard({ plan, saved, onPress }: { plan: PremadePlan; saved?: boolean; onPress: () => void }) {
+  const { c } = useTheme();
+  const color = categoryColor(c, plan.category);
+  const icon: IconName = plan.equipment === 'gym' ? SPLIT_ICONS[plan.split] : EQUIPMENT_ICONS[plan.equipment];
+  return (
+    <CardShell color={color} onPress={onPress} label={`${plan.name}. ${plan.daysPerWeek} days a week, ${LEVEL_LABELS[plan.level]}, ${GOAL_LABELS[plan.goal]}${saved ? ', saved' : ''}`}>
+      <Row gap={space.md} align="flex-start">
+        <IconTile icon={icon} color={color} size={44} />
+        <Stack gap={2} style={{ flex: 1 }}>
+          <Text variant="h3" numberOfLines={2}>
+            {plan.name}
+          </Text>
+          <Text variant="caption" tone="muted" numberOfLines={1}>
+            {SPLIT_LABELS[plan.split]}
+            {plan.scheduleMode === 'rotation' ? ' · Rotation' : ''}
+          </Text>
+        </Stack>
+        {saved && <Badge label="Saved" tone="success" />}
+      </Row>
+      <Text variant="small" tone="muted" numberOfLines={3} style={{ flex: 1 }}>
+        {plan.description}
+      </Text>
+      <MetaRow
+        items={[
+          { icon: 'calendar-outline', label: `${plan.daysPerWeek} days/week` },
+          { icon: 'hourglass-outline', label: `${plan.lengthWeeks} weeks` },
+          { icon: 'stats-chart-outline', label: LEVEL_LABELS[plan.level] },
+        ]}
+      />
+      <Row gap={space.xs} wrap>
+        <Badge label={GOAL_LABELS[plan.goal]} tone="muted" />
+        {plan.equipment !== 'gym' && <Badge label={EQUIPMENT_PLAN_LABELS[plan.equipment]} tone="muted" />}
+      </Row>
+    </CardShell>
+  );
+}
+
+/** The "Custom" library entry: opens the guided plan builder. */
+export function CustomPlanCard({ onPress, description }: { onPress: () => void; description: string }) {
+  const { c } = useTheme();
+  return (
+    <CardShell color={c.accent} onPress={onPress} label="Custom. Build a training plan">
+      <Row gap={space.md} align="flex-start">
+        <IconTile icon="construct-outline" size={44} />
+        <Stack gap={2} style={{ flex: 1 }}>
+          <Text variant="h3">Custom</Text>
+          <Text variant="caption" tone="muted">
+            Guided plan builder
+          </Text>
+        </Stack>
+      </Row>
+      <Text variant="small" tone="muted" style={{ flex: 1 }}>
+        {description}
+      </Text>
+      <Text variant="smallStrong" tone="accent">
+        Build a training plan →
+      </Text>
+    </CardShell>
+  );
+}
+
+/** Library card for a premade workout. */
+export function SessionCard({ session, meta, onPress }: { session: PremadeSession; meta: { exercises: number; minutes: number }; onPress: () => void }) {
+  const { c } = useTheme();
+  const color = categoryColor(c, session.category);
+  const title = session.title ?? session.name;
+  return (
+    <CardShell color={color} onPress={onPress} label={`${title}. ${session.focus}. ${meta.exercises} exercises, about ${meta.minutes} minutes`}>
+      <Text variant="h3" numberOfLines={1}>
+        {title}
+      </Text>
+      <Text variant="small" tone="muted" numberOfLines={2} style={{ flex: 1 }}>
+        {session.focus}
+      </Text>
+      <MetaRow
+        items={[
+          { icon: 'list-outline', label: `${meta.exercises} exercises` },
+          meta.minutes > 0 && { icon: 'time-outline', label: `~${meta.minutes} min` },
+        ]}
+      />
+    </CardShell>
+  );
+}
