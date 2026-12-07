@@ -146,6 +146,7 @@ export function InfoButton({ topic, size = 18, label }: { topic: ExplanationKey;
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const e = EXPLANATIONS[topic];
+  const pad = Math.max(0, (touch.min - size) / 2);
   return (
     <>
       <Pressable
@@ -155,8 +156,9 @@ export function InfoButton({ topic, size = 18, label }: { topic: ExplanationKey;
           haptic('selection');
           setOpen(true);
         }}
-        hitSlop={(touch.min - size) / 2}
-        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, borderRadius: radius.pill })}
+        // A 44 pt box drawn around the small icon: react-native-web ignores hitSlop, so the
+        // padding makes the target and the negative margin keeps the icon's place in the layout.
+        style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, borderRadius: radius.pill, padding: pad, margin: -pad, alignItems: 'center', justifyContent: 'center' })}
         {...insetFocus}
       >
         <Icon name="information-circle-outline" size={size} color={c.textMuted} />
