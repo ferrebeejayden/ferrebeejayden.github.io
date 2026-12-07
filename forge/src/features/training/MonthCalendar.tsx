@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
 import { addDays, daysInMonth, diffDays, formatDay, MONTHS, startOfMonth, startOfWeek, today, WEEKDAY_LETTER, type DayKey } from '@/core/dates';
@@ -18,6 +19,10 @@ export const STATUS_LABEL: Record<DayStatus, string> = {
   none: '',
 };
 
+/**
+ * Month grid of training days (done, planned, rest, missed, cardio). `mode="week"` shows only
+ * the week containing `weekOf` (the compact view on phones). Day cells stay at least 44 pt.
+ */
 export function MonthCalendar({
   month,
   days,
@@ -25,6 +30,11 @@ export function MonthCalendar({
   selected,
   onSelect,
   onMonth,
+  mode = 'month',
+  weekOf,
+  title,
+  headerRight,
+  legend = true,
 }: {
   month: DayKey;
   days: Map<DayKey, CalendarDay>;
@@ -32,25 +42,38 @@ export function MonthCalendar({
   selected?: DayKey | null;
   onSelect: (d: DayKey) => void;
   onMonth: (delta: number) => void;
+  mode?: 'month' | 'week';
+  weekOf?: DayKey;
+  /** Replaces the month name in the header (e.g. "This week"). */
+  title?: string;
+  /** Extra controls at the end of the header row (e.g. expand / collapse). */
+  headerRight?: ReactNode;
+  legend?: boolean;
 }) {
   const { c } = useTheme();
-  const first = startOfMonth(month);
-  const gridStart = startOfWeek(first, weekStart);
-  const n = daysInMonth(month);
-  const cells = Math.ceil((diffDays(gridStart, first) + n) / 7) * 7;
   const t = today();
+  const week = mode === 'week';
+  const first = startOfMonth(month);
+  const gridStart = week ? startOfWeek(weekOf ?? t, weekStart) : startOfWeek(first, weekStart);
+  const n = daysInMonth(month);
+  const cells = week ? 7 : Math.ceil((diffDays(gridStart, first) + n) / 7) * 7;
   const [y, m] = month.split('-').map(Number);
   const letters = Array.from({ length: 7 }, (_, i) => WEEKDAY_LETTER[(i + weekStart) % 7]);
 
   return (
     <View style={{ gap: space.sm }}>
       <Row justify="space-between">
-        <Text variant="h2">
-          {MONTHS[m - 1]} {y}
+        <Text variant="h3" accessibilityRole="header" style={{ flexShrink: 1 }}>
+          {title ?? `${MONTHS[m - 1]} ${y}`}
         </Text>
         <Row gap={0}>
-          <IconButton name="chevron-back" label="Previous month" onPress={() => onMonth(-1)} />
-          <IconButton name="chevron-forward" label="Next month" onPress={() => onMonth(1)} />
+          {!week && (
+            <>
+              <IconButton name="chevron-back" size={20} label="Previous month" onPress={() => onMonth(-1)} />
+              <IconButton name="chevron-forward" size={20} label="Next month" onPress={() => onMonth(1)} />
+            </>
+          )}
+          {headerRight}
         </Row>
       </Row>
       <View style={{ flexDirection: 'row' }}>
@@ -63,7 +86,7 @@ export function MonthCalendar({
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         {Array.from({ length: cells }, (_, i) => {
           const d = addDays(gridStart, i);
-          const inMonth = d.slice(0, 7) === month.slice(0, 7);
+          const inMonth = week || d.slice(0, 7) === month.slice(0, 7);
           const info = days.get(d);
           const st = info?.status ?? 'none';
           const filled = st === 'completed' || st === 'unplanned_workout';
@@ -76,7 +99,7 @@ export function MonthCalendar({
               accessibilityRole="button"
               accessibilityLabel={`${formatDay(d, 'long')}${STATUS_LABEL[st] ? `, ${STATUS_LABEL[st]}` : ''}${isToday ? ', today' : ''}`}
               {...(Platform.OS === 'web' ? { 'aria-pressed': sel } : { 'aria-selected': sel })}
-              style={{ width: `${100 / 7}%`, aspectRatio: 1, padding: 3 }}
+              style={{ width: `${100 / 7}%`, aspectRatio: 1, maxHeight: 56, padding: 3 }}
             >
               <View
                 style={{
@@ -110,18 +133,20 @@ export function MonthCalendar({
           );
         })}
       </View>
-      <Row gap={space.md} wrap>
-        <Legend swatch={<View style={{ width: 12, height: 12, borderRadius: 4, backgroundColor: c.accent }} />} label="Done" />
-        <Legend swatch={<View style={{ width: 12, height: 12, borderRadius: 4, borderWidth: 1.5, borderColor: c.accent }} />} label="Planned" />
-        <Legend swatch={<View style={{ width: 10, height: 2, backgroundColor: c.textFaint }} />} label="Rest" />
-        <Legend swatch={<View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.danger }} />} label="Missed" />
-        <Legend swatch={<View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.info }} />} label="Cardio" />
-      </Row>
+      {legend && (
+        <Row gap={space.md} wrap>
+          <Legend swatch={<View style={{ width: 12, height: 12, borderRadius: 4, backgroundColor: c.accent }} />} label="Done" />
+          <Legend swatch={<View style={{ width: 12, height: 12, borderRadius: 4, borderWidth: 1.5, borderColor: c.accent }} />} label="Planned" />
+          <Legend swatch={<View style={{ width: 10, height: 2, backgroundColor: c.textFaint }} />} label="Rest" />
+          <Legend swatch={<View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.danger }} />} label="Missed" />
+          <Legend swatch={<View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.info }} />} label="Cardio" />
+        </Row>
+      )}
     </View>
   );
 }
 
-function Legend({ swatch, label }: { swatch: React.ReactNode; label: string }) {
+function Legend({ swatch, label }: { swatch: ReactNode; label: string }) {
   return (
     <Row gap={6}>
       {swatch}

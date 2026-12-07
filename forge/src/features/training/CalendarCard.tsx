@@ -1,0 +1,69 @@
+/**
+ * Training calendar card: the month grid with a day-detail sheet. On phones it starts as this
+ * week only (one row) and expands to the month; on wider screens the month is always shown.
+ */
+import { useState } from 'react';
+
+import { addDays, addMonths, daysInMonth, startOfMonth, startOfWeek, type DayKey } from '@/core/dates';
+import { calendarRange } from '@/db/repos/programs';
+import { useLive } from '@/hooks/useLive';
+import { usePrefs } from '@/hooks/usePrefs';
+import { useToday } from '@/hooks/useToday';
+import { Card, IconButton } from '@/ui/primitives';
+import { space } from '@/ui/tokens';
+
+import { DaySheet } from './DaySheet';
+import { MonthCalendar } from './MonthCalendar';
+
+export const CALENDAR_TABLES = ['workout_sessions', 'scheduled_workouts', 'programs', 'program_days', 'workout_templates', 'cardio_sessions'];
+
+export function CalendarCard({ collapsible, templates }: { collapsible: boolean; templates: { id: string; name: string }[] }) {
+  const prefs = usePrefs();
+  const t = useToday();
+  const [month, setMonth] = useState(startOfMonth(t));
+  const [selected, setSelected] = useState<DayKey | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const week = collapsible && !expanded;
+  const weekFrom = startOfWeek(t, prefs.week_start);
+  const gridFrom = week ? weekFrom : startOfWeek(month, prefs.week_start);
+  const gridTo = week ? addDays(weekFrom, 6) : addDays(month, daysInMonth(month) + 7);
+  const days = useLive(() => new Map(calendarRange(gridFrom, gridTo).map((d) => [d.date, d])), [gridFrom, gridTo], CALENDAR_TABLES);
+  const otherMonth = startOfMonth(t) !== month;
+  const toggle = collapsible ? (
+    <IconButton
+      name={expanded ? 'chevron-up' : 'chevron-down'}
+      size={20}
+      label={expanded ? 'Show this week only' : 'Show the whole month'}
+      onPress={() => {
+        if (expanded) setMonth(startOfMonth(t));
+        setExpanded(!expanded);
+      }}
+    />
+  ) : null;
+  return (
+    <>
+      {/* Narrower side padding so day cells stay 44 pt even on a 360 px wide phone. */}
+      <Card style={{ paddingHorizontal: space.sm, paddingVertical: space.md }}>
+        <MonthCalendar
+          month={month}
+          days={days}
+          weekStart={prefs.week_start}
+          selected={selected}
+          onSelect={setSelected}
+          onMonth={(d) => setMonth(addMonths(month, d))}
+          mode={week ? 'week' : 'month'}
+          weekOf={t}
+          title={week ? 'This week' : undefined}
+          legend={!week}
+          headerRight={
+            <>
+              {!week && otherMonth && <IconButton name="today-outline" size={20} label="Back to this month" onPress={() => setMonth(startOfMonth(t))} />}
+              {toggle}
+            </>
+          }
+        />
+      </Card>
+      <DaySheet day={selected ? (days.get(selected) ?? null) : null} onClose={() => setSelected(null)} templates={templates} />
+    </>
+  );
+}
