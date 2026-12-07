@@ -123,7 +123,7 @@ export function SetTable({
             <Text variant="caption" tone="faint" style={{ flex: 1 }}>
               Reps
             </Text>
-            <Text variant="caption" tone="faint" style={{ width: 60 }}>
+            <Text variant="caption" tone="faint" style={{ width: 66 }}>
               {scale === 'rpe' ? 'RPE' : 'RIR'}
             </Text>
             <View style={{ width: 40 }} />
@@ -179,7 +179,7 @@ export function SetTable({
                   accessibilityLabel={`${label} target reps${reps.inherited && reps.text ? `, follows exercise ${reps.text}` : ''}`}
                 />
                 <NumberField
-                  containerStyle={{ width: 60 }}
+                  containerStyle={{ width: 66 }}
                   value={own ?? null}
                   onChangeValue={(v) => {
                     const val = v == null ? null : Math.max(0, Math.min(10, Math.round(v * 2) / 2));
@@ -210,7 +210,14 @@ export function SetTable({
                   <Row gap={space.xs} wrap>
                     <Button title="Copy set" icon="copy-outline" size="sm" variant="secondary" onPress={() => onSets(copySetAfter(e.sets, s.id))} accessibilityLabel={`Copy ${label}`} />
                     {s.setType !== 'warmup' && work > 1 && (
-                      <Button title="Apply to all working sets" icon="duplicate-outline" size="sm" variant="secondary" onPress={() => onSets(applySetToWorking(e.sets, s.id))} accessibilityLabel={`Apply ${label} targets to all working sets`} />
+                      <Button
+                        title="Apply to all working sets"
+                        icon="duplicate-outline"
+                        size="sm"
+                        variant="secondary"
+                        onPress={() => onSets(applySetToWorking(e.sets, s.id))}
+                        accessibilityLabel={`Apply ${label} targets to all working sets`}
+                      />
                     )}
                     <Button title="Up" icon="arrow-up" size="sm" variant="ghost" disabled={k === 0} onPress={() => onSets(moveTo(e.sets, k, k - 1))} accessibilityLabel={`Move ${label} up`} />
                     <Button title="Down" icon="arrow-down" size="sm" variant="ghost" disabled={k === e.sets.length - 1} onPress={() => onSets(moveTo(e.sets, k, k + 1))} accessibilityLabel={`Move ${label} down`} />
@@ -252,7 +259,15 @@ export function SetTable({
         </Row>
         {exRange ? (
           <Text variant="caption" tone="faint">
-            Empty boxes follow the exercise: {exRange} reps{scale === 'rpe' ? (e.targetRpe != null ? ` at RPE ${trimNumber(e.targetRpe, 1)}` : '') : effectiveEffort(blankSet(), e, defaults) ? ` at ${trimNumber(effectiveEffort(blankSet(), e, defaults)!.value, 1)} RIR` : ''}. Auto weight comes from your last session.
+            Empty boxes follow the exercise: {exRange} reps
+            {scale === 'rpe'
+              ? e.targetRpe != null
+                ? ` at RPE ${trimNumber(e.targetRpe, 1)}`
+                : ''
+              : effectiveEffort(blankSet(), e, defaults)
+                ? ` at ${trimNumber(effectiveEffort(blankSet(), e, defaults)!.value, 1)} RIR`
+                : ''}
+            . Type 6-8 (or 6.8) for a range. Auto weight comes from your last session.
           </Text>
         ) : null}
       </Stack>
@@ -294,9 +309,7 @@ function BulkEdit({ exercise: e, unit: u, loadType, scale, onApply }: { exercise
         ))}
       </Row>
       <Row gap={space.sm} align="flex-start">
-        {loadType !== 'none' && (
-          <NumberField containerStyle={{ flex: 1.2 }} label={`Weight (${weightHeader(loadType, u)})`} value={weight} onChangeValue={setWeight} decimals={2} placeholder="Keep" />
-        )}
+        {loadType !== 'none' && <NumberField containerStyle={{ flex: 1.2 }} label={`Weight (${weightHeader(loadType, u)})`} value={weight} onChangeValue={setWeight} decimals={2} placeholder="Keep" />}
         <RepField
           containerStyle={{ flex: 1 }}
           label="Reps"

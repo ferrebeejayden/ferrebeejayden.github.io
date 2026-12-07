@@ -4,7 +4,7 @@
  * it there. The web build uses DragList.web.tsx. Move up/down buttons in each row remain the
  * accessible way to reorder.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -78,7 +78,7 @@ export function DragList<T>({ items, keyOf, onMove, renderItem, handleLabel, gap
   );
 }
 
-function DragRow({ dragging, shift, dy, onLayout, children }: { dragging: boolean; shift: number; dy: SharedValue<number>; onLayout: (h: number) => void; children: React.ReactNode }) {
+function DragRow({ dragging, shift, dy, onLayout, children }: { dragging: boolean; shift: number; dy: SharedValue<number>; onLayout: (h: number) => void; children: ReactNode }) {
   const { reduceMotion } = useTheme();
   const offset = useSharedValue(0);
   useEffect(() => {
@@ -111,7 +111,11 @@ function Grip({ label, onStart, onMove, onEnd }: { label: string; onStart: () =>
   });
   return (
     <GestureDetector gesture={pan}>
-      <View accessibilityLabel={label} accessibilityHint="Drag to reorder. The move up and move down buttons do the same." style={{ width: HANDLE_WIDTH, minHeight: 44, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        accessibilityLabel={label}
+        accessibilityHint="Drag to reorder. The move up and move down buttons do the same."
+        style={{ width: HANDLE_WIDTH, minHeight: 44, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}
+      >
         <Icon name="reorder-two" size={20} color={c.textFaint} />
       </View>
     </GestureDetector>

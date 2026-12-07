@@ -66,7 +66,7 @@ export function SummaryStats({ stats }: { stats: TemplateStats }) {
         <TitleWithInfo title="Summary" topic="duration" variant="h3" />
       </Row>
       <Row gap={space.sm} align="stretch">
-        {tile('Duration', stats.exercises ? `${stats.minutes}` : '—', stats.exercises ? 'min, estimated' : undefined)}
+        {tile('Est. time', stats.exercises ? `${stats.minutes}` : '—', stats.exercises ? 'minutes' : undefined)}
         {tile('Working sets', String(stats.workingSets), stats.warmupSets ? `+ ${stats.warmupSets} warm-up` : undefined)}
         {tile('Exercises', String(stats.exercises))}
       </Row>
@@ -106,7 +106,13 @@ export function MuscleSummary({ stats, timesPerWeek, mapWidth }: { stats: Templa
         </Row>
       )}
       {mapWidth != null && max > 0 && (
-        <MuscleMap intensities={intensities} width={mapWidth} colors={colors} style={{ alignSelf: 'center' }} accessibilityLabel={`Muscles trained: ${top.map(([m, v]) => `${MUSCLE_LABELS[m]} ${fmtSets(v)} sets`).join(', ')}`} />
+        <MuscleMap
+          intensities={intensities}
+          width={mapWidth}
+          colors={colors}
+          style={{ alignSelf: 'center' }}
+          accessibilityLabel={`Muscles trained: ${top.map(([m, v]) => `${MUSCLE_LABELS[m]} ${fmtSets(v)} sets`).join(', ')}`}
+        />
       )}
       <Stack gap={space.sm}>
         <Text variant="smallStrong" tone="muted">

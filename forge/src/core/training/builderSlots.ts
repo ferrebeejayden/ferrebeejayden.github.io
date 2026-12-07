@@ -68,13 +68,7 @@ export function slotChoices(
  * Sets how many exercises a category has. Extra exercises are the next recommendations for the
  * slot (copying the category's first exercise's sets); removals come off the end.
  */
-export function setSlotGroupCount<E extends BuilderExercise>(
-  list: readonly E[],
-  groupIndex: number,
-  n: number,
-  equipmentOf: (id: string) => EquipmentType | null,
-  make: MakeExercise<E>,
-): E[] {
+export function setSlotGroupCount<E extends BuilderExercise>(list: readonly E[], groupIndex: number, n: number, equipmentOf: (id: string) => EquipmentType | null, make: MakeExercise<E>): E[] {
   const groups = slotGroups(list);
   const g = groups[groupIndex];
   const slot = getSlot(g?.slot);
@@ -132,7 +126,10 @@ export function swapExercise<E extends BuilderExercise>(e: E, exerciseId: string
 export function exerciseForSlot(exerciseId: string, name: string, slot: MovementSlot, like: BuilderExercise | null, opts: { unilateral?: boolean } = {}): BuilderExercise {
   if (like)
     return {
-      ...swapExercise({ ...like, id: uuid(), supersetGroup: null, notes: null, alternatives: [], sets: like.sets.map((s) => ({ ...s, id: uuid() })) }, exerciseId, name, { clearWeights: true, unilateral: opts.unilateral }),
+      ...swapExercise({ ...like, id: uuid(), supersetGroup: null, notes: null, alternatives: [], sets: like.sets.map((s) => ({ ...s, id: uuid() })) }, exerciseId, name, {
+        clearWeights: true,
+        unilateral: opts.unilateral,
+      }),
       slot: slot.id,
     };
   return {

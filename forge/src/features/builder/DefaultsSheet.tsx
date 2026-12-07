@@ -3,6 +3,7 @@
  * follow a default change with it; exercises with their own value keep it. Each default can be
  * left to the exercises ("Each exercise").
  */
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { countInherited, isInherited, restText, type BuilderDefaults, type InheritableField } from '@/core/training/builder';
@@ -13,7 +14,19 @@ import { Button, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 
-export function DefaultsSheet({ visible, onClose, defaults: d, exercises, onChange }: { visible: boolean; onClose: () => void; defaults: BuilderDefaults; exercises: readonly TemplateExercise[]; onChange: (next: BuilderDefaults) => void }) {
+export function DefaultsSheet({
+  visible,
+  onClose,
+  defaults: d,
+  exercises,
+  onChange,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  defaults: BuilderDefaults;
+  exercises: readonly TemplateExercise[];
+  onChange: (next: BuilderDefaults) => void;
+}) {
   const n = exercises.length;
   const following = (field: InheritableField) => exercises.filter((e) => isInherited(e, d, field)).length;
   const followingCount = (kind: 'working' | 'warmup') => exercises.filter((e) => countInherited(e, d, kind)).length;
@@ -36,7 +49,7 @@ export function DefaultsSheet({ visible, onClose, defaults: d, exercises, onChan
   );
 }
 
-function Shell({ label, note, value, onClear, onSet, children }: { label: string; note: string; value: boolean; onClear: () => void; onSet: () => void; children: React.ReactNode }) {
+function Shell({ label, note, value, onClear, onSet, children }: { label: string; note: string; value: boolean; onClear: () => void; onSet: () => void; children: ReactNode }) {
   const { c } = useTheme();
   return (
     <View style={{ backgroundColor: c.surface2, borderRadius: radius.lg, padding: space.md, gap: space.sm }}>
@@ -47,14 +60,38 @@ function Shell({ label, note, value, onClear, onSet, children }: { label: string
             {value ? note : 'Each exercise uses its own'}
           </Text>
         </View>
-        {value ? <Button title="Clear" size="sm" variant="ghost" onPress={onClear} accessibilityLabel={`Clear the ${label.toLowerCase()} default`} /> : <Button title="Set" size="sm" variant="secondary" onPress={onSet} accessibilityLabel={`Set a ${label.toLowerCase()} default`} />}
+        {value ? (
+          <Button title="Clear" size="sm" variant="ghost" onPress={onClear} accessibilityLabel={`Clear the ${label.toLowerCase()} default`} />
+        ) : (
+          <Button title="Set" size="sm" variant="secondary" onPress={onSet} accessibilityLabel={`Set a ${label.toLowerCase()} default`} />
+        )}
       </Row>
       {value && children}
     </View>
   );
 }
 
-function DefaultRow({ label, note, value, fallback, min, max, step = 1, format, onChange }: { label: string; note: string; value: number | null; fallback: number; min: number; max: number; step?: number; format?: (v: number) => string; onChange: (v: number | null) => void }) {
+function DefaultRow({
+  label,
+  note,
+  value,
+  fallback,
+  min,
+  max,
+  step = 1,
+  format,
+  onChange,
+}: {
+  label: string;
+  note: string;
+  value: number | null;
+  fallback: number;
+  min: number;
+  max: number;
+  step?: number;
+  format?: (v: number) => string;
+  onChange: (v: number | null) => void;
+}) {
   return (
     <Shell label={label} note={note} value={value != null} onClear={() => onChange(null)} onSet={() => onChange(fallback)}>
       <Row justify="center">

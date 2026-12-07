@@ -63,11 +63,7 @@ export function ExerciseCard({
   const slot = getSlot(e.slot);
   const meta = [info ? EQUIPMENT_LABELS[info.equipment] : null, slot?.label].filter(Boolean).join(' · ');
   const rest = e.restSec ?? defaults?.restSec ?? null;
-  const facts = [
-    rest != null ? `${restText(rest)} rest` : 'Auto rest',
-    e.tempo ? `Tempo ${e.tempo}` : null,
-    e.unilateral ? 'One side at a time' : null,
-  ].filter(Boolean) as string[];
+  const facts = [rest != null ? `${restText(rest)} rest` : 'Auto rest', e.tempo ? `Tempo ${e.tempo}` : null, e.unilateral ? 'One side at a time' : null].filter(Boolean) as string[];
   const working = e.sets.filter((s) => s.setType !== 'warmup').length;
   const a11y = `${index + 1}. ${name}. ${working} working set${working === 1 ? '' : 's'}. ${shown.map((l) => `${l.label} ${l.text}`).join('. ')}. ${facts.join('. ')}${last?.top ? `. Last time ${pastSetText(last.top, unit)}` : ''}. Edit`;
 

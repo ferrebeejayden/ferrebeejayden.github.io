@@ -117,4 +117,3 @@ export function buildVariation<E extends BuilderExercise>(src: VariationSource<E
   }
   return { group, originalLabel, originalName: variantName(base, originalLabel), label, name: variantName(base, label), exercises, swapped };
 }
-

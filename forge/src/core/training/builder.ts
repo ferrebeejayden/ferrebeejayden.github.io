@@ -217,10 +217,7 @@ export function prescriptionFor(
   };
 }
 
-export function newExercise(
-  base: { exerciseId: string; name: string; unilateral?: boolean; slot?: string | null; progression?: string | null },
-  p: Prescription,
-): BuilderExercise {
+export function newExercise(base: { exerciseId: string; name: string; unilateral?: boolean; slot?: string | null; progression?: string | null }, p: Prescription): BuilderExercise {
   const sets: BuilderSet[] = [...Array.from({ length: p.warmupSets }, () => blankSet('warmup')), ...Array.from({ length: p.workingSets }, () => blankSet('normal'))];
   return {
     id: uuid(),
@@ -274,6 +271,12 @@ export function parseRepTarget(text: string): RepTarget | null {
   }
   return null;
 }
+
+/**
+ * What the reps box keeps while typing: digits and range separators. The number pad's decimal
+ * key types the range dash, so "6.8" (or "6,8") becomes "6–8".
+ */
+export const cleanRepInput = (text: string): string => text.replace(/[.,]/g, '–').replace(/[^0-9\-–—to ]/g, '');
 
 export const rangeText = (lo: number | null | undefined, hi: number | null | undefined): string =>
   lo != null && hi != null ? (lo === hi ? String(lo) : `${lo}–${hi}`) : lo != null ? String(lo) : hi != null ? String(hi) : '';
@@ -359,12 +362,17 @@ export function setTargetText(s: BuilderSet, e: Pick<BuilderExercise, 'repMin' |
   const w = weightText(s.targetWeightKg, loadType, u);
   const reps = effectiveReps(s, e, d).text;
   const repsPart = reps ? `${reps} rep${reps === '1' ? '' : 's'}` : '';
-  let main = w && reps ? `${w} × ${reps}` : w ?? repsPart;
+  let main = w && reps ? `${w} × ${reps}` : (w ?? repsPart);
   if (s.targetDurationSec) main = [main, `${Math.round(s.targetDurationSec)} s`].filter(Boolean).join(' · ');
-  const eff = s.setType === 'failure' ? 'to failure' : s.setType === 'amrap' ? 'as many reps as possible' : (() => {
-    const x = effectiveEffort(s, e, d);
-    return x ? `at ${effortText(x)}` : '';
-  })();
+  const eff =
+    s.setType === 'failure'
+      ? 'to failure'
+      : s.setType === 'amrap'
+        ? 'as many reps as possible'
+        : (() => {
+            const x = effectiveEffort(s, e, d);
+            return x ? `at ${effortText(x)}` : '';
+          })();
   return [main, eff].filter(Boolean).join(' ').trim();
 }
 
@@ -429,7 +437,10 @@ export const restText = (sec: number | null | undefined) => (sec == null ? '' : 
 
 /** Accepts "3-1-1-0", "3110", "31X0" or "2-0-1"; returns the dashed form or null when unreadable. */
 export function normalizeTempo(text: string): string | null {
-  const t = text.trim().toUpperCase().replace(/[\s–—/.]+/g, '-');
+  const t = text
+    .trim()
+    .toUpperCase()
+    .replace(/[\s–—/.]+/g, '-');
   if (!t) return null;
   const parts = t.includes('-') ? t.split('-') : t.split('');
   if (parts.length < 3 || parts.length > 4) return null;

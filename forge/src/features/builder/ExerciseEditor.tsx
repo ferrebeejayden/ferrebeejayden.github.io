@@ -11,20 +11,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import {
-  bulkEditSets,
-  commonValue,
-  convertEffort,
-  effective,
-  effortScale,
-  isInherited,
-  normalizeTempo,
-  pastSetText,
-  resetToDefault,
-  restText,
-  type BuilderDefaults,
-  type InheritableField,
-} from '@/core/training/builder';
+import { bulkEditSets, commonValue, convertEffort, effective, effortScale, isInherited, normalizeTempo, pastSetText, resetToDefault, restText, type BuilderDefaults, type InheritableField } from '@/core/training/builder';
 import { getSlot } from '@/core/training/slots';
 import { EQUIPMENT_LABELS, LOAD_TYPES, LOAD_TYPE_LABELS, type LoadType } from '@/core/types';
 import { fromKg, toKg, trimNumber, type WeightUnit } from '@/core/units';
@@ -288,12 +275,7 @@ function TargetsTab({
         </BlockTitle>
         <Row gap={space.xs} wrap>
           {LOAD_TYPES.map((lt) => (
-            <Chip
-              key={lt}
-              label={`${LOAD_TYPE_LABELS[lt]}${info?.loadType === lt ? ' (usual)' : ''}`}
-              selected={loadType === lt}
-              onPress={() => onPatch({ loadType: lt === info?.loadType ? null : lt })}
-            />
+            <Chip key={lt} label={`${LOAD_TYPE_LABELS[lt]}${info?.loadType === lt ? ' (usual)' : ''}`} selected={loadType === lt} onPress={() => onPatch({ loadType: lt === info?.loadType ? null : lt })} />
           ))}
         </Row>
       </Stack>

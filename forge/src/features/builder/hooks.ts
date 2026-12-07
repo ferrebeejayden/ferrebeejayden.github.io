@@ -1,6 +1,6 @@
 /** Live data for the workout builder (exercise details, last performance, machines). */
-import type { LoadType, MuscleId } from '@/core/types';
-import { getEffectiveExercise, type Exercise } from '@/db/repos/exercises';
+import type { EquipmentType, LoadType, MuscleId } from '@/core/types';
+import { exerciseIndex, getEffectiveExercise, type Exercise } from '@/db/repos/exercises';
 import type { TemplateExercise } from '@/db/repos/templates';
 import { useLive } from '@/hooks/useLive';
 
@@ -66,4 +66,21 @@ export function useLastPerformances(exercises: readonly Pick<TemplateExercise, '
 
 export function useMachines(activeGymId: string | null): Machine[] {
   return useLive(() => listMachines(activeGymId), [activeGymId], ['equipment', 'gyms']);
+}
+
+export interface LibraryLookup {
+  equipmentOf: (id: string) => EquipmentType | null;
+  nameOf: (id: string) => string | null;
+}
+
+/** Equipment and name of every visible exercise (for movement suggestions and swaps). */
+export function useLibrary(): LibraryLookup {
+  return useLive(
+    () => {
+      const m = new Map(exerciseIndex().map((i) => [i.id, i]));
+      return { equipmentOf: (id: string) => m.get(id)?.equipment ?? null, nameOf: (id: string) => m.get(id)?.name ?? null };
+    },
+    [],
+    ['exercises', 'exercise_prefs'],
+  );
 }

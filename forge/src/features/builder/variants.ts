@@ -3,6 +3,7 @@
  * the variation group (labelled A, and renamed "Push A", if it had no label yet); nothing else
  * about it changes, and workout history is never touched.
  */
+import { withNewIds } from '@/core/training/builder';
 import { buildVariation, type VariationMode } from '@/core/training/builderVariants';
 import type { EquipmentFocus } from '@/core/training/slots';
 import { getExercises } from '@/db/repos/exercises';
@@ -48,4 +49,26 @@ export function createVariation(templateId: string, opts: { mode: VariationMode;
     exercises: r.exercises,
   });
   return { id, label: r.label, name: r.name, originalLabel: r.originalLabel, originalName: t.variantLabel ? t.name : r.originalName, swapped: r.swapped.length };
+}
+
+/**
+ * Copies a saved workout as a new, independent workout ("Push (copy)"). Every exercise and set
+ * gets a new id; the copy is not part of the original's variation group.
+ */
+export function duplicateWorkout(templateId: string): string | null {
+  const t = getTemplate(templateId);
+  if (!t) return null;
+  return saveTemplate({
+    name: `${t.name} (copy)`,
+    folderId: t.folderId,
+    notes: t.notes,
+    warmupNotes: t.warmupNotes,
+    color: t.color,
+    favorite: false,
+    defaults: t.defaults ?? {},
+    sourceId: t.sourceId ?? null,
+    variantGroup: null,
+    variantLabel: null,
+    exercises: withNewIds(t.exercises),
+  });
 }

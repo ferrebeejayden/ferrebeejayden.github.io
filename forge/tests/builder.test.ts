@@ -25,6 +25,7 @@ import {
   newExercise,
   normalizeTempo,
   parseRepTarget,
+  cleanRepInput,
   pastSetText,
   prescriptionFor,
   resetToDefault,
@@ -78,11 +79,7 @@ describe('the Incline MTS Press example', () => {
   it('is built with a few edits and reads back exactly', () => {
     const e = build();
     expect(e.sets.map((s) => s.setType)).toEqual(['warmup', 'normal', 'normal']);
-    expect(setLines(e, 'per_side', 'lb').map((l) => `${l.label}: ${l.text}`)).toEqual([
-      'Warm-up: 40 lb per side × 10',
-      'Set 1: 70 lb per side × 6–8 at 1 RIR',
-      'Set 2: 70 lb per side × 6–8 at 0 RIR',
-    ]);
+    expect(setLines(e, 'per_side', 'lb').map((l) => `${l.label}: ${l.text}`)).toEqual(['Warm-up: 40 lb per side × 10', 'Set 1: 70 lb per side × 6–8 at 1 RIR', 'Set 2: 70 lb per side × 6–8 at 0 RIR']);
     expect(e.restSec).toBe(180);
   });
 
@@ -198,6 +195,12 @@ describe('sets', () => {
     expect(parseRepTarget('')).toEqual({ targetReps: null, repMin: null, repMax: null });
     expect(parseRepTarget('abc')).toBeNull();
     expect(parseRepTarget('0')).toBeNull();
+    // The number pad's decimal key types the range dash.
+    expect(cleanRepInput('6.8')).toBe('6–8');
+    expect(cleanRepInput('6,8')).toBe('6–8');
+    expect(cleanRepInput('6.')).toBe('6–');
+    expect(parseRepTarget(cleanRepInput('6.8'))).toEqual({ targetReps: null, repMin: 6, repMax: 8 });
+    expect(parseRepTarget(cleanRepInput('6.'))).toBeNull();
   });
 
   it('labels and tags sets', () => {
@@ -279,7 +282,15 @@ describe('exercise list', () => {
   });
 
   it('counts how often a plan uses a workout each week', () => {
-    const plan = { cycleDays: 7, days: [{ week: null, templateId: 't', kind: 'workout' }, { week: null, templateId: 't', kind: 'workout' }, { week: null, templateId: 'u', kind: 'workout' }, { week: 2, templateId: 't', kind: 'workout' }] };
+    const plan = {
+      cycleDays: 7,
+      days: [
+        { week: null, templateId: 't', kind: 'workout' },
+        { week: null, templateId: 't', kind: 'workout' },
+        { week: null, templateId: 'u', kind: 'workout' },
+        { week: 2, templateId: 't', kind: 'workout' },
+      ],
+    };
     expect(timesPerWeek(plan, 't')).toBe(2);
     expect(timesPerWeek({ ...plan, cycleDays: 14 }, 't')).toBe(1);
     expect(timesPerWeek(plan, 'x')).toBe(0);
@@ -346,7 +357,15 @@ describe('A/B variations', () => {
     variantGroup: null,
     variantLabel: null,
     exercises: [
-      { ...ex({ exerciseId: 'incline-press-mts', loadType: 'per_side', equipmentId: 'mts-1', sets: [set({ setType: 'warmup', targetWeightKg: 18 }), set({ targetWeightKg: 32, repMin: 6, repMax: 8, targetRir: 1 }), set({ targetWeightKg: 32, targetRir: 0 })] }), slot: 'upper_chest_press' },
+      {
+        ...ex({
+          exerciseId: 'incline-press-mts',
+          loadType: 'per_side',
+          equipmentId: 'mts-1',
+          sets: [set({ setType: 'warmup', targetWeightKg: 18 }), set({ targetWeightKg: 32, repMin: 6, repMax: 8, targetRir: 1 }), set({ targetWeightKg: 32, targetRir: 0 })],
+        }),
+        slot: 'upper_chest_press',
+      },
       { ...ex({ exerciseId: 'lateral-raise-selectorized', restSec: 75 }), slot: 'side_delts' },
       { ...ex({ exerciseId: 'some-custom-curl' }), slot: null },
     ],

@@ -23,7 +23,15 @@ import { insetFocus } from '@/ui/web';
 
 import type { ExerciseInfo } from './hooks';
 
-const GROUP_ICON: Record<string, IconName> = { Chest: 'body-outline', Back: 'git-pull-request-outline', Shoulders: 'triangle-outline', Arms: 'barbell-outline', Legs: 'walk-outline', Core: 'ellipse-outline', Cardio: 'heart-outline' };
+const GROUP_ICON: Record<string, IconName> = {
+  Chest: 'body-outline',
+  Back: 'git-pull-request-outline',
+  Shoulders: 'triangle-outline',
+  Arms: 'barbell-outline',
+  Legs: 'walk-outline',
+  Core: 'ellipse-outline',
+  Cardio: 'heart-outline',
+};
 
 export function MovementView({
   exercises,
@@ -146,7 +154,12 @@ function MovementCard({
         </Row>
         <Row justify="space-between" gap={space.sm}>
           {slot ? (
-            <Stepper label={`${label} exercises`} value={g.items.length} min={1} max={4} onChange={onCount} format={(v) => `${v}`} />
+            <Row gap={space.sm}>
+              <Text variant="small" tone="muted">
+                Exercises
+              </Text>
+              <Stepper label={`${label} exercises`} value={g.items.length} min={1} max={4} onChange={onCount} format={(v) => `${v}`} />
+            </Row>
           ) : (
             <View />
           )}
@@ -218,7 +231,16 @@ export function AddMovementSheet({ visible, onClose, onAdd }: { visible: boolean
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`Add ${s.label}: ${s.hint}`}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, minHeight: 56, backgroundColor: pressed ? c.surface3 : c.surface2, borderTopWidth: i ? 1 : 0, borderTopColor: c.border })}
+                  style={({ pressed }) => ({
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: space.md,
+                    padding: space.md,
+                    minHeight: 56,
+                    backgroundColor: pressed ? c.surface3 : c.surface2,
+                    borderTopWidth: i ? 1 : 0,
+                    borderTopColor: c.border,
+                  })}
                   {...insetFocus}
                 >
                   <View style={{ flex: 1 }}>
@@ -263,13 +285,7 @@ export function SwapSheet({
   const slot = getSlot(exercise?.slot);
   const picks = slot ? pickForSlot(slot, equipmentOf, { focus }) : [];
   return (
-    <Sheet
-      visible={!!exercise}
-      onClose={onClose}
-      title={`Swap ${name}`}
-      maxHeight={0.9}
-      footer={<Button title="Choose any exercise" icon="search" variant="secondary" full onPress={onChooseAny} />}
-    >
+    <Sheet visible={!!exercise} onClose={onClose} title={`Swap ${name}`} maxHeight={0.9} footer={<Button title="Choose any exercise" icon="search" variant="secondary" full onPress={onChooseAny} />}>
       <Text variant="small" tone="muted">
         {slot ? `Other ${slot.label.toLowerCase()} exercises. Sets, reps, effort and rest stay the same.` : 'This exercise has no movement, so choose any exercise from the library.'}
       </Text>
@@ -299,7 +315,15 @@ export function SwapSheet({
               onPress={() => onPick(id)}
               accessibilityRole="button"
               accessibilityLabel={`${nameOf(id) ?? id}${eq ? `, ${EQUIPMENT_LABELS[eq]}` : ''}${current ? ', current exercise' : used ? ', already in this workout' : ''}`}
-              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, minHeight: 56, borderRadius: radius.lg, backgroundColor: current ? c.accentDim : pressed ? c.surface3 : c.surface2 })}
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: space.md,
+                padding: space.md,
+                minHeight: 56,
+                borderRadius: radius.lg,
+                backgroundColor: current ? c.accentDim : pressed ? c.surface3 : c.surface2,
+              })}
               {...insetFocus}
             >
               <View style={{ flex: 1 }}>

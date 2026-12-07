@@ -13,7 +13,7 @@ import { invalidateExerciseIndex, seedExercises } from '@/db/repos/exercises';
 import { saveEquipment, saveGym } from '@/db/repos/gyms';
 import { duplicateTemplate, getTemplate, listVariants, saveTemplate, type Template } from '@/db/repos/templates';
 import { exerciseFromLibrary, lastPerformance, machineById, machineSetup } from '@/features/builder/data';
-import { createVariation } from '@/features/builder/variants';
+import { createVariation, duplicateWorkout } from '@/features/builder/variants';
 
 import { freshDb } from './helpers/db';
 import { logSession } from './helpers/training';
@@ -52,11 +52,7 @@ describe('building the Incline MTS Press example', () => {
     const e = t.exercises[0]!;
     expect(e).toMatchObject({ exerciseId: 'incline-press-mts', loadType: 'per_side', restSec: 180, repMin: 6, repMax: 8, targetRir: 1, slot: 'upper_chest_press' });
     expect(e.sets.map((s) => fromKg(s.targetWeightKg!, 'lb'))).toEqual([expect.closeTo(40, 9), expect.closeTo(70, 9), expect.closeTo(70, 9)]);
-    expect(setLines(e, 'per_side', 'lb', t.defaults).map((l) => `${l.label}: ${l.text}`)).toEqual([
-      'Warm-up: 40 lb per side × 10',
-      'Set 1: 70 lb per side × 6–8 at 1 RIR',
-      'Set 2: 70 lb per side × 6–8 at 0 RIR',
-    ]);
+    expect(setLines(e, 'per_side', 'lb', t.defaults).map((l) => `${l.label}: ${l.text}`)).toEqual(['Warm-up: 40 lb per side × 10', 'Set 1: 70 lb per side × 6–8 at 1 RIR', 'Set 2: 70 lb per side × 6–8 at 0 RIR']);
     expect(t.defaults).toEqual({ restSec: 180, repMin: 6, repMax: 8, targetRir: 1, workingSets: 2, warmupSets: 1 });
     // The second exercise inherited every default.
     expect(t.exercises[1]).toMatchObject({ restSec: 180, repMin: 6, repMax: 8, targetRir: 1 });
@@ -66,7 +62,22 @@ describe('building the Incline MTS Press example', () => {
   it('shows the last performance from history, on the same machine', () => {
     const gym = saveGym({ name: 'Home gym' });
     const mts = saveEquipment({ name: 'MTS Incline', gym_id: gym, kind: 'machine', brand: 'Hammer Strength' });
-    logSession({ date: '2026-12-01', gymId: gym, exercises: [{ id: 'incline-press-mts', loadType: 'per_side', equipmentId: mts, sets: [{ w: toKg(40, 'lb'), r: 10, type: 'warmup' }, { w: toKg(70, 'lb'), r: 8 }, { w: toKg(70, 'lb'), r: 7 }] }] });
+    logSession({
+      date: '2026-12-01',
+      gymId: gym,
+      exercises: [
+        {
+          id: 'incline-press-mts',
+          loadType: 'per_side',
+          equipmentId: mts,
+          sets: [
+            { w: toKg(40, 'lb'), r: 10, type: 'warmup' },
+            { w: toKg(70, 'lb'), r: 8 },
+            { w: toKg(70, 'lb'), r: 7 },
+          ],
+        },
+      ],
+    });
     const last = lastPerformance('incline-press-mts', mts, gym)!;
     expect(last.match).toBe('machine');
     expect(fromKg(last.top!.weightKg!, 'lb')).toBeCloseTo(70, 6);
@@ -126,5 +137,24 @@ describe('duplication', () => {
     const ids = (t: Template) => [...t.exercises.map((e) => e.id), ...t.exercises.flatMap((e) => e.sets.map((s) => s.id))];
     expect(ids(b).filter((x) => ids(a).includes(x))).toEqual([]);
     expect(b.exercises.map((e) => e.exerciseId)).toEqual(a.exercises.map((e) => e.exerciseId));
+  });
+
+  it('the builder copy is independent: new ids, same targets, not part of the variation group', () => {
+    const id = saveTemplate(mtsWorkout());
+    const b = createVariation(id, { mode: 'same' })!;
+    const before = historySnapshot();
+    const copyId = duplicateWorkout(b.id)!;
+    const src = getTemplate(b.id)!;
+    const copy = getTemplate(copyId)!;
+    expect(copy.name).toBe('Push B (copy)');
+    expect(copy.variantGroup ?? null).toBeNull();
+    expect(copy.variantLabel ?? null).toBeNull();
+    expect(copy.defaults).toEqual(src.defaults);
+    const ids = (t: Template) => [...t.exercises.map((e) => e.id), ...t.exercises.flatMap((e) => e.sets.map((s) => s.id))];
+    expect(ids(copy).filter((x) => ids(src).includes(x))).toEqual([]);
+    const targets = (t: Template) => t.exercises.map((e) => [e.exerciseId, e.equipmentId ?? null, e.sets.map((s) => [s.setType, s.targetWeightKg, s.repMin ?? null, s.repMax ?? null, s.targetRir])]);
+    expect(targets(copy)).toEqual(targets(src));
+    expect(listVariants(src.variantGroup!).map((v) => v.variant_label)).toEqual(['A', 'B']);
+    expect(historySnapshot()).toEqual(before);
   });
 });

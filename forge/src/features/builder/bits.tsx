@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { parseRepTarget, setRepText, type RepTarget } from '@/core/training/builder';
+import { cleanRepInput, parseRepTarget, setRepText, type RepTarget } from '@/core/training/builder';
 import { TextField, type FieldProps } from '@/ui/inputs';
 import { Icon, Row, Text, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -58,7 +58,7 @@ export function BlockTitle({ title, children, icon }: { title: string; children?
 }
 
 /**
- * Reps box that understands "6-8", "6–8" and "10". Empty means "follow the exercise"
+ * Reps box that understands "6-8", "6–8", "6.8" and "10". Empty means "follow the exercise"
  * (its range is the placeholder). Commits only readable values.
  */
 export function RepField({
@@ -80,9 +80,11 @@ export function RepField({
     <TextField
       value={text}
       placeholder={placeholder}
-      keyboardType="numbers-and-punctuation"
+      // A number pad everywhere; its decimal key types the range dash ("6.8" → "6–8").
+      keyboardType="decimal-pad"
+      inputMode="decimal"
       onChangeText={(t) => {
-        const clean = t.replace(/[^0-9\-–—to ]/g, '');
+        const clean = cleanRepInput(t);
         setText(clean);
         const r = parseRepTarget(clean);
         if (r) onChangeReps(r);
