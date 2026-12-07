@@ -476,7 +476,7 @@ const ROUTES = [
   { id: 'settings-appearance', group: 'settings', path: '/settings/appearance', shot: '52-settings-appearance' },
   { id: 'settings-training', group: 'settings', path: '/settings/training', shot: '53-settings-training' },
   { id: 'settings-notifications', group: 'settings', path: '/settings/notifications' },
-  { id: 'settings-dashboard', group: 'settings', path: '/settings/dashboard' },
+  { id: 'settings-dashboard', group: 'settings', path: '/settings/dashboard', shot: '01a-home-customize' },
   { id: 'settings-data', group: 'settings', path: '/settings/data' },
   { id: 'settings-sync', group: 'settings', path: '/settings/sync' },
   { id: 'settings-install', group: 'settings', path: '/settings/app', shot: '54-install-offline' },

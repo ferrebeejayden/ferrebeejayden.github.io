@@ -1,5 +1,5 @@
 /**
- * The physical-device test plan (Profile › Test Forge on this phone, and docs/11-DEVICE-TESTING.md).
+ * The physical-device test plan (Profile › Check this device, and docs/11-DEVICE-TESTING.md).
  * Each check says how to do it and what should happen. Results are kept on the device only.
  * tests/deviceChecks.test.ts keeps the ids unique and the document in step with this list.
  */

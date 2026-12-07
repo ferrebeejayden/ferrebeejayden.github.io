@@ -6,7 +6,7 @@ What changed in Forge 1.2.0, how it was tested, and what is still open.
 emulation** (Playwright profiles for iPhone 13, a 360 px Android phone, an 820 × 1180 tablet and
 a 1280 × 800 desktop window) on Linux. That is not Safari, and **nothing in this phase was run on
 a physical iPhone, Android phone, tablet or computer**. The physical-device checks are in
-[../11-DEVICE-TESTING.md](../11-DEVICE-TESTING.md) and in the app (Settings › Device testing).
+[../11-DEVICE-TESTING.md](../11-DEVICE-TESTING.md) and in the app (Profile › Check this device).
 
 Contents:
 1. [Summary](#1-summary)
@@ -229,7 +229,46 @@ now). The step goal and the planned training days appear only as what-ifs (for e
 
 ## 9. Remaining limitations
 
-‹pending›
+**Testing**
+- Nothing in 1.2.0 has been tried on a physical iPhone, Android phone, tablet or computer.
+  Every browser result is Chromium emulation; Safari/WebKit was not run. The device checklist
+  now has 27 checks, including six for 1.2.0 (training plan, set-by-set plan, share image,
+  nutrition targets, themes, tablet or computer).
+- Tablets were audited in portrait (820 × 1180) only, desktops at 1280 × 800. Landscape
+  tablets, very wide monitors and browser zoom were not audited.
+
+**Design and content**
+- Exercise drawings are one original pictogram per movement pattern (27), not a drawing or
+  video for every exercise. Custom exercises can use the user's own photo.
+- A toast can briefly sit over scrolling content at the bottom of the screen (7 cases in the
+  audit: a list row or a widget button, never a fixed control such as the set dock, rest panel,
+  tab bar or a footer). It disappears after a few seconds, and the content can be scrolled.
+- Some long names are cut to one line with "…" in previews (exercise lists on workout cards,
+  long machine names in narrow columns); the full text is one tap away.
+- Meal-plan templates in Nutrition keep the word "template": they are a different thing from
+  saved workouts. Internal database names (`workout_templates`, `programs`) are unchanged.
+
+**Training**
+- The plan builder and premade plans are rule-based and deterministic. They don't adapt the
+  plan from recovery, missed sessions or stalled lifts; progression suggestions still work set
+  by set as before. A deload week is planned in each plan and treated fairly in comparisons, but
+  it is not triggered automatically by fatigue.
+- Volume ranges are general guidance (about 10–20 hard sets per muscle a week); they are not
+  tailored to individual recovery.
+
+**Nutrition**
+- Maintenance is still an equation until weekly check-ins have enough logged data. The new
+  estimate is usually higher than 1.1.0's (2,885 vs 2,489 kcal in your example); saved targets
+  are not changed until the user taps "Update targets", so someone on an old target keeps it.
+- Steps from Health are averaged from the last two weeks only when the user chooses to use them.
+
+**Platform (unchanged from 1.1.0)**
+- Rest alerts can't sound while an iPhone is locked (web apps need Web Push for that).
+- Sharing an image uses the phone's share sheet where the browser supports sharing files;
+  elsewhere it downloads the PNG.
+- Friends features need the owner's free Supabase project, which has not been set up; they were
+  tested against an in-memory stand-in.
+- The assistant needs the owner's own proxy and key; everything else works without it.
 
 ## 10. Deployment
 
@@ -237,4 +276,19 @@ now). The step goal and the planned training days appear only as what-ifs (for e
 
 ## 11. Recommended next phase
 
-‹pending›
+**Phase 10: real-world use and device verification**, in this order:
+
+1. **Physical-device pass on 1.2.0.** Run the in-app checklist (Profile › Check this device) on your iPhone and an Android phone, plus the "Tablet or computer" check on an iPad or
+   laptop. Send problems with the in-app report button. This is still the biggest unknown.
+2. **Two weeks of real training on a premade or generated plan.** Note anything that takes too
+   many taps during a set, and anything the plan gets wrong for your gym (missing machines,
+   swaps that aren't like for like).
+3. **Adaptive plans (free, offline).** Use the data Forge already has: suggest a deload after
+   stalled lifts or poor ratings, move a missed session instead of skipping it, and nudge weekly
+   sets up or down per muscle from performance and session ratings.
+4. **Nutrition follow-through.** After two or three weekly check-ins, compare the adaptive
+   estimate with the new equation for a few people and tune the activity guidance if they
+   differ consistently.
+5. **Optional, still $0:** the friends backend (docs/10), Web Push for rest alerts when the
+   phone is locked, and a landscape-tablet layout pass.
+

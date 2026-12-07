@@ -686,7 +686,17 @@ async function logMeal(page, meal, foods, quick = null) {
 async function logWeight(page, lb) {
   await tab(page, 'Home');
   await vis(page.getByRole('button', { name: /^Weight / })).click();
-  await vis(btn(page, 'Log weight')).click();
+  await page.waitForURL(/\/body\/weight/);
+  // Home's weight widget has its own "Log weight" button, visible until the Weight screen has
+  // finished sliding in: retry so the locator settles on the Weight screen's header button.
+  for (let i = 0; ; i++) {
+    try {
+      await vis(btn(page, 'Log weight')).click({ timeout: 4000 });
+      break;
+    } catch (e) {
+      if (i >= 3) throw e;
+    }
+  }
   await vis(page.getByRole('textbox', { name: 'Weight', exact: true })).fill(String(lb));
   await vis(btn(page, 'Save')).click();
   await text(page, new RegExp(`\\b${esc(lbText(lb))}\\b`));

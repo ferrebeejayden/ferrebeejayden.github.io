@@ -1,5 +1,5 @@
 /**
- * Test Forge on this phone: the physical-device checklist (src/data/deviceChecks.ts) with
+ * Check this device (Profile): the physical-device checklist (src/data/deviceChecks.ts) with
  * pass / problem / skip and a note per check. Results stay on this device; "Share results"
  * sends a summary with the version and device details.
  */

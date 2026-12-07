@@ -20,20 +20,25 @@ Build `20261204.220741-e255784`.
 
 | #   | Screen              | Shows                                                                  | Dark                                    | Light                                     |
 | --- | ------------------- | ---------------------------------------------------------------------- | --------------------------------------- | ----------------------------------------- |
-| 01  | Home                | Today dashboard: training card, nutrition ring, quick actions, widgets | [dark](dark/01-home.jpg)                | [light](light/01-home.jpg)                |
-| 02  | Training            | Today's planned workout, week stats and calendar                       | [dark](dark/02-training.jpg)            | [light](light/02-training.jpg)            |
-| 03  | Active workout      | Set rows, coach hint, current-set dock                                 | [dark](dark/03-workout.jpg)             | [light](light/03-workout.jpg)             |
+| 01 | Home | Next workout with Start, Preview and Change; nutrition, recovery and widgets | [dark](dark/01-home.jpg) | [light](light/01-home.jpg) |
+| 01a | Customize Home | Reorder, hide, compact or expanded widgets; restore defaults | [dark](dark/01a-home-customize.jpg) | [light](light/01a-home-customize.jpg) |
+| 02 | Training | Today's workout, quick actions, plan week, My workouts | [dark](dark/02-training.jpg) | [light](light/02-training.jpg) |
+| 03 | Active workout | Set rows, the planned sets ("Plan"), coach hint, current-set dock | [dark](dark/03-workout.jpg) | [light](light/03-workout.jpg) |
 | 04  | Rest timer          | Rest panel with undo, ±30 s, skip and one-tap RIR                      | [dark](dark/04-workout-rest-timer.jpg)  | [light](light/04-workout-rest-timer.jpg)  |
 | 05  | Set options         | Set type, RIR, notes and per-side logging sheet                        | [dark](dark/05-workout-set-options.jpg) | [light](light/05-workout-set-options.jpg) |
 | 06  | Exercise picker     | Search, filters and the Add bar                                        | [dark](dark/06-exercise-picker.jpg)     | [light](light/06-exercise-picker.jpg)     |
 | 07  | Finish workout      | Finish sheet                                                           | [dark](dark/07-workout-finish.jpg)      | [light](light/07-workout-finish.jpg)      |
-| 08  | Workout summary     | Totals, PRs and comparison with last time                              | [dark](dark/08-workout-summary.jpg)     | [light](light/08-workout-summary.jpg)     |
-| 09  | Template            | Template editor                                                        | [dark](dark/09-template.jpg)            | [light](light/09-template.jpg)            |
-| 10  | Program             | Program overview                                                       | [dark](dark/10-program.jpg)             | [light](light/10-program.jpg)             |
-| 11  | History             | Workout history with search and filters                                | [dark](dark/11-history.jpg)             | [light](light/11-history.jpg)             |
+| 08 | Workout summary | Rating, records, muscle map, comparison, save options | [dark](dark/08-workout-summary.jpg) | [light](light/08-workout-summary.jpg) |
+| 09 | Workout builder | Build a workout: per-set weight, reps and effort, warm-ups, rest | [dark](dark/09-template.jpg) | [light](light/09-template.jpg) |
+| 10 | Training plan | Plan status, week strip, days and plan details | [dark](dark/10-program.jpg) | [light](light/10-program.jpg) |
+| 10a | Training plans | 17 premade plans with filters, plus Custom | [dark](dark/10a-plans.jpg) | [light](light/10a-plans.jpg) |
+| 10b | Plan detail | A premade plan's week, workouts and weekly sets | [dark](dark/10b-plan-detail.jpg) | [light](light/10b-plan-detail.jpg) |
+| 10c | Premade workout | Exercises, sets and rep ranges before saving | [dark](dark/10c-plan-session.jpg) | [light](light/10c-plan-session.jpg) |
+| 10d | Plan builder | Guided "Build a training plan" | [dark](dark/10d-plan-build.jpg) | [light](light/10d-plan-build.jpg) |
+| 11 | Workout history | Search, filters, month groups | [dark](dark/11-history.jpg) | [light](light/11-history.jpg) |
 | 12  | History detail      | A logged workout                                                       | [dark](dark/12-history-detail.jpg)      | [light](light/12-history-detail.jpg)      |
-| 13  | Exercise library    | Search, filter chips, favourites                                       | [dark](dark/13-exercise-library.jpg)    | [light](light/13-exercise-library.jpg)    |
-| 14  | Exercise detail     | Muscle map and instructions                                            | [dark](dark/14-exercise-detail.jpg)     | [light](light/14-exercise-detail.jpg)     |
+| 13 | Exercise library | Pictograms, scopes (Favourites, Recent, My gym), muscle chips | [dark](dark/13-exercise-library.jpg) | [light](light/13-exercise-library.jpg) |
+| 14 | Exercise detail | Muscle map, steps, cues, alternatives | [dark](dark/14-exercise-detail.jpg) | [light](light/14-exercise-detail.jpg) |
 | 15  | Create exercise     | Custom exercise form                                                   | [dark](dark/15-exercise-create.jpg)     | [light](light/15-exercise-create.jpg)     |
 | 16  | Progress            | Period filter, coach, stat tiles, charts                               | [dark](dark/16-progress.jpg)            | [light](light/16-progress.jpg)            |
 | 17  | Progress filter     | Filter sheet                                                           | [dark](dark/17-progress-filter.jpg)     | [light](light/17-progress-filter.jpg)     |
@@ -49,6 +54,7 @@ Build `20261204.220741-e255784`.
 | 27  | Grocery list        | From the meal plan                                                     | [dark](dark/27-grocery.jpg)             | [light](light/27-grocery.jpg)             |
 | 28  | Nutrition insights  | Trends and averages                                                    | [dark](dark/28-nutrition-insights.jpg)  | [light](light/28-nutrition-insights.jpg)  |
 | 29  | Weekly check-in     | Intake vs weight trend                                                 | [dark](dark/29-weekly-checkin.jpg)      | [light](light/29-weekly-checkin.jpg)      |
+| 29a | Nutrition targets | Maintenance range, quick adjustments, macros, safety notes | [dark](dark/29a-nutrition-targets.jpg) | [light](light/29a-nutrition-targets.jpg) |
 | 30  | Health              | Readiness and daily metrics                                            | [dark](dark/30-health.jpg)              | [light](light/30-health.jpg)              |
 | 31  | Body weight         | Trend chart and weigh-ins                                              | [dark](dark/31-weight.jpg)              | [light](light/31-weight.jpg)              |
 | 32  | Measurements        | Body measurements                                                      | [dark](dark/32-measurements.jpg)        | [light](light/32-measurements.jpg)        |
@@ -64,20 +70,21 @@ Build `20261204.220741-e255784`.
 | 41  | Friends feed        | Activity feed (demo world)                                             | [dark](dark/41-friends-feed.jpg)        | [light](light/41-friends-feed.jpg)        |
 | 41a | Friends setup       | Profile setup with the avatar colour radio group                       | [dark](dark/41a-friends-setup.jpg)      | [light](light/41a-friends-setup.jpg)      |
 | 42  | Invite              | Invite a friend                                                        | [dark](dark/42-friends-invite.jpg)      | [light](light/42-friends-invite.jpg)      |
-| 43  | Share               | Share a template                                                       | [dark](dark/43-friends-share.jpg)       | [light](light/43-friends-share.jpg)       |
+| 43 | Share | Share a workout with a friend | [dark](dark/43-friends-share.jpg) | [light](light/43-friends-share.jpg) |
 | 43b | Friends settings    | Privacy and sharing                                                    | [dark](dark/43b-friends-settings.jpg)   | [light](light/43b-friends-settings.jpg)   |
 | 44  | Assistant           | Unavailable state without the AI server                                | [dark](dark/44-assistant.jpg)           | [light](light/44-assistant.jpg)           |
 | 45  | Gym                 | Gym equipment and machines                                             | [dark](dark/45-gym-equipment.jpg)       | [light](light/45-gym-equipment.jpg)       |
 | 50  | Profile             | Profile tab                                                            | [dark](dark/50-profile.jpg)             | [light](light/50-profile.jpg)             |
-| 51  | Goals               | Goal settings                                                          | [dark](dark/51-settings-goals.jpg)      | [light](light/51-settings-goals.jpg)      |
-| 52  | Appearance          | Theme, accent, text size                                               | [dark](dark/52-settings-appearance.jpg) | [light](light/52-settings-appearance.jpg) |
+| 51 | Goals | Up to three goals with one primary, target weight, date and pace | [dark](dark/51-settings-goals.jpg) | [light](light/51-settings-goals.jpg) |
+| 51a | Training preferences | Style, experience, sets, reps, days, equipment, priorities | [dark](dark/51a-settings-training-prefs.jpg) | [light](light/51a-settings-training-prefs.jpg) |
+| 52 | Appearance | Eight themes, custom accent, text size | [dark](dark/52-settings-appearance.jpg) | [light](light/52-settings-appearance.jpg) |
 | 53  | Training settings   | Units, rest timer, progression                                         | [dark](dark/53-settings-training.jpg)   | [light](light/53-settings-training.jpg)   |
 | 54  | Install & offline   | PWA install and offline status                                         | [dark](dark/54-install-offline.jpg)     | [light](light/54-install-offline.jpg)     |
 | 59  | Onboarding          | First run                                                              | [dark](dark/59-onboarding.jpg)          | [light](light/59-onboarding.jpg)          |
 | 60  | Home (empty)        | Fresh profile                                                          | [dark](dark/60-empty-home.jpg)          | [light](light/60-empty-home.jpg)          |
-| 61  | Training (empty)    | Fresh profile                                                          | [dark](dark/61-empty-training.jpg)      | [light](light/61-empty-training.jpg)      |
+| 61 | Training (empty) | Fresh profile: premade plans and Build a workout | [dark](dark/61-empty-training.jpg) | [light](light/61-empty-training.jpg) |
 | 62  | Nutrition (empty)   | Fresh profile                                                          | [dark](dark/62-empty-nutrition.jpg)     | [light](light/62-empty-nutrition.jpg)     |
-| 63  | History (empty)     | Empty state                                                            | [dark](dark/63-empty-history.jpg)       | [light](light/63-empty-history.jpg)       |
+| 63 | Workout history (empty) | Empty state | [dark](dark/63-empty-history.jpg) | [light](light/63-empty-history.jpg) |
 | 64  | Progress (empty)    | "No workouts yet" empty state                                          | [dark](dark/64-empty-progress.jpg)      | [light](light/64-empty-progress.jpg)      |
 | 65  | Workout (empty)     | A started workout with no exercises                                    | [dark](dark/65-empty-workout.jpg)       | [light](light/65-empty-workout.jpg)       |
 | 66  | Check-in (empty)    | Not enough data yet                                                    | [dark](dark/66-empty-checkin.jpg)       | [light](light/66-empty-checkin.jpg)       |

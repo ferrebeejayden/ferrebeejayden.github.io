@@ -15,7 +15,7 @@ possible later. Nothing in this setup blocks them.
 | Backend | None (local-only mode). Friends and sync need the optional free backend: [10-FRIENDS-AND-BACKEND.md](10-FRIENDS-AND-BACKEND.md) |
 | Running cost | **$0** (see [Costs](#8-costs)) |
 | Releases and rollback | [12-RELEASES-AND-ROLLBACK.md](12-RELEASES-AND-ROLLBACK.md) |
-| Testing on your phone | [11-DEVICE-TESTING.md](11-DEVICE-TESTING.md), or Profile › Test Forge on this phone |
+| Testing on your phone | [11-DEVICE-TESTING.md](11-DEVICE-TESTING.md), or Profile › Check this device |
 
 Contents: [hosting decision](#1-hosting-decision) · [one-time setup](#2-one-time-setup-owner) ·
 [releasing updates](#3-releasing-an-update) · [installing](#4-installing-forge) ·

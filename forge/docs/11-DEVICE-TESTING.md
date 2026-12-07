@@ -9,7 +9,7 @@ for you to do on your own phone.
 
 ## The easy way: in the app
 
-Profile › **Test Forge on this phone** has the same checks as this page:
+Profile › **Check this device** has the same checks as this page:
 
 - each check says what to do and what should happen;
 - tap **Works**, **Problem** or **Skip**; on a problem, write what went wrong;
