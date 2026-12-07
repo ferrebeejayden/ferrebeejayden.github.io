@@ -134,7 +134,16 @@ function ProfileStat({ label, value, unit, onPress, first }: { label: string; va
       accessibilityRole="button"
       accessibilityLabel={`${label} ${value == null ? 'not set' : `${value}${unit ? ` ${unit}` : ''}`}`}
       onPress={onPress}
-      style={({ pressed }) => ({ flex: 1, minHeight: 52, paddingLeft: first ? 0 : space.md, borderLeftWidth: first ? 0 : 1, borderLeftColor: c.border, justifyContent: 'flex-start', opacity: pressed ? 0.7 : 1, borderRadius: radius.sm })}
+      style={({ pressed }) => ({
+        flex: 1,
+        minHeight: 52,
+        paddingLeft: first ? 0 : space.md,
+        borderLeftWidth: first ? 0 : 1,
+        borderLeftColor: c.border,
+        justifyContent: 'flex-start',
+        opacity: pressed ? 0.7 : 1,
+        borderRadius: radius.sm,
+      })}
       {...insetFocus}
     >
       <Row gap={3} align="flex-end">

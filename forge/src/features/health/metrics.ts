@@ -11,23 +11,7 @@ import { contrastRatio, mixColor } from '@/ui/color';
 import type { IconName } from '@/ui/primitives';
 import type { Palette } from '@/ui/tokens';
 
-export const HEALTH_METRICS = [
-  'steps',
-  'sleep',
-  'water',
-  'weight',
-  'heart',
-  'recovery',
-  'cardio',
-  'habits',
-  'supplements',
-  'body',
-  'measurements',
-  'bodyFat',
-  'photos',
-  'connections',
-  'import',
-] as const;
+export const HEALTH_METRICS = ['steps', 'sleep', 'water', 'weight', 'heart', 'recovery', 'cardio', 'habits', 'supplements', 'body', 'measurements', 'bodyFat', 'photos', 'connections', 'import'] as const;
 export type HealthMetric = (typeof HEALTH_METRICS)[number];
 
 export interface HealthMetricMeta {

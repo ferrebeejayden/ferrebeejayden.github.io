@@ -16,7 +16,12 @@ export interface ThemeSummary {
   matchDevice: boolean;
 }
 
-export function themeSummary(pref: ThemePreference | string | null | undefined, accent: AccentChoice | string | null | undefined, customAccent: string | null | undefined, systemScheme: 'light' | 'dark' | null | undefined): ThemeSummary {
+export function themeSummary(
+  pref: ThemePreference | string | null | undefined,
+  accent: AccentChoice | string | null | undefined,
+  customAccent: string | null | undefined,
+  systemScheme: 'light' | 'dark' | null | undefined,
+): ThemeSummary {
   const id = resolveTheme(pref, systemScheme ?? 'dark');
   const def = THEMES[id];
   const choice: AccentChoice = accent === 'custom' ? 'custom' : accent && accent in ACCENTS ? (accent as AccentKey) : 'theme';

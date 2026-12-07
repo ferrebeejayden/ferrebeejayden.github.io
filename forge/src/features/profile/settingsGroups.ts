@@ -53,7 +53,9 @@ export function profileGroups(s: ProfileState): SettingsGroupDef[] {
   const prefs = s.trainingPrefs ?? TRAINING_PREFS_ROUTE_READY;
   const you: SettingsRowDef[] = [
     { key: 'goals', title: 'Goals', subtitle: 'Your details, goal and targets', value: s.goalLabel ?? undefined, icon: 'flag-outline', tone: 'accent', href: '/settings/goals' },
-    ...(prefs ? [{ key: 'training-prefs', title: 'Training preferences', subtitle: 'Training days, split, experience and equipment', icon: 'options-outline' as IconName, tone: 'strength' as RowTone, href: TRAINING_PREFS_ROUTE }] : []),
+    ...(prefs
+      ? [{ key: 'training-prefs', title: 'Training preferences', subtitle: 'Training days, split, experience and equipment', icon: 'options-outline' as IconName, tone: 'strength' as RowTone, href: TRAINING_PREFS_ROUTE }]
+      : []),
     { key: 'gyms', title: 'Gyms & equipment', subtitle: 'Your gyms and their machines', icon: 'business-outline', tone: 'mobility', href: '/gyms' },
     { key: 'friends', title: 'Friends', subtitle: 'Share workouts and challenges', icon: 'people-outline', tone: 'info', href: '/social' },
   ];
@@ -63,7 +65,15 @@ export function profileGroups(s: ProfileState): SettingsGroupDef[] {
       key: 'training',
       title: 'Training',
       rows: [
-        { key: 'history', title: 'Workout history', subtitle: 'Every workout you have finished', value: s.workoutCount ? s.workoutCount.toLocaleString() : undefined, icon: 'time-outline', tone: 'strength', href: '/history' },
+        {
+          key: 'history',
+          title: 'Workout history',
+          subtitle: 'Every workout you have finished',
+          value: s.workoutCount ? s.workoutCount.toLocaleString() : undefined,
+          icon: 'time-outline',
+          tone: 'strength',
+          href: '/history',
+        },
         { key: 'workouts', title: 'My workouts & training plans', subtitle: 'Saved workouts and plans', icon: 'albums-outline', tone: 'hypertrophy', href: '/training' },
         { key: 'progress', title: 'Progress & records', subtitle: 'Strength, volume and records', icon: 'trophy-outline', tone: 'gold', href: '/progress' },
         { key: 'reports', title: 'Reports', subtitle: 'Weekly and monthly summaries', icon: 'document-text-outline', tone: 'info', href: '/progress/report' },

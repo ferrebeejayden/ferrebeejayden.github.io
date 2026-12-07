@@ -197,13 +197,7 @@ export default function HealthTab() {
   ];
 
   return (
-    <Screen
-      title="Health"
-      subtitle={formatDay(t, 'long')}
-      tabBar
-      width="wide"
-      right={<IconButton name="sync-outline" label="Health connections" onPress={() => router.push('/health/connections')} />}
-    >
+    <Screen title="Health" subtitle={formatDay(t, 'long')} tabBar width="wide" right={<IconButton name="sync-outline" label="Health connections" onPress={() => router.push('/health/connections')} />}>
       <ResponsiveSplit main={main} side={side} />
 
       <WeightSheet visible={weightOpen} onClose={() => setWeightOpen(false)} />

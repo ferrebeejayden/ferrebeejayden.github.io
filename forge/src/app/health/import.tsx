@@ -6,11 +6,13 @@ import { formatDay } from '@/core/dates';
 import { IMPORT_KIND_LABELS, parseHealthCsv } from '@/core/health/importCsv';
 import type { LengthUnit, WeightUnit } from '@/core/units';
 import { applyHealthImport, previewHealthImport, type HealthImportResult } from '@/db/repos/health';
+import { useMetricColors } from '@/features/health/dashboard';
 import { Note } from '@/features/health/ui';
 import { usePrefs } from '@/hooks/usePrefs';
 import { haptic } from '@/services/haptics';
 import { pickTextFile } from '@/services/files';
 import { Segmented, toast } from '@/ui/inputs';
+import { IconTile } from '@/ui/components';
 import { Group, ListRow, Screen, Section } from '@/ui/layout';
 import { Badge, Button, Card, Row, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
@@ -18,6 +20,7 @@ import { space } from '@/ui/tokens';
 const EXAMPLES = ['Date, Weight (kg), Body fat (%)', 'Date, Steps, Active energy, Resting heart rate, HRV', 'Date, Sleep (hours), Waist (cm)', 'Forge’s own body export (Date, Time, Measurement, Value, Unit…)'];
 
 export default function HealthImportScreen() {
+  const color = useMetricColors().import;
   const prefs = usePrefs();
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [weightUnit, setWeightUnit] = useState<WeightUnit>(prefs.unit_weight);
@@ -58,9 +61,14 @@ export default function HealthImportScreen() {
   };
 
   return (
-    <Screen title="Import health data" back>
+    <Screen title="Import health data" subtitle="Weight, steps, sleep and more from a file" back>
       <Card style={{ gap: space.sm }}>
-        <Text variant="h3">From a CSV file</Text>
+        <Row gap={space.md}>
+          <IconTile icon="document-text-outline" color={color} size={40} iconSize={20} />
+          <Text variant="h3" style={{ flex: 1 }}>
+            From a CSV file
+          </Text>
+        </Row>
         <Text variant="small" tone="muted">
           Works offline, with no account. Use an export from a smart scale, step tracker, sleep app or a spreadsheet. The first row must name the columns, for example:
         </Text>

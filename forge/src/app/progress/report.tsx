@@ -167,7 +167,10 @@ export default function ReportScreen() {
               <Row key={i} gap={6} align="flex-start">
                 <Icon name="trophy" size={14} color={c.gold} style={{ marginTop: 2 }} />
                 <Text variant="small" style={{ flex: 1 }}>
-                  {p.exercise} · <Text variant="small" tone="muted">{prValueText(p as never, u, du)}</Text>
+                  {p.exercise} ·{' '}
+                  <Text variant="small" tone="muted">
+                    {prValueText(p as never, u, du)}
+                  </Text>
                 </Text>
               </Row>
             ))}
@@ -184,7 +187,9 @@ export default function ReportScreen() {
                 ]}
               />
               <Text variant="small" tone="muted">
-                Logged {n.loggedDays} of {n.days} day{n.days === 1 ? '' : 's'}{n.target ? ` · within 10% of target on ${n.daysNearTarget} day${n.daysNearTarget === 1 ? '' : 's'}` : ''}. On average: carbs {Math.round(n.avg.carbs)} g · fat {Math.round(n.avg.fat)} g · fiber {Math.round(n.avg.fiber)} g.
+                Logged {n.loggedDays} of {n.days} day{n.days === 1 ? '' : 's'}
+                {n.target ? ` · within 10% of target on ${n.daysNearTarget} day${n.daysNearTarget === 1 ? '' : 's'}` : ''}. On average: carbs {Math.round(n.avg.carbs)} g · fat {Math.round(n.avg.fat)} g · fiber{' '}
+                {Math.round(n.avg.fiber)} g.
               </Text>
             </>
           ) : (
@@ -207,9 +212,27 @@ export default function ReportScreen() {
 
         <PanelCard title="Recovery & activity" icon="pulse-outline" iconColor={colors.recovery}>
           <Stack gap={space.sm}>
-            <ActivityLine color={colors.sleep} icon="moon-outline" label="Avg sleep" value={r.sleep.avgMin == null ? null : formatMinutes(Math.round(r.sleep.avgMin))} sub={r.sleep.nights ? countOf(r.sleep.nights, 'night') : 'not logged'} />
-            <ActivityLine color={colors.steps} icon="footsteps-outline" label="Avg steps" value={r.activity.avgSteps == null ? null : Math.round(r.activity.avgSteps).toLocaleString()} sub={r.activity.daysWithSteps ? countOf(r.activity.daysWithSteps, 'day') : 'not logged'} />
-            <ActivityLine color={colors.water} icon="water-outline" label="Avg water" value={r.activity.avgWaterMl == null ? null : formatFluid(r.activity.avgWaterMl, prefs.unit_fluid)} sub={r.activity.waterDays ? countOf(r.activity.waterDays, 'day') : 'not logged'} />
+            <ActivityLine
+              color={colors.sleep}
+              icon="moon-outline"
+              label="Avg sleep"
+              value={r.sleep.avgMin == null ? null : formatMinutes(Math.round(r.sleep.avgMin))}
+              sub={r.sleep.nights ? countOf(r.sleep.nights, 'night') : 'not logged'}
+            />
+            <ActivityLine
+              color={colors.steps}
+              icon="footsteps-outline"
+              label="Avg steps"
+              value={r.activity.avgSteps == null ? null : Math.round(r.activity.avgSteps).toLocaleString()}
+              sub={r.activity.daysWithSteps ? countOf(r.activity.daysWithSteps, 'day') : 'not logged'}
+            />
+            <ActivityLine
+              color={colors.water}
+              icon="water-outline"
+              label="Avg water"
+              value={r.activity.avgWaterMl == null ? null : formatFluid(r.activity.avgWaterMl, prefs.unit_fluid)}
+              sub={r.activity.waterDays ? countOf(r.activity.waterDays, 'day') : 'not logged'}
+            />
           </Stack>
           {r.sleep.shortNights > 0 && (
             <Text variant="caption" tone="muted">

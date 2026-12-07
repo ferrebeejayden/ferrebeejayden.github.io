@@ -48,8 +48,8 @@ export default function CoachScreen() {
         <Row gap={space.md} align="flex-start">
           <IconTile icon="bulb-outline" color={c.info} size={36} iconSize={19} />
           <Text variant="small" tone="muted" style={{ flex: 1 }}>
-            Simple, open rules applied to what you have logged. No AI, works offline, and nothing leaves your device. Everything here is an option, not an order; tap “Why?” to see the reasoning and the data. Estimates are
-            marked est. Not medical advice.
+            Simple, open rules applied to what you have logged. No AI, works offline, and nothing leaves your device. Everything here is an option, not an order; tap “Why?” to see the reasoning and the data. Estimates
+            are marked est. Not medical advice.
           </Text>
         </Row>
       </Card>

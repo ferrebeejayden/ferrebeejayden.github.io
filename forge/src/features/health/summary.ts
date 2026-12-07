@@ -80,7 +80,16 @@ export function healthTiles(s: HealthTodayInput, g: HealthGoals, habits?: HabitP
   {
     const value = s.steps == null ? null : Math.round(s.steps).toLocaleString();
     const caption = s.steps == null ? `Tap to add · goal ${compactNumber(g.step_goal)}` : withSourceText([s.stepsSource], `goal ${compactNumber(g.step_goal)}`);
-    out.push({ key: 'steps', label: 'Steps', value, unit: undefined, progress: s.steps == null || g.step_goal <= 0 ? null : clamp01(s.steps / g.step_goal), caption, empty: s.steps == null, accessibilityLabel: label('Steps', value, undefined, caption) });
+    out.push({
+      key: 'steps',
+      label: 'Steps',
+      value,
+      unit: undefined,
+      progress: s.steps == null || g.step_goal <= 0 ? null : clamp01(s.steps / g.step_goal),
+      caption,
+      empty: s.steps == null,
+      accessibilityLabel: label('Steps', value, undefined, caption),
+    });
   }
   {
     const value = s.sleepMin == null ? null : formatMinutes(s.sleepMin);
@@ -100,12 +109,29 @@ export function healthTiles(s: HealthTodayInput, g: HealthGoals, habits?: HabitP
     const value = logged ? formatFluid(s.waterMl, g.unit_fluid) : null;
     const goal = formatFluid(g.water_goal_ml, g.unit_fluid);
     const caption = logged ? withSourceText(s.waterSources, `goal ${goal}`) : `Nothing yet · goal ${goal}`;
-    out.push({ key: 'water', label: 'Water', value, progress: logged && g.water_goal_ml > 0 ? clamp01(s.waterMl / g.water_goal_ml) : null, caption, empty: !logged, accessibilityLabel: label('Water', value, undefined, caption) });
+    out.push({
+      key: 'water',
+      label: 'Water',
+      value,
+      progress: logged && g.water_goal_ml > 0 ? clamp01(s.waterMl / g.water_goal_ml) : null,
+      caption,
+      empty: !logged,
+      accessibilityLabel: label('Water', value, undefined, caption),
+    });
   }
   {
     const value = s.weightKg == null ? null : displayWeight(s.weightKg, u, 1);
     const caption = s.weightKg == null ? 'Tap to log' : withSourceText([s.weightSource], s.trendKg != null ? `trend ${displayWeight(s.trendKg, u, 1)} ${u} (est.)` : 'latest');
-    out.push({ key: 'weight', label: 'Weight', value, unit: s.weightKg == null ? undefined : u, progress: null, caption, empty: s.weightKg == null, accessibilityLabel: label('Weight', value, s.weightKg == null ? undefined : u, caption) });
+    out.push({
+      key: 'weight',
+      label: 'Weight',
+      value,
+      unit: s.weightKg == null ? undefined : u,
+      progress: null,
+      caption,
+      empty: s.weightKg == null,
+      accessibilityLabel: label('Weight', value, s.weightKg == null ? undefined : u, caption),
+    });
   }
   if (s.restingHr != null) {
     const value = String(Math.round(s.restingHr));

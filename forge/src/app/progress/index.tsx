@@ -179,14 +179,7 @@ export default function Progress() {
   );
 
   const cards = [
-    <PanelCard
-      key="trend"
-      title="Weekly trend"
-      topic="progress_hard_sets"
-      icon="bar-chart-outline"
-      iconColor={c.category.strength}
-      hint={`Working sets only, ${bucketText}. Hard sets are an estimate.`}
-    >
+    <PanelCard key="trend" title="Weekly trend" topic="progress_hard_sets" icon="bar-chart-outline" iconColor={c.category.strength} hint={`Working sets only, ${bucketText}. Hard sets are an estimate.`}>
       <Segmented
         size="sm"
         options={[
@@ -280,7 +273,13 @@ export default function Progress() {
         ))}
       </Row>
     </PanelCard>,
-    <PanelCard key="map" title="Muscle heat map" icon="flame-outline" iconColor={c.category.cardio} hint={`Brighter = more sets (${muscleWindow === 'week' ? 'last 7 days' : 'average per week'}; full colour at ${GUIDE[1]}). Tap a muscle to browse exercises.`}>
+    <PanelCard
+      key="map"
+      title="Muscle heat map"
+      icon="flame-outline"
+      iconColor={c.category.cardio}
+      hint={`Brighter = more sets (${muscleWindow === 'week' ? 'last 7 days' : 'average per week'}; full colour at ${GUIDE[1]}). Tap a muscle to browse exercises.`}
+    >
       <View style={{ alignItems: 'center' }} onLayout={(e) => setMapWidth(e.nativeEvent.layout.width)}>
         {mapWidth > 0 && (
           <MuscleMap
@@ -415,7 +414,11 @@ export default function Progress() {
                 {hero.workoutsDelta && <DeltaBadge delta={hero.workoutsDelta} />}
               </Row>
               <View style={wide ? { flexDirection: 'row', alignItems: 'flex-end', gap: space.xxl } : { gap: space.md }}>
-                <View style={{ gap: 2, minWidth: 180 }} accessible accessibilityLabel={`${hero.workouts} workouts${hero.perWeek ? `, ${hero.perWeek.toLowerCase()}` : ''}${hero.workoutsDelta ? `, ${hero.workoutsDelta.text} compared with ${previousLabel(filters.period)}` : ''}`}>
+                <View
+                  style={{ gap: 2, minWidth: 180 }}
+                  accessible
+                  accessibilityLabel={`${hero.workouts} workouts${hero.perWeek ? `, ${hero.perWeek.toLowerCase()}` : ''}${hero.workoutsDelta ? `, ${hero.workoutsDelta.text} compared with ${previousLabel(filters.period)}` : ''}`}
+                >
                   <Row gap={8} align="flex-end">
                     <Text variant="metricLarge">{hero.workouts}</Text>
                     <Text variant="h3" tone="muted" style={{ marginBottom: 8 }}>
@@ -430,14 +433,25 @@ export default function Progress() {
                 </View>
                 <View style={{ flex: wide ? 1 : undefined, flexDirection: 'row', borderTopWidth: wide ? 0 : 1, borderTopColor: c.border, paddingTop: wide ? 0 : space.md }}>
                   {hero.stats.map((s, i) => (
-                    <View key={s.key} style={{ flex: 1, gap: 2, paddingLeft: i ? space.md : 0, borderLeftWidth: i ? 1 : 0, borderLeftColor: c.border }} accessible accessibilityLabel={`${s.label} ${s.value}${s.delta ? `, ${s.delta.text} compared with ${previousLabel(filters.period)}` : ''}`}>
+                    <View
+                      key={s.key}
+                      style={{ flex: 1, gap: 2, paddingLeft: i ? space.md : 0, borderLeftWidth: i ? 1 : 0, borderLeftColor: c.border }}
+                      accessible
+                      accessibilityLabel={`${s.label} ${s.value}${s.delta ? `, ${s.delta.text} compared with ${previousLabel(filters.period)}` : ''}`}
+                    >
                       <Text variant="h2" tabular numberOfLines={1}>
                         {s.value}
                       </Text>
                       <Text variant="caption" tone="muted" numberOfLines={1}>
                         {s.label}
                       </Text>
-                      {s.delta ? <DeltaText delta={s.delta} /> : <Text variant="caption" tone="faint"> </Text>}
+                      {s.delta ? (
+                        <DeltaText delta={s.delta} />
+                      ) : (
+                        <Text variant="caption" tone="faint">
+                          {' '}
+                        </Text>
+                      )}
                     </View>
                   ))}
                 </View>
@@ -451,7 +465,8 @@ export default function Progress() {
           </FadeIn>
           {data.cur.bodyweightMissingSets > 0 && (
             <Text variant="caption" tone="warning">
-              {trimNumber(data.cur.bodyweightMissingSets, 1)} bodyweight set{data.cur.bodyweightMissingSets === 1 ? '' : 's'} not counted in volume: there is no body weight on record for those days. Log your weight to include them.
+              {trimNumber(data.cur.bodyweightMissingSets, 1)} bodyweight set{data.cur.bodyweightMissingSets === 1 ? '' : 's'} not counted in volume: there is no body weight on record for those days. Log your weight to
+              include them.
             </Text>
           )}
           {coach && coach.count > 0 && (

@@ -72,9 +72,6 @@ export const APP_EXPLANATIONS = {
   },
   report_logging: {
     title: 'How reports count',
-    body: [
-      'Averages only include days you logged. A day with nothing logged counts as not logged, not as zero, so one missed day doesn’t drag an average down.',
-      'Trend weight and calories burned are estimates.',
-    ],
+    body: ['Averages only include days you logged. A day with nothing logged counts as not logged, not as zero, so one missed day doesn’t drag an average down.', 'Trend weight and calories burned are estimates.'],
   },
 } as const satisfies Record<string, Explanation>;

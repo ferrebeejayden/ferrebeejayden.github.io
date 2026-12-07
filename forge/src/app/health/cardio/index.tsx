@@ -5,15 +5,16 @@ import { addDays, formatDay, formatMinutes, startOfWeek, today } from '@/core/da
 import { CARDIO_LABELS } from '@/core/health/cardio';
 import { sourceDescription } from '@/core/health/source';
 import { cardioTotals, listCardio } from '@/db/repos/health';
+import { MetricHero, useMetricColors } from '@/features/health/dashboard';
 import { formatDist, paceOrSpeed, shortDate } from '@/features/health/format';
 import { Note, SourceBadge } from '@/features/health/ui';
+import { DetailSplit, FactRow, InfoSection, PanelCard } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { formatDistance } from '@/core/units';
 import { BarChart } from '@/ui/charts';
-import { EmptyState, Group, ListRow, Screen, Section, StatTile } from '@/ui/layout';
-import { Card, IconButton, Row, Text } from '@/ui/primitives';
-import { space } from '@/ui/tokens';
+import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
+import { Button, Card, IconButton } from '@/ui/primitives';
 
 const TABLES = ['cardio_sessions', 'preferences', 'body_measurements'];
 const WEEKS = 8;
@@ -21,6 +22,7 @@ const WEEKS = 8;
 const noBreak = (part: string) => part.replace(/ /g, '\u00a0');
 
 export default function CardioList() {
+  const color = useMetricColors().cardio;
   const prefs = usePrefs();
   const t = today();
   const u = prefs.unit_distance;
@@ -42,26 +44,34 @@ export default function CardioList() {
 
   const kcalText = (k: number, est: boolean) => `${Math.round(k).toLocaleString()} kcal${est ? ' (est.)' : ''}`;
 
-  return (
-    <Screen title="Cardio" back right={<IconButton name="add" label="Log cardio" onPress={() => router.push('/health/cardio/new')} />}>
-      <Row gap={space.sm}>
-        <StatTile
-          subLines={2}
-          label="This week"
-          value={formatMinutes(week.minutes)}
-          sub={`${week.sessions} session${week.sessions === 1 ? '' : 's'}${week.distanceM ? ` · ${formatDistance(week.distanceM, u, 1)}` : ''}`}
+  const main = (
+    <>
+      <MetricHero
+        metric="cardio"
+        label="This week"
+        value={formatMinutes(week.minutes)}
+        caption={`${week.sessions} session${week.sessions === 1 ? '' : 's'}${week.distanceM ? ` · ${formatDistance(week.distanceM, u, 1)}` : ''}`}
+        accessibilityLabel={`Cardio this week, ${formatMinutes(week.minutes)}, ${week.sessions} session${week.sessions === 1 ? '' : 's'}`}
+      >
+        <FactRow
+          items={[
+            { label: 'Last 30 days', value: formatMinutes(month.minutes) },
+            { label: 'Sessions, 30 days', value: String(month.sessions) },
+            month.kcal ? { label: month.anyEstimated ? 'Calories (est.)' : 'Calories', value: `${Math.round(month.kcal).toLocaleString()} kcal` } : null,
+          ]}
         />
-        <StatTile subLines={2} label="Last 30 days" value={formatMinutes(month.minutes)} sub={month.kcal ? kcalText(month.kcal, month.anyEstimated) : `${month.sessions} sessions`} />
-      </Row>
+        <Button title="Log cardio" icon="add" onPress={() => router.push('/health/cardio/new')} style={{ alignSelf: 'flex-start' }} />
+      </MetricHero>
 
-      <Card style={{ gap: space.sm }}>
-        <Text variant="overline" tone="muted">
-          Minutes per week
-        </Text>
-        <BarChart bars={bars} formatValue={(v) => `${v}m`} />
-      </Card>
+      <PanelCard title="Minutes per week" icon="bar-chart-outline" iconColor={color} hint={`Last ${WEEKS} weeks`}>
+        <BarChart bars={bars.map((b) => ({ ...b, color }))} formatValue={(v) => `${v}m`} />
+      </PanelCard>
+    </>
+  );
 
-      <Section title="History" action="Log cardio" onAction={() => router.push('/health/cardio/new')}>
+  const side = (
+    <>
+      <InfoSection title="History">
         {sessions.length ? (
           <Group>
             {sessions.map((s) => {
@@ -85,16 +95,25 @@ export default function CardioList() {
             })}
           </Group>
         ) : (
-          <EmptyState
-            icon="bicycle-outline"
-            title="No cardio yet"
-            message="Log a walk, run, ride or any session. Workouts from Apple Health or Health Connect appear here too."
-            action="Log cardio"
-            onAction={() => router.push('/health/cardio/new')}
-          />
+          <Card padded={false}>
+            <EmptyState
+              compact
+              icon="bicycle-outline"
+              title="No cardio yet"
+              message="Log a walk, run, ride or any session. Workouts from Apple Health or Health Connect appear here too."
+              action="Log cardio"
+              onAction={() => router.push('/health/cardio/new')}
+            />
+          </Card>
         )}
-      </Section>
+      </InfoSection>
       <Note>Calories marked “est.” are estimates from activity, duration, pace, incline and your latest body weight. Actual burn varies from person to person.</Note>
+    </>
+  );
+
+  return (
+    <Screen title="Cardio" subtitle="Walks, runs, rides and other sessions" back width="default" right={<IconButton name="add" label="Log cardio" onPress={() => router.push('/health/cardio/new')} />}>
+      <DetailSplit main={main} side={side} />
     </Screen>
   );
 }

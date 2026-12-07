@@ -8,15 +8,18 @@ import { sourcesSummary } from '@/core/health/source';
 import { MUSCLE_LABELS, MUSCLES, type MuscleId } from '@/core/types';
 import { deleteCheckin, getCheckin, listCheckins, saveCheckin, type RecoveryCheckin } from '@/db/repos/health';
 import { useMuscleColors } from '@/features/exercises/useMuscleColors';
+import { useMetricColors } from '@/features/health/dashboard';
 import { longDate } from '@/features/health/format';
 import { ReadinessCard, readinessBand, useReadiness } from '@/features/health/ReadinessCard';
 import { HeartSheet } from '@/features/health/HeartSheet';
 import { DayStepper, Note, RatingRow, SourceBadge } from '@/features/health/ui';
+import { DetailSplit, InfoSection, PanelCard } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { haptic } from '@/services/haptics';
 import { HBars } from '@/ui/charts';
 import { confirm, TextField, toast } from '@/ui/inputs';
-import { Group, ListRow, Screen, Section } from '@/ui/layout';
+import { IconTile } from '@/ui/components';
+import { Group, ListRow, Screen } from '@/ui/layout';
 import { MuscleMap } from '@/ui/MuscleMap';
 import { Badge, Button, Card, Chip, Row, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -31,7 +34,7 @@ export default function RecoveryScreen() {
   const showForm = !checkin || editing;
 
   return (
-    <Screen title="Recovery" back>
+    <Screen title="Recovery" subtitle="Daily check-in and readiness" back width="default">
       <DayStepper
         date={date}
         onChange={(d) => {
@@ -39,44 +42,56 @@ export default function RecoveryScreen() {
           setEditing(false);
         }}
       />
-      {showForm ? (
-        <CheckinForm key={`${date}:${checkin?.id ?? 'new'}`} date={date} checkin={checkin} onDone={() => setEditing(false)} />
-      ) : (
-        <>
-          <ReadinessCard date={date} showCta={false} maxReasons={8} />
-          <Row gap={space.sm}>
-            <Button title="Edit check-in" icon="create-outline" variant="secondary" style={{ flex: 1 }} onPress={() => setEditing(true)} />
-            <Button
-              title="Delete"
-              icon="trash-outline"
-              variant="ghost"
-              onPress={async () => {
-                if (await confirm({ title: 'Delete this check-in?', confirm: 'Delete', destructive: true })) deleteCheckin(date);
-              }}
-            />
-          </Row>
-        </>
-      )}
-      <Breakdown date={date} />
-      <Section title="Recent check-ins">
-        <Group>
-          {history.length ? (
-            history.map((h) => (
-              <HistoryRow
-                key={h.id}
-                h={h}
-                onPress={() => {
-                  setDate(h.date);
-                  setEditing(false);
-                }}
-              />
-            ))
-          ) : (
-            <ListRow title="No check-ins yet" subtitle="A daily check-in takes about 20 seconds" />
-          )}
-        </Group>
-      </Section>
-      <Note icon="medkit-outline">Readiness is an estimate to help plan training — not a medical assessment. If you feel unwell, have chest pain, or symptoms that persist, rest and talk to a health professional.</Note>
+      <DetailSplit
+        main={
+          <>
+            {showForm ? (
+              <CheckinForm key={`${date}:${checkin?.id ?? 'new'}`} date={date} checkin={checkin} onDone={() => setEditing(false)} />
+            ) : (
+              <>
+                <ReadinessCard hero date={date} showCta={false} maxReasons={8} />
+                <Row gap={space.sm}>
+                  <Button title="Edit check-in" icon="create-outline" variant="secondary" style={{ flex: 1 }} onPress={() => setEditing(true)} />
+                  <Button
+                    title="Delete"
+                    icon="trash-outline"
+                    variant="ghost"
+                    onPress={async () => {
+                      if (await confirm({ title: 'Delete this check-in?', confirm: 'Delete', destructive: true })) deleteCheckin(date);
+                    }}
+                  />
+                </Row>
+              </>
+            )}
+            <Breakdown date={date} />
+          </>
+        }
+        side={
+          <>
+            <InfoSection title="Recent check-ins">
+              <Group>
+                {history.length ? (
+                  history.map((h) => (
+                    <HistoryRow
+                      key={h.id}
+                      h={h}
+                      onPress={() => {
+                        setDate(h.date);
+                        setEditing(false);
+                      }}
+                    />
+                  ))
+                ) : (
+                  <ListRow title="No check-ins yet" subtitle="A daily check-in takes about 20 seconds" icon="calendar-outline" />
+                )}
+              </Group>
+            </InfoSection>
+            <Note icon="medkit-outline">
+              Readiness is an estimate to help plan training, not a medical assessment. If you feel unwell, have chest pain, or symptoms that persist, rest and talk to a health professional.
+            </Note>
+          </>
+        }
+      />
     </Screen>
   );
 }
@@ -84,6 +99,7 @@ export default function RecoveryScreen() {
 function CheckinForm({ date, checkin, onDone }: { date: DayKey; checkin: RecoveryCheckin | null; onDone: () => void }) {
   const { c } = useTheme();
   const colors = useMuscleColors();
+  const recoveryColor = useMetricColors().recovery;
   const [sleepQuality, setSleepQuality] = useState<number | null>(checkin?.sleep_quality ?? null);
   const [soreness, setSoreness] = useState<number | null>(checkin?.soreness ?? null);
   const [stress, setStress] = useState<number | null>(checkin?.stress ?? null);
@@ -104,12 +120,15 @@ function CheckinForm({ date, checkin, onDone }: { date: DayKey; checkin: Recover
 
   return (
     <Card style={{ gap: space.lg }}>
-      <View style={{ gap: 2 }}>
-        <Text variant="h3">{date === today() ? 'How are you today?' : `Check-in for ${longDate(date)}`}</Text>
-        <Text variant="small" tone="muted">
-          Answer what you like — skipped questions are left out of the score.
-        </Text>
-      </View>
+      <Row gap={space.md} align="flex-start">
+        <IconTile icon="clipboard-outline" color={recoveryColor} size={40} iconSize={20} />
+        <View style={{ gap: 2, flex: 1 }}>
+          <Text variant="h3">{date === today() ? 'How are you today?' : `Check-in for ${longDate(date)}`}</Text>
+          <Text variant="small" tone="muted">
+            Answer what you like. Skipped questions are left out of the score.
+          </Text>
+        </View>
+      </Row>
       <RatingRow label="Sleep quality" value={sleepQuality} onChange={setSleepQuality} low="Poor" high="Great" icon="moon-outline" />
       <RatingRow label="Muscle soreness" value={soreness} onChange={setSoreness} low="None" high="Very sore" icon="body-outline" />
       <RatingRow label="Stress" value={stress} onChange={setStress} low="Low" high="High" icon="cloud-outline" />
@@ -175,6 +194,7 @@ const SHORT_LABELS: Record<ReadinessComponentKey, string> = {
 
 function Breakdown({ date }: { date: DayKey }) {
   const r = useReadiness(date);
+  const color = useMetricColors().recovery;
   const [heart, setHeart] = useState(false);
   const s = r.signals;
   const needed = r.gaps.filter((g) => g === 'checkin' || g === 'sleep' || g === 'sleep_history').map((g) => GAP_TEXT[g].title.charAt(0).toLowerCase() + GAP_TEXT[g].title.slice(1));
@@ -187,7 +207,7 @@ function Breakdown({ date }: { date: DayKey }) {
       .filter(Boolean)
       .join(' · ');
   return (
-    <Section title="What went into it" hint="Each signal is compared with your own recent data. Tap a row to add or change it.">
+    <InfoSection title="What went into it" topic="recovery" hint="Each signal is compared with your own recent data. Tap a row to add or change it.">
       <Group>
         <ListRow
           title="Last night’s sleep"
@@ -220,19 +240,16 @@ function Breakdown({ date }: { date: DayKey }) {
         />
       </Group>
       {r.components.length > 0 && (
-        <Card style={{ gap: space.sm }}>
-          <Text variant="overline" tone="muted">
-            Component scores (0–100)
-          </Text>
-          <HBars rows={r.components.map((c) => ({ label: SHORT_LABELS[c.key] ?? c.key, value: Math.round(c.score * 100) }))} max={100} />
+        <PanelCard title="Component scores" topic="health_heart" icon="pulse-outline" iconColor={color} hint="0–100 for each signal">
+          <HBars color={color} rows={r.components.map((c) => ({ label: SHORT_LABELS[c.key] ?? c.key, value: Math.round(c.score * 100) }))} max={100} />
           <Text variant="caption" tone="faint">
             Higher is better for every component. HRV and resting HR are compared with your own baseline; sleep duration carries the most weight.
-            {r.score == null ? ` No overall score yet${needed.length ? ` — add ${needed.join(' or ')}` : ''}.` : ''}
+            {r.score == null ? ` No overall score yet${needed.length ? `: add ${needed.join(' or ')}` : ''}.` : ''}
           </Text>
-        </Card>
+        </PanelCard>
       )}
       <HeartSheet visible={heart} onClose={() => setHeart(false)} date={date} />
-    </Section>
+    </InfoSection>
   );
 }
 

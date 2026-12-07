@@ -80,7 +80,20 @@ describe('Health "Today" cards', () => {
 
   it('give progress toward goals in the user’s units, with sources', () => {
     const tiles = healthTiles(
-      { ...empty, steps: 7500, stepsSource: 'apple_health', sleepMin: 540, sleepSources: ['manual'], waterMl: 1250, waterSources: ['manual'], weightKg: 80, trendKg: 80.4, weightSource: 'manual', restingHr: 58.4, restingHrSource: 'manual' },
+      {
+        ...empty,
+        steps: 7500,
+        stepsSource: 'apple_health',
+        sleepMin: 540,
+        sleepSources: ['manual'],
+        waterMl: 1250,
+        waterSources: ['manual'],
+        weightKg: 80,
+        trendKg: 80.4,
+        weightSource: 'manual',
+        restingHr: 58.4,
+        restingHrSource: 'manual',
+      },
       goals,
       { scheduled: 3, done: 1, total: 4 },
     );

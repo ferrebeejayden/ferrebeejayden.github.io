@@ -7,20 +7,23 @@ import { sourceDescription } from '@/core/health/source';
 import { formatClockMin } from '@/core/health/time';
 import { effectiveSleep, sleepNights, type SleepRecord } from '@/db/repos/health';
 import { updatePreferences } from '@/db/repos/settings';
+import { MetricHero, useMetricColors } from '@/features/health/dashboard';
 import { formatSleep, longDate, shortDate } from '@/features/health/format';
 import { SleepSheet } from '@/features/health/SleepSheet';
 import { Note, SourceBadge, SourceNote } from '@/features/health/ui';
+import { DetailSplit, FactRow, InfoSection, PanelCard } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
-import { BarChart, HBars } from '@/ui/charts';
+import { BarChart, HBars, Ring } from '@/ui/charts';
 import { Segmented, Stepper } from '@/ui/inputs';
-import { EmptyState, Group, ListRow, Screen, Section, StatTile } from '@/ui/layout';
+import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
 import { Card, IconButton, Row, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
 const TABLES = ['sleep_records', 'preferences'];
 
 export default function SleepScreen() {
+  const color = useMetricColors().sleep;
   const prefs = usePrefs();
   const t = today();
   const [days, setDays] = useState<7 | 30>(7);
@@ -58,45 +61,53 @@ export default function SleepScreen() {
     return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
   };
   const latestStaged = staged[0];
+  const lastNight = data.n30.find((n) => n.date === t) ?? null;
+  const avgText = formatSleep(s.avgMin == null ? null : Math.round(s.avgMin));
 
-  return (
-    <Screen title="Sleep" back right={<IconButton name="add" label="Log sleep" onPress={() => setSheet({ record: null })} />}>
-      <Segmented
-        options={[
-          { value: 7, label: '7 days' },
-          { value: 30, label: '30 days' },
-        ]}
-        value={days}
-        onChange={setDays}
-      />
-      <Card style={{ gap: space.md }}>
-        <Row justify="space-between">
-          <Text variant="overline" tone="muted">
-            Time asleep · last {days} days
-          </Text>
-          <Text variant="caption" tone="faint" tabular>
-            Line = goal {formatMinutes(goal)}
-          </Text>
-        </Row>
-        <BarChart bars={bars} goal={goal / 60} formatValue={(v) => formatMinutes(Math.round(v * 60))} height={150} />
+  const main = (
+    <>
+      <MetricHero
+        metric="sleep"
+        label={`Average · last ${days} days`}
+        value={s.avgMin == null ? null : avgText}
+        caption={s.avgMin == null ? 'No nights logged in this period yet' : `${vsGoal(s.avgMin, goal)} · goal ${formatMinutes(goal)}`}
+        topic="health_sleep"
+        accessibilityLabel={`Average sleep, last ${days} days, ${s.avgMin == null ? 'no nights logged' : `${avgText}, ${vsGoal(s.avgMin, goal)}`}`}
+        aside={
+          s.goalMetPct != null ? (
+            <Ring value={s.goalMetPct} size={76} stroke={8} color={color} accessibilityLabel={`Nights at goal ${Math.round(s.goalMetPct * 100)}%`}>
+              <Text variant="bodyStrong" tabular>
+                {Math.round(s.goalMetPct * 100)}%
+              </Text>
+              <Text variant="caption" tone="muted">
+                at goal
+              </Text>
+            </Ring>
+          ) : undefined
+        }
+      >
+        <FactRow
+          items={[
+            { label: 'Last night', value: lastNight ? formatSleep(lastNight.durationMin) : '—' },
+            days === 7
+              ? { label: '30-day average', value: formatSleep(s30.avgMin == null ? null : Math.round(s30.avgMin)) }
+              : { label: '7-day average', value: formatSleep(s7.avgMin == null ? null : Math.round(s7.avgMin)) },
+            { label: 'Avg shortfall per night', value: s.avgDebtMin == null ? '—' : formatMinutes(Math.round(s.avgDebtMin)) },
+          ]}
+        />
+      </MetricHero>
+
+      <PanelCard title="Time asleep" icon="bar-chart-outline" iconColor={color} hint={`Last ${days} days · line = goal ${formatMinutes(goal)} · ${s.nights} night${s.nights === 1 ? '' : 's'} logged`}>
+        <BarChart bars={bars.map((b) => ({ ...b, color }))} goal={goal / 60} formatValue={(v) => formatMinutes(Math.round(v * 60))} height={150} />
         {!nights.length && (
           <Text variant="small" tone="muted" center>
             No sleep logged in this period yet.
           </Text>
         )}
         <SourceNote sources={nights.flatMap((n) => n.sources ?? [])} />
-      </Card>
+      </PanelCard>
 
-      <Row gap={space.sm}>
-        <StatTile label="7-day average" value={formatSleep(s7.avgMin == null ? null : Math.round(s7.avgMin))} sub={s7.avgMin == null ? 'No nights yet' : vsGoal(s7.avgMin, goal)} />
-        <StatTile label="30-day average" value={formatSleep(s30.avgMin == null ? null : Math.round(s30.avgMin))} sub={s30.avgMin == null ? 'No nights yet' : vsGoal(s30.avgMin, goal)} />
-      </Row>
-      <Row gap={space.sm}>
-        <StatTile label="Nights at goal" value={s.goalMetPct == null ? '—' : `${Math.round(s.goalMetPct * 100)}%`} sub={`${s.nights} night${s.nights === 1 ? '' : 's'} logged`} />
-        <StatTile label="Avg shortfall" value={s.avgDebtMin == null ? '—' : formatMinutes(Math.round(s.avgDebtMin))} sub="per night vs goal" />
-      </Row>
-
-      <Section title="Schedule">
+      <InfoSection title="Schedule">
         <Group>
           <ListRow title="Average bedtime" value={s.avgBedMin == null ? '—' : formatClockMin(s.avgBedMin)} />
           <ListRow title="Average wake time" value={s.avgWakeMin == null ? '—' : formatClockMin(s.avgWakeMin)} />
@@ -110,40 +121,45 @@ export default function SleepScreen() {
             accessibilityLabel={`Naps, ${napCount} in the last ${days} days. Log a nap`}
           />
         </Group>
-        <Row justify="space-between" style={{ paddingHorizontal: 2, paddingTop: space.sm }}>
-          <View style={{ flex: 1 }}>
-            <Text variant="bodyStrong">Sleep goal</Text>
-            <Text variant="small" tone="muted">
-              Most adults do best with 7–9 hours
-            </Text>
-          </View>
-          <Stepper value={goal} onChange={(v) => updatePreferences({ sleep_goal_min: v })} step={15} min={240} max={720} format={(v) => formatMinutes(v)} label="Sleep goal" />
-        </Row>
-      </Section>
+        <Card>
+          <Row justify="space-between" gap={space.md}>
+            <View style={{ flex: 1 }}>
+              <Text variant="bodyStrong">Sleep goal</Text>
+              <Text variant="small" tone="muted">
+                Most adults do best with 7–9 hours
+              </Text>
+            </View>
+            <Stepper value={goal} onChange={(v) => updatePreferences({ sleep_goal_min: v })} step={15} min={240} max={720} format={(v) => formatMinutes(v)} label="Sleep goal" />
+          </Row>
+        </Card>
+      </InfoSection>
 
       {staged.length > 0 && (
-        <Section title="Sleep stages" hint={`Imported from your device · average of ${staged.length} night${staged.length === 1 ? '' : 's'}`}>
-          <Card style={{ gap: space.md }}>
-            <HBars
-              rows={[
-                { label: 'Deep', value: stageAvg('deep_min') },
-                { label: 'REM', value: stageAvg('rem_min') },
-                { label: 'Light/core', value: stageAvg('light_min') },
-                { label: 'Awake', value: stageAvg('awake_min') },
-              ]}
-              formatValue={(v) => formatMinutes(Math.round(v))}
-            />
-            {latestStaged && (
-              <Text variant="caption" tone="faint" tabular>
-                Last staged night ({shortDate(latestStaged.date)}): deep {formatMinutes(latestStaged.deep_min ?? 0)}, REM {formatMinutes(latestStaged.rem_min ?? 0)}, light {formatMinutes(latestStaged.light_min ?? 0)}.
-              </Text>
-            )}
-            <Note>Wearable sleep stages are estimates and can differ between devices.</Note>
-          </Card>
-        </Section>
+        <PanelCard title="Sleep stages" icon="layers-outline" iconColor={color} hint={`Imported from your device · average of ${staged.length} night${staged.length === 1 ? '' : 's'}`}>
+          <HBars
+            color={color}
+            rows={[
+              { label: 'Deep', value: stageAvg('deep_min') },
+              { label: 'REM', value: stageAvg('rem_min') },
+              { label: 'Light/core', value: stageAvg('light_min') },
+              { label: 'Awake', value: stageAvg('awake_min') },
+            ]}
+            formatValue={(v) => formatMinutes(Math.round(v))}
+          />
+          {latestStaged && (
+            <Text variant="caption" tone="faint" tabular>
+              Last staged night ({shortDate(latestStaged.date)}): deep {formatMinutes(latestStaged.deep_min ?? 0)}, REM {formatMinutes(latestStaged.rem_min ?? 0)}, light {formatMinutes(latestStaged.light_min ?? 0)}.
+            </Text>
+          )}
+          <Note>Wearable sleep stages are estimates and can differ between devices.</Note>
+        </PanelCard>
       )}
+    </>
+  );
 
-      <Section title="History" action="Log sleep" onAction={() => setSheet({ record: null })}>
+  const side = (
+    <>
+      <InfoSection title="History" action="Log sleep" onAction={() => setSheet({ record: null })}>
         {data.records.length ? (
           <Group>
             {data.records.map((r) => (
@@ -168,18 +184,33 @@ export default function SleepScreen() {
             ))}
           </Group>
         ) : (
-          <EmptyState
-            icon="moon-outline"
-            title="No sleep logged"
-            message="Log last night's bedtime and wake time. You can also import a CSV file, or sync Apple Health / Health Connect in the iPhone or Android app."
-            action="Log sleep"
-            onAction={() => setSheet({ record: null })}
-          />
+          <Card padded={false}>
+            <EmptyState
+              compact
+              icon="moon-outline"
+              title="No sleep logged"
+              message="Log last night's bedtime and wake time. You can also import a CSV file, or sync Apple Health / Health Connect in the iPhone or Android app."
+              action="Log sleep"
+              onAction={() => setSheet({ record: null })}
+            />
+          </Card>
         )}
-      </Section>
-
+      </InfoSection>
       <Note icon="medkit-outline">Forge tracks sleep habits; it can’t diagnose sleep problems. If poor sleep, loud snoring or daytime sleepiness persists, consider talking to a doctor or sleep professional.</Note>
+    </>
+  );
 
+  return (
+    <Screen title="Sleep" subtitle="Time asleep, schedule and consistency" back width="default" right={<IconButton name="add" label="Log sleep" onPress={() => setSheet({ record: null })} />}>
+      <Segmented
+        options={[
+          { value: 7, label: '7 days' },
+          { value: 30, label: '30 days' },
+        ]}
+        value={days}
+        onChange={setDays}
+      />
+      <DetailSplit main={main} side={side} />
       <SleepSheet visible={!!sheet} record={sheet?.record} nap={sheet?.nap} onClose={() => setSheet(null)} />
     </Screen>
   );
