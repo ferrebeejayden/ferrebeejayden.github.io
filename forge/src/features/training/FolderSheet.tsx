@@ -7,7 +7,7 @@ import { confirm, Sheet, TextField, toast } from '@/ui/inputs';
 import { Button, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
-/** Create, rename and delete template folders. Deleting a folder keeps its templates. */
+/** Create, rename and delete workout collections. Deleting a collection keeps its workouts. */
 export function FolderSheet({ visible, onClose, onCreated, onDeleted }: { visible: boolean; onClose: () => void; onCreated?: (id: string) => void; onDeleted?: (id: string) => void }) {
   const folders = useLive(listFolders, [], ['template_folders']);
   const templates = useLive(listTemplates, [], ['workout_templates']);
@@ -31,7 +31,7 @@ export function FolderSheet({ visible, onClose, onCreated, onDeleted }: { visibl
         </Row>
         {folders.length === 0 && (
           <Text variant="small" tone="muted">
-            No folders yet. Folders group templates on the Training tab.
+            No collections yet. Collections group your saved workouts on the Training tab, for example by training block or gym.
           </Text>
         )}
         {folders.map((f) => {
@@ -53,7 +53,7 @@ export function FolderSheet({ visible, onClose, onCreated, onDeleted }: { visibl
               <View style={{ flex: 1 }}>
                 <Text variant="bodyStrong">{f.name}</Text>
                 <Text variant="caption" tone="muted">
-                  {count} template{count === 1 ? '' : 's'}
+                  {count} workout{count === 1 ? '' : 's'}
                 </Text>
               </View>
               <IconButton name="create-outline" label={`Rename ${f.name}`} onPress={() => setRenaming({ id: f.id, name: f.name })} />
@@ -64,7 +64,7 @@ export function FolderSheet({ visible, onClose, onCreated, onDeleted }: { visibl
                   if (
                     !(await confirm({
                       title: `Delete “${f.name}”?`,
-                      message: count ? `Its ${count} workout${count === 1 ? '' : 's'} move to “Other”. No workouts are deleted.` : undefined,
+                      message: count ? `Its ${count} workout${count === 1 ? '' : 's'} move to “No collection”. No workouts are deleted.` : undefined,
                       confirm: 'Delete collection',
                       destructive: true,
                     }))

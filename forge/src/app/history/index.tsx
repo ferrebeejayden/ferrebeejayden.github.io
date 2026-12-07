@@ -1,16 +1,22 @@
 import { router } from 'expo-router';
-import { memo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { FlatList, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { addDays, formatDay, formatDuration, MONTHS } from '@/core/dates';
+import { addDays } from '@/core/dates';
 import { countHistory, historyTemplates, listHistory, type HistoryFilter } from '@/db/repos/history';
 import type { SessionSummary } from '@/db/repos/sessions';
+import { historyItems, setCount } from '@/features/training/historyModel';
+import { SessionCard } from '@/features/training/history/SessionCard';
+import { useSessionStats } from '@/features/training/history/useSessionStats';
 import { useLive, useTables } from '@/hooks/useLive';
+import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
+import { InfoButton } from '@/ui/components';
 import { OptionList, Sheet, TextField } from '@/ui/inputs';
-import { contentColumn, EmptyState, ScreenHeader } from '@/ui/layout';
-import { Card, Chip, Icon, Row, Text } from '@/ui/primitives';
+import { EmptyState, ScreenHeader } from '@/ui/layout';
+import { Chip, Row, Text } from '@/ui/primitives';
+import { CONTENT_WIDTHS, useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
@@ -45,41 +51,11 @@ const PERIODS: { value: Period; label: string }[] = [
   { value: 'year', label: 'This year' },
 ];
 
-const SessionCard = memo(function SessionCard({ s }: { s: SessionSummary }) {
-  const { c } = useTheme();
-  return (
-    <Card
-      onPress={() => router.push({ pathname: '/history/[id]', params: { id: s.id } })}
-      accessibilityLabel={`${s.name}, ${formatDay(s.date, 'long')}, ${s.set_count} sets${s.pr_count ? `, ${s.pr_count} records` : ''}`}
-    >
-      <Row justify="space-between">
-        <Text variant="h3" style={{ flex: 1 }} numberOfLines={1}>
-          {s.name}
-        </Text>
-        {s.pr_count > 0 && (
-          <Row gap={4}>
-            <Icon name="trophy" size={14} color={c.accent} />
-            <Text variant="caption" tone="accent">
-              {s.pr_count}
-            </Text>
-          </Row>
-        )}
-      </Row>
-      <Text variant="caption" tone="muted">
-        {formatDay(s.date, 'long')} · {formatDuration(s.duration_sec ?? 0)} · {s.set_count} sets
-      </Text>
-      {!!s.exercise_names && (
-        <Text variant="small" tone="muted" numberOfLines={2} style={{ marginTop: 4 }}>
-          {s.exercise_names}
-        </Text>
-      )}
-    </Card>
-  );
-});
-
 export default function History() {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  const prefs = usePrefs();
+  const { wide } = useBreakpoint();
   const day = useToday();
   const [q, setQ] = useState('');
   const [period, setPeriod] = useState<Period>('all');
@@ -92,10 +68,14 @@ export default function History() {
   const filter: HistoryFilter = { query: q.trim() || undefined, from, prsOnly, templateId };
   const key = JSON.stringify(filter);
   const rows = usePagedHistory(filter, key, limit);
+  const stats = useSessionStats(rows.map((r) => r.id));
   const total = useLive(() => countHistory(filter), [key], TABLES);
   const templates = useLive(historyTemplates, [], ['workout_sessions', 'workout_templates']);
   const tplName = templateId ? (templates.find((t) => t.id === templateId)?.name ?? 'Saved workout') : null;
   const filtered = !!(q.trim() || from || prsOnly || templateId);
+  // Two sessions side by side on tablets and desktop; one per row on phones.
+  const items = historyItems(rows, wide ? 2 : 1);
+  const sidePad = wide ? space.xl : space.lg;
   // Changing a filter starts again from the first page.
   const change = (fn: () => void) => {
     fn();
@@ -103,23 +83,23 @@ export default function History() {
   };
   const clear = () => change(() => (setQ(''), setPeriod('all'), setPrsOnly(false), setTemplateId(null)));
 
-  const header = (s: SessionSummary, i: number) => {
-    const m = s.date.slice(0, 7);
-    return i === 0 || rows[i - 1].date.slice(0, 7) !== m ? `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}` : null;
-  };
-
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
       <FlatList
-        data={rows}
-        keyExtractor={(s) => s.id}
-        contentContainerStyle={[{ paddingHorizontal: space.lg, paddingBottom: insets.bottom + 40, gap: space.sm }, contentColumn]}
+        data={items}
+        keyExtractor={(it) => it.key}
+        contentContainerStyle={[{ paddingHorizontal: sidePad, paddingBottom: insets.bottom + 40, gap: space.sm }, { width: '100%', maxWidth: CONTENT_WIDTHS.default, alignSelf: 'center' }]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         initialNumToRender={12}
         ListHeaderComponent={
           <View style={{ gap: space.sm }}>
-            <ScreenHeader back title="Workout history" subtitle={total ? `${total.toLocaleString()} workout${total === 1 ? '' : 's'}${filtered ? ' match' : ''}` : undefined} />
+            <ScreenHeader
+              back
+              title="Workout history"
+              subtitle={total ? `${total.toLocaleString()} workout${total === 1 ? '' : 's'}${filtered ? ' match' : ''}` : undefined}
+              right={<InfoButton topic="training_history" size={22} label="About workout history" />}
+            />
             <TextField
               icon="search"
               placeholder="Search workouts or exercises"
@@ -129,8 +109,8 @@ export default function History() {
               accessibilityLabel="Search history"
               clearButtonMode="while-editing"
             />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs, paddingVertical: 4 }} style={{ marginHorizontal: -space.lg }}>
-              <View style={{ width: space.lg - space.xs }} />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs, paddingVertical: 4 }} style={{ marginHorizontal: -sidePad }}>
+              <View style={{ width: sidePad - space.xs }} />
               {PERIODS.map((p) => (
                 <Chip key={p.value} label={p.label} selected={period === p.value} onPress={() => change(() => setPeriod(p.value))} />
               ))}
@@ -146,7 +126,7 @@ export default function History() {
                 />
               )}
               {filtered && <Chip label="Clear" icon="close" onPress={clear} accessibilityLabel="Clear search and filters" />}
-              <View style={{ width: space.lg - space.xs }} />
+              <View style={{ width: sidePad - space.xs }} />
             </ScrollView>
           </View>
         }
@@ -154,7 +134,13 @@ export default function History() {
           filtered ? (
             <EmptyState icon="search-outline" title="No matching workouts" message="Try a different search or clear the filters." action="Clear filters" onAction={clear} />
           ) : (
-            <EmptyState icon="time-outline" title="No workouts yet" message="Finished workouts appear here, newest first." action="Go to Training" onAction={() => router.push('/training')} />
+            <EmptyState
+              icon="time-outline"
+              title="No workouts yet"
+              message="Finished workouts appear here, newest first, with their duration, volume and records."
+              action="Go to Training"
+              onAction={() => router.push('/training')}
+            />
           )
         }
         ListFooterComponent={
@@ -169,19 +155,23 @@ export default function History() {
         // fling, leaving a blank screen that stopped loading pages.
         onEndReachedThreshold={2}
         onEndReached={() => rows.length >= limit && limit < total && setLimit(limit + PAGE)}
-        renderItem={({ item: s, index }) => {
-          const h = header(s, index);
-          return (
-            <View style={{ gap: space.sm }}>
-              {h && (
-                <Text variant="overline" tone="muted" style={{ marginTop: space.md }} accessibilityRole="header">
-                  {h}
-                </Text>
-              )}
-              <SessionCard s={s} />
-            </View>
-          );
-        }}
+        renderItem={({ item }) => (
+          <View style={{ gap: space.sm }}>
+            {item.header && (
+              <Text variant="overline" tone="muted" style={{ marginTop: space.md, paddingHorizontal: 2 }} accessibilityRole="header">
+                {item.header}
+              </Text>
+            )}
+            <Row gap={space.sm} align="stretch">
+              {item.rows.map((s) => {
+                const st = stats.get(s.id);
+                return <SessionCard key={s.id} s={s} workingSets={st ? setCount(st.sets) : null} volumeKg={st?.volumeKg ?? null} unit={prefs.unit_weight} />;
+              })}
+              {/* A lone last card in a two-column row keeps its half width. */}
+              {wide && item.rows.length === 1 && <View style={{ flex: 1 }} />}
+            </Row>
+          </View>
+        )}
       />
       <Sheet visible={pickTemplate} onClose={() => setPickTemplate(false)} title="Filter by saved workout">
         <OptionList
