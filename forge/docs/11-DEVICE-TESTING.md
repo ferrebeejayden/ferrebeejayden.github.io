@@ -68,8 +68,13 @@ app.
   *Should:* The gym shows as active, and new workouts start at it.
 
 - [ ] **Create a workout routine**
-  Training › create a template, add 3–4 exercises with sets and reps, save it.
-  *Should:* Training offers to start it.
+  Training › "Build a workout", add 3–4 exercises with sets and reps, then "Create workout".
+  *Should:* It appears under My workouts and Training offers to start it.
+
+- [ ] **Start a training plan**
+  1. Training › Training plans, open a plan that fits your week and tap "Save to my plans".
+  2. Tap "Start training plan" and choose the first day.
+  *Should:* Today’s workout from the plan shows on Home and Training, with Start, Preview and Change.
 
 - [ ] **Add custom equipment**
   1. Profile › Gyms & equipment › your gym › "Add equipment".
@@ -88,6 +93,11 @@ app.
   1. Add warm-up sets ("Add warm-up"), then working sets.
   2. Type weight and reps; tick each set when done.
   *Should:* Warm-ups are marked as warm-ups and don’t count as working sets. The keyboard never covers the field you’re typing in.
+
+- [ ] **Follow a set-by-set plan**
+  1. Build a workout with one exercise: a warm-up set and two working sets of 6–8 reps, the first at 1 RIR and the second at 0 RIR.
+  2. Start it.
+  *Should:* The plan shows under the exercise during the workout ("Warm-up …", "Set 1 …"), separately from last time’s numbers.
 
 - [ ] **Rest timer**
   1. Tick a set and watch the rest timer.
@@ -111,12 +121,16 @@ app.
   *Should:* The workout reopens with every set, including the typed value you hadn’t ticked.
 
 - [ ] **Repeat a previous workout**
-  Finish a workout. Another day, start it again ("Repeat last workout" or the template).
+  Finish a workout. Another day, start it again ("Repeat last workout" or the saved workout).
   *Should:* Last time’s weights and reps are shown next to each set, and a suggested next step where it applies.
 
 - [ ] **View historical performance**
-  Profile › Workout history, then open an exercise to see its history and chart.
+  Training › Workout history (the clock button), then open an exercise to see its history and chart.
   *Should:* Past sessions and best sets are listed and the chart reads correctly in light and dark mode.
+
+- [ ] **Share a workout image**
+  Finish a workout. On the summary tap "Share", then share the image (for example to Messages or Photos).
+  *Should:* The phone’s share sheet opens with the picture. Gym name, body weight, notes and start time are left out unless you switch them on.
 
 ### Daily logging
 
@@ -130,6 +144,24 @@ app.
   2. Health: log last night’s sleep and today’s steps.
   3. Log your body weight.
   *Should:* Each shows on Home and Health straight away and is still there after closing and reopening Forge.
+
+- [ ] **Adjust nutrition targets**
+  1. Nutrition › Targets.
+  2. Under "Calorie target" tap −300, then +200, then "Save targets".
+  *Should:* Calories and macros change together, any warning says why, and Nutrition shows the new target.
+
+### Look and layout
+
+- [ ] **Try the themes**
+  1. Profile › Appearance.
+  2. Pick a few themes (including Light and True Black) and a custom accent colour.
+  3. Look at Home, a workout and Nutrition in each.
+  *Should:* Text, buttons and charts stay easy to read in every theme; nothing disappears into the background.
+
+- [ ] **Tablet or computer**
+  1. Open the Forge link on a tablet or in a computer browser.
+  2. On a tablet, turn it between portrait and landscape.
+  *Should:* A rail or sidebar replaces the bottom tabs, and screens use the space in columns instead of a stretched phone layout.
 
 ### Offline and data
 

@@ -247,6 +247,35 @@ phone emulation against the live site, not a physical phone or Safari.
 | Friends backend setup on the Supabase free plan, email limits and a $0 SMTP option | Done (docs/10) · not yet set up by the owner; never run against a real project |
 | Physical iPhone and Android tests | Device: not done yet (docs/11) |
 
+## Phase 9: training experience, personalization and redesign (1.2.0)
+
+Evidence: [docs/qa/phase9.md](docs/qa/phase9.md). Browser results are Chromium emulation of
+phone, tablet and desktop sizes, not physical devices.
+
+| Item | Status |
+|---|---|
+| Themes: Forge Original, Midnight Blue, Ember, Monochrome, Royal Purple, Crimson, Light, True OLED black, plus a custom accent kept readable | Done (tested: AA contrast for every theme's text tokens and adjusted custom accents) |
+| Secondary colours for muscle groups, categories, records and status, always with a label or icon | Done (docs/05) |
+| Responsive layouts: bottom tabs on phones, a rail on tablets, a labelled sidebar on desktop; screens composed per size, not stretched | Done (audited at 390, 820 and 1280 px) |
+| New names: Build a workout, Create workout, My workouts, Save workout for later, Freestyle workout, Workout collections, Training plans, Build a training plan, Workout history; workout vs split vs plan explained | Done (database names unchanged) |
+| Multi-goal setup: up to 3 goals with one primary, conflict warnings, optional fields, all editable later; existing users are not sent back through setup | Done (tested) |
+| Nutrition target editor: quick adjustments (maintenance, −100 to −500, +150 to +300, custom), safety limits with reasons, macros that add up to the calories, own maintenance number | Done (tested) |
+| Maintenance audit: digestion and every step now counted, shown as a range; current vs target steps and current vs planned training as what-ifs; no double counting; adaptive check-ins unchanged | Done (tested; docs/nutrition-calculations.md) · stored targets are not changed until the user updates them |
+| Home widgets: reorder, hide, restore defaults, compact or expanded; next workout with Start, Preview and Change; empty states instead of made-up numbers | Done (tested) |
+| Training dashboard: next workout, this week, My workouts with collections and favourites, training plans, history | Done |
+| Premade training plans (17 plus Custom) and premade workouts (43), all copied into editable workouts and plans | Done (weekly volumes tested against evidence-based ranges) |
+| Guided plan builder (goal, days, split, equipment, session length, priority muscles) | Done (tested) |
+| Movement slots on canonical exercise ids, like-for-like swaps without duplicate exercises | Done (tested) |
+| Advanced workout builder: warm-ups, per-set rep ranges, RIR or RPE, rest, tempo, per side, chosen machine; the example (40 lb per side × 10 warm-up; 70 × 6–8 at 1 RIR and 0 RIR; 180 s) works end to end | Done (tested, including the plan shown during the workout) |
+| A/B variations and rotation schedules | Done (tested) |
+| Exercise library: original pictograms for 27 movement patterns, muscle map, own photo for custom exercises; no external or unlicensed images | Done |
+| Workout summary: Very poor to Excellent rating, records, muscle heat map, comparison that treats a deload as planned, save options that never change history, share image with private details off by default | Done (tested) |
+| Free explanations for coaching and calculations; the assistant stays optional | Done |
+| Backward-compatible migration (v8, additive only) and data kept on update | Done (tested: v7 → v8 upgrade; 1.1.0 → 1.2.0 update with saved data, see deployment row) |
+| Release 1.2.0: version, release notes, changelog | Done |
+| GitHub Pages safeguards so a branch build of the repository can't replace the app | Done (Jekyll excludes, guard workflow, post-deploy check; docs/09 §2) |
+| Physical iPhone, Android, tablet and desktop checks of 1.2.0 | Device: not done yet (docs/11) |
+
 ## Non-functional requirements
 
 | Item | Status |

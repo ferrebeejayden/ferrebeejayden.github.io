@@ -51,8 +51,15 @@ export const DEVICE_CHECKS: readonly DeviceCheck[] = [
     id: 'routine',
     area: 'Set up',
     title: 'Create a workout routine',
-    how: ['Training › create a template, add 3–4 exercises with sets and reps, save it.'],
-    expect: 'Training offers to start it.',
+    how: ['Training › "Build a workout", add 3–4 exercises with sets and reps, then "Create workout".'],
+    expect: 'It appears under My workouts and Training offers to start it.',
+  },
+  {
+    id: 'plan',
+    area: 'Set up',
+    title: 'Start a training plan',
+    how: ['Training › Training plans, open a plan that fits your week and tap "Save to my plans".', 'Tap "Start training plan" and choose the first day.'],
+    expect: 'Today’s workout from the plan shows on Home and Training, with Start, Preview and Change.',
   },
   {
     id: 'equipment',
@@ -75,6 +82,13 @@ export const DEVICE_CHECKS: readonly DeviceCheck[] = [
     title: 'Log warm-up and working sets',
     how: ['Add warm-up sets ("Add warm-up"), then working sets.', 'Type weight and reps; tick each set when done.'],
     expect: 'Warm-ups are marked as warm-ups and don’t count as working sets. The keyboard never covers the field you’re typing in.',
+  },
+  {
+    id: 'set-plan',
+    area: 'Workout',
+    title: 'Follow a set-by-set plan',
+    how: ['Build a workout with one exercise: a warm-up set and two working sets of 6–8 reps, the first at 1 RIR and the second at 0 RIR.', 'Start it.'],
+    expect: 'The plan shows under the exercise during the workout ("Warm-up …", "Set 1 …"), separately from last time’s numbers.',
   },
   {
     id: 'rest-timer',
@@ -108,15 +122,22 @@ export const DEVICE_CHECKS: readonly DeviceCheck[] = [
     id: 'repeat',
     area: 'Workout',
     title: 'Repeat a previous workout',
-    how: ['Finish a workout. Another day, start it again ("Repeat last workout" or the template).'],
+    how: ['Finish a workout. Another day, start it again ("Repeat last workout" or the saved workout).'],
     expect: 'Last time’s weights and reps are shown next to each set, and a suggested next step where it applies.',
   },
   {
     id: 'history',
     area: 'Workout',
     title: 'View historical performance',
-    how: ['Profile › Workout history, then open an exercise to see its history and chart.'],
+    how: ['Training › Workout history (the clock button), then open an exercise to see its history and chart.'],
     expect: 'Past sessions and best sets are listed and the chart reads correctly in light and dark mode.',
+  },
+  {
+    id: 'share-image',
+    area: 'Workout',
+    title: 'Share a workout image',
+    how: ['Finish a workout. On the summary tap "Share", then share the image (for example to Messages or Photos).'],
+    expect: 'The phone’s share sheet opens with the picture. Gym name, body weight, notes and start time are left out unless you switch them on.',
   },
   // ── Daily logging ──
   {
@@ -132,6 +153,28 @@ export const DEVICE_CHECKS: readonly DeviceCheck[] = [
     title: 'Log water, sleep, steps and body weight',
     how: ['Home: add a glass of water.', 'Health: log last night’s sleep and today’s steps.', 'Log your body weight.'],
     expect: 'Each shows on Home and Health straight away and is still there after closing and reopening Forge.',
+  },
+  {
+    id: 'targets',
+    area: 'Daily logging',
+    title: 'Adjust nutrition targets',
+    how: ['Nutrition › Targets.', 'Under "Calorie target" tap −300, then +200, then "Save targets".'],
+    expect: 'Calories and macros change together, any warning says why, and Nutrition shows the new target.',
+  },
+  // ── Look and layout ──
+  {
+    id: 'themes',
+    area: 'Look and layout',
+    title: 'Try the themes',
+    how: ['Profile › Appearance.', 'Pick a few themes (including Light and True Black) and a custom accent colour.', 'Look at Home, a workout and Nutrition in each.'],
+    expect: 'Text, buttons and charts stay easy to read in every theme; nothing disappears into the background.',
+  },
+  {
+    id: 'big-screen',
+    area: 'Look and layout',
+    title: 'Tablet or computer',
+    how: ['Open the Forge link on a tablet or in a computer browser.', 'On a tablet, turn it between portrait and landscape.'],
+    expect: 'A rail or sidebar replaces the bottom tabs, and screens use the space in columns instead of a stretched phone layout.',
   },
   // ── Offline and data ──
   {

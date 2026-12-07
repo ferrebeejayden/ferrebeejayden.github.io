@@ -1,0 +1,240 @@
+# Phase 9 report: training experience, personalization and redesign (1.2.0)
+
+What changed in Forge 1.2.0, how it was tested, and what is still open.
+
+**How to read the test results.** Every browser result here comes from **Chromium with device
+emulation** (Playwright profiles for iPhone 13, a 360 px Android phone, an 820 × 1180 tablet and
+a 1280 × 800 desktop window) on Linux. That is not Safari, and **nothing in this phase was run on
+a physical iPhone, Android phone, tablet or computer**. The physical-device checks are in
+[../11-DEVICE-TESTING.md](../11-DEVICE-TESTING.md) and in the app (Settings › Device testing).
+
+Contents:
+1. [Summary](#1-summary)
+2. [Existing features improved](#2-existing-features-improved)
+3. [New features](#3-new-features)
+4. [Screenshots](#4-screenshots)
+5. [Premade workouts and training plans](#5-premade-workouts-and-training-plans)
+6. [Nutrition calculation changes](#6-nutrition-calculation-changes)
+7. [Test results](#7-test-results)
+8. [Migration and data safety](#8-migration-and-data-safety)
+9. [Remaining limitations](#9-remaining-limitations)
+10. [Deployment](#10-deployment)
+11. [Recommended next phase](#11-recommended-next-phase)
+
+## 1. Summary
+
+1.2.0 is the training and personalization release:
+
+- **A redesign** with eight themes and a custom accent, secondary colours that carry meaning
+  (muscle groups, macros, records, status), and separate layouts for phones (bottom tabs),
+  tablets (icon rail, two columns) and computers (labelled sidebar, up to three columns).
+- **Training plans**: 17 premade plans and 43 premade workouts, a guided plan builder, fixed
+  weekdays or rotations, A/B variations, and movement slots that swap exercises like for like.
+- **An advanced workout builder** where every set can have its own weight, rep range and effort,
+  and where that plan is shown during the workout.
+- **Multi-goal setup** (up to three goals, one primary, with conflict warnings) that existing
+  users never have to repeat.
+- **A nutrition target editor** with quick adjustments, safety limits that explain themselves,
+  macros that always add up, and an audited maintenance estimate shown as a range.
+- **A customisable Home**, a **training dashboard**, a richer **exercise library** with original
+  drawings, and a new **workout summary** with a rating, records, a muscle map, a fair comparison
+  and a privacy-first share image.
+
+Everything stays free: no new services, no paid APIs, no subscriptions. The assistant remains
+optional; every recommendation has a plain-language explanation that works offline.
+
+## 2. Existing features improved
+
+| Area | Before (1.1.0) | Now (1.2.0) |
+|---|---|---|
+| Look and feel | Dark and light, one accent | 8 themes, custom accent (adjusted until it passes contrast), meaningful secondary colours, shared components |
+| Bigger screens | Phone layout stretched | Rail on tablets, sidebar on desktop, two- and three-column dashboards; forms stay at a readable width |
+| Names | Templates, Programs, Empty workout, History… | My workouts, Training plans, Freestyle workout, Workout history, Build a workout, Workout collections, Save workout for later (database names unchanged) |
+| Setup and goals | One goal | Up to three goals, one primary; trade-off warnings; optional target weight, date, pace; training preferences; all editable in Settings |
+| Nutrition targets | Fixed target from setup | Target editor: quick adjustments, own maintenance number, macro editor that keeps calories consistent, reasons when a choice is unsuitable |
+| Maintenance estimate | Single number; digestion and the first 3,500 steps omitted | Range; every component counted once; current vs target steps and current vs planned training as what-ifs |
+| Home | Fixed widget list (show/hide only) | Reorder, hide, restore defaults, compact or expanded; new widgets; next workout with Start, Preview, Change; empty states with one action |
+| Templates → My workouts | List of templates | Training dashboard with today's workout, this week, collections, favourites, card actions (Start, Edit, Duplicate, Favourite, Share) |
+| Template editor → workout builder | Sets × reps per exercise | Exercise-first builder: per-set weight, rep range, RIR or RPE; warm-ups; rest; tempo; per side; chosen machine; defaults; bulk edit; A/B variations; live time and volume |
+| Active workout | Last time's numbers | Also the planned sets ("Warm-up: 40 lb per side × 10 · Sets 1–2: 70 lb × 6–8 · 1 RIR"), the planned machine at the gym where it exists |
+| Programs → Training plans | Build from scratch | Premade plans, guided builder, rotations, plan week strip, shift and pause |
+| Exercise library | Text list, muscle map | Original pictograms for 27 movement patterns, equipment icons, Favourites / Recent / Most used / My gym scopes, own photo for custom exercises, more search abbreviations |
+| Workout summary | Totals, PRs, last time | Very poor–Excellent rating, records with what they beat, muscle heat map, comparison that treats deloads as planned, save options that never change history, share image |
+| Health, Progress, Body, Profile, Settings | Phone-first lists | Redesigned per size class; "i" explanations next to numbers |
+
+## 3. New features
+
+- **Themes**: Forge Original, Midnight Blue, Ember, Monochrome, Royal Purple, Crimson, Light,
+  True OLED black, plus a custom accent (Settings › Appearance).
+- **Goals**: up to three, one primary; conflicts (for example fat loss with strength gain while
+  eating in a deficit) are explained, never blocked.
+- **Nutrition target editor** (Nutrition › Targets): maintenance, −100, −200, −300, −500, +150,
+  +200, +300 or custom; your own maintenance number; macro editor; what-ifs.
+- **Home widgets editor** (Home › Customize).
+- **Training plans** (Training › Training plans): 17 premade plans plus Custom, filters by split,
+  days, level, equipment and goal; plan detail with the week; premade workout preview; copy into
+  your own editable plan and workouts.
+- **Guided plan builder** (Build a training plan): your week, goal and experience, equipment,
+  focus muscles, schedule, then a generated plan you can change before saving.
+- **Movement slots**: each exercise in a premade workout fills a slot (for example
+  `chest_press`) using the existing exercise ids, so a swap or an equipment change picks a like-
+  for-like exercise without creating duplicates.
+- **A/B variations and rotations**: variations of a workout are grouped; a plan can run on fixed
+  weekdays or as a rotation that repeats whatever the weekday.
+- **Training preferences** (Settings › Training preferences): style, experience, sets, reps,
+  days, session length, equipment, priority muscles.
+- **Workout summary save options**: save as a new workout for later, or update the saved
+  workout it came from (only the saved workout changes; history never does).
+- **Share image**: date, duration, volume, records, exercises and muscle map by default; start
+  time, body weight, notes and gym name only if switched on, every time.
+- **Explanations**: "i" buttons for maintenance, targets, progression, plans, volume, records and
+  more, written as plain text in the app.
+
+## 4. Screenshots
+
+All screenshots: Chromium emulation, demo data restored through the app's own import screen.
+
+- **Before and after** (1.1.0 vs 1.2.0, iPhone 13, tablet and desktop sizes):
+  [`../screenshots/phase9/`](../screenshots/phase9/).
+- **Every major screen** in dark and light at iPhone 13 size and 360 px Android:
+  [`../screenshots/`](../screenshots/README.md), including the new Training plans (10a–10d),
+  Nutrition targets (29a) and Training preferences (51a).
+
+## 5. Premade workouts and training plans
+
+### Training plans (17 plus Custom)
+
+| Plan | Days | Level | Equipment | Weeks | Schedule |
+|---|---:|---|---|---:|---|
+| Push Pull Legs · 3 days | 3 | Beginner | Gym | 8 | Push A, Pull A, Legs A on Mon, Wed, Fri |
+| Push Pull Legs · 6 days | 6 | Intermediate | Gym | 7 | Push A, Pull A, Legs A, Push B, Pull B, Legs B |
+| Upper / Lower · 4 days | 4 | Intermediate | Gym | 7 | Upper A, Lower A, rest, Upper B, Lower B |
+| Full Body · 2 days | 2 | Beginner | Gym | 8 | Full Body A (Mon), Full Body B (Thu) |
+| Full Body · 3 days | 3 | Beginner | Gym | 8 | Full Body A, B, C on Mon, Wed, Fri |
+| Arnold split | 6 | Advanced | Gym | 6 | Chest & back, Shoulders & arms, Legs, twice a week |
+| Body-part split | 5 | Intermediate | Gym | 7 | Chest, Back, Shoulders, Arms, Legs |
+| Upper / Lower + PPL | 5 | Intermediate | Gym | 7 | Upper A, Lower A, rest, Push B, Pull B, Legs B |
+| Beginner hypertrophy | 3 | Beginner | Gym | 8 | Rotation: Foundation A, rest, Foundation B, rest |
+| Intermediate hypertrophy | 5 | Intermediate | Gym | 7 | Rotation: Push A, Pull A, Legs A, rest, Push B, Pull B, Legs B, rest |
+| Advanced hypertrophy | 6 | Advanced | Gym | 6 | Push, Pull, Legs A and B |
+| Strength foundations | 3 | Intermediate | Gym | 7 | Strength A, B, C on Mon, Wed, Fri |
+| Powerlifting | 4 | Advanced | Gym | 7 | Squat day, Bench day, rest, Deadlift day, Bench volume |
+| Home dumbbell | 3 | Beginner | Dumbbells | 8 | Dumbbell A, B, C |
+| Machine-only Upper / Lower | 4 | Intermediate | Machines | 7 | Upper A, Lower A, rest, Upper B, Lower B |
+| Minimal equipment | 4 | Beginner | Minimal | 8 | Upper (minimal), Lower (minimal), twice a week |
+| Bodyweight | 4 | Beginner | Bodyweight | 8 | Bodyweight upper, Bodyweight lower, twice a week |
+| Custom | any | any | any | any | Starts empty, or from the guided builder |
+
+Every plan has a deload note for its last week. Weekly hard sets per muscle are checked by
+`tests/premadePlans.test.ts` against evidence-informed ranges (about 10–20 a week for growth,
+fewer for beginners).
+
+### Premade workouts (43)
+
+- **Push / Pull / Legs**: Push A, Push B, Pull A, Pull B, Legs A, Legs B.
+- **Upper / Lower**: Upper A, Upper B, Lower A, Lower B.
+- **Full body**: Full Body A, B, C; Foundation A, B (beginner).
+- **Focus sessions**: Chest & triceps, Back & biceps, Shoulders & arms, Quad-focused legs,
+  Hamstring-focused legs, Core, Cardio & conditioning.
+- **Arnold split**: Chest & back, Shoulders & arms.
+- **Body-part split**: Chest day, Back day, Shoulder day, Arm day, Leg day.
+- **Strength**: Strength A, B, C.
+- **Powerlifting**: Squat day, Bench day, Deadlift day, Bench volume.
+- **Home and minimal**: Dumbbell A, B, C; Upper (minimal), Lower (minimal); Bodyweight upper,
+  Bodyweight lower.
+
+None of them is rigid: copying a plan or a workout creates the user's own saved workouts and a
+draft plan, and every exercise, set, rep range, rest time and day can then be changed. Exercises
+come from the existing library by canonical id; movement slots pick an equivalent when the gym
+lacks the equipment.
+
+## 6. Nutrition calculation changes
+
+Full derivation: [../nutrition-calculations.md](../nutrition-calculations.md);
+`tests/nutritionAudit.test.ts` reproduces every number.
+
+**What was wrong.** The old maintenance formula was
+`BMR × activity factor + (steps − 3,500) × 0.00035 × kg + training`. The 1.2 "sedentary" factor
+had to cover digestion **and** the first 3,500 steps **and** all other daily movement. Digestion
+alone is about 10 % of intake, so the estimate came out too low (PAL ≈ 1.3, below the 1.40–1.69
+range FAO/WHO/UNU give for sedentary to lightly active people), and it disagreed with Health,
+which counts every step.
+
+**What it is now.**
+
+```
+maintenance = (BMR × activity factor + every step × 0.00035 × kg + training) ÷ 0.9
+```
+
+Each part is counted once: resting (BMR), everyday movement (the activity factor, now describing
+only non-walking, non-workout movement), walking from the first step, training (net MET energy),
+and digestion (≈ 10 %, solved rather than added). The result is shown as a range of about ±10 %.
+
+**The example you gave** (21 years, 178 cm, 195 lb / 88.3 kg, about 4,000 steps a day, six
+60-minute sessions a week, recomposition):
+
+| | Before | After |
+|---|---:|---:|
+| BMR (Mifflin–St Jeor) | 1,896 | 1,896 |
+| Walking | 16 (only steps above 3,500) | 124 (all 4,000 steps) |
+| Training (6 × 60 min ÷ 7) | 199 | 199 |
+| Digestion | not counted | 289 |
+| **Maintenance** | **2,489** | **2,885** (likely 2,600–3,170) |
+| Recomposition target (−100) | 2,390 | 2,790 |
+
+For comparison, the IOM (2005) estimated energy requirement for this person is 2,827–3,087 kcal;
+the old estimate sat below every common method, the new one inside that band. The 3,500-step
+baseline was removed because it hid real walking energy, not because steps were double counted:
+they never were.
+
+**What does not change automatically.** Saved targets stay exactly as they are until the user
+chooses "Update targets", redoes setup or accepts a weekly check-in. The adaptive estimate from
+check-ins still takes over once there is enough logged data, and still starts from the stored
+number, so nobody's check-in jumps.
+
+**Target editor rules.** Quick adjustments: maintenance, −100, −200, −300, −500, +150, +200,
++300, custom. Not suitable (with the reason shown): below the higher of BMR and 1,200 / 1,500
+kcal, losing more than 1 % of body weight a week, a deficit over 25 % of maintenance, a surplus
+over 500 kcal. Caution: within 10 % of BMR, a surplus over 300, or a direction that works against
+the primary goal. Macros keep 4 × protein + 4 × carbs + 9 × fat equal to the calories.
+
+**Steps and training.** Maintenance uses what the person does now (average steps, sessions done
+now). The step goal and the planned training days appear only as what-ifs (for example
+8,000 steps: +137 kcal; 4 sessions instead of 6: −74 kcal) and never change the target.
+
+## 7. Test results
+
+‹pending›
+
+## 8. Migration and data safety
+
+- **Migration v8** adds columns only (full list in [../03-DATABASE.md](../03-DATABASE.md)):
+  custom accent; secondary goals, training preferences and current sessions on the profile;
+  target date, pace and maintenance override on goals; favourites, defaults, source, variation
+  group and label on saved workouts; slot, RPE, tempo, per side and machine on exercises in a
+  saved workout; per-set rep range and RPE; schedule mode, source and details on plans.
+- Every new column is nullable or has a default, so existing rows read the same. No table or
+  column was renamed or removed (`tests/migrationsAdditive.test.ts`). 1.1.0 can still open a
+  database that 1.2.0 has upgraded.
+- Before migrating, Forge keeps a safety copy of the database and restores it if the migration
+  fails (unchanged from 1.1.0).
+- Existing users are not sent back through setup: the "onboarded" flag and every saved goal,
+  target and preference are kept; new fields are optional and filled from Settings when wanted.
+- Home's saved widget layout is merged on read: order and visibility are kept; new widgets are
+  added at the end.
+- Workout history tables are not touched. Updating a saved workout from a summary changes only
+  the saved workout, never past sessions (`tests/summaryDb.test.ts`).
+- Backups read each table's columns, so 1.2.0 backups include the new fields; restoring a
+  1.1.0 backup leaves them at their defaults, and columns a backup doesn't know are ignored.
+
+## 9. Remaining limitations
+
+‹pending›
+
+## 10. Deployment
+
+‹pending›
+
+## 11. Recommended next phase
+
+‹pending›

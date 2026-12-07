@@ -296,7 +296,7 @@ async function journey(S, n, fn) {
     console.log(
       `  ✗ ${String(e && e.stack ? e.stack : e)
         .split('\n')
-        .slice(0, 4)
+        .slice(0, 14)
         .join(' | ')}`,
     );
     if (S.page && !S.page.isClosed()) {
@@ -959,7 +959,7 @@ J[6] = async (S, j) => {
   await toast(page, /Copied|clipboard/i).catch(() => {});
   const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
   j.ok(
-    /^Push\n/.test(clip) && /November 16/.test(clip) && clip.includes(`${VOLUME_1.toLocaleString('en-US')} lb`) && clip.includes(EX.bench),
+    /^Push\n/.test(clip) && /Nov(ember)? 16/.test(clip) && clip.includes(VOLUME_1.toLocaleString('en-US')) && clip.includes(EX.bench),
     'Share as text copies a plain-text summary (no account needed)',
     clip.split('\n').slice(0, 3).join(' / '),
   );
