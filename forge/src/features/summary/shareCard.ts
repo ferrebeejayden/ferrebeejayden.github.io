@@ -76,7 +76,7 @@ export interface ShareSource {
 
 export interface ShareCardContent {
   title: string;
-  /** Date, time and gym, as allowed by the options. */
+  /** Date, time, gym and body weight, as allowed by the options. */
   meta: string[];
   stats: { label: string; value: string }[];
   prs: string[];
@@ -99,12 +99,12 @@ export function shareCardContent(src: ShareSource, opts: ShareOptions = DEFAULT_
     meta.push(`${two(d.getHours())}:${two(d.getMinutes())}`);
   }
   if (opts.gym && src.gymName) meta.push(src.gymName);
+  if (opts.bodyweight && src.bodyweightKg) meta.push(`Body weight ${trimNumber(fromKg(src.bodyweightKg, src.unit), 1)} ${src.unit}`);
   const stats: ShareCardContent['stats'] = [];
   if (opts.duration && src.durationSec) stats.push({ label: 'Duration', value: formatDuration(src.durationSec) });
   if (opts.volume && src.volumeKg > 0) stats.push({ label: `Volume (${src.unit})`, value: Math.round(fromKg(src.volumeKg, src.unit)).toLocaleString('en-US') });
   stats.push({ label: 'Working sets', value: String(src.workingSets) });
   if (opts.prs && src.prs.length) stats.push({ label: src.prs.length === 1 ? 'Record' : 'Records', value: String(src.prs.length) });
-  if (opts.bodyweight && src.bodyweightKg) stats.push({ label: 'Body weight', value: `${trimNumber(fromKg(src.bodyweightKg, src.unit), 1)} ${src.unit}` });
   const exercises = opts.exercises ? src.exercises.slice(0, limits.exercises).map((e) => (e.detail ? `${e.name} · ${e.detail}` : e.name)) : [];
   return {
     title: src.name.trim() || 'Workout',
@@ -191,14 +191,16 @@ export function shareCardSvg(c: ShareCardContent, colors: ShareCardColors): stri
   const out: string[] = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`);
   out.push(`<rect width="${W}" height="${H}" fill="${colors.bg}"/>`);
-  // Header: wordmark and meta line.
+  // Header: wordmark, title and the meta line (date, and any private details switched on).
   out.push(t(pad, 120, 'FORGE', 30, colors.accent, 'font-weight="800" letter-spacing="6"'));
-  let y = 120;
-  if (c.meta.length) out.push(t(W - pad, 120, fitText(c.meta.join(' · '), inner - 200, 28), 28, colors.textMuted, 'text-anchor="end"'));
-  y += 92;
+  let y = 212;
   for (const line of wrapText(c.title, inner, 68, 2, true)) {
     out.push(t(pad, y, line, 68, colors.text, 'font-weight="800"'));
     y += 80;
+  }
+  if (c.meta.length) {
+    out.push(t(pad, y - 14, fitText(c.meta.join(' · '), inner, 30), 30, colors.textMuted));
+    y += 40;
   }
   y += 8;
   // Stat tiles.
