@@ -50,43 +50,98 @@ export type WidgetId =
   | 'prs'
   | 'insight'
   | 'week_summary'
-  | 'coach';
+  | 'coach'
+  // Added in 1.2: appended to saved layouts by mergeDashboard.
+  | 'goal_progress'
+  | 'plan_progress'
+  | 'supplements'
+  | 'yesterday'
+  | 'steps'
+  | 'water'
+  | 'sleep'
+  | 'body_weight';
+
+/** Stored size: "compact" or "full" (shown as Compact / Expanded). */
+export type WidgetSize = 'compact' | 'full';
 
 export interface WidgetConfig {
   id: WidgetId;
   visible: boolean;
-  size: 'compact' | 'full';
+  size: WidgetSize;
 }
 
+/**
+ * Home for new users and "Restore defaults". Widgets added in later versions are appended to
+ * saved layouts with the visibility and size given here, so most new ones start hidden and an
+ * upgraded Home doesn't suddenly fill up.
+ */
 export const DEFAULT_DASHBOARD: WidgetConfig[] = [
   { id: 'today_workout', visible: true, size: 'full' },
   { id: 'nutrition', visible: true, size: 'full' },
   { id: 'quick_stats', visible: true, size: 'full' },
   { id: 'readiness', visible: true, size: 'compact' },
-  { id: 'weight_trend', visible: true, size: 'full' },
   { id: 'consistency', visible: true, size: 'compact' },
+  { id: 'weight_trend', visible: true, size: 'full' },
+  { id: 'goal_progress', visible: true, size: 'compact' },
   { id: 'upcoming', visible: true, size: 'full' },
   { id: 'habits', visible: true, size: 'full' },
   { id: 'prs', visible: true, size: 'compact' },
   { id: 'week_summary', visible: true, size: 'compact' },
   { id: 'coach', visible: true, size: 'full' },
+  { id: 'plan_progress', visible: false, size: 'full' },
+  { id: 'supplements', visible: false, size: 'full' },
+  { id: 'yesterday', visible: false, size: 'compact' },
+  { id: 'steps', visible: false, size: 'compact' },
+  { id: 'water', visible: false, size: 'compact' },
+  { id: 'sleep', visible: false, size: 'compact' },
+  { id: 'body_weight', visible: false, size: 'compact' },
   { id: 'insight', visible: false, size: 'full' },
 ];
 
 export const WIDGET_LABELS: Record<WidgetId, string> = {
   today_workout: "Today's workout",
   nutrition: 'Calories & macros',
-  quick_stats: 'Steps, sleep, water, weight',
+  quick_stats: 'Daily snapshot',
   weight_trend: 'Weight trend',
-  readiness: 'Recovery & readiness',
-  consistency: 'Workout consistency',
+  readiness: 'Readiness & recovery',
+  consistency: 'Weekly training',
   upcoming: 'Upcoming workouts',
-  habits: 'Daily habits',
-  prs: 'Personal records',
-  insight: 'AI insight',
+  habits: 'Habits',
+  prs: 'Recent records',
+  insight: 'Assistant',
   week_summary: 'Weekly summary',
   coach: 'Coach suggestions',
+  goal_progress: 'Goal progress',
+  plan_progress: 'Training plan progress',
+  supplements: 'Supplements',
+  yesterday: "Yesterday's summary",
+  steps: 'Steps',
+  water: 'Water',
+  sleep: 'Sleep',
+  body_weight: 'Body weight',
 };
+
+const isWidgetId = (id: unknown): id is WidgetId => typeof id === 'string' && DEFAULT_DASHBOARD.some((d) => d.id === id);
+
+/**
+ * A saved layout brought up to date: unknown ids (from a newer version or a damaged value) and
+ * duplicates are dropped, missing or invalid fields take the widget's defaults, and widgets the
+ * saved layout doesn't know yet are appended in default order with their default visibility.
+ * The user's order, visibility and sizes are kept. Pure; accepts anything JSON can hold.
+ */
+export function mergeDashboard(saved: unknown): WidgetConfig[] {
+  const out: WidgetConfig[] = [];
+  for (const raw of Array.isArray(saved) ? saved : []) {
+    if (!raw || typeof raw !== 'object') continue;
+    const w = raw as { id?: unknown; visible?: unknown; size?: unknown };
+    const id = w.id;
+    if (!isWidgetId(id) || out.some((x) => x.id === id)) continue;
+    const def = DEFAULT_DASHBOARD.find((d) => d.id === id)!;
+    out.push({ id, visible: typeof w.visible === 'boolean' ? w.visible : def.visible, size: w.size === 'compact' || w.size === 'full' ? w.size : def.size });
+  }
+  for (const d of DEFAULT_DASHBOARD) if (!out.some((x) => x.id === d.id)) out.push({ ...d });
+  return out;
+}
 
 export interface NotificationPrefs {
   workouts: { enabled: boolean; time: string };
@@ -165,9 +220,8 @@ export interface Preferences {
 type PrefRow = Record<string, unknown>;
 
 function mapPrefs(r: PrefRow): Preferences {
-  const dash = parseJson<WidgetConfig[]>(r.dashboard_json, []);
-  // Merge in any widgets added in newer versions.
-  const merged = [...dash.filter((w) => DEFAULT_DASHBOARD.some((d) => d.id === w.id)), ...DEFAULT_DASHBOARD.filter((d) => !dash.some((w) => w.id === d.id))];
+  // The saved layout plus any widgets added in newer versions (see mergeDashboard).
+  const merged = mergeDashboard(parseJson<unknown>(r.dashboard_json, []));
   return {
     unit_weight: r.unit_weight as Preferences['unit_weight'],
     unit_distance: r.unit_distance as Preferences['unit_distance'],
