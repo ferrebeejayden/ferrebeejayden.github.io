@@ -4,7 +4,8 @@
  * worked out. Pure: the screens pass in what they computed.
  */
 import { FITNESS_GOAL_LABELS, type ActivityLevel, type FitnessGoal, type Sex } from '../types';
-import { BASELINE_STEPS, KCAL_PER_STEP_PER_KG, LIFESTYLE_FACTOR, ACTIVITY_LABELS, RESISTANCE_TRAINING_MET, TYPICAL_STEPS, type TdeeBreakdown } from './energy';
+import { ACTIVITY_LABELS, KCAL_PER_STEP_PER_KG, LIFESTYLE_FACTOR, RESISTANCE_TRAINING_MET, sessionEnergy, TEF_FRACTION, TYPICAL_STEPS, type TdeeBreakdown } from './energy';
+import { maintenanceRange } from './targetEditor';
 import { KCAL_PER_KG, MAX_SURPLUS, STRATEGY_LABELS, type CalorieStrategy, type CalorieTarget, type MacroTargets } from './targets';
 
 export interface ExplainSection {
@@ -20,12 +21,17 @@ export interface PlanExplainInput {
   bodyFatPct?: number | null;
   activity: ActivityLevel;
   avgSteps?: number | null;
+  /** Sessions a week trained now (what maintenance counts). */
   trainingDaysPerWeek: number;
+  /** Sessions a week planned, when known (shown when it differs from now). */
+  plannedSessionsPerWeek?: number | null;
   sessionMinutes: number;
   goal: FitnessGoal;
   strategy: CalorieStrategy;
   /** Formula breakdown (null when only an adaptive estimate is used). */
   tdee: TdeeBreakdown | null;
+  /** Maintenance the user set themselves (wins over the formula and check-ins). */
+  maintenanceOverride?: number | null;
   calories: CalorieTarget;
   macros: MacroTargets | null;
   /** When maintenance comes from the weekly check-ins instead of the formula. */
@@ -51,25 +57,32 @@ export function explainMaintenance(i: PlanExplainInput): ExplainSection {
     }
     const f = LIFESTYLE_FACTOR[i.activity];
     lines.push(
-      `Daily life (${ACTIVITY_LABELS[i.activity].label.toLowerCase()}): ${n0(t.bmr)} × ${(f - 1).toFixed(2)} = +${n0(t.lifestyle)} kcal. This covers sitting, standing, chores and digesting food — not walking or workouts, which come next.`,
+      `Daily life (${ACTIVITY_LABELS[i.activity].label.toLowerCase()}): ${n0(t.bmr)} × ${(f - 1).toFixed(2)} = +${n0(t.lifestyle)} kcal. This covers sitting, standing, chores and self-care — not walking, workouts or digestion, which are counted next.`,
     );
-    const steps = i.avgSteps ?? TYPICAL_STEPS[i.activity];
-    const source = i.avgSteps != null ? 'your' : 'a typical';
-    lines.push(
-      steps > BASELINE_STEPS
-        ? `Steps: (${n0(steps)} ${source} daily steps − ${n0(BASELINE_STEPS)} already counted in daily life) × ${KCAL_PER_STEP_PER_KG} kcal × ${n1(i.weightKg)} kg = +${n0(t.steps)} kcal.`
-        : `Steps: ${n0(steps)} a day is within the ${n0(BASELINE_STEPS)} already counted in daily life, so +0 kcal.`,
-    );
-    if (i.trainingDaysPerWeek > 0) {
-      const perSession = ((RESISTANCE_TRAINING_MET - 1) * 3.5 * i.weightKg * i.sessionMinutes) / 200;
+    const steps = t.stepsUsed ?? i.avgSteps ?? TYPICAL_STEPS[i.activity];
+    const source = i.avgSteps != null ? 'your current' : 'a typical';
+    lines.push(`Walking: ${n0(steps)} ${source} daily steps × ${KCAL_PER_STEP_PER_KG} kcal × ${n1(i.weightKg)} kg = +${n0(t.steps)} kcal. A step goal isn’t counted until you walk it.`);
+    const sessions = i.trainingDaysPerWeek;
+    const planned = i.plannedSessionsPerWeek;
+    const planNote = planned != null && planned !== sessions ? ` Your plan has ${planned} a week; maintenance counts what you do now.` : '';
+    if (sessions > 0) {
+      const perSession = sessionEnergy(i.sessionMinutes, i.weightKg);
       lines.push(
-        `Training: ${i.trainingDaysPerWeek} session${i.trainingDaysPerWeek === 1 ? '' : 's'} × ${i.sessionMinutes} min of lifting ≈ ${n0(perSession)} kcal each above resting (about ${RESISTANCE_TRAINING_MET} METs including rests), spread over the week = +${n0(t.training)} kcal a day.`,
+        `Training: ${n1(sessions)} session${sessions === 1 ? '' : 's'} a week now × ${i.sessionMinutes} min of lifting ≈ ${n0(perSession)} kcal each above resting (about ${RESISTANCE_TRAINING_MET} METs including rests), spread over the week = +${n0(t.training)} kcal a day.${planNote}`,
       );
-    } else lines.push('Training: no planned sessions, so +0 kcal.');
-    lines.push(`Estimated maintenance: ${n0(t.bmr)} + ${n0(t.lifestyle)} + ${n0(t.steps)} + ${n0(t.training)} = ${n0(t.tdee)} kcal a day.`);
+    } else lines.push(`Training: no sessions a week yet, so +0 kcal.${planNote}`);
+    const before = t.bmr + t.lifestyle + t.steps + t.training;
+    lines.push(
+      `Digestion: about ${Math.round(TEF_FRACTION * 100)}% of what you eat at maintenance — ${n0(before)} ÷ ${(1 - TEF_FRACTION).toFixed(1)} − ${n0(before)} = +${n0(t.tef)} kcal.`,
+    );
+    const r = maintenanceRange(t.tdee);
+    lines.push(
+      `Estimated maintenance: ${n0(t.bmr)} + ${n0(t.lifestyle)} + ${n0(t.steps)} + ${n0(t.training)} + ${n0(t.tef)} = ${n0(t.tdee)} kcal a day, likely between ${n0(r.low)} and ${n0(r.high)} kcal (formulas are typically within about 10%).`,
+    );
     lines.push('Device “active calories” and logged cardio are not added on top, so nothing is counted twice; the weekly check-in measures what you really burn.');
   }
-  if (i.adaptive) {
+  if (i.maintenanceOverride != null) lines.push(`${t ? 'Used instead: ' : ''}the maintenance you set yourself, ${n0(i.maintenanceOverride)} kcal.`);
+  else if (i.adaptive) {
     lines.push(
       `${t ? 'Used instead: ' : ''}your weekly check-ins estimate maintenance at ${n0(i.adaptive.tdee)} kcal (${Math.round(i.adaptive.confidence * 100)}% confidence), from what you logged and how your trend weight moved.`,
     );
@@ -143,9 +156,9 @@ export function explainMacros(m: MacroTargets, goal: FitnessGoal, weightKg: numb
 
 /** Full derivation for a plan: maintenance → goal → macros. */
 export function explainPlan(i: PlanExplainInput): ExplainSection[] {
-  const maintenance = i.adaptive?.tdee ?? i.tdee?.tdee ?? null;
+  const maintenance = i.maintenanceOverride ?? i.adaptive?.tdee ?? i.tdee?.tdee ?? null;
   const out: ExplainSection[] = [];
-  if (i.tdee || i.adaptive) out.push(explainMaintenance(i));
+  if (i.tdee || i.adaptive || i.maintenanceOverride != null) out.push(explainMaintenance(i));
   if (maintenance != null) out.push(explainGoal({ strategy: i.strategy, calories: i.calories, weightKg: i.weightKg, weightUnit: i.weightUnit, maintenance }));
   if (i.macros) out.push(explainMacros(i.macros, i.goal, i.weightKg));
   return out;

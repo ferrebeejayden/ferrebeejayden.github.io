@@ -16,7 +16,9 @@ describe('BMR', () => {
   });
   it('TDEE sums components without double counting', () => {
     const t = estimateTdee({ sex: 'male', weightKg: 80, heightCm: 180, age: 30, activity: 'sedentary', avgSteps: 3500, trainingDaysPerWeek: 0, sessionMinutes: 60 });
-    expect(t.tdee).toBeCloseTo(1780 * 1.2, 6);
+    // Resting × 1.2 (daily life), every step once, digestion as 10 % of the total.
+    expect(t.tdee).toBeCloseTo((1780 * 1.2 + 3500 * 0.00035 * 80) / 0.9, 6);
+    expect(t.bmr + t.lifestyle + t.steps + t.training + t.tef).toBeCloseTo(t.tdee, 6);
     const t2 = estimateTdee({ sex: 'male', weightKg: 80, heightCm: 180, age: 30, activity: 'sedentary', avgSteps: 10000, trainingDaysPerWeek: 4, sessionMinutes: 60 });
     expect(t2.steps).toBeGreaterThan(150);
     expect(t2.training).toBeGreaterThan(100);

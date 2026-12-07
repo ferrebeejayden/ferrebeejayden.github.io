@@ -14,8 +14,8 @@ export const CORE_EXPLANATIONS = {
   maintenance: {
     title: 'Maintenance estimate',
     body: [
-      'Maintenance is the energy you burn on an average day: resting metabolism (BMR), daily movement such as steps, the cost of your planned training, and digestion.',
-      'Forge uses the Mifflin–St Jeor equation for BMR (or Katch–McArdle when you enter body fat), then adds steps above a light everyday baseline and your training sessions separately, so the same activity is never counted twice.',
+      'Maintenance is the energy you burn on an average day: resting metabolism (BMR), everyday movement, walking, the training you do now, and digestion.',
+      'Forge uses the Mifflin–St Jeor equation for BMR (or Katch–McArdle when you enter body fat), then adds everyday movement, every step you walk, your current training sessions and digestion (about 10% of what you eat) as separate parts, so the same activity is never counted twice.',
       'Formulas are typically within about 10% for most people, which is why Forge shows a range and refines it from your logged intake and weight trend.',
     ],
   },
@@ -64,7 +64,7 @@ export const CORE_EXPLANATIONS = {
   steps: {
     title: 'Steps in the estimate',
     body: [
-      'Your step count is used to estimate everyday movement. The formula already assumes a light baseline (around 3,500 steps), so only steps above that add calories: roughly 0.35 kcal per 1,000 steps per kg of body weight (about 30 kcal per 1,000 steps at 88 kg).',
+      'Walking is counted from your current daily steps: roughly 0.35 kcal per 1,000 steps per kg of body weight (about 30 kcal per 1,000 steps at 88 kg). The everyday-movement part of the estimate leaves walking out, so every step counts exactly once.',
       'Current steps describe what you do now; a step goal is a plan. Use the what-if view to see how a higher step count would change maintenance without changing your targets.',
     ],
   },

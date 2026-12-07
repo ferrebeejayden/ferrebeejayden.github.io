@@ -4,9 +4,10 @@
  */
 import { ageFromBirthDate, today, weekday, type DayKey } from '@/core/dates';
 import { resolveDayType, type DayTypeInfo } from '@/core/nutrition/dayType';
-import { estimateTdee, type TdeeBreakdown } from '@/core/nutrition/energy';
+import { estimateTdee, whatIf, type TdeeBreakdown, type TdeeInput } from '@/core/nutrition/energy';
 import { explainPlan, type ExplainSection } from '@/core/nutrition/explain';
 import { calorieTarget, defaultStrategyForGoal, macroTargets, type CalorieStrategy, type CalorieTarget, type MacroTargets } from '@/core/nutrition/targets';
+import { MAX_MAINTENANCE, MIN_MAINTENANCE } from '@/core/nutrition/targetEditor';
 import type { FitnessGoal } from '@/core/types';
 import { batch, emit } from '@/db/bus';
 import { db } from '@/db/driver';
@@ -21,33 +22,108 @@ export interface PlanInput {
   goal: FitnessGoal;
   strategy?: CalorieStrategy;
   customAdjust?: number | null;
+  /** Maintenance the user set themselves (goal.maintenance_override_kcal); replaces the estimate. */
+  maintenanceOverride?: number | null;
 }
 
 export interface Plan {
   tdee: TdeeBreakdown;
+  /** Maintenance the calorie target is built on: the estimate, or the user's own number. */
+  maintenance: number;
+  maintenanceSource: 'formula' | 'custom';
   calories: CalorieTarget;
   macros: MacroTargets;
   strategy: CalorieStrategy;
 }
 
-export function computePlan(i: PlanInput): Plan | null {
-  const p = i.profile;
-  if (!p.sex || !p.height_cm || !p.birth_date || !i.weightKg) return null;
-  const tdee = estimateTdee({
+/**
+ * Sessions a week the person trains NOW. Maintenance uses this, never the plan they are
+ * building: `current_sessions_per_week` when set, else the planned training days (how
+ * profiles worked before it existed).
+ */
+export function currentSessionsPerWeek(p: Pick<Profile, 'current_sessions_per_week' | 'training_days'>): number {
+  const n = p.current_sessions_per_week;
+  return n != null && Number.isFinite(n) ? Math.max(0, Math.min(14, n)) : p.training_days.length;
+}
+
+/** Sessions a week the person plans (their preferred training days). */
+export const plannedSessionsPerWeek = (p: Pick<Profile, 'training_days'>): number => p.training_days.length;
+
+/** Formula input from a profile (null when sex, height or age is missing). */
+export function tdeeInputFor(p: Profile, weightKg: number, bodyFatPct?: number | null): TdeeInput | null {
+  if (!p.sex || !p.height_cm || !p.birth_date || !weightKg) return null;
+  return {
     sex: p.sex,
-    weightKg: i.weightKg,
+    weightKg,
     heightCm: p.height_cm,
     age: ageFromBirthDate(p.birth_date),
-    bodyFatPct: i.bodyFatPct,
+    bodyFatPct,
     activity: p.activity_level,
     avgSteps: p.avg_steps,
-    trainingDaysPerWeek: p.training_days.length,
+    trainingDaysPerWeek: currentSessionsPerWeek(p),
     sessionMinutes: p.session_minutes,
-  });
+  };
+}
+
+const validOverride = (v: number | null | undefined): v is number => v != null && Number.isFinite(v) && v >= MIN_MAINTENANCE && v <= MAX_MAINTENANCE;
+
+export function computePlan(i: PlanInput): Plan | null {
+  const p = i.profile;
+  const input = tdeeInputFor(p, i.weightKg, i.bodyFatPct);
+  if (!input || !p.sex || !p.height_cm) return null;
+  const tdee = estimateTdee(input);
+  const custom = validOverride(i.maintenanceOverride);
+  const maintenance = custom ? (i.maintenanceOverride as number) : tdee.tdee;
   const strategy = i.strategy ?? defaultStrategyForGoal(i.goal);
-  const calories = calorieTarget({ tdee: tdee.tdee, bmr: tdee.bmr, sex: p.sex, weightKg: i.weightKg, strategy, customAdjust: i.customAdjust });
+  const calories = calorieTarget({ tdee: maintenance, bmr: tdee.bmr, sex: p.sex, weightKg: i.weightKg, strategy, customAdjust: i.customAdjust });
   const macros = macroTargets({ kcal: calories.kcal, weightKg: i.weightKg, heightCm: p.height_cm, goal: i.goal, bodyFatPct: i.bodyFatPct });
-  return { tdee, calories, macros, strategy };
+  return { tdee, maintenance, maintenanceSource: custom ? 'custom' : 'formula', calories, macros, strategy };
+}
+
+export interface PlanWhatIf {
+  id: 'planned_training' | 'step_goal';
+  title: string;
+  detail: string;
+  /** Maintenance with the change, and the difference from now (kcal/day). */
+  tdee: number;
+  delta: number;
+}
+
+/**
+ * What-ifs that never change targets: the planned training days when they differ from what the
+ * person does now, and the step goal when it is above their current steps.
+ */
+export function planWhatIfs(p: Profile, weightKg: number, bodyFatPct: number | null | undefined, stepGoal: number | null | undefined): PlanWhatIf[] {
+  const input = tdeeInputFor(p, weightKg, bodyFatPct);
+  if (!input) return [];
+  const out: PlanWhatIf[] = [];
+  const planned = plannedSessionsPerWeek(p);
+  if (planned !== input.trainingDaysPerWeek) {
+    const r = whatIf(input, { trainingDaysPerWeek: planned });
+    out.push({
+      id: 'planned_training',
+      title: `If you train ${planned}× a week as planned`,
+      detail: `You train ${input.trainingDaysPerWeek}× a week now. Maintenance counts what you do now; update it once the plan is a habit.`,
+      tdee: r.scenario.tdee,
+      delta: r.delta,
+    });
+  }
+  const current = input.avgSteps ?? null;
+  if (stepGoal && stepGoal > 0 && (current == null || stepGoal > current)) {
+    const r = whatIf(input, { avgSteps: stepGoal });
+    if (Math.abs(r.delta) >= 5)
+      out.push({
+        id: 'step_goal',
+        title: `If you walked ${stepGoal.toLocaleString('en-US')} steps a day`,
+        detail:
+          current == null
+            ? 'Your step goal, compared with typical steps for your activity level. A goal isn’t counted until you walk it.'
+            : `Your step goal, compared with your current ${current.toLocaleString('en-US')} a day. A goal isn’t counted until you walk it.`,
+        tdee: r.scenario.tdee,
+        delta: r.delta,
+      });
+  }
+  return out;
 }
 
 /** Step-by-step derivation of a computed plan, with the actual numbers (for onboarding and the targets screen). */
@@ -62,11 +138,13 @@ export function explainComputedPlan(i: PlanInput, plan: Plan, weightUnit: 'kg' |
     bodyFatPct: i.bodyFatPct,
     activity: p.activity_level,
     avgSteps: p.avg_steps,
-    trainingDaysPerWeek: p.training_days.length,
+    trainingDaysPerWeek: currentSessionsPerWeek(p),
+    plannedSessionsPerWeek: plannedSessionsPerWeek(p),
     sessionMinutes: p.session_minutes,
     goal: i.goal,
     strategy: plan.strategy,
     tdee: plan.tdee,
+    maintenanceOverride: plan.maintenanceSource === 'custom' ? plan.maintenance : null,
     calories: plan.calories,
     macros: plan.macros,
     weightUnit,
@@ -78,7 +156,15 @@ export function currentPlan(): Plan | null {
   const goal = getActiveGoal();
   const w = latestWeightKg();
   if (!goal || !w) return null;
-  return computePlan({ profile: getProfile(), weightKg: w, bodyFatPct: latestBodyFat(), goal: goal.type, strategy: goal.calorie_strategy, customAdjust: goal.custom_adjust_kcal });
+  return computePlan({
+    profile: getProfile(),
+    weightKg: w,
+    bodyFatPct: latestBodyFat(),
+    goal: goal.type,
+    strategy: goal.calorie_strategy,
+    customAdjust: goal.custom_adjust_kcal,
+    maintenanceOverride: goal.maintenance_override_kcal,
+  });
 }
 
 export interface TargetRow {
@@ -124,7 +210,7 @@ export function targetsFor(date: DayKey = today(), dayType: 'training' | 'rest' 
 }
 
 export function applyPlan(plan: Plan, source: TargetRow['source'] = 'calculated'): string {
-  return saveTargets({ ...plan.macros, kcal: plan.calories.kcal, source, tdee_estimate: plan.tdee.tdee, notes: [...plan.calories.warnings, ...plan.macros.notes].join('\n') || null });
+  return saveTargets({ ...plan.macros, kcal: plan.calories.kcal, source, tdee_estimate: plan.maintenance, notes: [...plan.calories.warnings, ...plan.macros.notes].join('\n') || null });
 }
 
 /** Training vs rest day: a workout logged that day, else the day's schedule, else the profile's training weekdays (0 = Monday). */

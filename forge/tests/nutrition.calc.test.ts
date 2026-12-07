@@ -40,20 +40,23 @@ describe('maintenance estimate (hand-computed)', () => {
     const t = estimateTdee({ sex: 'male', weightKg: 80, heightCm: 180, age: 30, activity: 'light', avgSteps: null, trainingDaysPerWeek: 4, sessionMinutes: 60 });
     expect(t.bmr).toBeCloseTo(1780, 6);
     expect(t.lifestyle).toBeCloseTo(1780 * 0.25, 6); // 445
-    expect(t.steps).toBeCloseTo((6000 - 3500) * 0.00035 * 80, 6); // 70
+    expect(t.steps).toBeCloseTo(6000 * 0.00035 * 80, 6); // 168 (every step; 6,000 typical for "light")
     // (3.5 − 1) MET × 3.5 ml/kg/min × 80 kg × 60 min ÷ 200 = 210 kcal/session; × 4 ÷ 7 = 120
     expect(t.training).toBeCloseTo((4 * 210) / 7, 6);
-    expect(t.tdee).toBeCloseTo(1780 + 445 + 70 + 120, 6); // 2,415
+    // Digestion ≈ 10 % of intake at maintenance: (1,780 + 445 + 168 + 120) ÷ 0.9 = 2,792.2
+    expect(t.tdee).toBeCloseTo((1780 + 445 + 168 + 120) / 0.9, 6);
+    expect(t.tef).toBeCloseTo(t.tdee * 0.1, 6); // 279.2
   });
   it('female, sedentary job, 10,000 steps, 3 × 45 min', () => {
     const t = estimateTdee({ sex: 'female', weightKg: 60, heightCm: 165, age: 30, activity: 'sedentary', avgSteps: 10000, trainingDaysPerWeek: 3, sessionMinutes: 45 });
     expect(t.lifestyle).toBeCloseTo(1320.25 * 0.2, 6); // 264.05
-    expect(t.steps).toBeCloseTo(6500 * 0.00035 * 60, 6); // 136.5
+    expect(t.steps).toBeCloseTo(10000 * 0.00035 * 60, 6); // 210
     expect(t.training).toBeCloseTo((3 * ((2.5 * 3.5 * 60 * 45) / 200)) / 7, 6); // 50.625
-    expect(t.tdee).toBeCloseTo(1320.25 + 264.05 + 136.5 + 50.625, 6); // 1,771.425
+    expect(t.tdee).toBeCloseTo((1320.25 + 264.05 + 210 + 50.625) / 0.9, 6); // 2,049.9
   });
-  it('steps below the baseline add nothing; net MET energy excludes rest', () => {
-    expect(stepEnergy(3000, 80)).toBe(0);
+  it('every step counts once; net MET energy excludes rest', () => {
+    expect(stepEnergy(3000, 80)).toBeCloseTo(84, 6);
+    expect(stepEnergy(0, 80)).toBe(0);
     expect(netMetKcal(1, 80, 60)).toBe(0);
     expect(netMetKcal(8, 70, 30)).toBeCloseTo((7 * 3.5 * 70 * 30) / 200, 6); // 257.25
   });
@@ -295,16 +298,16 @@ describe('plain-language explanations carry the real numbers', () => {
     for (const s of [
       '10 × 80 kg + 6.25 × 180 cm − 5 × 30 years + 5 = 1,780 kcal',
       '1,780 × 0.25 = +445 kcal',
-      '(6,000 a typical daily steps − 3,500',
-      '= +70 kcal',
+      'Walking: 6,000 a typical daily steps × 0.00035 kcal × 80 kg = +168 kcal',
       '= +120 kcal a day',
-      '1,780 + 445 + 70 + 120 = 2,415 kcal',
+      'Digestion: about 10% of what you eat at maintenance — 2,513 ÷ 0.9 − 2,513 = +279 kcal',
+      '1,780 + 445 + 168 + 120 + 279 = 2,792 kcal a day, likely between 2,510 and 3,070 kcal',
       'Lean bulk: +250 kcal a day',
-      '2,415 + 250 = 2,665, rounded to 2,670 kcal',
+      '2,792 + 250 = 3,042, rounded to 3,040 kcal',
       '1.8 g per kg × 80 kg (your body weight) = 144 g',
-      '0.8 g per kg × 80 kg = 64 g',
-      '(2,670 − 144 × 4 − 64 × 9) ÷ 4 = 380 g',
-      '14 g per 1,000 kcal = 37 g',
+      'at least 20% of calories = 3,040 × 0.2 ÷ 9 = 68 g',
+      '(3,040 − 144 × 4 − 68 × 9) ÷ 4 = 463 g',
+      '14 g per 1,000 kcal = 43 g',
     ])
       expect(text).toContain(s);
   });
