@@ -67,7 +67,7 @@ function ActionTile({ a, compact }: { a: Action; compact?: boolean }) {
         {...insetFocus}
       >
         <IconTile icon={a.icon} color={iconInk(c, a.color)} size={36} />
-        <Text variant="smallStrong" numberOfLines={2} style={{ flex: 1 }}>
+        <Text variant="smallStrong" numberOfLines={3} style={{ flex: 1 }}>
           {a.title}
         </Text>
       </Pressable>
