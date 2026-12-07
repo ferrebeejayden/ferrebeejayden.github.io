@@ -18,6 +18,7 @@ import {
   duplicateExerciseIn,
   effective,
   effectiveEffort,
+  groupedSetLines,
   isInherited,
   materializeDefaults,
   moveTo,
@@ -203,6 +204,11 @@ describe('sets', () => {
     const sets = [set({ setType: 'warmup' }), set({ setType: 'warmup' }), set(), set({ setType: 'failure' }), set({ setType: 'drop' })];
     expect(setTags(sets)).toEqual(['W', 'W', '1', '2F', 'D']);
     expect(sets.map((_, i) => setLabel(sets, i))).toEqual(['Warm-up 1', 'Warm-up 2', 'Set 1', 'Set 2 · failure', 'Drop set']);
+  });
+
+  it('folds identical sets on compact cards but keeps differing ones apart', () => {
+    const e = ex({ repMin: 8, repMax: 12, targetRir: 2, sets: [set({ setType: 'warmup' }), set({ setType: 'warmup' }), set(), set(), set(), set({ targetRir: 0 })] });
+    expect(groupedSetLines(setLines(e, 'total', 'kg')).map((l) => `${l.label}: ${l.text}`)).toEqual(['2 warm-ups: ', 'Sets 1–3: 8–12 reps at 2 RIR', 'Set 4: 8–12 reps at 0 RIR']);
   });
 
   it('describes targets with the weight method', () => {

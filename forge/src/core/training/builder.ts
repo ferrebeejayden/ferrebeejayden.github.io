@@ -77,9 +77,11 @@ const copySet = <S extends BuilderSet>(s: S): S => ({ ...s, id: uuid() });
  * empty or holds the same value. Changing the default then updates every inheriting exercise,
  * while exercises with their own value keep it.
  */
-export function isInherited(e: Pick<BuilderExercise, InheritableField>, d: BuilderDefaults | null | undefined, field: InheritableField): boolean {
+export function isInherited(e: Pick<BuilderExercise, InheritableField | 'targetRpe'>, d: BuilderDefaults | null | undefined, field: InheritableField): boolean {
   const dv = d?.[field];
   if (dv == null) return false;
+  // An exercise planned on the RPE scale has its own effort.
+  if (field === 'targetRir' && e.targetRpe != null) return false;
   return e[field] == null || e[field] === dv;
 }
 
@@ -147,6 +149,7 @@ export function applyDefaultsChange<E extends BuilderExercise>(exercises: readon
       const nv = next[f] ?? null;
       const pv = prev?.[f] ?? null;
       if (nv === pv || nv == null) continue;
+      if (f === 'targetRir' && e.targetRpe != null) continue;
       if (e[f] == null || e[f] === pv) out = { ...out, [f]: nv };
     }
     // Keep a valid range when only one end was inherited.
@@ -177,7 +180,7 @@ export function materializeDefaults<E extends BuilderExercise>(exercises: readon
   if (!d) return [...exercises];
   return exercises.map((e) => {
     let out = e;
-    for (const f of INHERITABLE) if (e[f] == null && d[f] != null) out = { ...out, [f]: d[f] };
+    for (const f of INHERITABLE) if (e[f] == null && d[f] != null && !(f === 'targetRir' && e.targetRpe != null)) out = { ...out, [f]: d[f] };
     return out;
   });
 }
@@ -396,6 +399,29 @@ export function setLabel(sets: readonly Pick<BuilderSet, 'setType'>[], i: number
 export function setLines(e: BuilderExercise, loadType: LoadType, u: WeightUnit, d?: BuilderDefaults | null): { tag: string; label: string; text: string; warmup: boolean }[] {
   const tags = setTags(e.sets);
   return e.sets.map((s, i) => ({ tag: tags[i]!, label: setLabel(e.sets, i), text: setTargetText(s, e, loadType, u, d), warmup: isWarmup(s) }));
+}
+
+/**
+ * Set lines with runs of identical sets folded together for compact cards:
+ * "Sets 1–3 · 8–12 reps at 2 RIR". Sets that differ (1 RIR, then 0 RIR) stay separate.
+ */
+export function groupedSetLines(lines: readonly { tag: string; label: string; text: string; warmup: boolean }[]): { tag: string; label: string; text: string; warmup: boolean; count: number }[] {
+  const out: { tag: string; label: string; text: string; warmup: boolean; count: number; first: string; last: string }[] = [];
+  for (const l of lines) {
+    const prev = out[out.length - 1];
+    const plain = /^\d+$/.test(l.tag);
+    if (prev && prev.text === l.text && prev.warmup === l.warmup && (l.warmup || (plain && /^\d+$/.test(prev.last)))) {
+      prev.count++;
+      prev.last = l.tag;
+      continue;
+    }
+    out.push({ ...l, count: 1, first: l.tag, last: l.tag });
+  }
+  return out.map(({ first, last, ...g }) => {
+    if (g.count === 1) return g;
+    if (g.warmup) return { ...g, tag: `${g.count}W`, label: `${g.count} warm-ups` };
+    return { ...g, tag: `${first}–${last}`, label: `Sets ${first}–${last}` };
+  });
 }
 
 /** "3:00", "1:30", "None". */
