@@ -7,12 +7,8 @@ import { ensureContrast, tileTint } from '@/features/health/metrics';
 import type { IconName } from '@/ui/primitives';
 import type { Palette } from '@/ui/tokens';
 
-/**
- * "Training preferences" (/settings/training-prefs) is built in a separate change. Flip this to
- * true once that screen exists, so Profile links to it; until then the row is hidden rather than
- * pointing at a missing screen.
- */
-export const TRAINING_PREFS_ROUTE_READY = false;
+/** Profile links to Training preferences (/settings/training-prefs). Kept as a switch for tests. */
+export const TRAINING_PREFS_ROUTE_READY = true;
 export const TRAINING_PREFS_ROUTE = '/settings/training-prefs';
 
 /** Colour role of a row's icon tile (resolved against the palette by `toneColor`). */
