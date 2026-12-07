@@ -79,7 +79,7 @@ export function DragList<T>({ items, keyOf, onMove, renderItem, handleLabel, gap
 }
 
 function DragRow({ dragging, shift, dy, onLayout, children }: { dragging: boolean; shift: number; dy: SharedValue<number>; onLayout: (h: number) => void; children: ReactNode }) {
-  const { reduceMotion } = useTheme();
+  const { c, reduceMotion } = useTheme();
   const offset = useSharedValue(0);
   useEffect(() => {
     offset.value = reduceMotion ? shift : withTiming(shift, { duration: motion.fast });
@@ -88,7 +88,7 @@ function DragRow({ dragging, shift, dy, onLayout, children }: { dragging: boolea
   return (
     <Animated.View
       onLayout={(e) => onLayout(e.nativeEvent.layout.height)}
-      style={[style, dragging && { shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 8, borderRadius: radius.xl }]}
+      style={[style, dragging && { shadowColor: c.overlay, shadowOpacity: 0.6, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 8, borderRadius: radius.xl }]}
     >
       {children}
     </Animated.View>

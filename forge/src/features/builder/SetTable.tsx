@@ -123,7 +123,7 @@ export function SetTable({
             <Text variant="caption" tone="faint" style={{ flex: 1 }}>
               Reps
             </Text>
-            <Text variant="caption" tone="faint" style={{ width: 66 }}>
+            <Text variant="caption" tone="faint" style={{ width: 72 }}>
               {scale === 'rpe' ? 'RPE' : 'RIR'}
             </Text>
             <View style={{ width: 40 }} />
@@ -179,7 +179,7 @@ export function SetTable({
                   accessibilityLabel={`${label} target reps${reps.inherited && reps.text ? `, follows exercise ${reps.text}` : ''}`}
                 />
                 <NumberField
-                  containerStyle={{ width: 66 }}
+                  containerStyle={{ width: 72 }}
                   value={own ?? null}
                   onChangeValue={(v) => {
                     const val = v == null ? null : Math.max(0, Math.min(10, Math.round(v * 2) / 2));

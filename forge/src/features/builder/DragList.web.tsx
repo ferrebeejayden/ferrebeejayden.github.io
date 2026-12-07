@@ -10,7 +10,7 @@ import { PanResponder, View, type ViewStyle } from 'react-native';
 import { dragShift, dragTargetIndex } from '@/core/training/builder';
 import { Icon } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { radius, space } from '@/ui/tokens';
+import { motion, radius, space } from '@/ui/tokens';
 
 import { HANDLE_WIDTH, type DragListProps } from './dragTypes';
 
@@ -26,6 +26,7 @@ export function DragList<T>({ items, keyOf, onMove, renderItem, handleLabel, gap
   const heights = useRef<number[]>([]);
   const dragRef = useRef<DragState | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
+  const { c, reduceMotion } = useTheme();
   const update = (d: DragState | null) => {
     dragRef.current = d;
     setDrag(d);
@@ -53,7 +54,7 @@ export function DragList<T>({ items, keyOf, onMove, renderItem, handleLabel, gap
             onLayout={(e) => {
               heights.current[i] = e.nativeEvent.layout.height;
             }}
-            style={rowStyle(dragging ? drag.dy : shift, dragging, !!drag)}
+            style={rowStyle(dragging ? drag.dy : shift, dragging, !!drag && !reduceMotion, c.overlay)}
           >
             {renderItem(item, i, {
               dragging,
@@ -66,13 +67,13 @@ export function DragList<T>({ items, keyOf, onMove, renderItem, handleLabel, gap
   );
 }
 
-function rowStyle(dy: number, dragging: boolean, active: boolean): ViewStyle {
+function rowStyle(dy: number, dragging: boolean, animate: boolean, shadow: string): ViewStyle {
   return {
     transform: [{ translateY: dy }],
     zIndex: dragging ? 10 : 0,
     // Rows that make room glide; the dragged row follows the pointer exactly.
-    ...(active && !dragging ? ({ transitionProperty: 'transform', transitionDuration: '140ms' } as object) : null),
-    ...(dragging ? ({ boxShadow: '0 12px 28px rgba(0,0,0,0.35)', borderRadius: radius.xl, cursor: 'grabbing' } as object) : null),
+    ...(animate && !dragging ? ({ transitionProperty: 'transform', transitionDuration: `${motion.fast}ms` } as object) : null),
+    ...(dragging ? ({ boxShadow: `0 12px 28px ${shadow}`, borderRadius: radius.xl, cursor: 'grabbing' } as object) : null),
   };
 }
 
