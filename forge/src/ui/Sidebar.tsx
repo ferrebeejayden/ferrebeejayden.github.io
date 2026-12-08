@@ -12,6 +12,7 @@ import { useNow } from '@/hooks/useNow';
 import { haptic } from '@/services/haptics';
 import { useWorkout } from '@/state/workout';
 
+import { Logo } from './Logo';
 import { NAV_SECTIONS, NAV_SHORTCUTS, sectionForPath, type NavSection } from './nav';
 import { Icon, Text, type IconName } from './primitives';
 import { RAIL_WIDTH, SIDEBAR_WIDTH } from './responsive';
@@ -57,11 +58,11 @@ export function Sidebar({ compact }: { compact: boolean }) {
 }
 
 function Brand({ compact }: { compact: boolean }) {
-  const { c } = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: compact ? 0 : space.md, justifyContent: compact ? 'center' : 'flex-start', marginBottom: space.lg, minHeight: 36 }}>
-      <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name="barbell" size={18} color={c.onAccent} />
+      {/* The app icon itself; next to the word "Forge" it is decoration only. */}
+      <View aria-hidden={!compact}>
+        <Logo size={32} />
       </View>
       {!compact && (
         <Text variant="h2" style={{ letterSpacing: -0.4 }}>
