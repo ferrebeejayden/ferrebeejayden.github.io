@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Linking, Platform, View } from 'react-native';
 
-import { WEEKDAY_SHORT } from '@/core/dates';
+import { WEEKDAY_SHORT, weekdayOrder } from '@/core/dates';
 import { updatePreferences, type NotificationPrefs } from '@/db/repos/settings';
 import { intervalTimes } from '@/features/settings/reminders';
 import { TimeInput } from '@/features/settings/TimeInput';
@@ -116,8 +116,8 @@ export default function NotificationSettings() {
           {n.weekly_checkin.enabled && (
             <Detail>
               <Row gap={space.xs} wrap>
-                {WEEKDAY_SHORT.map((d, i) => (
-                  <Chip key={d} label={d} selected={n.weekly_checkin.weekday === i} onPress={() => set('weekly_checkin', { weekday: i })} />
+                {weekdayOrder(p.week_start).map((i) => (
+                  <Chip key={i} label={WEEKDAY_SHORT[i]} selected={n.weekly_checkin.weekday === i} onPress={() => set('weekly_checkin', { weekday: i })} />
                 ))}
               </Row>
               <TimeInput label="Time" value={n.weekly_checkin.time} onChange={(v) => set('weekly_checkin', { time: v })} />

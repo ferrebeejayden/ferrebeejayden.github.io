@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { WEEKDAY_LETTER, WEEKDAY_SHORT, type DayKey } from '@/core/dates';
-import { scheduleLabel } from '@/core/health/habits';
+import type { DayKey } from '@/core/dates';
 import { toHm } from '@/core/health/time';
 import { deleteHabit, incrementHabit, saveHabit, setHabitValue, type Habit, type HabitDay } from '@/db/repos/health';
 import { haptic } from '@/services/haptics';
@@ -13,7 +12,7 @@ import { useTheme } from '@/ui/theme';
 import { radius, space, touch } from '@/ui/tokens';
 
 import { cancelHabitReminder, REMINDER_MESSAGES, REMINDERS_SUPPORTED, syncHabitReminder } from './reminders';
-import { ClockField, WeekdayPicker } from './ui';
+import { ClockField, WeekdayField } from './ui';
 
 export const HABIT_ICONS: IconName[] = [
   'checkmark-circle-outline',
@@ -166,12 +165,7 @@ function HabitForm({ onClose, habit }: { onClose: () => void; habit: Habit | nul
         <Stepper value={target} onChange={setTarget} min={1} max={100} label="Daily target" />
       </Row>
       {target > 1 && <TextField label="Unit (optional)" value={unit} onChangeText={setUnit} placeholder="e.g. glasses, pages, minutes" />}
-      <View style={{ gap: 6 }}>
-        <Text variant="smallStrong" tone="muted">
-          Days · {scheduleLabel(days, WEEKDAY_SHORT)}
-        </Text>
-        <WeekdayPicker value={days} onChange={setDays} letters={WEEKDAY_LETTER} />
-      </View>
+      <WeekdayField value={days} onChange={setDays} />
       <View style={{ marginHorizontal: -space.lg }}>
         <SwitchRow label="Reminder" hint={REMINDERS_SUPPORTED ? undefined : 'Fires in the iPhone or Android app only'} value={remind} onChange={setRemind} icon="notifications-outline" />
       </View>

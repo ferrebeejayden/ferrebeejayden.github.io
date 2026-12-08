@@ -12,10 +12,7 @@ export default function Units() {
   const tone = toneColor(c, 'info');
   const p = usePrefs();
   return (
-    <Screen back title="Units" subtitle="How weights, distances and dates are shown">
-      <Text variant="small" tone="muted">
-        Everything is stored in metric internally, so switching units never changes your history, only how it is shown.
-      </Text>
+    <Screen back title="Units" subtitle="Switching only changes how your history is shown">
       <InfoSection icon="barbell-outline" iconColor={tone} title="Weight">
         <Segmented
           options={[
@@ -68,6 +65,9 @@ export default function Units() {
           value={p.week_start}
           onChange={(v) => updatePreferences({ week_start: v })}
         />
+        <Text variant="caption" tone="faint">
+          Used by calendars, weekday pickers, weekly totals and streaks.
+        </Text>
       </InfoSection>
     </Screen>
   );

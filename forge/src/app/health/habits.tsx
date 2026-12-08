@@ -1,15 +1,15 @@
 import { useState } from 'react';
 
-import { hmToMinutes, today, WEEKDAY_SHORT, type DayKey } from '@/core/dates';
-import { scheduleLabel } from '@/core/health/habits';
+import { hmToMinutes, today, type DayKey } from '@/core/dates';
 import { formatClockMin } from '@/core/health/time';
 import { habitsForDay, habitStats, listHabits, reorderHabits, type Habit } from '@/db/repos/health';
 import { MetricHero, useMetricColors } from '@/features/health/dashboard';
-import { longDate } from '@/features/health/format';
+import { longDate, scheduleText } from '@/features/health/format';
 import { HabitRow, HabitSheet } from '@/features/health/HabitParts';
 import { DayStepper, Note } from '@/features/health/ui';
 import { DetailSplit, InfoSection } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
+import { usePrefs } from '@/hooks/usePrefs';
 import { Ring } from '@/ui/charts';
 import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
 import { Card, IconButton, Row, Text } from '@/ui/primitives';
@@ -19,6 +19,7 @@ const pct = (p: number | null) => (p == null ? '—' : `${Math.round(p * 100)}%`
 
 export default function HabitsScreen() {
   const color = useMetricColors().habits;
+  const prefs = usePrefs();
   const t = today();
   const [date, setDate] = useState<DayKey>(t);
   const [sheet, setSheet] = useState<{ habit: Habit | null } | null>(null);
@@ -88,7 +89,7 @@ export default function HabitsScreen() {
                   {active.map((h, i) => {
                     const s = stats.get(h.id);
                     const sub = [
-                      `${scheduleLabel(h.days, WEEKDAY_SHORT)}${h.target > 1 ? ` · ${h.target}${h.unit ? ` ${h.unit}` : '×'}` : ''}`,
+                      `${scheduleText(h.days, prefs.week_start)}${h.target > 1 ? ` · ${h.target}${h.unit ? ` ${h.unit}` : '×'}` : ''}`,
                       h.reminder_time ? `reminder ${formatClockMin(hmToMinutes(h.reminder_time))}` : null,
                       s ? `7d ${pct(s.last7.pct)} · 30d ${pct(s.last30.pct)} · best ${s.streak.longest}` : null,
                     ]

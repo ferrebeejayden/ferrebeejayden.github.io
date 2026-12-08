@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { dayKey, hmToMinutes, WEEKDAY_LETTER, WEEKDAY_SHORT, type DayKey } from '@/core/dates';
-import { scheduleLabel } from '@/core/health/habits';
+import { dayKey, hmToMinutes, type DayKey } from '@/core/dates';
 import { formatClockMin, toHm } from '@/core/health/time';
 import { parseDecimal, trimNumber } from '@/core/units';
 import { atMinutes, minutesOfDay } from '@/core/health/sleep';
@@ -14,12 +13,13 @@ import { useTheme } from '@/ui/theme';
 import { space, touch } from '@/ui/tokens';
 
 import { cancelSupplementReminders, REMINDER_MESSAGES, REMINDERS_SUPPORTED, syncSupplementReminders } from './reminders';
-import { ClockField, DayStepper, Note, WeekdayPicker } from './ui';
+import { ClockField, DayStepper, Note, WeekdayField } from './ui';
 
 export const doseText = (s: Pick<Supplement, 'dose' | 'unit'>) => (s.dose != null ? `${trimNumber(s.dose, 2)}${s.unit ? ` ${s.unit}` : ''}` : (s.unit ?? ''));
 
 /** Today's row: taken / due with take and undo buttons. */
-export function SupplementRow({ item, date, onEdit }: { item: SupplementDay; date: DayKey; onEdit?: () => void }) {
+/** `dense`: one-line subtitle without the streak (the Health tab's checklist). */
+export function SupplementRow({ item, date, onEdit, dense }: { item: SupplementDay; date: DayKey; onEdit?: () => void; dense?: boolean }) {
   const { c } = useTheme();
   const { supplement: s, taken, due, scheduled, logs, streak } = item;
   const done = taken >= due;
@@ -28,7 +28,7 @@ export function SupplementRow({ item, date, onEdit }: { item: SupplementDay; dat
     scheduled ? `${taken}/${due} taken` : taken ? `${taken} taken` : 'Not scheduled today',
     s.times.length ? s.times.map((t) => formatClockMin(hmToMinutes(t))).join(', ') : null,
     // Non-breaking hyphen and space keep "5-day streak" on one line when the subtitle wraps.
-    streak.current > 1 ? `${streak.current}\u2011day\u00a0streak` : null,
+    streak.current > 1 && !dense ? `${streak.current}\u2011day\u00a0streak` : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -41,7 +41,7 @@ export function SupplementRow({ item, date, onEdit }: { item: SupplementDay; dat
     if (last) deleteSupplementLog(last.id);
   };
   return (
-    <Row gap={space.sm} style={{ minHeight: 60, paddingHorizontal: space.lg, paddingVertical: space.sm, opacity: scheduled || taken ? 1 : 0.6 }}>
+    <Row gap={space.sm} style={{ minHeight: dense ? 52 : 60, paddingHorizontal: space.lg, paddingVertical: dense ? 4 : space.sm, opacity: scheduled || taken ? 1 : 0.6 }}>
       <Pressable
         onPress={onEdit}
         disabled={!onEdit}
@@ -53,7 +53,7 @@ export function SupplementRow({ item, date, onEdit }: { item: SupplementDay; dat
         <Text variant="bodyStrong" numberOfLines={1}>
           {s.name}
         </Text>
-        <Text variant="small" tone="muted" tabular numberOfLines={2}>
+        <Text variant="small" tone="muted" tabular numberOfLines={dense ? 1 : 2}>
           {sub}
         </Text>
       </Pressable>
@@ -123,12 +123,7 @@ function SupplementForm({ onClose, s }: { onClose: () => void; s: Supplement | n
         <TextField containerStyle={{ flex: 1 }} label="Unit" value={unit} onChangeText={setUnit} placeholder="mg, g, IU, capsule…" autoCapitalize="none" />
       </Row>
       <Note>Forge only records what you enter — it doesn’t suggest supplements or doses. Check doses with a pharmacist or doctor.</Note>
-      <View style={{ gap: 6 }}>
-        <Text variant="smallStrong" tone="muted">
-          Days · {scheduleLabel(days, WEEKDAY_SHORT)}
-        </Text>
-        <WeekdayPicker value={days} onChange={setDays} letters={WEEKDAY_LETTER} />
-      </View>
+      <WeekdayField value={days} onChange={setDays} />
       <View style={{ gap: 6 }}>
         <Text variant="smallStrong" tone="muted">
           Times (one dose each) · {times.length ? `${times.length} per day` : 'once a day, any time'}

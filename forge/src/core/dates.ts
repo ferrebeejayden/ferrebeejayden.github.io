@@ -1,6 +1,8 @@
 /**
  * Local-calendar date helpers. Day keys are 'YYYY-MM-DD' in the device's local timezone.
  * Weekday index: 0 = Monday … 6 = Sunday (ISO order) throughout the app.
+ * Week start (Preferences.week_start) uses the same index: 0 = weeks start on Monday, 6 = on
+ * Sunday. Calendars and weekly summaries get their days and order from the week helpers here.
  */
 export type DayKey = string;
 
@@ -41,10 +43,56 @@ export function weekday(key: DayKey | Date): number {
   return (d.getDay() + 6) % 7;
 }
 
+/**
+ * A stored week start as an ISO weekday index (Preferences.week_start: 0 = Monday, 6 = Sunday).
+ * Anything that isn't a whole number 0…6 means Monday.
+ */
+export function normalizeWeekStart(v: unknown): number {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 && n <= 6 ? n : 0;
+}
+
+/** Position of `key` within its week: 0 for the first day of the week, 6 for the last. */
+export function dayOfWeek(key: DayKey | Date, weekStart = 0): number {
+  return (weekday(key) - normalizeWeekStart(weekStart) + 7) % 7;
+}
+
 /** Start of the week containing `key`. weekStart: 0 = Monday, 6 = Sunday. */
 export function startOfWeek(key: DayKey, weekStart = 0): DayKey {
-  const offset = (weekday(key) - weekStart + 7) % 7;
-  return addDays(key, -offset);
+  return addDays(key, -dayOfWeek(key, weekStart));
+}
+
+/** Last day of the week containing `key`. */
+export function endOfWeek(key: DayKey, weekStart = 0): DayKey {
+  return addDays(startOfWeek(key, weekStart), 6);
+}
+
+/** The seven days of the week containing `key`, first day of the week first. */
+export function weekDays(key: DayKey, weekStart = 0): DayKey[] {
+  const from = startOfWeek(key, weekStart);
+  return Array.from({ length: 7 }, (_, i) => addDays(from, i));
+}
+
+/** ISO weekday indexes (0 = Monday … 6 = Sunday) in display order for this week start. */
+export function weekdayOrder(weekStart = 0): number[] {
+  const s = normalizeWeekStart(weekStart);
+  return Array.from({ length: 7 }, (_, i) => (i + s) % 7);
+}
+
+/** ISO weekday indexes, without duplicates, sorted into display order ("Sun, Mon, Wed"). */
+export function sortWeekdays(days: readonly number[], weekStart = 0): number[] {
+  const s = normalizeWeekStart(weekStart);
+  return [...new Set(days)].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort((a, b) => ((a - s + 7) % 7) - ((b - s + 7) % 7));
+}
+
+/**
+ * The month grid for `month`: the first cell (the first day of the week containing the 1st)
+ * and the number of cells, always whole weeks (28, 35 or 42).
+ */
+export function monthGrid(month: DayKey, weekStart = 0): { from: DayKey; cells: number } {
+  const first = startOfMonth(month);
+  const from = startOfWeek(first, weekStart);
+  return { from, cells: Math.ceil((diffDays(from, first) + daysInMonth(first)) / 7) * 7 };
 }
 
 export function startOfMonth(key: DayKey): DayKey {
@@ -78,6 +126,7 @@ export function endOfDayMs(key: DayKey): number {
 
 export const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const WEEKDAY_LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+export const WEEKDAY_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const MONTHS_SHORT = MONTHS.map((m) => m.slice(0, 3));
 
@@ -85,7 +134,7 @@ export function formatDay(key: DayKey, style: 'short' | 'long' | 'weekday' = 'sh
   const d = parseDay(key);
   const wd = WEEKDAY_SHORT[weekday(d)];
   if (style === 'weekday') return wd;
-  if (style === 'long') return `${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][weekday(d)]}, ${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
+  if (style === 'long') return `${WEEKDAY_LONG[weekday(d)]}, ${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
   return `${wd}, ${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
 }
 

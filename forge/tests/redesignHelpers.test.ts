@@ -160,20 +160,25 @@ describe('Profile settings groups', () => {
   it('use plain, current terminology', () => {
     const text = groupStrings(profileGroups({ ...state, trainingPrefs: true })).join('\n');
     expect(text).not.toMatch(/template|routine|program|folder|empty workout/i);
-    expect(text).toMatch(/Workout history/);
-    expect(text).toMatch(/My workouts & training plans/);
+    expect(text).toMatch(/Profile picture/);
+  });
+
+  it('leave training destinations to the Training tab', () => {
+    const hrefs = profileGroups({ ...state, trainingPrefs: true }).flatMap((g) => g.rows.map((r) => r.href));
+    for (const h of ['/history', '/training', '/gyms', '/progress', '/progress/report']) expect(hrefs).not.toContain(h);
+    expect(hrefs).toContain('/settings/avatar');
+    expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 
   it('keep the rows other screens and tests open', () => {
     const titles = profileGroups(state).flatMap((g) => g.rows.map((r) => r.title));
-    for (const t of ['Goals', 'Gyms & equipment', 'Friends', 'Export & import', 'Install & offline', 'Appearance', 'Units', 'Home dashboard', 'Backup & sync']) expect(titles).toContain(t);
+    for (const t of ['Goals', 'Profile picture', 'Friends', 'Export & import', 'Install & offline', 'Appearance', 'Units', 'Home dashboard', 'Backup & sync']) expect(titles).toContain(t);
     expect(profileGroups({ ...state, web: false }).flatMap((g) => g.rows.map((r) => r.title))).toContain('App & storage');
   });
 
   it('shows current values', () => {
     const rows = Object.fromEntries(profileGroups(state).flatMap((g) => g.rows.map((r) => [r.key, r])));
     expect(rows.appearance.subtitle).toBe('Ember');
-    expect(rows.history.value).toBe((1204).toLocaleString());
     expect(rows.units.value).toBe('lb · mi');
     expect(rows.sync.value).toBe('On');
     expect(rows.ai.value).toBe('Off');

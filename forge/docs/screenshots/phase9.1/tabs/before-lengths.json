@@ -1,0 +1,30 @@
+[
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "tab": "training",
+    "height": 2876,
+    "screens": 3.41
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "tab": "nutrition",
+    "height": 1720,
+    "screens": 2.04
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "tab": "health",
+    "height": 2848,
+    "screens": 3.37
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "tab": "profile",
+    "height": 2050,
+    "screens": 2.43
+  }
+]

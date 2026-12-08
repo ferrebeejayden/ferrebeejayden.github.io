@@ -1,24 +1,30 @@
+/**
+ * Profile hub: the person (avatar, name, goal, age, member since) as the header, their logged
+ * progress (workouts, hours trained, exercises with a record), then the settings and data
+ * groups. Training destinations live on the Training tab. Tablet and desktop show the groups
+ * in two columns; desktop puts the stats beside the person.
+ */
 import { router, type Href } from 'expo-router';
 import { Platform, Pressable, useColorScheme, View } from 'react-native';
 
 import { ageFromBirthDate, MONTHS_SHORT } from '@/core/dates';
 import { FITNESS_GOAL_LABELS } from '@/core/types';
-import { fromKg, trimNumber } from '@/core/units';
-import { latestWeightKg } from '@/db/repos/body';
 import { sessionTotals } from '@/db/repos/sessions';
 import { getActiveGoal } from '@/db/repos/settings';
+import { resolvedAvatar } from '@/features/profile/AvatarEditor';
+import { PROFILE_STAT_TABLES, recordExerciseCount } from '@/features/profile/data';
 import { profileGroups, toneColor, type SettingsGroupDef } from '@/features/profile/settingsGroups';
 import { themeSummary } from '@/features/settings/themeSummary';
 import { TileRow } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { APP_VERSION, BUILD_ID } from '@/services/version';
-import { FadeIn, HeroCard } from '@/ui/components';
+import { Avatar } from '@/ui/Avatar';
 import { Group, Masonry, Screen } from '@/ui/layout';
-import { Button, Icon, Row, Stack, Text } from '@/ui/primitives';
+import { Card, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
-import { radius, space } from '@/ui/tokens';
+import { space } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
 
 export default function Profile() {
@@ -28,14 +34,13 @@ export default function Profile() {
   const prefs = usePrefs();
   const profile = useProfile();
   const goal = useLive(getActiveGoal, [], ['goals']);
-  const weight = useLive(() => latestWeightKg(), [], ['body_measurements']);
-  const totals = useLive(() => sessionTotals(), [], ['workout_sessions']);
-  const u = prefs.unit_weight;
+  const totals = useLive(() => sessionTotals(), [], PROFILE_STAT_TABLES);
+  const records = useLive(recordExerciseCount, [], PROFILE_STAT_TABLES);
   const theme = themeSummary(prefs.theme, prefs.accent, prefs.custom_accent, system === 'light' ? 'light' : 'dark', prefs.appearance);
+  // The goal is already in the header facts, so the Goals row carries no value.
   const groups = profileGroups({
-    goalLabel: goal ? FITNESS_GOAL_LABELS[goal.type] : null,
     workoutCount: totals.count,
-    unitWeight: u,
+    unitWeight: prefs.unit_weight,
     unitDistance: prefs.unit_distance,
     themeLabel: theme.label,
     aiOn: prefs.ai_enabled,
@@ -43,57 +48,63 @@ export default function Profile() {
     web: Platform.OS === 'web',
     version: APP_VERSION,
   });
-  const initials = (profile.display_name ?? '')
-    .split(' ')
-    .map((p) => p[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
+  const name = profile.display_name || 'Athlete';
   const facts = [
     goal ? FITNESS_GOAL_LABELS[goal.type] : null,
     profile.birth_date ? `${ageFromBirthDate(profile.birth_date)} years old` : null,
-    profile.onboarded_at ? `Member since ${MONTHS_SHORT[new Date(profile.onboarded_at).getMonth()]} ${new Date(profile.onboarded_at).getFullYear()}` : null,
+    profile.onboarded_at ? `Since ${MONTHS_SHORT[new Date(profile.onboarded_at).getMonth()]} ${new Date(profile.onboarded_at).getFullYear()}` : null,
   ].filter(Boolean);
+  const hours = totals.seconds / 3600;
 
-  const card = (
-    <HeroCard>
-      <Row gap={space.lg}>
-        <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: c.accentDim, borderWidth: 1, borderColor: c.borderStrong, alignItems: 'center', justifyContent: 'center' }}>
-          {initials ? (
-            <Text variant="h1" tone="accent">
-              {initials}
-            </Text>
-          ) : (
-            <Icon name="person" size={30} color={c.accent} />
-          )}
+  const header = (
+    <Row gap={space.md} style={{ paddingTop: space.sm }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Edit profile picture"
+        onPress={() => router.push('/settings/avatar')}
+        style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1, borderRadius: 32 })}
+        {...insetFocus}
+      >
+        <Avatar avatar={resolvedAvatar(profile.avatar)} name={profile.display_name} size={64} />
+        <View
+          style={{ position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: c.surface3, borderWidth: 2, borderColor: c.bg, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Icon name="pencil" size={12} color={c.text} />
         </View>
-        <Stack gap={2} style={{ flex: 1 }}>
-          <Text variant="h1" numberOfLines={2}>
-            {profile.display_name || 'Athlete'}
+      </Pressable>
+      <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
+        <Text variant="title" accessibilityRole="header" numberOfLines={1}>
+          {name}
+        </Text>
+        {facts.length > 0 && (
+          <Text variant="small" tone="muted" numberOfLines={2}>
+            {facts.join(' · ')}
           </Text>
-          {facts.length > 0 && (
-            <Text variant="small" tone="muted">
-              {facts.join(' · ')}
-            </Text>
-          )}
-        </Stack>
-      </Row>
-      <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md }}>
-        <ProfileStat label="Workouts" value={totals.count.toLocaleString()} onPress={() => router.push('/history')} first />
-        <ProfileStat label="Weight" value={weight == null ? null : trimNumber(fromKg(weight, u), 1)} unit={u} onPress={() => router.push('/body')} />
-        <ProfileStat label="Goal weight" value={goal?.target_weight_kg ? trimNumber(fromKg(goal.target_weight_kg, u), 1) : null} unit={u} onPress={() => router.push('/settings/goals')} />
-      </View>
-      <Button title="Edit profile & goals" icon="create-outline" variant="secondary" size="sm" onPress={() => router.push('/settings/goals')} style={{ alignSelf: 'flex-start' }} />
-    </HeroCard>
+        )}
+      </Stack>
+    </Row>
+  );
+
+  // Logged progress only: zero shows as 0, and nothing is estimated.
+  const stats = (
+    <Card padded={false} style={{ flexDirection: 'row', overflow: 'hidden' }}>
+      <Stat value={totals.count.toLocaleString()} label={totals.count === 1 ? 'workout' : 'workouts'} a11y={`${totals.count} workouts logged. Open workout history`} onPress={() => router.push('/history')} first />
+      <Stat
+        value={hours >= 10 ? Math.round(hours).toLocaleString() : hours.toFixed(1).replace(/\.0$/, '')}
+        label="hours trained"
+        a11y={`${hours.toFixed(1)} hours trained. Open progress`}
+        onPress={() => router.push('/progress')}
+      />
+      <Stat value={records.toLocaleString()} label={records === 1 ? 'record' : 'records'} a11y={`Personal records in ${records} exercises. Open personal records`} onPress={() => router.push('/progress/records')} />
+    </Card>
   );
 
   const footer = (
-    <Stack gap={space.xs} style={{ paddingTop: space.sm }}>
+    <Stack gap={space.xs} style={{ paddingTop: space.xs }}>
       <Row gap={6} justify="center">
         <Icon name="lock-closed-outline" size={14} color={c.textFaint} />
         <Text variant="caption" tone="faint" center>
-          Your data is stored on this device. It is never sold or used for advertising.
+          Stored on this device. Never sold or used for ads.
         </Text>
       </Row>
       <Text variant="caption" tone="faint" center selectable accessibilityLabel={`Forge version ${APP_VERSION}, build ${BUILD_ID}`}>
@@ -105,58 +116,49 @@ export default function Profile() {
   const groupViews = groups.map((g) => <SettingsGroup key={g.key} group={g} swatch={theme.swatch} />);
 
   return (
-    <Screen tabBar title="Profile" subtitle="Your details, settings and data" width={bp === 'phone' ? 'narrow' : 'wide'}>
+    <Screen tabBar width={bp === 'phone' ? 'narrow' : 'wide'}>
       {bp === 'desktop' ? (
-        <View style={{ flexDirection: 'row', gap: space.xl, alignItems: 'flex-start' }}>
-          <View style={{ width: 320, gap: space.md }}>
-            <FadeIn>{card}</FadeIn>
-            {footer}
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Masonry cols={2}>{groupViews}</Masonry>
-          </View>
-        </View>
+        <Row gap={space.xl} align="center">
+          <View style={{ flex: 1, minWidth: 0 }}>{header}</View>
+          <View style={{ width: 420 }}>{stats}</View>
+        </Row>
       ) : (
         <>
-          <FadeIn>{card}</FadeIn>
-          {bp === 'tablet' ? <Masonry cols={2}>{groupViews}</Masonry> : groupViews}
-          {footer}
+          {header}
+          {stats}
         </>
       )}
+      {bp === 'phone' ? groupViews : <Masonry cols={2}>{groupViews}</Masonry>}
+      {footer}
     </Screen>
   );
 }
 
-function ProfileStat({ label, value, unit, onPress, first }: { label: string; value: string | null; unit?: string; onPress: () => void; first?: boolean }) {
+function Stat({ value, label, a11y, onPress, first }: { value: string; label: string; a11y: string; onPress: () => void; first?: boolean }) {
   const { c } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${label} ${value == null ? 'not set' : `${value}${unit ? ` ${unit}` : ''}`}`}
+      accessibilityLabel={a11y}
       onPress={onPress}
       style={({ pressed }) => ({
         flex: 1,
-        minHeight: 52,
-        paddingLeft: first ? 0 : space.md,
+        minWidth: 0,
+        minHeight: 60,
+        paddingVertical: space.sm,
+        paddingHorizontal: space.xs,
+        alignItems: 'center',
+        justifyContent: 'center',
         borderLeftWidth: first ? 0 : 1,
         borderLeftColor: c.border,
-        justifyContent: 'flex-start',
-        opacity: pressed ? 0.7 : 1,
-        borderRadius: radius.sm,
+        backgroundColor: pressed ? c.surface2 : 'transparent',
       })}
       {...insetFocus}
     >
-      <Row gap={3} align="flex-end">
-        <Text variant="h2" tabular numberOfLines={1} tone={value == null ? 'faint' : 'default'} style={{ flexShrink: 1 }}>
-          {value ?? '—'}
-        </Text>
-        {unit && value != null && (
-          <Text variant="caption" tone="muted" style={{ marginBottom: 3 }}>
-            {unit}
-          </Text>
-        )}
-      </Row>
-      <Text variant="caption" tone="muted" numberOfLines={2}>
+      <Text variant="h2" tabular numberOfLines={1}>
+        {value}
+      </Text>
+      <Text variant="caption" tone="muted" center numberOfLines={2}>
         {label}
       </Text>
     </Pressable>
@@ -179,13 +181,14 @@ function SettingsGroup({ group, swatch }: { group: SettingsGroupDef; swatch: [st
   const { c } = useTheme();
   return (
     <Stack gap={space.xs}>
-      <Text variant="overline" tone="muted" accessibilityRole="header" style={{ paddingHorizontal: 2, paddingTop: space.sm }}>
+      <Text variant="overline" tone="muted" accessibilityRole="header" style={{ paddingHorizontal: 2, paddingTop: space.xs }}>
         {group.title}
       </Text>
       <Group>
         {group.rows.map((r) => (
           <TileRow
             key={r.key}
+            dense
             icon={r.icon}
             color={toneColor(c, r.tone)}
             title={r.title}

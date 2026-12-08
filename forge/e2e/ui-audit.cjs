@@ -283,6 +283,7 @@ const ROUTES = [
     },
   },
   { id: 'template-new', group: 'training', path: '/templates/new' },
+  { id: 'my-workouts', group: 'training', path: '/templates' },
   { id: 'program', group: 'training', path: (m) => `/programs/${m.programId}`, shot: '10-program' },
   { id: 'program-edit', group: 'training', path: (m) => `/programs/edit?id=${m.programId}` },
   // Training plans (Phase 9): library, premade plan and workout previews, guided builder.
@@ -480,6 +481,7 @@ const ROUTES = [
   { id: 'settings-goals', group: 'settings', path: '/settings/goals', shot: '51-settings-goals' },
   { id: 'settings-training-prefs', group: 'settings', path: '/settings/training-prefs', shot: '51a-settings-training-prefs' },
   { id: 'settings-units', group: 'settings', path: '/settings/units' },
+  { id: 'settings-avatar', group: 'settings', path: '/settings/avatar' },
   { id: 'settings-appearance', group: 'settings', path: '/settings/appearance', shot: '52-settings-appearance' },
   { id: 'settings-training', group: 'settings', path: '/settings/training', shot: '53-settings-training' },
   { id: 'settings-notifications', group: 'settings', path: '/settings/notifications' },

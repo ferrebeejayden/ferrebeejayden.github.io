@@ -2,14 +2,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { addDays, formatDay, relativeDay, today, type DayKey } from '@/core/dates';
+import { addDays, formatDay, relativeDay, today, WEEKDAY_LETTER, WEEKDAY_LONG, weekdayOrder, type DayKey } from '@/core/dates';
 import { formatClockMin, parseClock } from '@/core/health/time';
 import { isDeviceSource, sourceDescription, sourceLabel, sourcesSummary } from '@/core/health/source';
+import { usePrefs } from '@/hooks/usePrefs';
 import { haptic } from '@/services/haptics';
 import { TextField } from '@/ui/inputs';
 import { Badge, Icon, IconButton, Row, Text, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space, touch } from '@/ui/tokens';
+
+import { scheduleText } from './format';
 
 /** ‹ Today › day navigation (never past `max`). */
 export function DayStepper({ date, onChange, max = today(), min }: { date: DayKey; onChange: (d: DayKey) => void; max?: DayKey; min?: DayKey }) {
@@ -188,20 +191,37 @@ export function Note({ children, icon = 'information-circle-outline' }: { childr
   );
 }
 
-/** Weekday multi-select (ISO order, Monday first). */
+/** "Days · Sun, Mon, Wed" above a weekday picker, both in the order of the user's week. */
+export function WeekdayField({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
+  const weekStart = usePrefs().week_start;
+  return (
+    <View style={{ gap: 6 }}>
+      <Text variant="smallStrong" tone="muted">
+        Days · {scheduleText(value, weekStart)}
+      </Text>
+      <WeekdayPicker value={value} onChange={onChange} letters={WEEKDAY_LETTER} />
+    </View>
+  );
+}
+
+/**
+ * Weekday multi-select. Values and `letters` use ISO weekday indexes (0 = Monday … 6 = Sunday);
+ * the days are laid out from the first day of the user's week (Settings › Units).
+ */
 export function WeekdayPicker({ value, onChange, letters }: { value: number[]; onChange: (v: number[]) => void; letters: readonly string[] }) {
   const { c } = useTheme();
-  const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const weekStart = usePrefs().week_start;
   return (
     <Row gap={6}>
-      {letters.map((l, i) => {
+      {weekdayOrder(weekStart).map((i) => {
+        const l = letters[i];
         const sel = value.includes(i);
         return (
           <Pressable
             key={i}
             accessibilityRole="checkbox"
             aria-checked={sel}
-            accessibilityLabel={names[i]}
+            accessibilityLabel={WEEKDAY_LONG[i]}
             onPress={() => {
               haptic('selection');
               onChange(sel ? value.filter((d) => d !== i) : [...value, i].sort());

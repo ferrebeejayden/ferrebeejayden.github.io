@@ -783,7 +783,7 @@ J[3] = async (S, j) => {
   const page = await jordanAt(S, at(0, '07:40'));
   await home(page);
   await tab(page, 'Training');
-  await vis(btn(page, 'New · My workouts')).click();
+  await vis(btn(page, 'Build a workout')).click();
   await page.getByLabel('Name', { exact: true }).fill('Push');
   await btn(page, 'Add exercises').click();
   for (const [q, name] of PICK) {

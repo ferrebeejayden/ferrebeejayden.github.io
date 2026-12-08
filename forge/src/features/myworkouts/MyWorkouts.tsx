@@ -31,7 +31,8 @@ const newWorkout = () => router.push({ pathname: '/templates/[id]', params: { id
 /** Opens the next sheet once the current one has closed (native modals can't overlap). */
 const afterSheet = (fn: () => void) => (Platform.OS === 'web' ? fn() : setTimeout(fn, 350));
 
-export function MyWorkouts({ cols, wrapChips }: { cols: number; wrapChips?: boolean }) {
+/** `header={false}` leaves out the title row and intro (the My workouts screen has its own title). */
+export function MyWorkouts({ cols, wrapChips, header = true }: { cols: number; wrapChips?: boolean; header?: boolean }) {
   const { c } = useTheme();
   const prefs = usePrefs();
   const today = useToday();
@@ -145,11 +146,13 @@ export function MyWorkouts({ cols, wrapChips }: { cols: number; wrapChips?: bool
 
   return (
     <Stack gap={space.sm}>
-      <Row justify="space-between" style={{ paddingHorizontal: 2 }}>
-        <TitleWithInfo title="My workouts" />
-        <TextAction label="New" onPress={newWorkout} accessibilityLabel="New · My workouts" />
-      </Row>
-      {list.length > 0 && (
+      {header && (
+        <Row justify="space-between" style={{ paddingHorizontal: 2 }}>
+          <TitleWithInfo title="My workouts" />
+          <TextAction label="New" onPress={newWorkout} accessibilityLabel="New · My workouts" />
+        </Row>
+      )}
+      {header && list.length > 0 && (
         <Text variant="small" tone="muted" style={{ paddingHorizontal: 2, marginTop: -6 }}>
           Saved workouts you can start any time, on their own or as part of a training plan.
         </Text>
@@ -160,7 +163,12 @@ export function MyWorkouts({ cols, wrapChips }: { cols: number; wrapChips?: bool
             {chipRow}
           </Row>
         ) : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.lg }} contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.xs, paddingVertical: 4, alignItems: 'center' }}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ marginHorizontal: -space.lg }}
+            contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.xs, paddingVertical: 4, alignItems: 'center' }}
+          >
             {chipRow}
           </ScrollView>
         ))}
