@@ -9,7 +9,6 @@
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#0B0C0E",
     "ios": {
-      "icon": "./assets/expo.icon",
       "bundleIdentifier": "app.forge.fitness",
       "buildNumber": "1",
       "supportsTablet": false,

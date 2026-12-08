@@ -85,7 +85,7 @@ export function createMemorySocialWorld(): MemoryWorld {
   const mw: MemoryWorld = {
     world: w,
     addUser(id, p) {
-      const profileRow = p === null ? null : p ? { id, handle: p.handle ?? id, display_name: p.display_name ?? id, avatar_color: p.avatar_color ?? 'lime', avatar_initials: p.avatar_initials ?? null } : null;
+      const profileRow = p === null ? null : p ? { id, handle: p.handle ?? id, display_name: p.display_name ?? id, avatar_color: p.avatar_color ?? 'blue', avatar_initials: p.avatar_initials ?? null } : null;
       w.users.set(id, { id, email: `${id}@example.test`, profile: profileRow, settings: { ...DEFAULT_SETTINGS } });
     },
     befriend(a, b) {
@@ -166,7 +166,7 @@ export function createMemorySocialWorld(): MemoryWorld {
           }),
         blocked: () =>
           needProfile((id) =>
-            ok(w.blocks.filter((b) => b.blocker === id).map((b) => profile(b.blocked) ?? { id: b.blocked, handle: 'unknown', display_name: 'Blocked user', avatar_color: 'lime' as const, avatar_initials: null })),
+            ok(w.blocks.filter((b) => b.blocker === id).map((b) => profile(b.blocked) ?? { id: b.blocked, handle: 'unknown', display_name: 'Blocked user', avatar_color: 'blue' as const, avatar_initials: null })),
           ),
         unblock: (other) =>
           needProfile((id) => {

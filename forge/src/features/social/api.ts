@@ -259,7 +259,7 @@ export const supabaseApi: SocialApi = {
       if (error) return done(error, []);
       const ids = ((data ?? []) as { blocked_id: string }[]).map((b) => b.blocked_id);
       const profiles = await profilesById(sb, ids);
-      return ok(ids.map((id) => profiles.get(id) ?? { id, handle: 'unknown', display_name: 'Blocked user', avatar_color: 'lime' as const, avatar_initials: null }));
+      return ok(ids.map((id) => profiles.get(id) ?? { id, handle: 'unknown', display_name: 'Blocked user', avatar_color: 'blue' as const, avatar_initials: null }));
     }),
 
   unblock: (id) =>

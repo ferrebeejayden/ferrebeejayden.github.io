@@ -4,7 +4,7 @@
  * deliberately no field for body weight, nutrition, photos or health data anywhere here.
  */
 
-export const AVATAR_COLORS = ['lime', 'blue', 'violet', 'pink', 'orange', 'teal', 'red', 'yellow'] as const;
+export const AVATAR_COLORS = ['blue', 'lime', 'violet', 'pink', 'orange', 'teal', 'red', 'yellow'] as const;
 export type AvatarColor = (typeof AVATAR_COLORS)[number];
 
 export interface PublicProfile {

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Renders the Forge app icon (an original SVG mark: a chamfered, forged "F" with two strike shards, lime
- * #C6F36B on near-black #0B0C0E) to every PNG the PWA and the native app need, using the
+ * Renders the Forge app icon (an original SVG mark: a chamfered, forged "F" with two strike shards, in
+ * a restrained steel blue #8AA9E3 on neutral graphite #0B0C0E; 1.3.0 replaced the lime mark) to every
+ * PNG the PWA and the native app need, using the
  * Chromium that ships with Playwright. Output is committed, so builds don't need a browser.
  *
  *   node scripts/pwa-icons.cjs
@@ -32,10 +33,10 @@ function defs() {
       <stop offset="0.55" stop-color="#111316"/>
       <stop offset="1" stop-color="${BG}"/>
     </radialGradient>
-    <linearGradient id="lime" x1="0.15" y1="0" x2="0.85" y2="1">
-      <stop offset="0" stop-color="#E6FFA8"/>
-      <stop offset="0.42" stop-color="#C6F36B"/>
-      <stop offset="1" stop-color="#9DCC41"/>
+    <linearGradient id="mark" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#E4ECFA"/>
+      <stop offset="0.42" stop-color="#A9C0EA"/>
+      <stop offset="1" stop-color="#6F8FCF"/>
     </linearGradient>
     <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/>
@@ -50,9 +51,9 @@ function glyph({ scale = 1, glow = true, mono = null } = {}) {
   const t = `translate(512 512) scale(${scale}) translate(-512 -512) translate(${GLYPH_SHIFT} 0)`;
   if (mono) return `<g transform="${t}"><path d="${F_PATH} ${SHARDS}" fill="${mono}"/></g>`;
   return `<g transform="${t}">
-    ${glow ? `<path d="${F_PATH} ${SHARDS}" fill="#C6F36B" opacity="0.28" filter="url(#glow)"/>` : ''}
-    <path d="${F_PATH}" fill="url(#lime)"/>
-    <path d="${SHARDS}" fill="url(#lime)" opacity="0.92"/>
+    ${glow ? `<path d="${F_PATH} ${SHARDS}" fill="#8AA9E3" opacity="0.16" filter="url(#glow)"/>` : ''}
+    <path d="${F_PATH}" fill="url(#mark)"/>
+    <path d="${SHARDS}" fill="url(#mark)" opacity="0.92"/>
     <path d="M392 232H720L712 254H384L392 232Z" fill="#FFFFFF" opacity="0.22"/>
   </g>`;
 }
