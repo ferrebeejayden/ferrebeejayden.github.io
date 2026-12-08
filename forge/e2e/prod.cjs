@@ -485,7 +485,9 @@ async function deviceFirstRun(key, build) {
   });
 
   await check(g, 'workout: start, add an exercise, log a set; rest timer counts down', async () => {
-    await home(page);
+    // Freestyle workout is on Training since 1.3.0 (it was on Home before).
+    await page.goto(U('training'));
+    await appReady(page);
     await vis(page.getByText(/^(Empty|Freestyle) workout$/)).click();
     await page.waitForURL(/\/workout/);
     await vis(page.getByText('Add exercises', { exact: true })).click();
@@ -509,8 +511,9 @@ async function deviceFirstRun(key, build) {
 
   await check(g, 'food: bundled database search and logging', async () => {
     await page.getByLabel('Minimise workout').click();
-    await home(page);
-    await vis(page.getByText('Log food', { exact: true })).click();
+    await page.goto(U('nutrition'));
+    await appReady(page);
+    await vis(page.getByText(/^(Search food|Log food)$/)).click();
     await page.waitForURL(/\/nutrition\/search/);
     await page.getByLabel('Search foods').fill('banana');
     const log = vis(page.getByRole('button', { name: /^Log .* of Bananas, raw$/ }));

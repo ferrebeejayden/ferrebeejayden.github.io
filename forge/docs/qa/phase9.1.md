@@ -1,0 +1,326 @@
+# Phase 9.1 report: mobile-first redesign, personalization and nutrition accuracy (1.3.0)
+
+What changed in Forge 1.3.0 after the owner tested 1.2.0 on their iPhone, how it was tested,
+and what is still open.
+
+**How to read the test results.** Every browser result here comes from **Chromium with device
+emulation** (Playwright profiles for iPhone SE, iPhone 13, a 430 px iPhone Pro Max size, a
+360 px Android phone, Pixel 7, an 820 × 1180 tablet and a 1280 × 800 desktop window) on Linux,
+including an emulated "installed app" (standalone) display mode and emulated safe-area insets.
+That is not Safari or WebKit, and **nothing in this phase was run on a physical iPhone, Android
+phone, tablet or computer**. The checks that need a real phone are listed in section 11 and in
+the app (Profile › Check this device).
+
+Contents:
+1. [Summary](#1-summary)
+2. [What was wrong on the phone, and what changed](#2-what-was-wrong-on-the-phone-and-what-changed)
+3. [Navigation: what each tab holds now](#3-navigation-what-each-tab-holds-now)
+4. [Home and widgets](#4-home-and-widgets)
+5. [Appearance](#5-appearance)
+6. [Maintenance calories and targets](#6-maintenance-calories-and-targets)
+7. [Several goals](#7-several-goals)
+8. [Onboarding](#8-onboarding)
+9. [Week start, profile picture, progression](#9-week-start-profile-picture-progression)
+10. [Data preservation and migration](#10-data-preservation-and-migration)
+11. [Test results](#11-test-results)
+12. [Screenshots](#12-screenshots)
+13. [Remaining limitations](#13-remaining-limitations)
+14. [Deployment](#14-deployment)
+
+## 1. Summary
+
+1.3.0 reorganises the app instead of adding to it:
+
+- **Every tab has one job and one structure** (title, the main block, a short action bar, then
+  lists). Scroll length on an iPhone 13 screen fell by 16–50 % on the four hub tabs, and the
+  default Home now fits on one screen.
+- **Home** shows the greeting, profile picture, steps, sleep, water and weight. Everything else
+  is an optional widget, edited in place like a phone home screen.
+- **Appearance**: the default for new installs is Graphite, a neutral dark look with a
+  restrained steel-blue accent. 11 looks plus custom colours, layout, text, motion, navigation
+  and widget styles, with live previews and automatic contrast adjustment. Lime is no longer
+  hard-coded anywhere; existing users keep the look they had.
+- **Maintenance calories** are now resting energy × one activity multiplier by default, with an
+  optional detailed method whose parts never overlap. For the reported case the estimate falls
+  from 3,061 to about 2,940 kcal, and protein rises from 124 g to 177 g.
+- **Several goals** work together: a habit or health goal no longer decides nutrition for
+  someone who lifts.
+- **Onboarding** is eight short steps with a logo, a progress bar, a compact goal picker, an
+  appearance step and an optional profile picture, ending in "Get started".
+- **Nothing was removed and no existing data is changed.** Saved targets are never rewritten;
+  a "Review your targets" card shows old and new numbers and waits for a choice.
+
+Everything stays free: no new services, no paid APIs, no subscriptions, no new dependencies.
+
+## 2. What was wrong on the phone, and what changed
+
+| Reported on the iPhone | Cause in 1.2.0 | 1.3.0 |
+|---|---|---|
+| Too much empty space at the bottom | Tab bar 64 pt; content bottom padding = tab bar + 16 + safe area (114 pt on an iPhone 13) | Tab bar 54 pt; padding = tab bar + safe area + one block gap (102 pt). Screens without a tab bar: safe area + 12 instead of safe area + 20. The safe area itself is always kept |
+| Unused black band under the navigation and under the onboarding buttons (installed app) | In an installed iPhone web app with a translucent status bar, the page was sized to a viewport shorter than the screen by the status-bar height | In standalone mode the root is sized to the large viewport, capped so nothing changes where 100 % is already the full screen. Browser tabs are unchanged. **Emulated only**: needs a check on the phone (section 13) |
+| Content fading under the navigation | Translucent blurred tab bar by default | A solid tab bar by default (its colour composited to opaque); translucent is an option under Appearance › Navigation |
+| Card padding too large | Fixed 16 pt card padding, 16 pt screen padding, 12 pt gaps | Density setting: Comfortable (default) 14 / 16 / 12, Compact 12 / 14 / 8, Spacious 18 / 20 / 16 (card / screen / gap) |
+| Unnecessary vertical scrolling | Every feature on every tab as its own card | Lists and grouped rows; see the lengths below |
+| Repetitive cards | Four meal cards, separate "fully logged" card, quick tiles repeated on Home and tabs, the same metric in two places | One food diary card; one Today list on Health; quick actions once, on their own tab |
+| Oversized explanations | Paragraphs under headings | One line, with the detail behind an "i" or an expandable row |
+| Inconsistent hierarchy | Each tab laid out differently | Same structure on every hub tab |
+
+Scroll length of each tab with the demo data (iPhone 13 emulation, 844 pt tall with a 797 pt
+scrolling area, dark). Both builds were measured with the same script: 1.2.0 rebuilt from its
+release commit and the final 1.3.0 build.
+
+| Tab | 1.2.0 | 1.3.0 | Change |
+|---|---:|---:|---:|
+| Home (default layout) | 2,882 pt (3.6 screens) | fits on one screen | no scrolling |
+| Training | 2,851 pt | 1,558 pt | −45 % |
+| Nutrition | 1,695 pt | 1,431 pt | −16 % |
+| Health | 2,827 pt | 1,414 pt | −50 % |
+| Profile | 2,040 pt | 1,388 pt | −32 % |
+
+## 3. Navigation: what each tab holds now
+
+| Tab | Top | Main block | Action bar | Lists below |
+|---|---|---|---|---|
+| Home | Picture, date, greeting, Edit | Steps, sleep, water, weight (2 × 2) | – | Optional widgets |
+| Training | Title | Today's workout (Start, Preview, Change) | Freestyle workout · Build a workout · Build a plan | This week (calendar, done/planned, streak, plans, next workouts); My workouts (4 with Start, See all → full manager); Library: Training plans, Exercise library, Workout history, Personal records, Progress, Gyms & equipment |
+| Nutrition | Title, Insights, Settings | Date, eaten vs target, remaining, protein / carbs / fat / fiber; check-in prompt | Search food · Scan · Quick add · Saved meals (· Photo estimate with the assistant on) | Food diary (all meals, Copy yesterday, Day fully logged); Plan & cook: Recipes, Meal plans, Grocery list, Targets, Weekly check-in |
+| Health | Title, Health connections | Today: readiness, steps, sleep, water (+ 250 ml), weight (30-day change) | – | Habits; Supplements; More health: Cardio, Recovery check-in, Body & measurements, Progress photos, Import from a file |
+| Profile | Picture (opens the editor), name, goal · age · since | Logged stats only: workouts, hours trained, records | – | You (Goals, Profile picture, Training preferences, Friends); Preferences (Appearance, Units, Workout settings, Notifications, Home widgets); Data & privacy; Help & about |
+
+Where things moved (nothing was removed):
+
+| In 1.2.0 | In 1.3.0 |
+|---|---|
+| Training header icons (history, progress, exercises) | Training › Library rows |
+| Training quick tiles and "Explore plans" carousel | Action bar; Library › Training plans |
+| "My training plan" card, plan strip, paused and draft plans, consistency row | Inside This week |
+| Full My workouts manager (collections, favourite, duplicate, move, share) | Training › My workouts › See all (`/templates`) |
+| Gyms, records and muscle-volume links | Library (muscle volume is inside Progress) |
+| Nutrition quick tiles and photo estimate | Nutrition action bar |
+| Four meal cards and the "fully logged" card | One Food diary card |
+| Health readiness card, metric tile grid, water quick-add card, weight sparkline | Health › Today rows (full controls one tap away) |
+| Health connections row, "Your data" import | Health header icon (also in Profile); More health › Import from a file |
+| Profile hero and "Edit profile & goals" | Profile header and Goals |
+| Profile weight and goal-weight stats | Weight on Health; goal weight in Goals |
+| Profile training group (history, plans, progress, reports) | Training tab (reports through Progress) |
+| Home's today's workout, nutrition, readiness, plan and other cards | Optional Home widgets (and their own tabs) |
+
+## 4. Home and widgets
+
+- The one existing editor was rebuilt (no second system): Edit Home in the header, a long press
+  on any widget, or Profile › Home widgets.
+- In edit mode: remove (−), drag to rearrange, resize between compact (half width) and expanded
+  (full width) where a widget supports it, add from a catalogue grouped by Training, Nutrition,
+  Health, Progress and Social, Minimal or Detailed layouts, Restore default, and Undo.
+- 22 widgets (20 in 1.2.0, plus new Cardio and Friends widgets). Only the four basics are on by default.
+- Appearance › Widgets: filled cards, outlined, or minimal (no card). Cards that are also used
+  elsewhere (today's workout, coach) follow the same style on Home.
+- Progression, levels and attributes are **not shown**: they don't exist yet, and Home shows
+  nothing in their place rather than a placeholder number.
+- Existing users: a Home layout someone changed keeps its order, sizes and hidden widgets;
+  widgets added since appear hidden at the end (except coach and goal progress, as before). A
+  layout that was never changed moves to the new default.
+
+## 5. Appearance
+
+- **Looks:** Graphite (new default), Midnight Blue, Royal Purple, Crimson, Ember, Evergreen,
+  Monochrome, Light, Paper, True Black and Forge Original (the 1.2 lime look), plus Custom.
+  Each tile is a live miniature of the app.
+- **Custom:** accent, secondary accent, background and card colours, each with a swatch row, a
+  hex field and hue / saturation / lightness sliders; dark, light or true black.
+- **Layout and feel:** corner style (sharp, subtle, default, round), borders (none, subtle,
+  strong), density, text size, motion (full, reduced, off; the system setting is respected),
+  navigation (solid or translucent, labels always / selected / never), widget style, icon style.
+- **Contrast:** colours go through the same AA fitting as the presets. When a colour has to
+  change noticeably, the editor says so ("Your background is shown darker so text on it stays
+  readable") and shows the colour chosen and the colour used. Tests check every preset × accent
+  × secondary, and custom colours in every mode, for 4.5:1 text and 3:1 icons.
+- **Onboarding** has an appearance step; it can be skipped.
+- **Existing users keep their look.** Anyone on Light, True Black or Match device with the
+  default accent keeps the lime accent they had; Forge Original keeps lime; Match device keeps
+  the original dark look for dark mode. Only new installs start on Graphite.
+- No component hard-codes lime. Remaining lime values are the Forge Original preset, the legacy
+  upgrade rules, the friend-avatar colour choice "lime" and a server-side default in the
+  optional Friends schema.
+- The app icon and splash screens use the same forged F, now steel blue on graphite.
+
+## 6. Maintenance calories and targets
+
+Full method, every number and references: [../nutrition-calculations.md](../nutrition-calculations.md).
+`tests/tdeeRegression.test.ts` reproduces the numbers below.
+
+**The reported case:** male, 21, 5 ft 10 in (177.8 cm), 195 lb (88.45 kg), six 60-minute
+lifting sessions a week at moderate effort, desk job, 6,000 steps a day.
+
+**What 1.2.0 did.** 1,896 resting + 474 "everyday movement" (resting × 1.25) + 186 walking +
+199 training + 306 digestion = **3,061 kcal**, target 2,960. The "everyday movement" factor was a
+lifestyle multiplier that already includes a typical day's walking and activity, and walking,
+training and digestion were then added again on top. Protein followed only the first goal
+("consistent habits", 1.4 g/kg = 124 g) and carbs filled the rest (456 g).
+
+**1.3.0, standard method (default).**
+
+| | Value |
+|---|---|
+| Resting energy (Mifflin–St Jeor) | 10 × 88.45 + 6.25 × 177.8 − 5 × 21 + 5 = 1,895.8 → shown as about 1,900 |
+| Activity level suggested | Moderately active (× 1.55) |
+| Maintenance | 1,895.8 × 1.55 = 2,938 → **about 2,940 kcal**, likely 2,640–3,230 (±10 %) |
+
+How the level is suggested: training counts in "hard-equivalent hours" (sessions × hours ×
+effort weight: easy 0.5, moderate 0.7, hard 1.0). Six 60-minute moderate sessions = 4.2 h, worth
+2 points; a desk job and 6,000 steps add nothing, so the suggestion is moderately active. Six
+lifting days alone do **not** make someone "very active". Planned but not yet started training
+is shown as a what-if only. The person can pick any level by hand.
+
+| Level | Multiplier | Maintenance for this person |
+|---|---:|---:|
+| Sedentary | 1.2 | 2,270 |
+| Lightly active | 1.375 | 2,610 |
+| **Moderately active** (suggested) | 1.55 | **2,940** |
+| Very active | 1.725 | 3,270 |
+| Extremely active | 1.9 | 3,600 |
+
+**Detailed method (optional, never combined with a multiplier).** Resting 1,900 + everyday
+movement without walking 530 + walking 190 + training 200 (3.5 MET, net 2.5 MET) + digestion
+310 (10 % of the total) = **about 3,120 kcal** (PAL 1.65, likely 2,810–3,440). Each activity is
+counted once.
+
+**Target options** (from 2,940), each shown as maintenance, adjustment, target and the expected
+weekly change:
+
+| Option | Target | Expected change |
+|---|---:|---|
+| Maintenance | 2,940 | stable |
+| −100 | 2,840 | about −0.1 kg (0.2 lb) a week |
+| −200 | 2,740 | about −0.2 kg (0.4 lb) a week |
+| −300 | 2,640 | about −0.3 kg (0.6 lb) a week |
+| −500 | 2,440 | about −0.5 kg (1.0 lb) a week |
+| Small surplus (+250) | 3,190 | about +0.2 kg (0.5 lb) a week |
+| Custom deficit / surplus | within the safety limits | shown live |
+
+Rates use 7,700 kcal per kg, labelled as a short-term approximation (Hall 2011; Thomas 2013).
+Energy is shown to the nearest 10 kcal and maintenance as a range, to avoid false precision.
+
+**Weekly check-in (adaptive).** Needs at least 7 fully logged days and 3 weigh-ins before it
+moves maintenance; reports its confidence in words; implausible results (often missed logging)
+count at half weight; changes are capped at 150 kcal a week and are only applied when the person
+taps Apply.
+
+**Existing users.** Saved targets are never changed by the new formula. When the calculation
+now differs noticeably from a calculated target (at least 100 kcal and 4 %, or 15 g and 10 %
+protein), "Review your targets" appears on Nutrition › Targets, Nutrition settings and as a short
+notice on Home, with old and new side by side. "Use new targets" saves a new row from today
+(history kept); "Keep mine" hides it until the numbers change. Targets set by hand are never
+reviewed.
+
+**References** (full list with identifiers in the nutrition document): Mifflin et al. 1990;
+Frankenfield et al. 2005 and 2013; Ramirez-Marrero et al. 2014 (the multipliers are conventional,
+not validated); FAO/WHO/UNU 2004; NASEM 2023; Westerterp 2004; ACSM walking equation and Hall et
+al. 2004; Compendium of Physical Activities 2011 and 2024; Byrne et al. 2005; Tudor-Locke and
+Bassett 2004; Morton et al. 2018; Jäger et al. (ISSN) 2017; Helms et al. 2014; Thomas, Erdman and
+Burke (ACSM) 2016; IOM 2005; Hall et al. 2011; Thomas et al. 2013; Garthe et al. 2011; Barakat et
+al. 2020; Iraki et al. 2019. Items that are Forge's own assumptions or could not be confirmed are
+listed in the nutrition document's "Assumptions and items not validated" table.
+
+## 7. Several goals
+
+Goals are grouped as body composition (lose fat, build muscle, recomposition, maintain),
+performance (strength, athletic, endurance, cardio fitness) and health and habits (general
+health, mobility, recovery, habits). Up to three; the first is the main goal for training style.
+
+- Calories follow the body-composition goals only (fat loss + muscle building → a small deficit,
+  "recomposition").
+- Protein follows the goal that needs most. Anyone who lifts gets at least 1.6 g/kg; muscle
+  building, recomposition and fat loss with lifting use about 1.8–2.2 g/kg (Morton 2018; ISSN
+  2017; Helms 2014). For BMI 30 or more an adjusted reference weight is used.
+- Fat stays within 20–35 % of calories; carbs fill the rest within a range set by the training
+  (3–5 g/kg for this case, 5–7 g/kg with endurance), so carbs no longer swallow everything left.
+  Fiber is 14 g per 1,000 kcal and counted inside carbs.
+- Health and habit goals never lower calories or protein. Conflicts are explained, never blocked.
+
+The five combinations from the brief, for the same person:
+
+| Goals | Calories | Protein | Fat | Carbs | Fiber |
+|---|---:|---|---|---|---:|
+| Consistent habits + fat loss + muscle building | 2,840 (recomposition) | 177 g (2.0 g/kg, 25 %) | 79 g (25 %) | 355 g (4.0 g/kg, 50 %) | 40 g |
+| Strength + fat loss | 2,440 (−500) | 177 g (2.0 g/kg, 29 %) | 68 g (25 %) | 280 g (3.2 g/kg, 46 %) | 34 g |
+| Muscle building + endurance | 3,190 (+250) | 159 g (1.8 g/kg, 20 %) | 87 g (24.5 %) | 443 g (5.0 g/kg, 56 %) | 45 g |
+| Recomposition + general health | 2,840 | 177 g | 79 g | 355 g | 40 g |
+| Maintenance + strength | 2,940 | 142 g (1.6 g/kg, 19 %) | 82 g (25 %) | 409 g (4.6 g/kg, 56 %) | 41 g |
+
+Every row adds up: 4 × protein + 4 × carbs + 9 × fat is within 5 kcal of the target
+(`tests/multiGoal.test.ts`; goal order does not change the result).
+
+## 8. Onboarding
+
+Welcome, then eight steps with "Step x of 8", a segmented progress bar and Back everywhere:
+
+| Step | Asks for | Notes |
+|---|---|---|
+| Welcome | – | Logo, one line, three feature rows, privacy line, Restore from a backup, **Get started** |
+| 1 About you | Optional profile picture, name, units | Skip keeps initials |
+| 2 Body | Sex, age, height, weight, body fat (optional) | |
+| 3 Goals | Up to 3, in a 2-column grid on one screen | Selected: tint, 2 pt border, check mark and bold text (not colour alone); "Main" badge; trade-offs in one expandable line |
+| 4 Training | Experience, week start, training days (in week-start order), session length, equipment | Injuries and style in one optional disclosure |
+| 5 Right now | Sessions done now, effort, work day, steps, step goal | Shows the suggested activity level |
+| 6 Food & sleep | Diet, allergies, bed and wake time | Optional, Skip |
+| 7 Appearance | Look and mode, applied live | Optional, Skip restores the previous look |
+| 8 Your plan | Maintenance, adjustment, target, rate, macros; target options | Details collapsed; **Get started** (Save changes when redoing setup) |
+
+- The offline claim is corrected everywhere: "Tracking works without a connection; food search,
+  sync and Friends need one" (Welcome, About, Sync, Health connections).
+- Redoing setup never overwrites what wasn't changed: hand-set targets, sleep goal, picture and
+  look are only written when changed or when the person turns on "Update my nutrition targets".
+- Checked at 320 × 568, 375 × 667, 390 × 844 and 430 × 932, dark and light, and at 130 % text
+  size: no horizontal scroll, nothing under the footer, no console errors (emulation).
+
+## 9. Week start, profile picture, progression
+
+- **Week start** (Sunday or Monday) now drives the month calendar, Training's This week, habit
+  and supplement weekday pickers and their schedule text, plan rows, notification day pickers,
+  Settings › Goals training days and onboarding's day picker. Rolling "last 7 days" charts
+  deliberately ignore it. `tests/weekStart.test.ts`.
+- **Profile picture:** initials (from the name, editable) on a colour, or a photo cropped to a
+  256 px square on the device. On the web it is stored in the profile row (at most about 60 KB);
+  on iPhone and Android in the app's private folder. Nothing is uploaded.
+- **Progression:** not built in this phase, by design. There are no levels, classes or
+  attributes, and nothing pretends to measure them.
+
+## 10. Data preservation and migration
+
+- **Migration 9** adds five nullable columns only: `preferences.appearance_json`,
+  `profile.avatar_json`, `profile.tdee_method`, `profile.standard_activity`,
+  `profile.training_intensity`. Nothing is renamed or removed (`tests/migrationsAdditive.test.ts`),
+  so an older build that is rolled back to opens the upgraded data without migrating or
+  rewriting it (behaviour added in 1.1.0; unit test: the rollback case in
+  `tests/safeMigrate.test.ts`). Also checked end to end in Chromium emulation: demo data restored
+  on 1.2.0 (20 workouts, water 1.08 L), opened by 1.3.0 (migrated; water logged to 1.33 L), opened
+  again by 1.2.0 (20 workouts, 1.33 L, Nutrition and Home working), then by 1.3.0 again, all on the
+  same origin and database ([`rollback/`](../screenshots/phase9.1/rollback/)).
+- In the same step, legacy looks are pinned so nobody's colours change (section 5), and a Home
+  layout identical to a past default moves to the new default; any other layout is kept.
+  `updated_at` is not touched, so sync does not treat it as a new edit.
+- The same rules run when a 1.2 backup or synced row without the new fields is restored.
+- Before migrating, Forge keeps a safety copy and restores it if the migration fails
+  (unchanged).
+- Saved nutrition targets, workouts, food, history, measurements, photos and settings are not
+  modified. Existing users are not sent back through setup.
+- Verified in tests (`tests/appearance.test.ts`: a real v8 database upgraded to v9; a 1.2 backup
+  row restored) and on the live site (section 14: a 1.2.0 profile with a Light theme and a
+  rearranged Home, opened again after the update).
+
+## 11. Test results
+
+RESULTS_PLACEHOLDER
+
+## 12. Screenshots
+
+SCREENSHOTS_PLACEHOLDER
+
+## 13. Remaining limitations
+
+LIMITATIONS_PLACEHOLDER
+
+## 14. Deployment
+
+DEPLOYMENT_PLACEHOLDER
