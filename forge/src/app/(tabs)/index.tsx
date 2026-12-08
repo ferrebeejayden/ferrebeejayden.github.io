@@ -8,6 +8,7 @@ import { HomeEditor, useReadinessHint } from '@/features/home/HomeEditor';
 import { HomeGrid } from '@/features/home/HomeGrid';
 import { EditHeader, HomeHeader } from '@/features/home/HomeHeader';
 import { hiddenBySwitches, homeWidgets } from '@/features/home/progressionWidgets';
+import { ProgressionWaitsForPaint } from '@/features/progression/useProgression';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
 import { EmptyState, Screen } from '@/ui/layout';
@@ -57,38 +58,41 @@ export default function Home() {
   );
 
   return (
-    <Screen tabBar width="wide" scrollProps={{ scrollEnabled: !dragging }}>
-      {editing ? (
-        <>
-          <EditHeader onCancel={cancel} onDone={done} />
-          <HomeEditor date={t} onDragChange={setDragging} />
-        </>
-      ) : (
-        <>
-          <HomeHeader date={t} onEdit={startEditing} />
-          <HomeNotices />
-          {visible.length ? (
-            <HomeGrid date={t} widgets={visible} context={{ readinessHint }} onLongPress={startEditing} />
-          ) : (
-            <EmptyState
-              icon="grid-outline"
-              title="Your Home is empty"
-              message={
-                switchedOff
-                  ? 'Your progression widgets are hidden because those parts of progression are off in Settings → Progression. Add other widgets, or switch progression back on.'
-                  : 'Add the widgets you want to see first thing: steps, sleep, today’s workout, calories and more.'
-              }
-              action="Add widgets"
-              onAction={startEditing}
-            />
-          )}
-          {visible.length > 0 && (
-            <Row justify="center">
-              <Button title="Edit Home" icon="options-outline" variant="ghost" size="sm" onPress={startEditing} />
-            </Row>
-          )}
-        </>
-      )}
-    </Screen>
+    // Progression (the status window, its widgets) fills in just after Home first paints.
+    <ProgressionWaitsForPaint value>
+      <Screen tabBar width="wide" scrollProps={{ scrollEnabled: !dragging }}>
+        {editing ? (
+          <>
+            <EditHeader onCancel={cancel} onDone={done} />
+            <HomeEditor date={t} onDragChange={setDragging} />
+          </>
+        ) : (
+          <>
+            <HomeHeader date={t} onEdit={startEditing} />
+            <HomeNotices />
+            {visible.length ? (
+              <HomeGrid date={t} widgets={visible} context={{ readinessHint }} onLongPress={startEditing} />
+            ) : (
+              <EmptyState
+                icon="grid-outline"
+                title="Your Home is empty"
+                message={
+                  switchedOff
+                    ? 'Your progression widgets are hidden because those parts of progression are off in Settings → Progression. Add other widgets, or switch progression back on.'
+                    : 'Add the widgets you want to see first thing: steps, sleep, today’s workout, calories and more.'
+                }
+                action="Add widgets"
+                onAction={startEditing}
+              />
+            )}
+            {visible.length > 0 && (
+              <Row justify="center">
+                <Button title="Edit Home" icon="options-outline" variant="ghost" size="sm" onPress={startEditing} />
+              </Row>
+            )}
+          </>
+        )}
+      </Screen>
+    </ProgressionWaitsForPaint>
   );
 }

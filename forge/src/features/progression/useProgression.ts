@@ -1,5 +1,5 @@
 import { useIsFocused } from 'expo-router';
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
 
 import type { DayKey } from '@/core/dates';
 import type { ProgressionState } from '@/core/progression/types';
@@ -10,32 +10,39 @@ import { useToday } from '@/hooks/useToday';
 import { getProgression, getProgressionWithEvents, lastProgression, lastProgressionWithEvents, progressionReady, subscribeProgressionReady, warmProgression } from './state';
 
 /**
- * Whether progression has been computed once since start-up. While it hasn't, the progression
- * hooks return null and the first computation is scheduled for just after the next paint, so
- * a long history never holds back the first frame of Home. Widgets use this to show a
- * placeholder rather than an empty state.
+ * Set by Home: there, progression waits for the first computation, which runs just after the
+ * next paint, so a long history never holds back the first frame of Home. Every other screen
+ * computes at once, as before.
  */
-export function useProgressionReady(): boolean {
+export const ProgressionWaitsForPaint = createContext(false);
+
+/**
+ * True on Home until progression has been computed once since start-up (and schedules that
+ * computation). Widgets show a placeholder meanwhile, rather than their empty state.
+ */
+export function useProgressionPending(): boolean {
+  const waits = useContext(ProgressionWaitsForPaint);
   const ready = useSyncExternalStore(subscribeProgressionReady, progressionReady, () => true);
   useEffect(() => {
-    if (!ready) warmProgression();
-  }, [ready]);
-  return ready;
+    if (waits && !ready) warmProgression();
+  }, [waits, ready]);
+  return waits && !ready;
 }
 
 /**
- * The shared rules of both hooks: nothing before the first computation; on a screen that is
- * hidden (Home behind the workout screen, for one), the last computed state, so ticking sets
- * doesn't recompute progression for a screen no one sees; recomputed when it is shown again.
+ * The shared rules of both hooks: on Home, nothing before the first computation; on a screen
+ * that is hidden (Home behind the workout screen, for one), the last computed state, so ticking
+ * sets doesn't recompute progression for a screen no one sees; recomputed when it is shown
+ * again.
  */
 function useLiveProgression(get: (day: DayKey) => ProgressionState | null, last: () => ProgressionState | null): ProgressionState | null {
   'use no memo';
   const day = useToday();
   const version = useTables(PROGRESSION_TABLES);
   const focused = useIsFocused();
-  const ready = useProgressionReady();
+  const pending = useProgressionPending();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => (!ready ? null : focused ? get(day) : last()), [day, version, focused, ready]);
+  return useMemo(() => (pending ? null : focused ? get(day) : last()), [day, version, focused, pending]);
 }
 
 /**
@@ -43,7 +50,7 @@ function useLiveProgression(get: (day: DayKey) => ProgressionState | null, last:
  * anything else (food, water, notes) don't touch it, and a settings write that changes nothing
  * progression uses returns the same object, so memoised consumers don't re-render. Returns the
  * state whatever the progression settings say: consumers decide what to show or hide. Null
- * before the database is open and until the first computation (useProgressionReady).
+ * before the database is open, and on Home until the first computation (useProgressionPending).
  */
 export function useProgression(): ProgressionState | null {
   'use no memo';

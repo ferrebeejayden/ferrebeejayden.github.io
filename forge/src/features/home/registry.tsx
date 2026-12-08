@@ -4,7 +4,7 @@ import { View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { DayKey } from '@/core/dates';
 import type { WidgetConfig, WidgetId } from '@/db/repos/settings';
-import { useProgressionReady } from '@/features/progression/useProgression';
+import { useProgressionPending } from '@/features/progression/useProgression';
 import { TodayWorkoutCard } from '@/features/training/TodayWorkoutCard';
 
 import { attributeOfWidget } from './progressionWidgets';
@@ -12,16 +12,7 @@ import { WidgetCard, WidgetEmpty } from './WidgetCard';
 import { effectiveSize } from './widgetMeta';
 import { BodyWeightWidget, HabitsWidget, QuickStatsWidget, ReadinessWidget, SleepWidget, StepsWidget, SupplementsWidget, WaterWidget } from './widgets/HealthWidgets';
 import { NutritionWidget } from './widgets/NutritionWidget';
-import {
-  AchievementsWidget,
-  AttributeWidget,
-  AvatarWidget,
-  ChallengesWidget,
-  ExerciseRanksWidget,
-  MuscleProgressWidget,
-  NextMilestoneWidget,
-  XpProgressWidget,
-} from './widgets/ProgressionWidgets';
+import { AchievementsWidget, AttributeWidget, AvatarWidget, ChallengesWidget, ExerciseRanksWidget, MuscleProgressWidget, NextMilestoneWidget, XpProgressWidget } from './widgets/ProgressionWidgets';
 import { AssistantWidget, CoachWidget, GoalProgressWidget, WeekSummaryWidget, WeightTrendWidget, YesterdayWidget } from './widgets/ProgressWidgets';
 import { FriendsWidget } from './widgets/SocialWidget';
 import { StatusWidget } from './widgets/StatusWidget';
@@ -142,8 +133,7 @@ export function renderWidget(w: Pick<WidgetConfig, 'id' | 'size'>, ctx: WidgetCo
  * its plain frame, so it never flashes its "nothing yet" state.
  */
 function AfterProgression({ id, size, style, children }: { id: WidgetId; size: ReturnType<typeof effectiveSize>; style?: StyleProp<ViewStyle>; children: ReactNode }) {
-  const ready = useProgressionReady();
-  if (ready) return children;
+  if (!useProgressionPending()) return children;
   return (
     <WidgetCard id={id} small={size === 'compact'} style={style}>
       <View style={{ minHeight: size === 'compact' ? 36 : 64 }} />

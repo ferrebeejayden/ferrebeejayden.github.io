@@ -19,7 +19,7 @@ import { getPreferences, updatePreferences } from '@/db/repos/settings';
 import { useEarnedAchievements, useUpcomingAchievements, NextMilestoneList, RecentAchievementsList } from '@/features/progression/AchievementBits';
 import { EMPTY_STATUS, rankHolders, statusLabel, statusModel, type StatusAttribute, type StatusModel } from '@/features/progression/model';
 import { ATTRIBUTE_GAIN_NOTE, ATTRIBUTE_ICONS, attributeColor, attributeGain, attributeRoute, LEVEL_ROUTE } from '@/features/progression/ui';
-import { useProgression, useProgressionReady } from '@/features/progression/useProgression';
+import { useProgression, useProgressionPending } from '@/features/progression/useProgression';
 import { resolvedAvatar } from '@/features/profile/AvatarEditor';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { Avatar } from '@/ui/Avatar';
@@ -43,7 +43,7 @@ export function StatusWidget({ style }: { style?: StyleProp<ViewStyle> }) {
   const profile = useProfile();
   const state = useProgression();
   // Until the first computation (just after Home first paints): a placeholder, not "Log a workout".
-  const pending = !useProgressionReady();
+  const pending = useProgressionPending();
   const model = statusModel(state, p);
   const expanded = p.statusStyle === 'expanded';
   const { onLongPress } = useContext(WidgetPressContext);
@@ -81,7 +81,13 @@ export function StatusWidget({ style }: { style?: StyleProp<ViewStyle> }) {
 
 function Identity({ avatar, name, model }: { avatar: ReturnType<typeof resolvedAvatar>; name: string | null; model: StatusModel }) {
   const streak = model.streak;
-  const sub = streak ? (streak.onBreak ? 'On a recovery break' : streak.weeks > 0 ? `${streak.weeks}-week streak · ${streak.thisWeek} of ${streak.target} days this week` : `${streak.thisWeek} of ${streak.target} training days this week`) : null;
+  const sub = streak
+    ? streak.onBreak
+      ? 'On a recovery break'
+      : streak.weeks > 0
+        ? `${streak.weeks}-week streak · ${streak.thisWeek} of ${streak.target} days this week`
+        : `${streak.thisWeek} of ${streak.target} training days this week`
+    : null;
   return (
     <Row gap={space.md}>
       {avatar && <Avatar avatar={avatar} name={name} size={52} label="" hideWhenNone />}
@@ -149,7 +155,9 @@ function StatusBody({ model, expanded, avatar, name }: { model: StatusModel; exp
   return (
     <Stack gap={space.md}>
       <Identity avatar={avatar} name={name} model={model} />
-      {model.level && <XpBar value={model.level.into} max={model.level.span} level={model.level.level} segments={10} label={`To level ${model.level.level + 1}`} showValue accessibilityLabel="Experience to the next level" />}
+      {model.level && (
+        <XpBar value={model.level.into} max={model.level.span} level={model.level.level} segments={10} label={`To level ${model.level.level + 1}`} showValue accessibilityLabel="Experience to the next level" />
+      )}
       <RankLine model={model} />
       {expanded ? (
         <>
