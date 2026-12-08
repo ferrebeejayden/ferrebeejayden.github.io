@@ -11,6 +11,12 @@
  *   node e2e/upgrade.cjs --verify DIR
  *       After the deploy: reopens the profile, restarts into the new build when offered, and
  *       checks that the theme, accent, Home layout and all data are as they were.
+ *   node e2e/upgrade.cjs --verify COPY_OF_DIR --local DIST
+ *       Before a deploy, on a COPY of the profile: the site's address is answered from the local
+ *       build in DIST and service workers are blocked, so the copied 1.x data opens in the new
+ *       build. This rehearses the database migration only, not the update prompt (Playwright
+ *       can't route a service worker's update fetch), so that check is skipped. Never point it
+ *       at the original profile: the real check after the deploy needs it untouched.
  *
  * Writes DIR/report.json and screenshots in DIR/shots.
  */
@@ -39,6 +45,26 @@ const saved = VERIFY ? JSON.parse(fs.readFileSync(STATE, 'utf8')) : null;
 const APP = new URL(opt('url') || (saved && saved.url) || 'https://ferrebeejayden.github.io/forge/');
 const U = (p = '') => APP.origin + APP.pathname.replace(/\/$/, '') + '/' + p.replace(/^\//, '');
 const PROXY = process.env.HTTPS_PROXY || process.env.https_proxy;
+const LOCAL = opt('local') ? path.resolve(opt('local')) : null;
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.txt': 'text/plain' };
+/** Answers requests for the app's address from the local build (SPA fallback like Pages' 404.html). */
+async function routeLocal(ctx) {
+  await ctx.route(`${APP.origin}/**`, async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.pathname.startsWith(APP.pathname)) return route.continue();
+    const rel = decodeURIComponent(url.pathname.slice(APP.pathname.length));
+    const tryFiles = [rel, `${rel}.html`, path.join(rel, 'index.html')].map((r) => path.join(LOCAL, r));
+    let file = tryFiles.find((f) => f.startsWith(LOCAL) && fs.existsSync(f) && fs.statSync(f).isFile());
+    let status = 200;
+    if (!file) {
+      const fallback = ['404.html', 'index.html'].map((f) => path.join(LOCAL, f)).find((f) => fs.existsSync(f));
+      if (!fallback || path.extname(rel)) return route.fulfill({ status: 404, body: 'not found' });
+      file = fallback;
+      status = fallback.endsWith('404.html') ? 404 : 200;
+    }
+    return route.fulfill({ status, body: fs.readFileSync(file), contentType: TYPES[path.extname(file)] || 'application/octet-stream' });
+  });
+}
 fs.mkdirSync(path.join(DIR, 'shots'), { recursive: true });
 
 /** A Home rearranged in 1.2: habits moved to the top, today's workout hidden, water shown. */
@@ -70,7 +96,9 @@ async function launch() {
     headless: true,
     ...devices['iPhone 13'],
     proxy: PROXY ? { server: PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
+    ...(LOCAL ? { serviceWorkers: 'block' } : {}),
   });
+  if (LOCAL) await routeLocal(ctx);
   return { ctx, page: ctx.pages()[0] || (await ctx.newPage()) };
 }
 async function ready(page) {
@@ -133,7 +161,19 @@ async function verify() {
   const { ctx, page } = await launch();
   await page.goto(U(''));
   await ready(page);
-  await check('the new build is offered and Restart switches to it', async () => {
+  if (LOCAL) {
+    // The 1.x service worker in the copied profile still answers; drop it so the local build loads.
+    await page.evaluate(async () => {
+      for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    });
+    await page.goto(U(''));
+    await ready(page);
+    await check('the local build opens the copied 1.x data (update prompt not rehearsed)', async () => {
+      const now = await look(page);
+      assert(now.build && now.build !== saved.look.build, `still on ${now.build}`);
+      return `${saved.look.build} → ${now.build}`;
+    });
+  } else await check('the new build is offered and Restart switches to it', async () => {
     const pill = page.getByLabel('Update ready');
     await pill.waitFor({ timeout: 90_000 });
     const nav = page.waitForEvent('framenavigated', { timeout: 30_000 });
@@ -171,7 +211,7 @@ async function verify() {
     return 'theme light, accent lime, habits first';
   });
   await ctx.close();
-  fs.writeFileSync(path.join(DIR, 'report.json'), JSON.stringify({ url: APP.href, verifiedAt: new Date().toISOString(), environment: 'Chromium iPhone 13 emulation (not Safari, not a physical phone)', before: saved, after: { look: after, ...c }, checks }, null, 2));
+  fs.writeFileSync(path.join(DIR, 'report.json'), JSON.stringify({ url: APP.href, verifiedAt: new Date().toISOString(), environment: 'Chromium iPhone 13 emulation (not Safari, not a physical phone)', ...(LOCAL ? { rehearsal: `local build ${LOCAL}, service workers blocked` } : {}), before: saved, after: { look: after, ...c }, checks }, null, 2));
   const failed = checks.filter((x) => !x.ok).length;
   console.log(failed ? `\n${failed} check(s) failed` : '\nAll upgrade checks passed');
   process.exit(failed ? 1 : 0);
