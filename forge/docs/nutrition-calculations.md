@@ -306,11 +306,12 @@ part of the breakdown), shows maintenance with a ±10 % range, macros in whole g
 
 - Saved targets (`nutrition_targets`) are never changed by a formula update. `targetsReview()`
   compares the target in effect with what the calculation gives now; it only reads.
-- "Review your targets" appears (Nutrition › Targets and Nutrition settings) only when the target
-  in effect was calculated (not set by hand, by a coach or by a check-in), there is no
-  training/rest split, and the difference is noticeable (≥ 100 kcal and ≥ 4 %, or protein ≥ 15 g
-  and ≥ 10 %). "Use new targets" saves a new calculated row from today (history kept); "Keep mine"
-  hides that comparison until the numbers change.
+- "Review your targets" appears (Nutrition › Targets, Nutrition settings, and as a short notice on
+  Home once "What's new" has been dismissed) only when the target in effect was calculated (not
+  set by hand, by a coach or by a check-in), there is no training/rest split, and the difference
+  is noticeable (≥ 100 kcal and ≥ 4 %, or protein ≥ 15 g and ≥ 10 %). "Use new targets" saves a
+  new calculated row from today (history kept); "Keep mine" hides that comparison until the
+  numbers change.
 - Profiles without `tdee_method` use the standard method; without `occupation`, the older activity
   answer is mapped; without `training_intensity`, moderate.
 - The check-in starts from the latest adaptive estimate, else the maintenance stored with the
