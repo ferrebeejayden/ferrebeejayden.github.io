@@ -52,7 +52,7 @@ export function profileGroups(s: ProfileState): SettingsGroupDef[] {
   // tab; Profile keeps the person, their settings and their data.
   const you: SettingsRowDef[] = [
     { key: 'goals', title: 'Goals', subtitle: 'Your details and targets', value: s.goalLabel ?? undefined, icon: 'flag-outline', tone: 'accent', href: '/settings/goals' },
-    { key: 'avatar', title: 'Profile picture', subtitle: 'Initials, colour or a photo', icon: 'person-circle-outline', tone: 'info', href: '/settings/avatar' },
+    { key: 'avatar', title: 'Profile picture', subtitle: 'Custom avatar, photo or initials', icon: 'person-circle-outline', tone: 'info', href: '/settings/avatar' },
     ...(prefs ? [{ key: 'training-prefs', title: 'Training preferences', subtitle: 'Days, split and equipment', icon: 'options-outline' as IconName, tone: 'strength' as RowTone, href: TRAINING_PREFS_ROUTE }] : []),
     { key: 'friends', title: 'Friends', subtitle: 'Share workouts and challenges', icon: 'people-outline', tone: 'mobility', href: '/social' },
   ];

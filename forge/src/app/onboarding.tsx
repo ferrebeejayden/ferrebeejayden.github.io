@@ -48,7 +48,8 @@ import { loadOnboardingStart, onboardingPlan, saveOnboarding, targetsWillUpdate 
 import { TargetFields } from '@/features/onboarding/TargetFields';
 import { TrainingPrefsFields } from '@/features/onboarding/TrainingPrefsFields';
 import { normalizeAvatar, sameAvatar } from '@/features/profile/avatar';
-import { AvatarEditor, resolvedAvatar } from '@/features/profile/AvatarEditor';
+import { resolvedAvatar } from '@/features/profile/AvatarEditor';
+import { AvatarEditorModal } from '@/features/profile/AvatarEditorModal';
 import { discardAvatarFile } from '@/features/profile/avatarPhoto';
 import { ALLERGENS, DIETS, EQUIPMENT_ACCESS } from '@/features/profile/options';
 import { RestoreBackupDetails } from '@/features/settings/RestoreBackupDetails';
@@ -253,7 +254,7 @@ export default function Onboarding() {
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text variant="smallStrong">Profile picture</Text>
               <Text variant="caption" tone="muted">
-                {f.avatar ? 'Tap Change to edit or remove it.' : 'Optional. Your initials are used until you add one.'}
+                {f.avatar ? 'Tap Change to edit or remove it.' : 'Optional: make a custom avatar, add a photo or skip it. Your initials are used until then.'}
               </Text>
             </View>
             <Button title={f.avatar ? 'Change' : 'Add'} variant="secondary" size="sm" accessibilityLabel={f.avatar ? 'Change profile picture' : 'Add profile picture'} onPress={() => setAvatarOpen(true)} />
@@ -284,9 +285,7 @@ export default function Onboarding() {
               {`Fluids in ${f.unitFluid === 'ml' ? 'millilitres' : 'fluid ounces'}. Fine-tune any unit later in Settings › Units.`}
             </Text>
           </Stack>
-          <Sheet visible={avatarOpen} onClose={() => setAvatarOpen(false)} title="Profile picture" footer={<Button title="Done" onPress={() => setAvatarOpen(false)} />}>
-            <AvatarEditor value={f.avatar} onChange={onAvatar} name={f.name} previewSize={80} />
-          </Sheet>
+          <AvatarEditorModal visible={avatarOpen} onClose={() => setAvatarOpen(false)} value={f.avatar} onChange={onAvatar} name={f.name} />
         </Stack>
       )}
 

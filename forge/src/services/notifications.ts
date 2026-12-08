@@ -173,6 +173,7 @@ const ROUTES: [string, string][] = [
   ['checkin:', '/nutrition/checkin'],
   ['habit:', '/health/habits'],
   ['supp:', '/health/supplements'],
+  ['photos:', '/body/photos'],
 ];
 
 export function routeForNotification(identifier: string, data?: Record<string, unknown> | null): string | null {

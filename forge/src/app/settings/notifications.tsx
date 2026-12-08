@@ -1,8 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Linking, Platform, View } from 'react-native';
 
-import { WEEKDAY_SHORT, weekdayOrder } from '@/core/dates';
+import { today, WEEKDAY_SHORT, weekdayOrder } from '@/core/dates';
+import { photoDates } from '@/db/repos/body';
 import { updatePreferences, type NotificationPrefs } from '@/db/repos/settings';
+import { setPhotoSchedule } from '@/features/body/photoData';
+import { describePhotoSchedule, normalizePhotoSchedule } from '@/features/body/photoSchedule';
+import { PhotoScheduleEditor } from '@/features/body/PhotoScheduleEditor';
+import { useLive } from '@/hooks/useLive';
 import { intervalTimes } from '@/features/settings/reminders';
 import { TimeInput } from '@/features/settings/TimeInput';
 import { toneColor } from '@/features/profile/settingsGroups';
@@ -32,6 +37,8 @@ export default function NotificationSettings() {
   }, [web]);
   const set = <K extends keyof NotificationPrefs>(k: K, patch: Partial<NotificationPrefs[K]>) => updatePreferences({ notifications: { ...n, [k]: { ...n[k], ...patch } } });
   const mealTimes = n.meals.times;
+  const photos = normalizePhotoSchedule(n.progress_photos);
+  const lastPhoto = useLive(() => photoDates()[0] ?? null, [], ['progress_photos']);
 
   return (
     <Screen back title="Notifications" subtitle="Reminders, alerts and quiet hours">
@@ -169,6 +176,17 @@ export default function NotificationSettings() {
             </Detail>
           )}
           <SwitchRow label="Supplement & habit reminders" hint="Set times on each supplement or habit." value={n.supplements.enabled} onChange={(v) => set('supplements', { enabled: v })} />
+        </Group>
+      </InfoSection>
+
+      <InfoSection icon="camera-outline" iconColor={tone} title="Progress photos" hint="Photos stay on this device. The reminder only opens Forge’s photo screen.">
+        <Group>
+          <SwitchRow label="Progress photo reminders" hint={describePhotoSchedule(photos, lastPhoto)} value={photos.enabled} onChange={(v) => setPhotoSchedule({ enabled: v })} />
+          {photos.enabled && (
+            <Detail>
+              <PhotoScheduleEditor value={photos} onChange={setPhotoSchedule} weekStart={p.week_start} lastPhoto={lastPhoto} today={today()} />
+            </Detail>
+          )}
         </Group>
       </InfoSection>
     </Screen>

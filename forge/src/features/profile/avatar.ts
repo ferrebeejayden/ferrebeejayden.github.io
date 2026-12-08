@@ -4,6 +4,7 @@
  * the default (null = initials from the name on the theme accent).
  */
 import type { AvatarConfig } from '@/core/types';
+import { normalizeFigure } from '@/features/avatar/catalog';
 
 /** Edge of the stored photo in pixels (enough for a 96 pt avatar at 2–3×). */
 export const AVATAR_EDGE = 256;
@@ -26,18 +27,39 @@ export const fitsWebLimit = (dataUri: string) => dataUri.length <= MAX_AVATAR_DA
 
 /**
  * The value to save: null when it is the default (initials from the name, theme accent, no
- * photo), so a later name change still updates the initials.
+ * photo, no custom avatar), so a later name change still updates the initials.
+ *
+ * A custom avatar (`figure`) is never dropped: it is kept (normalised) whatever kind is shown,
+ * so switching to a photo, initials or none and back finds it again. A photo is only kept while
+ * it is the kind shown (its file is deleted when it is replaced or removed).
  */
 export function normalizeAvatar(a: AvatarConfig | null | undefined): AvatarConfig | null {
   if (!a) return null;
-  if (a.kind === 'photo')
-    return a.photoUri ? { kind: 'photo', photoUri: a.photoUri, color: a.color ?? null, initials: a.initials ? cleanInitials(a.initials) || null : null } : normalizeAvatar({ ...a, kind: 'initials', photoUri: null });
+  const figure = a.figure ? normalizeFigure(a.figure) : null;
   const initials = a.initials ? cleanInitials(a.initials) || null : null;
   const color = a.color && a.color !== 'theme' ? a.color : null;
-  if (!initials && !color) return null;
-  return { kind: 'initials', initials, color };
+  const keep = figure ? { figure } : {};
+  switch (a.kind) {
+    case 'photo':
+      return a.photoUri ? { kind: 'photo', photoUri: a.photoUri, color: a.color ?? null, initials, ...keep } : normalizeAvatar({ ...a, kind: 'initials', photoUri: null });
+    case 'figure':
+      return figure ? { kind: 'figure', color, initials, figure } : normalizeAvatar({ ...a, kind: 'initials' });
+    case 'none':
+      return { kind: 'none', color, initials, ...keep };
+    default:
+      if (!initials && !color && !figure) return null;
+      return { kind: 'initials', initials, color, ...keep };
+  }
 }
 
 export function sameAvatar(a: AvatarConfig | null | undefined, b: AvatarConfig | null | undefined): boolean {
   return JSON.stringify(normalizeAvatar(a)) === JSON.stringify(normalizeAvatar(b));
+}
+
+/** The kind the editor shows for a value (null = initials from the name). */
+export function avatarKind(a: AvatarConfig | null | undefined): AvatarConfig['kind'] {
+  if (!a) return 'initials';
+  if (a.kind === 'photo') return a.photoUri ? 'photo' : 'initials';
+  if (a.kind === 'figure') return a.figure ? 'figure' : 'initials';
+  return a.kind === 'none' ? 'none' : 'initials';
 }

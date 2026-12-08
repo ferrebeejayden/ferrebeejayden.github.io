@@ -257,6 +257,10 @@ export function getPhoto(id: string): ProgressPhoto | null {
 export function listPhotos(pose?: ProgressPhoto['pose']): ProgressPhoto[] {
   return db().all<ProgressPhoto>(`SELECT * FROM progress_photos WHERE ${ALIVE} ${pose ? 'AND pose = ?' : ''} ORDER BY date DESC, created_at DESC`, pose ? [pose] : []);
 }
+/** Every photo's id and image reference, deleted rows included (for clearing unsaved session images). */
+export function allPhotoRefs(): { id: string; uri: string }[] {
+  return db().all<{ id: string; uri: string }>('SELECT id, uri FROM progress_photos');
+}
 /** Days that have at least one photo, newest first. */
 export function photoDates(): DayKey[] {
   return db()

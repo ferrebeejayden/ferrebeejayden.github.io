@@ -72,7 +72,7 @@ function AppShell() {
     void configureNotifications().then(syncAppReminders);
     // Keep reminders in step with settings and the training plan (debounced).
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const off = subscribe(['preferences', 'scheduled_workouts', 'profile'], () => {
+    const off = subscribe(['preferences', 'scheduled_workouts', 'profile', 'progress_photos'], () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => void syncAppReminders(), 2000);
     });
