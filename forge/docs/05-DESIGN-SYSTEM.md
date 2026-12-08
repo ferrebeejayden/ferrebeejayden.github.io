@@ -12,27 +12,50 @@ something (muscle groups, macros, achievements, training categories). One emphas
 
 ## Themes
 
-Eight themes (Settings → Appearance), each with its own surfaces and a default accent. "Match
-device" switches between the chosen dark theme and Light with the system setting.
+Eleven preset looks (Settings → Appearance and the onboarding quick picker), each with its own
+surfaces, accent and secondary accent, plus a custom look. New installs start on Graphite;
+existing users keep the look they had (migration v9). "Match device" switches between a chosen
+dark look and a chosen light look with the system setting.
 
-| Theme | Canvas | Default accent | Notes |
+| Look | Canvas | Accent / secondary | Notes |
 |---|---|---|---|
-| Forge Original | graphite `#0B0C0E` | lime `#C6F36B` | The 1.0–1.1 look, unchanged |
-| Midnight Blue | navy `#070B14` | blue `#7AA7FF` | |
-| Ember | warm charcoal `#0D0A08` | orange `#FFB45C` | |
-| Monochrome | black `#0A0A0A` | white `#F2F2F2` | Status colours keep their hue |
-| Royal Purple | plum `#0C0914` | violet `#B59BFF` | |
-| Crimson | wine `#0D0809` | red `#FF6B7A` | Danger stays distinct from the accent (icon + label) |
-| Light | `#F4F5F7` | lime, deepened to `#477010` | Separate light palette, not an inversion |
-| True Black | `#000000` | lime | For OLED screens |
+| Graphite | neutral `#0F1012` | steel blue `#8AA9E3` / teal | Default for new installs |
+| Midnight Blue | navy `#070B14` | blue / teal | |
+| Royal Purple | plum `#0C0914` | violet / pink | |
+| Crimson | wine `#0D0809` | red / orange | Danger stays distinct from the accent (icon + label) |
+| Ember | warm charcoal `#0D0A08` | orange / red | |
+| Evergreen | green-grey `#0A0F0D` | teal / orange | |
+| Monochrome | black `#0A0A0A` | white / steel | Status colours keep their hue |
+| Light | `#F4F5F7` | steel `#345BB0` / teal | Separate light palette, not an inversion |
+| Paper | warm `#F5F2EC` | teal / steel | |
+| True Black | `#000000` | steel / teal | For OLED screens |
+| Forge Original | graphite `#0B0C0E` | lime `#C6F36B` / blue | The default look of 1.0–1.2, unchanged |
 
-**Accent:** "Theme default", one of eight presets (lime, blue, orange, pink, violet, teal,
-red, white) or a **custom colour** (hex). Every accent goes through `fitAccent()`, which
-adjusts lightness until accent text is at least 4.6:1 on the theme's background, card and
-input surfaces and picks black or white for text on accent buttons. If a custom colour had to
-be adjusted, Appearance says so. Stored values: `prefs.theme` (a theme id; older `dark`/`system`
-values still resolve), `prefs.accent` (`theme`, a preset key or `custom`) and
-`prefs.custom_accent`.
+In the interface, lime appears only in Forge Original and as one accent choice; no component
+hard-codes it (the app icon and one social avatar colour still use it).
+
+**Accent and secondary:** a look's own, one of nine presets (steel, lime, blue, orange, pink,
+violet, teal, red, white) or a **custom colour**. Every accent goes through `fitAccent()`,
+which adjusts lightness until accent text is at least 4.6:1 on the background, card and input
+surfaces and picks black or white for text on accent buttons.
+
+**Custom looks:** light, dark or true black, with the user's background and card colours.
+`customSurfaces()` keeps the background at 7:1 for body text and the cards at AA for secondary
+text, nudging a colour only as far as needed; True black keeps a pure black background.
+Editing the background or cards of a preset starts a custom look from that preset's colours,
+so nothing jumps. When a custom colour had to change, the editor shows "Adjusted for readable
+text" with the colour chosen and the colour shown (`colourNotes`, `accentAdjusted`).
+
+**Shape and feel** (`Appearance`, `uiMetrics`): density, corners, card borders, animation
+(full, reduced, off; the system reduce-motion setting caps it at reduced), tab labels, a
+solid or translucent tab bar, widget style (filled, outlined, minimal: `widgetFrame`) and icon
+tiles (colour, subtle, mono). Looks change colours only; they never reset these.
+
+The rules for what each Appearance control writes are in
+`src/features/settings/appearance/model.ts` (tests/appearanceEditor.test.ts). Stored values:
+`prefs.theme` (a preset id, `system` or `custom`; the pre-1.2 `dark` still means Forge
+Original), `prefs.accent` (`theme`, a preset key or `custom`), `prefs.custom_accent` and
+`prefs.appearance`.
 
 | Token (Forge Original) | Value | Use |
 |---|---|---|

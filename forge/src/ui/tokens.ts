@@ -378,7 +378,7 @@ const AA = 4.6; // a hair above 4.5 so rounding never lands under the line
  * the accent reads ≥ 4.5:1 on its own tint (`dim`). Dark themes lighten, the light theme darkens.
  */
 export function fitAccent(color: string, s: Pick<Surfaces, 'bg' | 'surface' | 'surface2'>, mode: ThemeMode): { base: string; dim: string; on: string } {
-  const hex = normalizeHex(color) ?? '#C6F36B';
+  const hex = normalizeHex(color) ?? ACCENTS.steel.base;
   const light = mode === 'light';
   const toward = light ? '#000000' : '#FFFFFF';
   let base = hex;
@@ -709,6 +709,18 @@ export function uiMetrics(a: Appearance): UiMetrics {
 }
 
 export const DEFAULT_UI: UiMetrics = uiMetrics(DEFAULT_APPEARANCE);
+
+/**
+ * Frame of a Home widget for Appearance → Widgets: `filled` is a card (the default), `outlined`
+ * an outline on the screen background, `minimal` no frame at all (content on the background,
+ * separated by space). Text tones are readable on both the card and the background, so every
+ * style keeps AA contrast.
+ */
+export function widgetFrame(c: Palette, ui: UiMetrics): { backgroundColor: string; borderWidth: number; borderColor: string; borderRadius: number; padding: number } {
+  if (ui.widgets === 'outlined') return { backgroundColor: 'transparent', borderWidth: 1, borderColor: c.borderStrong, borderRadius: ui.cardRadius, padding: ui.cardPad };
+  if (ui.widgets === 'minimal') return { backgroundColor: 'transparent', borderWidth: 0, borderColor: 'transparent', borderRadius: 0, padding: Math.round(ui.cardPad / 3) };
+  return { backgroundColor: c.surface, borderWidth: ui.borderWidth, borderColor: c[ui.borderTone], borderRadius: ui.cardRadius, padding: ui.cardPad };
+}
 
 export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 } as const;
 export const radius = { sm: 8, md: 12, lg: 16, xl: 22, xxl: 28, pill: 999 } as const;
