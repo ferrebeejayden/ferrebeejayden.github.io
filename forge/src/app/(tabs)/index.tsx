@@ -1,55 +1,79 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 
-import { formatDay } from '@/core/dates';
+import type { WidgetConfig } from '@/db/repos/settings';
+import { updatePreferences } from '@/db/repos/settings';
 import { HomeNotices } from '@/features/app/HomeNotices';
-import { DashboardEditor } from '@/features/home/DashboardEditor';
-import { greeting } from '@/features/home/dates';
-import { HomeDashboard } from '@/features/home/HomeDashboard';
-import { usePrefs, useProfile } from '@/hooks/usePrefs';
+import { HomeEditor, useReadinessHint } from '@/features/home/HomeEditor';
+import { HomeGrid } from '@/features/home/HomeGrid';
+import { EditHeader, HomeHeader } from '@/features/home/HomeHeader';
+import { visibleWidgets } from '@/features/home/layout';
+import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
-import { Screen } from '@/ui/layout';
-import { Button, IconButton, Row } from '@/ui/primitives';
+import { EmptyState, Screen } from '@/ui/layout';
+import { Button, Row } from '@/ui/primitives';
 
 /**
- * Home: the user's dashboard of widgets (see features/home). "Customize" switches Home into
- * edit mode in place (the same editor as Settings › Home dashboard); Done returns to it.
+ * Home: a short greeting and the user's widgets (by default steps, sleep, water and weight).
+ * The header button, a long press on a widget, or Settings › Home dashboard opens the same
+ * editor; here it opens in place. Edits save as they're made; Cancel puts Home back as it was.
  */
 export default function Home() {
   const prefs = usePrefs();
-  const profile = useProfile();
   // Rolls over at midnight, so Home left open overnight shows the new day.
   const t = useToday();
   const [editing, setEditing] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const before = useRef<WidgetConfig[] | null>(null);
+  const readinessHint = useReadinessHint(t);
+  const visible = visibleWidgets(prefs.dashboard);
+
+  const startEditing = () => {
+    before.current = prefs.dashboard.map((w) => ({ ...w }));
+    setEditing(true);
+  };
+  const done = () => {
+    before.current = null;
+    setEditing(false);
+  };
+  const cancel = () => {
+    const snap = before.current;
+    if (snap && JSON.stringify(snap) !== JSON.stringify(prefs.dashboard)) updatePreferences({ dashboard: snap });
+    done();
+  };
+  // Leaving Home (another tab, a pushed screen) ends edit mode, keeping what was changed.
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        before.current = null;
+        setEditing(false);
+        setDragging(false);
+      },
+      [],
+    ),
+  );
 
   return (
-    <Screen
-      tabBar
-      width={editing ? 'narrow' : 'wide'}
-      overline={formatDay(t, 'long')}
-      title={editing ? 'Customize Home' : greeting(profile.display_name)}
-      scrollProps={{ scrollEnabled: !dragging }}
-      right={
-        editing ? (
-          <Button title="Done" size="sm" onPress={() => setEditing(false)} accessibilityLabel="Done customizing Home" />
-        ) : (
-          <>
-            <IconButton name="sparkles-outline" label="Assistant" onPress={() => router.push('/assistant')} />
-            <IconButton name="options-outline" label="Customize dashboard" onPress={() => setEditing(true)} />
-          </>
-        )
-      }
-    >
+    <Screen tabBar width="wide" scrollProps={{ scrollEnabled: !dragging }}>
       {editing ? (
-        <DashboardEditor onDragChange={setDragging} />
+        <>
+          <EditHeader onCancel={cancel} onDone={done} />
+          <HomeEditor date={t} onDragChange={setDragging} />
+        </>
       ) : (
         <>
+          <HomeHeader date={t} onEdit={startEditing} />
           <HomeNotices />
-          <HomeDashboard date={t} widgets={prefs.dashboard} onCustomize={() => setEditing(true)} />
-          <Row justify="center">
-            <Button title="Customize Home" icon="options-outline" variant="ghost" size="sm" onPress={() => setEditing(true)} />
-          </Row>
+          {visible.length ? (
+            <HomeGrid date={t} widgets={visible} context={{ readinessHint }} onLongPress={startEditing} />
+          ) : (
+            <EmptyState icon="grid-outline" title="Your Home is empty" message="Add the widgets you want to see first thing: steps, sleep, today’s workout, calories and more." action="Add widgets" onAction={startEditing} />
+          )}
+          {visible.length > 0 && (
+            <Row justify="center">
+              <Button title="Edit Home" icon="options-outline" variant="ghost" size="sm" onPress={startEditing} />
+            </Row>
+          )}
         </>
       )}
     </Screen>

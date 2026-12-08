@@ -1,4 +1,4 @@
-/** Which component draws each Home widget, with a per-widget error boundary. */
+/** Which component draws each Home widget at each size, with a per-widget error boundary. */
 import { Component, type ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 
@@ -7,65 +7,72 @@ import type { WidgetConfig, WidgetId } from '@/db/repos/settings';
 import { TodayWorkoutCard } from '@/features/training/TodayWorkoutCard';
 
 import { WidgetCard, WidgetEmpty } from './WidgetCard';
+import { effectiveSize } from './widgetMeta';
 import { BodyWeightWidget, HabitsWidget, QuickStatsWidget, ReadinessWidget, SleepWidget, StepsWidget, SupplementsWidget, WaterWidget } from './widgets/HealthWidgets';
 import { NutritionWidget } from './widgets/NutritionWidget';
 import { AssistantWidget, CoachWidget, GoalProgressWidget, WeekSummaryWidget, WeightTrendWidget, YesterdayWidget } from './widgets/ProgressWidgets';
-import { PlanProgressWidget, PrsWidget, UpcomingWidget, WeekWidget } from './widgets/TrainingWidgets';
+import { FriendsWidget } from './widgets/SocialWidget';
+import { CardioWidget, PlanProgressWidget, PrsWidget, TodayWorkoutTile, UpcomingWidget, WeekWidget } from './widgets/TrainingWidgets';
 
 export interface WidgetContext {
   date: DayKey;
   /** Readiness advice to show on today's workout (lighter session, rest…). */
   readinessHint?: string | null;
-  /** Desktop hero row: today's workout shows its exercise list. */
-  hero?: boolean;
-  /** Fill the height of the slot (hero row). */
+  /** Wide screens: the expanded today's workout lists its exercises. */
+  detail?: boolean;
+  /** Fill the grid cell (widgets in a row share its height). */
   style?: StyleProp<ViewStyle>;
 }
 
 export function renderWidget(w: Pick<WidgetConfig, 'id' | 'size'>, ctx: WidgetContext): ReactNode {
-  const compact = w.size === 'compact';
-  const { date } = ctx;
+  const size = effectiveSize(w);
+  const { date, style } = ctx;
+  const p = { date, size, style };
   switch (w.id) {
     case 'today_workout':
-      return <TodayWorkoutCard readinessHint={ctx.readinessHint} showDate={false} compact={compact} detail={ctx.hero && !compact} style={ctx.style} />;
+      return size === 'compact' ? <TodayWorkoutTile date={date} style={style} /> : <TodayWorkoutCard readinessHint={ctx.readinessHint} showDate={false} detail={ctx.detail} style={style} />;
     case 'nutrition':
-      return <NutritionWidget date={date} compact={compact} style={ctx.style} />;
+      return <NutritionWidget date={date} compact={size === 'compact'} style={style} />;
     case 'quick_stats':
-      return <QuickStatsWidget date={date} compact={compact} />;
+      return <QuickStatsWidget date={date} style={style} />;
     case 'steps':
-      return <StepsWidget date={date} style={ctx.style} />;
+      return <StepsWidget {...p} />;
     case 'water':
-      return <WaterWidget date={date} style={ctx.style} />;
+      return <WaterWidget {...p} />;
     case 'sleep':
-      return <SleepWidget date={date} style={ctx.style} />;
+      return <SleepWidget {...p} />;
     case 'body_weight':
-      return <BodyWeightWidget date={date} style={ctx.style} />;
+      return <BodyWeightWidget {...p} />;
     case 'readiness':
-      return <ReadinessWidget date={date} compact={compact} />;
+      return <ReadinessWidget {...p} />;
     case 'habits':
-      return <HabitsWidget date={date} compact={compact} />;
+      return <HabitsWidget {...p} />;
     case 'supplements':
-      return <SupplementsWidget date={date} compact={compact} />;
+      return <SupplementsWidget {...p} />;
     case 'consistency':
-      return <WeekWidget date={date} compact={compact} />;
+      return <WeekWidget {...p} />;
     case 'plan_progress':
-      return <PlanProgressWidget date={date} compact={compact} />;
+      return <PlanProgressWidget {...p} />;
     case 'upcoming':
-      return <UpcomingWidget date={date} compact={compact} />;
+      return <UpcomingWidget {...p} />;
     case 'prs':
-      return <PrsWidget date={date} compact={compact} />;
+      return <PrsWidget {...p} />;
+    case 'cardio':
+      return <CardioWidget {...p} />;
     case 'weight_trend':
-      return <WeightTrendWidget date={date} compact={compact} />;
+      return <WeightTrendWidget {...p} />;
     case 'goal_progress':
-      return <GoalProgressWidget date={date} compact={compact} />;
+      return <GoalProgressWidget {...p} />;
     case 'week_summary':
-      return <WeekSummaryWidget date={date} compact={compact} />;
+      return <WeekSummaryWidget date={date} style={style} />;
     case 'yesterday':
-      return <YesterdayWidget date={date} compact={compact} />;
+      return <YesterdayWidget date={date} style={style} />;
     case 'coach':
       return <CoachWidget />;
     case 'insight':
-      return <AssistantWidget />;
+      return <AssistantWidget style={style} />;
+    case 'friends':
+      return <FriendsWidget style={style} />;
     default:
       return null;
   }
@@ -84,7 +91,7 @@ export class WidgetBoundary extends Component<{ id: WidgetId; children: ReactNod
     if (!this.state.failed) return this.props.children;
     return (
       <WidgetCard id={this.props.id}>
-        <WidgetEmpty title="This widget couldn’t load" message="The rest of Home is fine. Try again later, or hide it in Customize." />
+        <WidgetEmpty title="This widget couldn’t load" message="The rest of Home is fine. Try again later, or remove it in Edit Home." />
       </WidgetCard>
     );
   }

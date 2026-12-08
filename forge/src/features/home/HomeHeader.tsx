@@ -1,0 +1,101 @@
+/**
+ * Home's header: profile picture, the date and a greeting in one compact block, the assistant
+ * (only when it is turned on and available) and Edit Home. Below it, a slot for overall
+ * progression that renders only when real, computed data exists (see progression.ts).
+ */
+import { router } from 'expo-router';
+import { Pressable, View } from 'react-native';
+
+import { formatDay, type DayKey } from '@/core/dates';
+import { usePrefs, useProfile } from '@/hooks/usePrefs';
+import { aiAvailable } from '@/services/ai/client';
+import { Avatar } from '@/ui/Avatar';
+import { Button, IconButton, ProgressBar, Row, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
+import { space, touch } from '@/ui/tokens';
+import { insetFocus } from '@/ui/web';
+
+import { greeting } from './dates';
+import { progressionFor, progressionLine } from './progression';
+
+const AVATAR = 44;
+
+export function HomeHeader({ date, onEdit }: { date: DayKey; onEdit: () => void }) {
+  const prefs = usePrefs();
+  const profile = useProfile();
+  const assistant = prefs.ai_enabled && aiAvailable();
+  return (
+    <View style={{ paddingTop: space.sm, gap: space.sm }}>
+      <Row gap={space.md}>
+        <Pressable
+          onPress={() => router.push('/profile')}
+          accessibilityRole="button"
+          accessibilityLabel={profile.display_name ? `Profile, ${profile.display_name}` : 'Profile'}
+          style={({ pressed }) => ({ width: touch.min, height: touch.min, borderRadius: touch.min / 2, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
+          {...insetFocus}
+        >
+          <Avatar avatar={profile.avatar} name={profile.display_name} size={AVATAR} label="" />
+        </Pressable>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text variant="overline" tone="muted" numberOfLines={1}>
+            {formatDay(date, 'long')}
+          </Text>
+          <Text variant="h1" accessibilityRole="header">
+            {greeting(profile.display_name)}
+          </Text>
+        </View>
+        <Row gap={0} style={{ marginRight: -space.sm }}>
+          {assistant && <IconButton name="sparkles-outline" label="Assistant" onPress={() => router.push('/assistant')} />}
+          <IconButton name="options-outline" label="Customize dashboard" onPress={onEdit} />
+        </Row>
+      </Row>
+      <ProgressionSlot date={date} />
+    </View>
+  );
+}
+
+/**
+ * Level and attributes, when the progression provider has real numbers for them. Today it
+ * has none, so this renders nothing (never a placeholder).
+ */
+export function ProgressionSlot({ date }: { date: DayKey }) {
+  const { c, ui } = useTheme();
+  const s = progressionFor(date);
+  if (!s) return null;
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${progressionLine(s)}. ${s.basis}`}
+      style={{ gap: 6, padding: space.md, borderRadius: ui.cardRadius, backgroundColor: c.surface, borderWidth: ui.borderWidth, borderColor: c[ui.borderTone] }}
+    >
+      <Row justify="space-between" gap={space.sm}>
+        <Text variant="smallStrong">Level {s.level}</Text>
+        <Text variant="caption" tone="muted" style={{ flexShrink: 1, textAlign: 'right' }}>
+          {s.attributes
+            .slice(0, 3)
+            .map((a) => `${a.label} ${Math.round(a.value)}`)
+            .join(' · ')}
+        </Text>
+      </Row>
+      {s.toNext != null && <ProgressBar value={s.toNext} height={4} />}
+      <Text variant="caption" tone="faint">
+        {s.basis}
+      </Text>
+    </View>
+  );
+}
+
+/** Edit mode's header: what you're doing, and Cancel / Done. */
+export function EditHeader({ onCancel, onDone }: { onCancel: () => void; onDone: () => void }) {
+  return (
+    <View style={{ paddingTop: space.sm, gap: 2 }}>
+      <Row gap={space.sm} style={{ minHeight: touch.min }}>
+        <Text variant="h1" accessibilityRole="header" style={{ flex: 1 }}>
+          Edit Home
+        </Text>
+        <Button title="Cancel" variant="ghost" size="sm" onPress={onCancel} accessibilityLabel="Cancel editing Home" />
+        <Button title="Done" size="sm" onPress={onDone} accessibilityLabel="Done editing Home" />
+      </Row>
+    </View>
+  );
+}

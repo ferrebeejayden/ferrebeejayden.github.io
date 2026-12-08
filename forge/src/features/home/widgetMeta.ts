@@ -1,152 +1,217 @@
 /**
- * What each Home widget is, for the dashboard editor and the layout: a short description, an
- * icon and colour, its group, whether it is a small metric tile, and a rough height used to
- * balance columns on tablets and desktop. Pure (no React, no database).
+ * What each Home widget is, for the widget catalogue, the editor and the grid: a one-line
+ * description, an icon and colour, its catalogue group, the sizes it comes in (with what each
+ * size shows) and whether it needs something switched on first. Pure (no React, no database).
+ *
+ * Sizes: "compact" is a tile that takes one grid column (half the width on phones), "full"
+ * (shown as Expanded) takes two (the full width on phones). A widget may support one or both.
  */
-import { WIDGET_LABELS, type WidgetId, type WidgetSize } from '@/db/repos/settings';
+import { WIDGET_LABELS, type WidgetConfig, type WidgetId, type WidgetSize } from '@/db/repos/settings';
 import type { IconName } from '@/ui/primitives';
 
-export type WidgetGroup = 'training' | 'nutrition' | 'health' | 'progress' | 'other';
+export type WidgetGroup = 'training' | 'nutrition' | 'health' | 'progress' | 'social';
 
 /** Palette key for the widget's colour (resolved against the theme in the UI). */
-export type WidgetTint = 'accent' | 'info' | 'gold' | 'protein' | 'strength' | 'hypertrophy' | 'cardio' | 'mobility' | 'recovery';
+export type WidgetTint = 'accent' | 'accent2' | 'info' | 'gold' | 'protein' | 'strength' | 'hypertrophy' | 'cardio' | 'mobility' | 'recovery';
+
+/** Something that must be set up before the widget is offered in the catalogue. */
+export type WidgetRequirement = 'friends' | 'assistant';
 
 export interface WidgetMeta {
   id: WidgetId;
   title: string;
+  /** One line for the catalogue. */
   description: string;
   icon: IconName;
   tint: WidgetTint;
   group: WidgetGroup;
-  /** One small metric (steps, water…): paired side by side on phones. */
-  small?: boolean;
-  /** What changes between Compact and Expanded (null: the widget looks the same at both sizes). */
-  sizes: { compact: string; full: string } | null;
-  /** Approximate height in rows of ~100 pt, per size (for column balancing). */
-  weight: Record<WidgetSize, number>;
+  /** What each supported size shows; at least one. */
+  sizes: Partial<Record<WidgetSize, string>>;
+  requires?: WidgetRequirement;
 }
 
 const m = (id: WidgetId, rest: Omit<WidgetMeta, 'id' | 'title'>): WidgetMeta => ({ id, title: WIDGET_LABELS[id], ...rest });
 
+const BOTH = (compact: string, full: string) => ({ compact, full });
+
 export const WIDGET_META: Record<WidgetId, WidgetMeta> = {
+  // ───────── Training ─────────
   today_workout: m('today_workout', {
-    description: 'Your planned workout with Start, Preview and Change',
+    description: 'Your next planned session, with Start',
     icon: 'barbell-outline',
     tint: 'accent',
     group: 'training',
-    sizes: { compact: 'One line with the main action', full: 'Muscles, sets, time and quick actions' },
-    weight: { compact: 1, full: 3 },
+    sizes: BOTH('Workout name and Start', 'Muscles, sets, time, Preview and Change'),
   }),
   consistency: m('consistency', {
-    description: 'This week’s workouts, rest days and completed vs planned',
+    description: 'Workouts done this week against your plan',
     icon: 'calendar-outline',
     tint: 'strength',
     group: 'training',
-    sizes: { compact: 'Week strip and count', full: 'Adds rest days and your streak' },
-    weight: { compact: 1.5, full: 2 },
+    sizes: BOTH('Count and the week at a glance', 'Adds rest days and your streak'),
   }),
   plan_progress: m('plan_progress', {
-    description: 'Your week in the training plan and workouts done',
+    description: 'Where you are in your training plan',
     icon: 'map-outline',
     tint: 'strength',
     group: 'training',
-    sizes: { compact: 'Week and progress bar', full: 'Adds the last four weeks' },
-    weight: { compact: 1.2, full: 2 },
+    sizes: BOTH('Week and progress bar', 'Adds workouts done, missed and the last four weeks'),
   }),
   upcoming: m('upcoming', {
     description: 'Your next planned sessions',
     icon: 'time-outline',
     tint: 'strength',
     group: 'training',
-    sizes: { compact: 'Next session only', full: 'The next three sessions' },
-    weight: { compact: 1.2, full: 2.2 },
+    sizes: BOTH('The next session', 'The next three sessions'),
   }),
   prs: m('prs', {
     description: 'Personal records from the last two weeks',
     icon: 'trophy-outline',
     tint: 'gold',
     group: 'training',
-    sizes: { compact: 'Three latest records', full: 'Up to six records' },
-    weight: { compact: 2, full: 3 },
+    sizes: BOTH('The latest record', 'Up to six records'),
   }),
+  cardio: m('cardio', {
+    description: 'Cardio sessions and minutes this week',
+    icon: 'walk-outline',
+    tint: 'cardio',
+    group: 'training',
+    sizes: BOTH('Minutes and sessions', 'Adds distance, calories and the last session'),
+  }),
+  // ───────── Nutrition ─────────
   nutrition: m('nutrition', {
-    description: 'Calories left and protein, carbs and fat',
+    description: 'Calories left today, or the full macro breakdown',
     icon: 'nutrition-outline',
     tint: 'protein',
     group: 'nutrition',
-    sizes: { compact: 'Calories bar and macro totals', full: 'Ring, macro bars and logging buttons' },
-    weight: { compact: 1.6, full: 2.8 },
+    sizes: BOTH('Calories left', 'Calories, protein, carbs, fat and logging buttons'),
   }),
+  // ───────── Health ─────────
+  steps: m('steps', { description: 'Today’s steps against your goal', icon: 'footsteps-outline', tint: 'cardio', group: 'health', sizes: BOTH('Today’s steps', 'Adds the last seven days') }),
+  sleep: m('sleep', { description: 'Last night’s sleep against your goal', icon: 'moon-outline', tint: 'mobility', group: 'health', sizes: BOTH('Last night', 'Adds the last seven nights') }),
+  water: m('water', { description: 'Water today, with a one-tap glass', icon: 'water-outline', tint: 'info', group: 'health', sizes: BOTH('Today’s water', 'Adds the last seven days') }),
+  body_weight: m('body_weight', { description: 'Your latest weigh-in', icon: 'scale-outline', tint: 'hypertrophy', group: 'health', sizes: BOTH('Latest weigh-in', 'Adds the trend and the last 30 days') }),
   quick_stats: m('quick_stats', {
     description: 'Steps, sleep, water and weight in one card',
     icon: 'grid-outline',
     tint: 'accent',
     group: 'health',
-    sizes: { compact: 'Four small tiles in one row', full: 'Two rows with goals and sources' },
-    weight: { compact: 1, full: 2.4 },
+    sizes: { full: 'Four tiles with goals and sources' },
   }),
-  steps: m('steps', { description: 'Today’s steps against your goal', icon: 'footsteps-outline', tint: 'cardio', group: 'health', small: true, sizes: null, weight: { compact: 1.2, full: 1.2 } }),
-  water: m('water', { description: 'Water today, with a one-tap glass', icon: 'water-outline', tint: 'info', group: 'health', small: true, sizes: null, weight: { compact: 1.2, full: 1.2 } }),
-  sleep: m('sleep', { description: 'Last night’s sleep against your goal', icon: 'moon-outline', tint: 'mobility', group: 'health', small: true, sizes: null, weight: { compact: 1.2, full: 1.2 } }),
-  body_weight: m('body_weight', { description: 'Latest weigh-in and trend', icon: 'scale-outline', tint: 'hypertrophy', group: 'health', small: true, sizes: null, weight: { compact: 1.2, full: 1.2 } }),
   readiness: m('readiness', {
     description: 'Readiness estimate from sleep, check-ins and training load',
     icon: 'pulse-outline',
     tint: 'recovery',
     group: 'health',
-    sizes: { compact: 'Score and advice', full: 'All reasons and what to add' },
-    weight: { compact: 1.6, full: 3 },
+    sizes: BOTH('Score and how ready you are', 'The reasons behind it and what to add'),
   }),
   habits: m('habits', {
     description: 'Today’s habits, checked off in one tap',
     icon: 'checkmark-done-outline',
     tint: 'mobility',
     group: 'health',
-    sizes: { compact: 'First three habits', full: 'Up to six habits' },
-    weight: { compact: 2, full: 3 },
+    sizes: BOTH('How many are done', 'Up to six habits to check off'),
   }),
   supplements: m('supplements', {
     description: 'Doses due today, logged in one tap',
     icon: 'medkit-outline',
     tint: 'mobility',
     group: 'health',
-    sizes: { compact: 'Count and next dose', full: 'Every supplement due today' },
-    weight: { compact: 1.2, full: 2.5 },
+    sizes: BOTH('Doses taken and the next one', 'Every supplement due today'),
   }),
+  // ───────── Progress ─────────
   weight_trend: m('weight_trend', {
     description: 'Smoothed weight trend and weekly rate',
     icon: 'trending-down-outline',
     tint: 'hypertrophy',
     group: 'progress',
-    sizes: { compact: 'Trend and weekly rate', full: 'Adds the 30-day change' },
-    weight: { compact: 1.2, full: 1.6 },
+    sizes: BOTH('Trend and weekly rate', 'Adds the 30-day change'),
   }),
   goal_progress: m('goal_progress', {
-    description: 'Progress toward your target weight, with an estimated date',
+    description: 'Progress toward your target weight',
     icon: 'flag-outline',
     tint: 'accent',
     group: 'progress',
-    sizes: { compact: 'Progress bar and amount to go', full: 'Adds start, current and estimate' },
-    weight: { compact: 1.4, full: 2 },
+    sizes: BOTH('Progress and amount to go', 'Adds start, current and an estimated date'),
   }),
   week_summary: m('week_summary', {
-    description: 'Workouts, sets, food, sleep and steps for the week so far',
+    description: 'Workouts, sets, food, sleep and steps this week',
     icon: 'stats-chart-outline',
     tint: 'info',
     group: 'progress',
-    sizes: { compact: 'Five headline numbers', full: 'Adds workouts and water' },
-    weight: { compact: 1.6, full: 2 },
+    sizes: { full: 'Headline numbers for the week so far' },
   }),
   yesterday: m('yesterday', {
     description: 'What you trained, ate and slept yesterday',
     icon: 'arrow-undo-outline',
     tint: 'info',
     group: 'progress',
-    sizes: { compact: 'Headline numbers', full: 'Adds habits and water' },
-    weight: { compact: 1.4, full: 2 },
+    sizes: { full: 'Yesterday’s logged numbers' },
   }),
-  coach: m('coach', { description: 'Rule-based suggestions from your own logs', icon: 'bulb-outline', tint: 'gold', group: 'other', sizes: null, weight: { compact: 1.6, full: 1.6 } }),
-  insight: m('insight', { description: 'Optional assistant; Forge works fully without it', icon: 'sparkles-outline', tint: 'accent', group: 'other', sizes: null, weight: { compact: 1, full: 1 } }),
+  coach: m('coach', { description: 'Suggestions worked out from your own logs', icon: 'bulb-outline', tint: 'gold', group: 'progress', sizes: { full: 'The top suggestions' } }),
+  insight: m('insight', {
+    description: 'Ask the optional assistant about your data',
+    icon: 'sparkles-outline',
+    tint: 'accent2',
+    group: 'progress',
+    sizes: { compact: 'A shortcut to the assistant' },
+    requires: 'assistant',
+  }),
+  // ───────── Social ─────────
+  friends: m('friends', {
+    description: 'Workouts and records your friends posted',
+    icon: 'people-outline',
+    tint: 'accent2',
+    group: 'social',
+    sizes: { full: 'The three latest posts' },
+    requires: 'friends',
+  }),
 };
 
-export const GROUP_LABELS: Record<WidgetGroup, string> = { training: 'Training', nutrition: 'Nutrition', health: 'Health', progress: 'Progress', other: 'Other' };
+export const GROUP_ORDER: readonly WidgetGroup[] = ['training', 'nutrition', 'health', 'progress', 'social'];
+export const GROUP_LABELS: Record<WidgetGroup, string> = { training: 'Training', nutrition: 'Nutrition', health: 'Health', progress: 'Progress', social: 'Social' };
+
+export const SIZE_LABELS: Record<WidgetSize, string> = { compact: 'Compact', full: 'Expanded' };
+
+/** Sizes a widget comes in, compact first. */
+export function supportedSizes(id: WidgetId): WidgetSize[] {
+  const s = WIDGET_META[id].sizes;
+  return (['compact', 'full'] as const).filter((k) => s[k] != null);
+}
+
+export const canResize = (id: WidgetId) => supportedSizes(id).length > 1;
+
+/** The size a widget is drawn at: its saved size when it comes in that size, else the one it has. */
+export function effectiveSize(w: Pick<WidgetConfig, 'id' | 'size'>): WidgetSize {
+  const sizes = supportedSizes(w.id);
+  return sizes.includes(w.size) ? w.size : sizes[0];
+}
+
+/** Grid columns a widget takes: one when compact, two when expanded. */
+export const spanOf = (w: Pick<WidgetConfig, 'id' | 'size'>) => (effectiveSize(w) === 'compact' ? 1 : 2);
+
+/** "Compact or expanded" / "Expanded only", for the catalogue. */
+export function sizesText(id: WidgetId): string {
+  const s = supportedSizes(id);
+  return s.length > 1 ? 'Compact or expanded' : `${SIZE_LABELS[s[0]]} only`;
+}
+
+export interface CatalogEntry {
+  meta: WidgetMeta;
+  onHome: boolean;
+}
+
+/**
+ * The widget catalogue: every widget by group, in a fixed order, marked when it is already on
+ * Home. A widget that needs something not set up yet (Friends, the assistant) is left out
+ * unless it is already on Home. Empty groups are dropped.
+ */
+export function catalogGroups(list: readonly WidgetConfig[], available: Partial<Record<WidgetRequirement, boolean>>): { group: WidgetGroup; label: string; entries: CatalogEntry[] }[] {
+  const onHome = new Set(list.filter((w) => w.visible).map((w) => w.id));
+  const all = Object.values(WIDGET_META);
+  return GROUP_ORDER.map((group) => ({
+    group,
+    label: GROUP_LABELS[group],
+    entries: all.filter((m) => m.group === group && (onHome.has(m.id) || !m.requires || !!available[m.requires])).map((meta) => ({ meta, onHome: onHome.has(meta.id) })),
+  })).filter((g) => g.entries.length > 0);
+}
