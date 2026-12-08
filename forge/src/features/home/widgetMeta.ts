@@ -9,7 +9,9 @@
 import { WIDGET_LABELS, type WidgetConfig, type WidgetId, type WidgetSize } from '@/db/repos/settings';
 import type { IconName } from '@/ui/primitives';
 
-export type WidgetGroup = 'training' | 'nutrition' | 'health' | 'progress' | 'social';
+import { widgetAvailable, type ProgressionSwitches } from './progressionWidgets';
+
+export type WidgetGroup = 'training' | 'nutrition' | 'health' | 'progress' | 'progression' | 'social';
 
 /** Palette key for the widget's colour (resolved against the theme in the UI). */
 export type WidgetTint = 'accent' | 'accent2' | 'info' | 'gold' | 'protein' | 'strength' | 'hypertrophy' | 'cardio' | 'mobility' | 'recovery';
@@ -157,6 +159,68 @@ export const WIDGET_META: Record<WidgetId, WidgetMeta> = {
     sizes: { compact: 'A shortcut to the assistant' },
     requires: 'assistant',
   }),
+  // ───────── Progression (1.4; each follows its switch in Settings → Progression) ─────────
+  status: m('status', {
+    description: 'Your level, XP to the next level, top exercise rank and attributes',
+    icon: 'person-circle-outline',
+    tint: 'accent',
+    group: 'progression',
+    sizes: { full: 'The full width; compact or expanded is switched on the widget' },
+  }),
+  avatar: m('avatar', {
+    description: 'Your custom avatar with your level',
+    icon: 'happy-outline',
+    tint: 'accent2',
+    group: 'progression',
+    sizes: BOTH('Head and shoulders, name and level', 'The whole figure, level and top rank'),
+  }),
+  attr_strength: m('attr_strength', { description: 'Strength level, from strength sets, records and improvements', icon: 'barbell-outline', tint: 'strength', group: 'progression', sizes: BOTH('Level and progress', 'Adds XP in the last 4 weeks and 8 weeks of history') }),
+  attr_endurance: m('attr_endurance', { description: 'Endurance level, from cardio, conditioning and step goals', icon: 'heart-outline', tint: 'cardio', group: 'progression', sizes: BOTH('Level and progress', 'Adds XP in the last 4 weeks and 8 weeks of history') }),
+  attr_consistency: m('attr_consistency', { description: 'Consistency level, from training days, your plan, weekly targets and habits', icon: 'calendar-outline', tint: 'accent', group: 'progression', sizes: BOTH('Level and progress', 'Adds XP in the last 4 weeks and 8 weeks of history') }),
+  attr_mobility: m('attr_mobility', { description: 'Mobility level, from mobility, stretching and rehab work', icon: 'accessibility-outline', tint: 'mobility', group: 'progression', sizes: BOTH('Level and progress', 'Adds XP in the last 4 weeks and 8 weeks of history') }),
+  attr_recovery: m('attr_recovery', { description: 'Recovery habits level, from sleep goals, check-ins and planned rest', icon: 'moon-outline', tint: 'recovery', group: 'progression', sizes: BOTH('Level and progress', 'Adds XP in the last 4 weeks and 8 weeks of history') }),
+  exercise_ranks: m('exercise_ranks', {
+    description: 'Your most practised exercises with their mastery rank',
+    icon: 'podium-outline',
+    tint: 'gold',
+    group: 'progression',
+    sizes: BOTH('The top exercise', 'The top five exercises'),
+  }),
+  achievements: m('achievements', {
+    description: 'Pinned and recently earned achievements',
+    icon: 'ribbon-outline',
+    tint: 'gold',
+    group: 'progression',
+    sizes: BOTH('The latest achievement', 'Pinned first, then the latest four'),
+  }),
+  next_milestone: m('next_milestone', {
+    description: 'The achievement you are closest to',
+    icon: 'trail-sign-outline',
+    tint: 'gold',
+    group: 'progression',
+    sizes: BOTH('The closest one and its progress', 'The next three with progress'),
+  }),
+  xp_progress: m('xp_progress', {
+    description: 'XP earned this week, by where it came from',
+    icon: 'flash-outline',
+    tint: 'accent',
+    group: 'progression',
+    sizes: BOTH('XP this week', 'XP this week by source'),
+  }),
+  muscle_progress: m('muscle_progress', {
+    description: 'Sets per muscle group this week against your 4-week average (training activity, not growth)',
+    icon: 'body-outline',
+    tint: 'cardio',
+    group: 'progression',
+    sizes: { full: 'Six muscle groups, this week and the 4-week average' },
+  }),
+  challenges: m('challenges', {
+    description: 'Challenges you joined with friends (needs Friends)',
+    icon: 'medal-outline',
+    tint: 'accent2',
+    group: 'progression',
+    sizes: { full: 'Your current challenges, or how to set up Friends' },
+  }),
   // ───────── Social ─────────
   friends: m('friends', {
     description: 'Workouts and records your friends posted',
@@ -168,8 +232,8 @@ export const WIDGET_META: Record<WidgetId, WidgetMeta> = {
   }),
 };
 
-export const GROUP_ORDER: readonly WidgetGroup[] = ['training', 'nutrition', 'health', 'progress', 'social'];
-export const GROUP_LABELS: Record<WidgetGroup, string> = { training: 'Training', nutrition: 'Nutrition', health: 'Health', progress: 'Progress', social: 'Social' };
+export const GROUP_ORDER: readonly WidgetGroup[] = ['training', 'nutrition', 'health', 'progress', 'progression', 'social'];
+export const GROUP_LABELS: Record<WidgetGroup, string> = { training: 'Training', nutrition: 'Nutrition', health: 'Health', progress: 'Progress', progression: 'Progression', social: 'Social' };
 
 export const SIZE_LABELS: Record<WidgetSize, string> = { compact: 'Compact', full: 'Expanded' };
 
@@ -204,14 +268,22 @@ export interface CatalogEntry {
 /**
  * The widget catalogue: every widget by group, in a fixed order, marked when it is already on
  * Home. A widget that needs something not set up yet (Friends, the assistant) is left out
- * unless it is already on Home. Empty groups are dropped.
+ * unless it is already on Home. With `progression` (the Settings → Progression switches), a
+ * widget whose switch is off is left out whether or not it is on Home: Home doesn't draw it
+ * either (see progressionWidgets.ts, and catalogNote for the explanation shown instead). Empty
+ * groups are dropped.
  */
-export function catalogGroups(list: readonly WidgetConfig[], available: Partial<Record<WidgetRequirement, boolean>>): { group: WidgetGroup; label: string; entries: CatalogEntry[] }[] {
+export function catalogGroups(
+  list: readonly WidgetConfig[],
+  available: Partial<Record<WidgetRequirement, boolean>>,
+  progression?: ProgressionSwitches,
+): { group: WidgetGroup; label: string; entries: CatalogEntry[] }[] {
   const onHome = new Set(list.filter((w) => w.visible).map((w) => w.id));
   const all = Object.values(WIDGET_META);
+  const allowed = (m: WidgetMeta) => !progression || widgetAvailable(m.id, progression);
   return GROUP_ORDER.map((group) => ({
     group,
     label: GROUP_LABELS[group],
-    entries: all.filter((m) => m.group === group && (onHome.has(m.id) || !m.requires || !!available[m.requires])).map((meta) => ({ meta, onHome: onHome.has(meta.id) })),
+    entries: all.filter((m) => m.group === group && allowed(m) && (onHome.has(m.id) || !m.requires || !!available[m.requires])).map((meta) => ({ meta, onHome: onHome.has(meta.id) })),
   })).filter((g) => g.entries.length > 0);
 }

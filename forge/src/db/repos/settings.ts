@@ -72,7 +72,22 @@ export type WidgetId =
   | 'body_weight'
   // Added in 1.3: appended hidden.
   | 'cardio'
-  | 'friends';
+  | 'friends'
+  // Added in 1.4. The status window is first on the default Home (and on untouched 1.3 Homes,
+  // migration v10); on an arranged Home it, like every other 1.4 widget, arrives hidden.
+  | 'status'
+  | 'avatar'
+  | 'attr_strength'
+  | 'attr_endurance'
+  | 'attr_consistency'
+  | 'attr_mobility'
+  | 'attr_recovery'
+  | 'exercise_ranks'
+  | 'achievements'
+  | 'next_milestone'
+  | 'xp_progress'
+  | 'muscle_progress'
+  | 'challenges';
 
 /**
  * Stored size, shown as Compact / Expanded: on phones a compact widget is a half-width tile
@@ -88,13 +103,15 @@ export interface WidgetConfig {
 }
 
 /**
- * Home for new users and "Restore defaults" (1.3): a short overview of steps, sleep, water and
- * weight; every other widget is available in the editor but hidden. Widgets added in later
- * versions are appended to saved layouts with the visibility and size given here, so new ones
- * start hidden and an upgraded Home doesn't suddenly fill up. Migration v9 moves Homes that
- * still had an earlier version's untouched default to this one (src/db/legacy.ts).
+ * Home for new users and "Restore defaults" (1.4): the personal status window, then a short
+ * overview of steps, sleep, water and weight; every other widget is available in the editor
+ * but hidden. Widgets a saved layout doesn't know yet are appended hidden (see mergeDashboard),
+ * so an upgraded Home doesn't suddenly fill up. Migration v9 moved untouched pre-1.3 Homes to
+ * the 1.3 default and migration v10 moves untouched 1.3 Homes to this one (`V10_DEFAULT_HOME`,
+ * which lists the same widgets in the same order; the 1.4 widgets after Friends are only here).
  */
 export const DEFAULT_DASHBOARD: WidgetConfig[] = [
+  { id: 'status', visible: true, size: 'full' },
   { id: 'steps', visible: true, size: 'compact' },
   { id: 'sleep', visible: true, size: 'compact' },
   { id: 'water', visible: true, size: 'compact' },
@@ -117,6 +134,19 @@ export const DEFAULT_DASHBOARD: WidgetConfig[] = [
   { id: 'insight', visible: false, size: 'full' },
   { id: 'cardio', visible: false, size: 'compact' },
   { id: 'friends', visible: false, size: 'full' },
+  // 1.4 progression widgets, hidden until added (they also follow Settings → Progression).
+  { id: 'avatar', visible: false, size: 'compact' },
+  { id: 'attr_strength', visible: false, size: 'compact' },
+  { id: 'attr_endurance', visible: false, size: 'compact' },
+  { id: 'attr_consistency', visible: false, size: 'compact' },
+  { id: 'attr_mobility', visible: false, size: 'compact' },
+  { id: 'attr_recovery', visible: false, size: 'compact' },
+  { id: 'exercise_ranks', visible: false, size: 'full' },
+  { id: 'achievements', visible: false, size: 'full' },
+  { id: 'next_milestone', visible: false, size: 'compact' },
+  { id: 'xp_progress', visible: false, size: 'full' },
+  { id: 'muscle_progress', visible: false, size: 'full' },
+  { id: 'challenges', visible: false, size: 'full' },
 ];
 
 export const WIDGET_LABELS: Record<WidgetId, string> = {
@@ -142,6 +172,19 @@ export const WIDGET_LABELS: Record<WidgetId, string> = {
   body_weight: 'Body weight',
   cardio: 'Cardio this week',
   friends: "Friends' activity",
+  status: 'Status window',
+  avatar: 'Avatar',
+  attr_strength: 'Strength',
+  attr_endurance: 'Endurance',
+  attr_consistency: 'Consistency',
+  attr_mobility: 'Mobility',
+  attr_recovery: 'Recovery habits',
+  exercise_ranks: 'Exercise ranks',
+  achievements: 'Achievements',
+  next_milestone: 'Next milestone',
+  xp_progress: 'XP this week',
+  muscle_progress: 'Muscle activity',
+  challenges: 'Weekly challenges',
 };
 
 const isWidgetId = (id: unknown): id is WidgetId => typeof id === 'string' && DEFAULT_DASHBOARD.some((d) => d.id === id);
@@ -149,7 +192,9 @@ const isWidgetId = (id: unknown): id is WidgetId => typeof id === 'string' && DE
 /**
  * Widgets that earlier versions added to an existing Home as visible (Coach in 1.1, Goal
  * progress in 1.2), so a layout saved before them shows them as it did then. Every other widget
- * a saved layout doesn't know yet arrives hidden: upgrades never fill up a Home.
+ * a saved layout doesn't know yet arrives hidden: upgrades never fill up a Home. The 1.4 status
+ * window is deliberately not here: an arranged Home gets it hidden, and Home offers it once in a
+ * dismissible notice (features/home/progressionWidgets.ts → showStatusNotice).
  */
 const APPENDED_VISIBLE: readonly WidgetId[] = ['coach', 'goal_progress'];
 

@@ -91,4 +91,4 @@ export function parseProgressionPrefs(raw: unknown): ProgressionPrefs {
 }
 
 /** Is any progression feature on? (All off = Forge without progression.) */
-export const anyProgression = (p: ProgressionPrefs) => p.levels || p.mastery || p.attributes || p.achievements;
+export const anyProgression = (p: Pick<ProgressionPrefs, 'levels' | 'mastery' | 'attributes' | 'achievements'>) => p.levels || p.mastery || p.attributes || p.achievements;

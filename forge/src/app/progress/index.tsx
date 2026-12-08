@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { addDays, dayKey, diffDays, MONTHS_SHORT, startOfDayMs, today } from '@/core/dates';
 import { trendWeight } from '@/core/nutrition/adaptive';
+import { anyProgression } from '@/core/progression/prefs';
 import type { TrendStatus } from '@/core/training/stats';
 import { MUSCLE_LABELS, MUSCLES, type MuscleId } from '@/core/types';
 import { fromKg, trimNumber } from '@/core/units';
@@ -171,6 +172,9 @@ export default function Progress() {
 
   const explore = (
     <Group key="explore">
+      {anyProgression(prefs.progression) && (
+        <TileRow icon="person-circle-outline" color={c.accent} title="Level and attributes" subtitle="Your progression, exercise ranks and XP" onPress={() => router.push('/progress/level')} />
+      )}
       <TileRow icon="bulb-outline" color={c.info} title="Coach" subtitle="Suggestions from your own logs" onPress={() => router.push('/progress/coach')} />
       <TileRow icon="trophy-outline" color={c.gold} title="Personal records" subtitle={nFilters ? 'Uses these filters' : 'Your best lifts and sets'} onPress={() => router.push('/progress/records')} />
       <TileRow icon="body-outline" color={c.category.cardio} title="Muscle map" subtitle="Sets, frequency and records per muscle" onPress={() => router.push('/progress/muscles')} />

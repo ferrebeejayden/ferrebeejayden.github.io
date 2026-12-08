@@ -7,14 +7,15 @@ import { HomeNotices } from '@/features/app/HomeNotices';
 import { HomeEditor, useReadinessHint } from '@/features/home/HomeEditor';
 import { HomeGrid } from '@/features/home/HomeGrid';
 import { EditHeader, HomeHeader } from '@/features/home/HomeHeader';
-import { visibleWidgets } from '@/features/home/layout';
+import { hiddenBySwitches, homeWidgets } from '@/features/home/progressionWidgets';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
 import { EmptyState, Screen } from '@/ui/layout';
 import { Button, Row } from '@/ui/primitives';
 
 /**
- * Home: a short greeting and the user's widgets (by default steps, sleep, water and weight).
+ * Home: a short greeting and the user's widgets (by default the status window, then steps,
+ * sleep, water and weight; progression widgets follow Settings › Progression).
  * The header button, a long press on a widget, or Settings › Home dashboard opens the same
  * editor; here it opens in place. Edits save as they're made; Cancel puts Home back as it was.
  */
@@ -26,7 +27,9 @@ export default function Home() {
   const [dragging, setDragging] = useState(false);
   const before = useRef<WidgetConfig[] | null>(null);
   const readinessHint = useReadinessHint(t);
-  const visible = visibleWidgets(prefs.dashboard);
+  // Visible widgets the Settings → Progression switches allow (progression widgets follow them).
+  const visible = homeWidgets(prefs.dashboard, prefs.progression);
+  const switchedOff = hiddenBySwitches(prefs.dashboard, prefs.progression).length;
 
   const startEditing = () => {
     before.current = prefs.dashboard.map((w) => ({ ...w }));
@@ -67,7 +70,17 @@ export default function Home() {
           {visible.length ? (
             <HomeGrid date={t} widgets={visible} context={{ readinessHint }} onLongPress={startEditing} />
           ) : (
-            <EmptyState icon="grid-outline" title="Your Home is empty" message="Add the widgets you want to see first thing: steps, sleep, today’s workout, calories and more." action="Add widgets" onAction={startEditing} />
+            <EmptyState
+              icon="grid-outline"
+              title="Your Home is empty"
+              message={
+                switchedOff
+                  ? 'Your progression widgets are hidden because those parts of progression are off in Settings → Progression. Add other widgets, or switch progression back on.'
+                  : 'Add the widgets you want to see first thing: steps, sleep, today’s workout, calories and more.'
+              }
+              action="Add widgets"
+              onAction={startEditing}
+            />
           )}
           {visible.length > 0 && (
             <Row justify="center">

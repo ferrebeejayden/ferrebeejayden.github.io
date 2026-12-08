@@ -11,6 +11,7 @@ import { listSettingsForExercise, machineVideosForExercise } from '@/db/repos/gy
 import { bestRecords, exerciseHistory, exerciseProgress, previousPerformance } from '@/db/repos/sessions';
 import { AboutTab, ExerciseHero } from '@/features/exercises/ExerciseAbout';
 import { exerciseShareText } from '@/features/exercises/share';
+import { MasteryCard } from '@/features/progression/MasteryCard';
 import { prValueText } from '@/features/workout/format';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -121,6 +122,7 @@ export default function ExerciseDetail() {
         </Card>
       )}
       <ExerciseHero ex={ex} />
+      <MasteryCard exerciseId={id} name={ex.name} />
       <Segmented
         options={[
           { value: 'about', label: 'About' },
