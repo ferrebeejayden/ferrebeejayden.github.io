@@ -15,6 +15,7 @@
  */
 import type { AvatarFigure } from '@/core/avatar/figure';
 import { addDays, startOfWeek, type DayKey } from '@/core/dates';
+import { achievementById } from '@/core/progression/achievements';
 import { anyProgression, type ProgressionPrefs } from '@/core/progression/prefs';
 import { ATTRIBUTE_LABELS, ATTRIBUTES, MILESTONES, RANKS, type Attribute, type Rank } from '@/core/progression/rules';
 import type { ProgressionState, XpEvent } from '@/core/progression/types';
@@ -249,7 +250,7 @@ export interface FriendProgressView {
  * achievements catalogue is wired in (INTEGRATION: src/core/progression/achievements.ts).
  */
 export function achievementTitle(id: string): string {
-  return MILESTONES.find((m) => m.id === id)?.title ?? 'Achievement';
+  return achievementById(id)?.title ?? MILESTONES.find((m) => m.id === id)?.title ?? 'Achievement';
 }
 
 /**

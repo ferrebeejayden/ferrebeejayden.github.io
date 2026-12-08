@@ -23,7 +23,7 @@ export function ProgressionOffNotice({ what = 'Friends’ progression, compariso
       <Stack gap={space.xs}>
         <Text variant="bodyStrong">Progression on Friends is off</Text>
         <Text variant="small" tone="muted">
-          {what} on this device, and nothing about your progression is shared. You can turn it back on in your progression settings.
+          {what} on this device, and nothing about your progression is shared. You can turn it back on in Settings → Progression.
         </Text>
       </Stack>
     </Card>

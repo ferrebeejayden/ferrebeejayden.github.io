@@ -24,6 +24,7 @@ const DATA_TABLES = PROGRESSION_TABLES.filter((t) => !SETTINGS_TABLES.includes(t
 
 let settingsCache: { db: Db; version: string; settings: ProgressionSettings; key: string } | null = null;
 let cache: { db: Db; key: string; data: ProgressionData; state: ProgressionState } | null = null;
+let eventsCache: { db: Db; key: string; state: ProgressionState } | null = null;
 
 const versions = (tables: readonly string[]) => tables.map(tableVersion).join('.');
 
@@ -51,6 +52,19 @@ export function getProgression(day: DayKey = todayKey()): ProgressionState | nul
   return current(day)?.state ?? null;
 }
 
+/**
+ * Progression on `day` with every XP event (`state.events`), for screens that count events
+ * (Friends' weekly leaderboards and challenges). Cached like getProgression, separately, so the
+ * everyday state stays light.
+ */
+export function getProgressionWithEvents(day: DayKey = todayKey()): ProgressionState | null {
+  const c = current(day);
+  if (!c) return null;
+  if (eventsCache?.db === c.db && eventsCache.key === c.key) return eventsCache.state;
+  eventsCache = { db: c.db, key: c.key, state: computeProgression(c.data, { events: true }) };
+  return eventsCache.state;
+}
+
 /** What one saved workout added (with vs without it), on `day` (default today). */
 export function getWorkoutXp(sessionId: string, day: DayKey = todayKey()): WorkoutXp | null {
   const c = current(day);
@@ -60,6 +74,7 @@ export function getWorkoutXp(sessionId: string, day: DayKey = todayKey()): Worko
 /** Drops the cache (tests). */
 export function resetProgressionCache(): void {
   cache = null;
+  eventsCache = null;
   settingsCache = null;
 }
 
