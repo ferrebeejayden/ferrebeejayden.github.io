@@ -83,7 +83,22 @@ const BW = (s: string) => `COALESCE(${s}.bodyweight_kg,
     (SELECT b.value FROM body_measurements b WHERE b.kind = 'weight' AND b.deleted_at IS NULL AND b.date <= ${s}.date ORDER BY b.date DESC, b.measured_at DESC LIMIT 1),
     (SELECT b.value FROM body_measurements b WHERE b.kind = 'weight' AND b.deleted_at IS NULL AND b.date > ${s}.date ORDER BY b.date ASC, b.measured_at ASC LIMIT 1))`;
 
-const barWeight = () => {
+/**
+ * Bodyweight on each session's day by the rule above (recorded, else the latest weigh-in on or
+ * before the day, else the first after it), for the sessions matching `f`; null when unknown.
+ * Used by the progression loader so its loads match records and charts.
+ */
+export function sessionBodyweights(f: AnalyticsFilters = {}): Map<string, number | null> {
+  const sw = sessionWhere(f);
+  return new Map(
+    db()
+      .all<{ id: string; bw: number | null }>(`SELECT s.id, ${BW('s')} AS bw FROM workout_sessions s WHERE ${sw.sql}`, sw.params)
+      .map((r) => [r.id, r.bw]),
+  );
+}
+
+/** Bar weight for plates-per-side barbells (preferences), 20 kg when unset or invalid. */
+export const barWeight = () => {
   const v = Number(getPreferences().bar_weight_kg);
   return Number.isFinite(v) && v >= 0 ? v : 20;
 };

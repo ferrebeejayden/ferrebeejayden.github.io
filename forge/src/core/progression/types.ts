@@ -34,6 +34,11 @@ export interface ProgressionExercise {
    * for timed and distance sets. Null when nothing is comparable.
    */
   score: number | null;
+  /**
+   * Muscle groups the exercise trains as a prime mover (core/types MUSCLE_GROUPS names). Only
+   * used for the "every muscle group in one week" achievement; optional.
+   */
+  muscleGroups?: readonly string[];
 }
 
 export interface ProgressionSession {
@@ -192,6 +197,31 @@ export interface ProgressionState {
   duplicateSessions: string[];
   /** Every XP event, oldest first (only when `computeProgression(…, { events: true })`). */
   events?: XpEvent[];
+  /**
+   * When running totals reached each value, so achievements get the day they were earned.
+   * Always filled by the engine; optional so hand-built states (tests, previews) can omit it.
+   */
+  timeline?: ProgressionTimeline;
+}
+
+/** Running totals the timeline tracks (see ProgressionCounts; planWeeks: weeks reaching the target with planned sessions). */
+export type TimelineTotal = 'workouts' | 'trainingDays' | 'records' | 'cardioMinutes' | 'mobilityDays' | 'restDays' | 'checkins' | 'sleepGoalNights' | 'habitsDone' | 'planWeeks';
+
+export interface ProgressionTimeline {
+  /** [day, running total] on every day a total changed, oldest first. */
+  totals: Record<TimelineTotal, [DayKey, number][]>;
+  /** Day each overall level was first reached (index = level; 0 and 1 are null). */
+  levels: (DayKey | null)[];
+  /** First day any exercise reached each mastery rank above E, and which exercise. */
+  ranks: Partial<Record<Rank, { on: DayKey; exerciseId: string }>>;
+  /** Streak length on each day a week reached the target: [day, weeks]. */
+  streak: [DayKey, number][];
+  /** For each week in which every muscle group was trained: the day the last one was. */
+  allGroupWeeks: DayKey[];
+  /** Muscle groups trained so far this week. */
+  groupsThisWeek: number;
+  /** Training days that came after 21 or more days without one. */
+  comebacks: DayKey[];
 }
 
 /** What one saved workout added: the difference between history with and without it. */

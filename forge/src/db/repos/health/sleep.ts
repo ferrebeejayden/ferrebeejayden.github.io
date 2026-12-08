@@ -102,7 +102,7 @@ export function listSleep(from: DayKey, to: DayKey): SleepRecord[] {
 }
 
 /** Interval used for overlap checks; duration-only records get a nominal 07:00 wake. */
-const interval = (r: SleepRecord) => {
+export const sleepInterval = (r: Pick<SleepRecord, 'id' | 'source' | 'date' | 'bed_at' | 'wake_at' | 'duration_min'>) => {
   const end = r.wake_at ?? atMinutes(r.date, 7 * 60);
   const start = r.bed_at ?? end - r.duration_min * 60000;
   return { id: r.id, source: r.source, start, end };
@@ -111,7 +111,7 @@ const interval = (r: SleepRecord) => {
 /** Records with overlapping duplicates from lower-priority sources removed. */
 export function effectiveSleep(from: DayKey, to: DayKey, priority = getPreferences().health_priority): SleepRecord[] {
   const rows = listSleep(from, to);
-  const keep = new Set(dedupeIntervals(rows.map(interval), priority).map((x) => x.id));
+  const keep = new Set(dedupeIntervals(rows.map(sleepInterval), priority).map((x) => x.id));
   return rows.filter((r) => keep.has(r.id));
 }
 
