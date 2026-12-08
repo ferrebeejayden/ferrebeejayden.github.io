@@ -11,7 +11,9 @@ An optional, free Supabase project adds:
 - **Accounts:** sign in with an email address and a 6-digit code. There are no passwords.
 - **Backup & sync:** a copy of your data in the cloud, so it syncs between your devices.
 - **Friends:** profiles, invite links, a feed of posted workouts and PRs with kudos, shared
-  templates and programs, and small challenges.
+  templates and programs, and small challenges. Optionally, friends can also see the levels,
+  ranks, streak and achievements each person chooses to share, compare them, and take part in
+  opt-in leaderboards (section 9).
 - **Delete account:** removes everything the server holds about a person.
 - **Online food search on the web** (optional): the `food-search` function holds a free USDA
   key, so no key is ever in browser code.
@@ -133,7 +135,7 @@ Sources (all read on 5 December 2026):
 
 ## 2. Create the database tables (migrations)
 
-The database is described by six files in
+The database is described by seven files in
 [`forge/supabase/migrations/`](../supabase/migrations/). Apply them **in this order, each
 exactly once**:
 
@@ -145,6 +147,10 @@ exactly once**:
 | 4 | `20261203000200_social.sql` | Friends: profiles, invites, friendships, blocks, posts, kudos, shares, challenges |
 | 5 | `20261203000300_account_deletion.sql` | The function that "Delete account" uses |
 | 6 | `20261205000100_sync_grants.sql` | Lets signed-in people read and delete their own cloud copy, without relying on project defaults |
+| 7 | `20261208000100_progression_social.sql` | Progression on Friends (Forge 1.4): six more sharing switches (all off), shared levels and ranks, weekly summaries for leaderboards and progress challenges |
+
+Already set up Friends before Forge 1.4? Apply only file 7: see
+[Adding progression to an existing project](#adding-progression-to-an-existing-project).
 
 Pick **one** of the two ways below and stick with it.
 
@@ -157,10 +163,11 @@ Pick **one** of the two ways below and stick with it.
    operations, confirm. (The only "destructive" lines replace security rules that the same
    file creates; no data is touched.)
 5. Wait for a success message (for example "Success. No rows returned").
-6. Repeat steps 1 to 5 for files 2 to 6, in order.
+6. Repeat steps 1 to 5 for files 2 to 7, in order.
 
 Do not run a file twice. File 4 in particular stops with `relation "profiles" already exists`
-if it was applied before. That error is harmless, but it means you already ran it.
+if it was applied before. That error is harmless, but it means you already ran it. File 7 is
+the exception: it only adds what is missing, so running it again changes nothing.
 
 ### Option B: the Supabase CLI (on a computer)
 
@@ -175,18 +182,18 @@ npx supabase@3 db push --remote
 - `login` opens your browser to sign in to Supabase.
 - `link` connects this folder to your project. Replace `<ref>` with your project ID. If it
   asks for the database password, use the one you saved in step 1.
-- `db push --remote` lists the six migrations and asks once for confirmation (the default
+- `db push --remote` lists the migrations not yet applied and asks once for confirmation (the default
   answer is No). Type `y`.
 - `supabase@3` pins version 3 of the CLI, which these commands are written for. (Older version
   2 had no `--remote`; it pushed to the linked project with plain `db push`.)
 - The CLI may create small files under `forge/supabase/` (for example a `.temp` folder). They
   hold no keys, but don't commit them.
 
-If you used Option A and later want to use the CLI for a new migration, first tell the CLI that
-the six files are already applied:
+If you used Option A and later want to use the CLI for a new migration, first tell the CLI which
+files are already applied (add `20261208000100` only if you also applied file 7 by hand):
 
 ```sh
-npx supabase@3 migration repair --status applied 20261202000100 20261202000200 20261203000100 20261203000200 20261203000300 20261205000100 --remote
+npx supabase@3 migration repair --status applied 20261202000100 20261202000200 20261203000100 20261203000200 20261203000300 20261205000100 20261208000100 --remote
 ```
 
 ### Check the result
@@ -200,8 +207,9 @@ where n.nspname in ('public', 'private') and c.relkind = 'r'
 order by 1, 2;
 ```
 
-You should see 15 tables (13 in `public`, 2 in `private`), and `rls_on` must be `true` on
-every row.
+You should see 17 tables (15 in `public`, 2 in `private`), and `rls_on` must be `true` on
+every row. Without file 7 there are 15 (13 in `public`): `progress_profiles` and
+`progress_weeks` come from file 7.
 
 Then run:
 
@@ -225,6 +233,37 @@ permissions explicitly and need nothing extra.
 Finally, open **Integrations → Data API → Settings** (older dashboards: **Project Settings →
 Data API**). Under **Exposed schemas**, keep `public` (and `graphql_public` if it is listed).
 **Never add the `private` schema**: it holds internal helpers and limits.
+
+### Adding progression to an existing project
+
+Forge 1.4 adds progression (levels, attributes, exercise mastery, a weekly streak and
+achievements). It is worked out on each device and needs no server. Sharing parts of it with
+friends needs file 7. Until file 7 is applied, the 1.4 app keeps every earlier Friends feature
+working and shows "This Friends server hasn’t been updated for progression yet" wherever
+shared progression would appear.
+
+1. In the **SQL Editor**, start a new query, paste the whole of
+   `forge/supabase/migrations/20261208000100_progression_social.sql` and press **Run**. With
+   the CLI, `npx supabase@3 db push --remote` applies just this file.
+2. Check it:
+
+   ```sql
+   select count(*) as new_tables from pg_tables
+   where schemaname = 'public' and tablename in ('progress_profiles', 'progress_weeks') and rowsecurity;
+   select column_name from information_schema.columns
+   where table_schema = 'public' and table_name = 'social_settings'
+     and (column_name like 'share%' or column_name = 'appear_on_leaderboards')
+   order by 1;
+   ```
+
+   Expected: `new_tables` is `2`, and the columns include `share_level`, `share_mastery`,
+   `share_streak`, `share_achievements`, `share_avatar_figure` and `appear_on_leaderboards`.
+   Everyone's new switches start off. Nothing is shared until each person turns a switch on.
+
+The file is additive: it adds two tables, six columns and some functions, and changes one
+check on `challenges` (to allow the four new challenge kinds). It deletes nothing and rewrites
+no data, so it is safe on a project that already has friends and posts, and running it twice
+changes nothing.
 
 ## 3. Deploy the edge functions
 
@@ -523,7 +562,9 @@ invite or sharing a template).
 | Cloud copy (`sync_rows`) | Only the account it belongs to | Only through `sync_push`, which checks every row and enforces the per-account limits (50 MB, 300,000 rows, 64 KB per row). The owner may delete their own rows. Anonymous sessions can't sync. |
 | Assistant usage (`ai_usage`) | The account's own counters | Only the server functions |
 | Profiles | You, your friends, people in a challenge with you, and people you blocked (so you can unblock them; they can't see you) | Only you |
-| Friends settings | Only you | Only you (the five sharing switches) |
+| Friends settings | Only you | Only you (the sharing switches) |
+| Shared progression (`progress_profiles`) | You and your friends | Only through `post_progress_profile`, which keeps a field only while its switch is on (200 a day). Turning a switch off clears its field straight away. You can delete your row. |
+| Weekly summaries (`progress_weeks`) | You, and friends who also appear on leaderboards. People in a progress challenge with you see only totals, through `challenge_progress`. | Only through `post_progress_weeks` (1–4 Monday–Sunday weeks from the last 13, whole numbers in fixed ranges, 300 a day). Kept only while you appear on leaderboards or are in a progress challenge. |
 | Invites | Only the person who created them | Created through `create_invite` (1 to 10 uses, up to 30 days, at most 10 open and 20 a day); used through `redeem_invite` |
 | Friendships | The two people | Only made by accepting an invite; either person can end it |
 | Blocks | The person who blocked | The person who blocked |
@@ -535,7 +576,9 @@ invite or sharing a template).
 
 Friendships, blocks and settings are visible only to the people they belong to. Blocking
 someone ends the friendship, withdraws shares and kudos between you, and takes each of you out
-of the other's challenges.
+of the other's challenges. Leaderboard and challenge scores are worked out on the server from
+the weekly summaries (`progress_leaderboard`, `challenge_progress`), so nobody can post a
+score directly.
 
 **How to check it yourself:**
 
@@ -549,14 +592,18 @@ of the other's challenges.
 **Automated tests in this repository.** From `forge/`, run `npm run test:db`. It needs
 PostgreSQL 15 or newer server programs (`apt install postgresql`, or point `PG_BIN` at them),
 starts a throwaway database, loads Supabase stand-ins (`supabase/tests/supabase-stub.sql`) and
-all six migrations, and runs `supabase/tests/*.test.sql` as different users. The tests cover:
+all seven migrations, and runs `supabase/tests/*.test.sql` as different users. The tests cover:
 
 - RLS on every table;
 - no views that bypass RLS;
 - safe settings on every privileged function;
 - no functions for signed-out visitors;
 - sync, assistant usage, profiles and invites, feed and shares, and challenges, blocking and
-  deletion.
+  deletion;
+- progression sharing (`60_progression_social.test.sql`): switches off by default and
+  owner-only, fields kept only while their switch is on, friends-only reads, input limits,
+  leaderboard and progress-challenge scores, and a check that no table has a column for body
+  weight, measurements, nutrition, sleep, health data or photos.
 
 They run against a local imitation of Supabase, not against your project. Findings are in
 [qa/findings-social-security.md](qa/findings-social-security.md).
@@ -564,8 +611,9 @@ They run against a local imitation of Supabase, not against your project. Findin
 ## 9. Privacy: what is shared and what is not
 
 - **Nothing is shared by default.** Every Friends switch starts off: **Share workouts**, **Post
-  my workouts automatically**, **Share PRs**, **Share new PRs automatically** and **Appear in
-  challenges**. Signing in from **Friends** does not turn on sync.
+  my workouts automatically**, **Share PRs**, **Share new PRs automatically**, **Appear in
+  challenges**, **Share my drawn avatar**, and the progression switches below. Signing in from
+  **Friends** does not turn on sync.
 - **Friends can see** your profile (handle, display name, avatar colour and initials), and only
   what you post or send:
   - workout summaries: name, date, duration, exercises, sets, reps and volume;
@@ -577,6 +625,36 @@ They run against a local imitation of Supabase, not against your project. Findin
 - **Friends never see** your email address, body weight, measurements, nutrition, sleep,
   water, health data, progress photos, notes or gyms. The Friends tables have no place to store
   any of them.
+
+### Progression on Friends
+
+Progression (levels, attributes, mastery, streak, achievements) is worked out on the device and
+works the same with no account. Friends see a part of it only if its switch is on in **Friends
+settings → Progression**, and only while **Progression on Friends** is on in the progression
+settings. Turning a switch off removes that part from the server straight away.
+
+| Switch | What friends see |
+|---|---|
+| **Share level and attributes** | Overall level and the five attribute levels (not the XP behind them) |
+| **Share mastery ranks** | Up to 20 exercises: name, rank (E to S) and mastery level. The rank also shows on PRs you post. |
+| **Share streak** | The number of weeks in a row you met your weekly target |
+| **Share pinned achievements** | Achievements you pinned, with the day each was earned |
+| **Share my drawn avatar** | The avatar you built (its option ids, such as hair style and colours). Never a photo: the server rejects anything that could hold an image or a link. |
+| **Appear on leaderboards** | A small summary per Monday–Sunday week: training days, completed workouts, personal records, exercises that beat last time, planned sessions done and the weekly target, and mastery totals. Friends see it only if they also appear. |
+
+- **Comparisons** show only what both people share. If one of you doesn't share something, it
+  isn't shown for either.
+- **Leaderboards** (consistency, improvement, plan completion, mastery, completed workouts) are
+  among friends only and need you to appear yourself. With **Progression on Friends** off,
+  they are hidden entirely. There are no prizes, currencies or penalties, and friends with
+  nothing shared for the chosen weeks aren't listed.
+- **Progress challenges** (training days, improvement, plan completion, mastery) use the same
+  weekly summaries, only for the weeks of the challenge, and only while you're a member with
+  **Appear in challenges** on. Leaving the challenge deletes the summaries it needed.
+- **Never shared:** body weight, measurements, nutrition, sleep, steps, heart rate, health
+  data, photos and notes. The progression tables have no columns for them, and a database test
+  checks that no Friends table does. The avatar's "height" and "build" are drawing proportions
+  of a cartoon, not measurements.
 - **Never leaves the device:** progress photos and assistant chats. They are not synced either.
 - **Backup & sync is opt-in.** When someone turns it on, a copy of their workouts, templates,
   programs, gyms and equipment settings, custom exercises, food log, recipes and meal plans,
@@ -590,7 +668,9 @@ They run against a local imitation of Supabase, not against your project. Findin
 - **Email addresses** are visible to you in **Authentication → Users**, never to friends.
 - **Taking things back:**
   - **Delete** a post, **Unshare** a template, **Remove friend** or **Block**;
-  - **Leave Friends** (in Friends settings) deletes the Friends profile and everything shared;
+  - turn a progression switch off to remove that part straight away;
+  - **Leave Friends** (in Friends settings) deletes the Friends profile and everything shared,
+    including shared progression and weekly summaries;
   - **Delete cloud copy** removes the synced copy only;
   - **Delete account** removes everything (step 7).
 
@@ -662,6 +742,7 @@ account is capped at 50 MB, but you may prefer a closed group:
 | A function answers 401 "Invalid JWT" or "Session expired" | The sign-in has expired. | Sign out and sign in again. |
 | Everything online stops after a quiet week | The Free project was paused for inactivity. | Dashboard → the project → **Resume project**. It's free, and phones keep working offline meanwhile. |
 | "Your cloud storage is full" | That account reached its 50 MB (or 300,000 rows) limit. Their data is safe on the device. | Raise the limit (section 14). |
+| "This Friends server hasn’t been updated for progression yet" | File 7 (`20261208000100_progression_social.sql`) isn't applied. Everything else in Friends keeps working. | Apply it ([Adding progression to an existing project](#adding-progression-to-an-existing-project)). |
 
 ## 14. Keeping it running
 
@@ -682,8 +763,18 @@ account is capped at 50 MB, but you may prefer a closed group:
   - Unit tests: `setSocialApi(createMemorySocialWorld().as(userId))` (`memoryApi.ts`).
   - Browser tests: build with `EXPO_PUBLIC_SOCIAL_STUB=1`. The app then uses
     `globalThis.__FORGE_SOCIAL_API__` if a test page defines it, else a seeded in-memory demo
-    world (friend "Sam" and invite code `SQUA-T234-5678`).
+    world (friends "Sam" and "Jo", and invite code `SQUA-T234-5678`).
   - Production builds never set that variable.
+- **Progression seam:** Friends reads the user's own progression only through
+  `localProgression()` in `src/features/social/progressionSource.ts` (install the engine with
+  `setProgressionSource`, computed with `{ events: true }` because the weekly summaries are
+  counted from events). What is sent is built by the pure functions in
+  `src/features/social/progression.ts` (`buildProgressProfile`, `buildProgressWeeks`) and sent
+  by `src/features/social/progressSync.ts`, which the auto-post loop runs on devices where
+  Friends was opened. Without a progression state nothing numeric is sent and nothing is shown;
+  there are no sample numbers. Stub builds read `globalThis.__FORGE_PROGRESSION_STATE__` if a
+  test page sets it, and the demo world adds friends "Sam" (shares progression) and "Jo"
+  (leaderboards only). Tests: `tests/socialProgression.test.ts`.
 - **Sign-in:** `sendCode` / `verifyCode` in `src/services/sync.ts` (`signInWithOtp` with
   `shouldCreateUser: true`, then `verifyOtp` with type `email`). The client is created in
   `src/services/supabase.ts` with `detectSessionInUrl: false`, so no redirect URL is involved.

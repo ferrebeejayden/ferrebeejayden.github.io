@@ -1,17 +1,18 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 
-import { relativeDay } from '@/core/dates';
+import { relativeDay, today } from '@/core/dates';
 import { kvGet } from '@/db/helpers';
 import { socialApi } from '@/features/social/api';
-import type { Challenge, ChallengeMetric, FeedItem, PublicProfile } from '@/features/social/types';
+import { prMasteryRank, progressChallengeDates } from '@/features/social/progression';
+import { isProgressMetric, ok, PROGRESS_CHALLENGE_METRICS, type Challenge, type ChallengeMetric, type FeedItem, type PublicProfile } from '@/features/social/types';
 import { Avatar, challengeDates, ErrorCard, isoDay, METRIC_LABEL, PostCard, SocialGate, useResult } from '@/features/social/ui';
 import { toneColor } from '@/features/profile/settingsGroups';
 import { InfoSection, TileRow } from '@/features/settings/ui';
 import { usePrefs } from '@/hooks/usePrefs';
 import { confirm, Segmented, Sheet, TextField, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
-import { Button, Card, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { Button, Card, Chip, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
@@ -70,6 +71,14 @@ function Feed() {
   const feed = useResult(() => socialApi().feed({ limit: 50 }), []);
   const inbox = useResult(() => socialApi().inbox(), []);
   const [menu, setMenu] = useState<FeedItem | null>(null);
+  // Authors' shared progression: mastery ranks on PRs and drawn avatars, only where they share them.
+  const authors = [...new Set((feed.data ?? []).map((it) => it.post.author_id))].sort();
+  const progress = useResult(async () => {
+    if (!authors.length) return ok([]);
+    const r = await socialApi().progress(authors);
+    return r.ok ? r : ok([]); // optional extras: a server without the progression update just shows none
+  }, [authors.join(',')]);
+  const sharedOf = (id: string) => progress.data?.find((p) => p.user_id === id) ?? null;
 
   const kudos = async (it: FeedItem) => {
     const r = await socialApi().kudos(it.post.id, !it.kudosByMe);
@@ -107,9 +116,20 @@ function Feed() {
           <Button title="Invite a friend" icon="person-add-outline" onPress={() => router.push('/social/invite')} />
         </>
       )}
-      {feed.data?.map((it) => (
-        <PostCard key={it.post.id} item={it} unit={prefs.unit_weight} onKudos={it.mine ? undefined : () => void kudos(it)} onMenu={() => setMenu(it)} />
-      ))}
+      {feed.data?.map((it) => {
+        const shared = sharedOf(it.post.author_id);
+        return (
+          <PostCard
+            key={it.post.id}
+            item={it}
+            unit={prefs.unit_weight}
+            rank={prMasteryRank(it.post, shared, prefs.progression)}
+            figure={shared?.avatar_figure}
+            onKudos={it.mine ? undefined : () => void kudos(it)}
+            onMenu={() => setMenu(it)}
+          />
+        );
+      })}
       <Sheet visible={!!menu} onClose={() => setMenu(null)} title={menu?.post.title}>
         {menu?.mine ? (
           <Group>
@@ -164,7 +184,6 @@ function FriendsList({ me }: { me: PublicProfile }) {
   const { c } = useTheme();
   const friends = useResult(() => socialApi().friends(), []);
   const [code, setCode] = useState('');
-  const [sel, setSel] = useState<PublicProfile | null>(null);
   const cleaned = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
   return (
@@ -189,58 +208,30 @@ function FriendsList({ me }: { me: PublicProfile }) {
         <InfoSection title={`Friends · ${friends.data.length}`} icon="people-outline" iconColor={toneColor(c, 'info')}>
           <Group>
             {friends.data.map((f) => (
-              <ListRow key={f.id} left={<Avatar profile={f} size={36} />} title={f.display_name} subtitle={`@${f.handle}`} onPress={() => setSel(f)} />
+              <ListRow key={f.id} left={<Avatar profile={f} size={36} />} title={f.display_name} subtitle={`@${f.handle}`} onPress={() => router.push({ pathname: '/social/friend/[id]', params: { id: f.id } })} />
             ))}
           </Group>
         </InfoSection>
       )}
-      <Sheet visible={!!sel} onClose={() => setSel(null)} title={sel?.display_name}>
-        {sel && (
-          <Group>
-            <ListRow
-              icon="person-remove-outline"
-              title="Remove friend"
-              subtitle="Shares between you are withdrawn. You can invite each other again."
-              onPress={async () => {
-                const f = sel;
-                setSel(null);
-                if (!(await confirm({ title: `Remove ${f.display_name}?`, message: 'You stop seeing each other’s posts and shared items.', confirm: 'Remove', destructive: true }))) return;
-                const r = await socialApi().removeFriend(f.id);
-                toast(r.ok ? 'Removed' : r.error);
-                void friends.reload();
-              }}
-            />
-            <ListRow
-              icon="hand-left-outline"
-              title="Block"
-              subtitle="They can’t see you or invite you again."
-              destructive
-              onPress={async () => {
-                const f = sel;
-                setSel(null);
-                if (
-                  !(await confirm({
-                    title: `Block ${f.display_name}?`,
-                    message: 'They are removed from your friends and can no longer see anything of yours or send you invites. You can unblock in Friends settings.',
-                    confirm: 'Block',
-                    destructive: true,
-                  }))
-                )
-                  return;
-                const r = await socialApi().block(f.id);
-                toast(r.ok ? 'Blocked' : r.error);
-                void friends.reload();
-              }}
-            />
-          </Group>
-        )}
-      </Sheet>
     </Stack>
   );
 }
 
+const WORKOUT_METRICS: { value: ChallengeMetric; label: string }[] = [
+  { value: 'workouts', label: 'Workouts' },
+  { value: 'sets', label: 'Sets' },
+  { value: 'volume', label: 'Volume' },
+];
+const PROGRESS_METRIC_LABEL: Record<(typeof PROGRESS_CHALLENGE_METRICS)[number], string> = {
+  consistency: 'Training days',
+  improvement: 'Improvement',
+  plan: 'Plan completion',
+  mastery: 'Mastery',
+};
+
 function Challenges() {
   const { c } = useTheme();
+  const progression = usePrefs().progression;
   const list = useResult(() => socialApi().challenges(), []);
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
@@ -259,11 +250,25 @@ function Challenges() {
     />
   );
 
+  const progressMetric = isProgressMetric(metric);
+  const metricOptions = progression.social ? [...WORKOUT_METRICS, ...PROGRESS_CHALLENGE_METRICS.map((m) => ({ value: m, label: PROGRESS_METRIC_LABEL[m] }))] : WORKOUT_METRICS;
+
   return (
     <Stack gap={space.md}>
       <Text variant="small" tone="muted">
-        Friendly competitions between friends, scored only from workouts members chose to post. Join to appear on the leaderboard.
+        Friendly competitions between friends, scored only from what members chose to share. Join to appear on the leaderboard.
       </Text>
+      {progression.social && (
+        <Group>
+          <TileRow
+            icon="podium-outline"
+            color={toneColor(c, 'info')}
+            title="Progression leaderboards"
+            subtitle="Training days, improvement, plan completion, mastery and workouts. Opt-in."
+            onPress={() => router.push('/social/leaderboard')}
+          />
+        </Group>
+      )}
       <Button title="New challenge" icon="add" onPress={() => setCreating(true)} />
       {list.error && <ErrorCard error={list.error} onRetry={() => void list.reload()} />}
       {list.data && !list.data.length && (
@@ -283,7 +288,8 @@ function Challenges() {
             loading={busy}
             onPress={async () => {
               setBusy(true);
-              const r = await socialApi().createChallenge({ title: title.trim(), metric, starts_on: isoDay(0), ends_on: isoDay(weeks * 7 - 1) });
+              const dates = progressMetric ? progressChallengeDates(today(), weeks) : { starts_on: isoDay(0), ends_on: isoDay(weeks * 7 - 1) };
+              const r = await socialApi().createChallenge({ title: title.trim(), metric, ...dates });
               setBusy(false);
               if (!r.ok) return toast(r.error);
               setCreating(false);
@@ -299,17 +305,18 @@ function Challenges() {
           <Text variant="smallStrong" tone="muted">
             Scored by
           </Text>
-          <Segmented
-            value={metric}
-            onChange={setMetric}
-            options={[
-              { value: 'workouts', label: 'Workouts' },
-              { value: 'sets', label: 'Sets' },
-              { value: 'volume', label: 'Volume' },
-            ]}
-          />
+          <Row gap={space.xs} wrap>
+            {metricOptions.map((o) => (
+              <Chip key={o.value} label={o.label} selected={metric === o.value} onPress={() => setMetric(o.value)} accessibilityLabel={`Scored by ${o.label}`} />
+            ))}
+          </Row>
+          {progressMetric && (
+            <Text variant="caption" tone="muted">
+              Scored from weekly summaries members share while they’re in the challenge (only members who turn on “Appear in challenges”). Runs whole weeks, Monday to Sunday.
+            </Text>
+          )}
           <Text variant="smallStrong" tone="muted">
-            Length (starts today)
+            {progressMetric ? 'Length (starts this Monday)' : 'Length (starts today)'}
           </Text>
           <Segmented
             value={weeks}

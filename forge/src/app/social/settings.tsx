@@ -1,12 +1,16 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 
+import { LEVEL_DISCLAIMER } from '@/core/progression/rules';
 import { socialApi } from '@/features/social/api';
-import { forgetSocialCache, rememberSettings, unmarkPosted } from '@/features/social/autopost';
+import { forgetSocialCache, rememberSettings, runProgressSync, unmarkPosted } from '@/features/social/autopost';
+import { localFigure, useLocalProgression } from '@/features/social/progressionSource';
+import { ProgressionOffNotice } from '@/features/social/progressUi';
 import type { PublicProfile, SocialSettings } from '@/features/social/types';
 import { Avatar, ErrorCard, ProfileForm, SocialGate, useResult } from '@/features/social/ui';
 import { toneColor } from '@/features/profile/settingsGroups';
 import { InfoSection } from '@/features/settings/ui';
+import { usePrefs } from '@/hooks/usePrefs';
 import { confirm, Sheet, SwitchRow, toast } from '@/ui/inputs';
 import { Group, ListRow, Screen } from '@/ui/layout';
 import { Button, Stack, Text } from '@/ui/primitives';
@@ -29,6 +33,8 @@ function Body({ me, userId, refresh }: { me: PublicProfile; userId: string; refr
   const posts = useResult(() => socialApi().myPosts(), []);
   const shares = useResult(() => socialApi().myShares(), []);
   const [editing, setEditing] = useState(false);
+  const prefs = usePrefs().progression;
+  const local = useLocalProgression();
   const s = settings.data;
 
   const set = async (patch: Partial<SocialSettings>) => {
@@ -36,7 +42,12 @@ function Body({ me, userId, refresh }: { me: PublicProfile; userId: string; refr
     if (!r.ok) return toast(r.error);
     rememberSettings(userId, r.data);
     void settings.reload();
+    // Send (or withdraw) progression right away; turning a switch off also clears it on the server.
+    void runProgressSync({ force: true });
   };
+  const progressOn = !!s && (s.share_level || s.share_mastery || s.share_streak || s.share_achievements || s.appear_on_leaderboards);
+  // While progression on Friends is off here, switches can be turned off but not on.
+  const lock = (v: boolean) => !prefs.social && !v;
 
   return (
     <Stack gap={space.lg}>
@@ -84,14 +95,90 @@ function Body({ me, userId, refresh }: { me: PublicProfile; userId: string; refr
               label="Appear in challenges"
               value={s.appear_in_challenges}
               onChange={(v) => void set({ appear_in_challenges: v })}
-              hint="Members of challenges you join see your name and totals from workouts you posted."
+              hint="Members of challenges you join see your name and totals from workouts you posted, or a weekly training summary for progress challenges."
               icon="people-outline"
+            />
+            <SwitchRow
+              label="Share my drawn avatar"
+              value={s.share_avatar_figure}
+              onChange={(v) => void set({ share_avatar_figure: v })}
+              hint={
+                localFigure()
+                  ? 'Friends see the avatar you built instead of your initials. Only its parts are shared, never a photo.'
+                  : 'When your profile picture is a drawn avatar, friends see it instead of your initials. A photo is never shared.'
+              }
+              icon="happy-outline"
             />
           </Group>
         )}
         <Text variant="caption" tone="faint">
           Never shared, by design: body weight and measurements, nutrition, sleep, health data, progress photos, notes and gyms. The server has no place to store them.
         </Text>
+      </InfoSection>
+
+      <InfoSection icon="stats-chart-outline" iconColor={tone} title="Progression" hint="Everything starts off. Only friends see what you switch on. Progression works the same without any of this.">
+        {s && (
+          <>
+            {!prefs.social && <ProgressionOffNotice />}
+            {!prefs.social && progressOn && (
+              <Button
+                title="Turn these off too"
+                variant="secondary"
+                onPress={() => void set({ share_level: false, share_mastery: false, share_streak: false, share_achievements: false, appear_on_leaderboards: false })}
+              />
+            )}
+            <Group>
+              <SwitchRow
+                label="Share level and attributes"
+                value={s.share_level}
+                disabled={lock(s.share_level)}
+                onChange={(v) => void set({ share_level: v })}
+                hint="Your overall level and attribute levels (strength, endurance, consistency, mobility, recovery). Not the XP behind them."
+                icon="trending-up-outline"
+              />
+              <SwitchRow
+                label="Share mastery ranks"
+                value={s.share_mastery}
+                disabled={lock(s.share_mastery)}
+                onChange={(v) => void set({ share_mastery: v })}
+                hint="Your top exercises by mastery, with rank and mastery level. The rank also shows on PRs you post."
+                icon="medal-outline"
+              />
+              <SwitchRow
+                label="Share streak"
+                value={s.share_streak}
+                disabled={lock(s.share_streak)}
+                onChange={(v) => void set({ share_streak: v })}
+                hint="How many weeks in a row you met your weekly target. Just the number."
+                icon="calendar-outline"
+              />
+              <SwitchRow
+                label="Share pinned achievements"
+                value={s.share_achievements}
+                disabled={lock(s.share_achievements)}
+                onChange={(v) => void set({ share_achievements: v })}
+                hint="Achievements you pin, with the day you earned them."
+                icon="ribbon-outline"
+              />
+              <SwitchRow
+                label="Appear on leaderboards"
+                value={s.appear_on_leaderboards}
+                disabled={lock(s.appear_on_leaderboards)}
+                onChange={(v) => void set({ appear_on_leaderboards: v })}
+                hint="Friends who also appear see a small weekly summary: training days, workouts, records, planned sessions done and mastery gained. Turning this off deletes your summaries."
+                icon="podium-outline"
+              />
+            </Group>
+            {prefs.social && !local && (s.share_level || s.share_mastery || s.share_streak || s.appear_on_leaderboards) && (
+              <Text variant="caption" tone="muted">
+                Your progression isn’t available on this device yet, so no level, ranks, streak or weekly summary is shared from here.
+              </Text>
+            )}
+            <Text variant="caption" tone="faint">
+              {LEVEL_DISCLAIMER}
+            </Text>
+          </>
+        )}
       </InfoSection>
 
       <InfoSection icon="newspaper-outline" iconColor={tone} title="My posts" hint={posts.data ? `${posts.data.length} posted` : undefined}>
