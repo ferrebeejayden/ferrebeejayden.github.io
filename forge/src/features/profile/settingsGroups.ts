@@ -66,7 +66,7 @@ export function profileGroups(s: ProfileState): SettingsGroupDef[] {
         { key: 'units', title: 'Units', value: `${s.unitWeight} · ${s.unitDistance}`, icon: 'speedometer-outline', tone: 'info', href: '/settings/units' },
         { key: 'workout-settings', title: 'Workout settings', subtitle: 'Rest timer, barbell and plates', icon: 'barbell-outline', tone: 'strength', href: '/settings/training' },
         { key: 'notifications', title: 'Notifications', subtitle: 'Reminders and quiet hours', icon: 'notifications-outline', tone: 'warning', href: '/settings/notifications' },
-        { key: 'dashboard', title: 'Home widgets', subtitle: 'Add, arrange and resize what Home shows', icon: 'grid-outline', tone: 'mobility', href: '/settings/dashboard' },
+        { key: 'dashboard', title: 'Home widgets', subtitle: 'Choose what Home shows', icon: 'grid-outline', tone: 'mobility', href: '/settings/dashboard' },
       ],
     },
     {
