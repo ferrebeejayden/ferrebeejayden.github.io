@@ -68,9 +68,16 @@ export type WidgetId =
   | 'steps'
   | 'water'
   | 'sleep'
-  | 'body_weight';
+  | 'body_weight'
+  // Added in 1.3: appended hidden.
+  | 'cardio'
+  | 'friends';
 
-/** Stored size: "compact" or "full" (shown as Compact / Expanded). */
+/**
+ * Stored size, shown as Compact / Expanded: on phones a compact widget is a half-width tile
+ * and an expanded one spans the full width (wider screens fit more of each per row). Widgets
+ * that come in one size only ignore the other (see features/home/widgetMeta).
+ */
 export type WidgetSize = 'compact' | 'full';
 
 export interface WidgetConfig {
@@ -107,6 +114,8 @@ export const DEFAULT_DASHBOARD: WidgetConfig[] = [
   { id: 'supplements', visible: false, size: 'full' },
   { id: 'yesterday', visible: false, size: 'compact' },
   { id: 'insight', visible: false, size: 'full' },
+  { id: 'cardio', visible: false, size: 'compact' },
+  { id: 'friends', visible: false, size: 'full' },
 ];
 
 export const WIDGET_LABELS: Record<WidgetId, string> = {
@@ -130,6 +139,8 @@ export const WIDGET_LABELS: Record<WidgetId, string> = {
   water: 'Water',
   sleep: 'Sleep',
   body_weight: 'Body weight',
+  cardio: 'Cardio this week',
+  friends: "Friends' activity",
 };
 
 const isWidgetId = (id: unknown): id is WidgetId => typeof id === 'string' && DEFAULT_DASHBOARD.some((d) => d.id === id);

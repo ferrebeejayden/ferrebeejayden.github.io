@@ -5,8 +5,8 @@ export const HOME_EXPLANATIONS = {
   home_dashboard: {
     title: 'Your Home dashboard',
     body: [
-      'Home shows the widgets you choose, in your order, at the size you pick: Compact for a glance, Expanded for detail.',
-      'Tap Customize (or Profile › Home dashboard) to show, hide, reorder or resize widgets. Drag the handle, or use the arrows. Restore defaults brings back the original layout.',
+      'Home shows the widgets you choose, in your order, at the size you pick: Compact is a half-width tile on phones, Expanded uses the full width and shows more.',
+      'To change it, tap the edit button at the top of Home, long-press any widget, or open Settings › Home dashboard. Add widgets from the catalogue, remove them, drag the handle to move them, or tap a widget for its size and position. Layouts offers Minimal (the default: steps, sleep, water and weight) and Detailed. Restore default brings back the original Home.',
       'Widgets only show numbers you have logged or imported. When something is missing, the widget says what to add instead of guessing.',
     ],
   },

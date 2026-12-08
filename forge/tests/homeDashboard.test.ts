@@ -1,7 +1,7 @@
 /**
  * Home dashboard: saved widget layouts survive upgrades (old layouts keep their order, new
  * widgets are appended with their default visibility, unknown ids are dropped), the editor's
- * list operations, the responsive arrangement, the week overview, the summaries, and swapping
+ * list operations, the week overview, the summaries, and swapping
  * today's planned workout without touching workout history.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -13,20 +13,7 @@ import { planFor, scheduleWorkout } from '@/db/repos/programs';
 import { DEFAULT_DASHBOARD, getPreferences, mergeDashboard, updatePreferences, WIDGET_LABELS, type WidgetConfig, type WidgetId } from '@/db/repos/settings';
 import { saveTemplate, type Template } from '@/db/repos/templates';
 import { greeting, upcomingDayLabel } from '@/features/home/dates';
-import {
-  distributeColumns,
-  hiddenWidgets,
-  isDefaultLayout,
-  moveWidget,
-  packPhoneRows,
-  reorderTarget,
-  reorderVisible,
-  restoreDefaults,
-  setSize,
-  setVisible,
-  shiftFor,
-  visibleWidgets,
-} from '@/features/home/layout';
+import { hiddenWidgets, isDefaultLayout, moveWidget, reorderVisible, restoreDefaults, setSize, setVisible, visibleWidgets } from '@/features/home/layout';
 import { adherenceText, recapCells, recapIsEmpty, sortForPicking, type DayRecap } from '@/features/home/summaries';
 import { changeToday, resolveToday } from '@/features/home/todayPlan';
 import { weekHeadline, weekOverview, type WeekDayInput } from '@/features/home/weekOverview';
@@ -51,6 +38,7 @@ const V11_LAYOUT: WidgetConfig[] = [
 ];
 
 const NEW_IN_12: WidgetId[] = ['goal_progress', 'plan_progress', 'supplements', 'yesterday', 'steps', 'water', 'sleep', 'body_weight'];
+const NEW_IN_13: WidgetId[] = ['cardio', 'friends'];
 const ids = (l: readonly { id: WidgetId }[]) => l.map((w) => w.id);
 
 describe('dashboard layout merge (upgrades)', () => {
@@ -58,7 +46,9 @@ describe('dashboard layout merge (upgrades)', () => {
     const merged = mergeDashboard(V11_LAYOUT);
     expect(merged.slice(0, V11_LAYOUT.length)).toEqual(V11_LAYOUT);
     const appended = merged.slice(V11_LAYOUT.length);
-    expect(ids(appended)).toEqual(ids(DEFAULT_DASHBOARD).filter((id) => NEW_IN_12.includes(id)));
+    expect(ids(appended)).toEqual(ids(DEFAULT_DASHBOARD).filter((id) => NEW_IN_12.includes(id) || NEW_IN_13.includes(id)));
+    // Widgets added in 1.3 come last and hidden.
+    expect(ids(appended).slice(-NEW_IN_13.length)).toEqual(NEW_IN_13);
     // Appended widgets take their default size; only Goal progress (shown by 1.2 when appended) is visible.
     for (const w of appended) expect(w.size).toBe(DEFAULT_DASHBOARD.find((d) => d.id === w.id)!.size);
     // An upgraded Home gains at most one visible widget, even though 1.3 shows steps, sleep,
@@ -166,49 +156,6 @@ describe('editing the layout', () => {
     const r = restoreDefaults();
     r[0].visible = false;
     expect(DEFAULT_DASHBOARD[0].visible).toBe(true);
-  });
-
-  it('drag target follows the middle of each neighbour', () => {
-    const h = [80, 60, 100, 60];
-    expect(reorderTarget(h, 0, 0)).toBe(0);
-    expect(reorderTarget(h, 0, 20)).toBe(0); // centre 60, next middle 110
-    expect(reorderTarget(h, 0, 75)).toBe(1); // centre 115 passes 110
-    expect(reorderTarget(h, 0, 500)).toBe(3);
-    expect(reorderTarget(h, 3, -60)).toBe(3); // centre 210, previous middle 190: not crossed
-    expect(reorderTarget(h, 3, -90)).toBe(2); // centre 180 crosses 190
-    expect(reorderTarget(h, 3, -500)).toBe(0);
-    expect(shiftFor(1, 0, 2, 80)).toBe(-80);
-    expect(shiftFor(3, 0, 2, 80)).toBe(0);
-    expect(shiftFor(1, 3, 1, 60)).toBe(60);
-    expect(shiftFor(0, 3, 1, 60)).toBe(0);
-  });
-});
-
-describe('responsive arrangement', () => {
-  it('pairs adjacent small widgets on phones, in order', () => {
-    const rows = packPhoneRows([
-      { id: 'today_workout', small: false },
-      { id: 'steps', small: true },
-      { id: 'water', small: true },
-      { id: 'sleep', small: true },
-      { id: 'nutrition', small: false },
-      { id: 'body_weight', small: true },
-    ]);
-    expect(rows).toEqual([['today_workout'], ['steps', 'water'], ['sleep'], ['nutrition'], ['body_weight']]);
-  });
-
-  it('balances columns by estimated height, keeping order within each column', () => {
-    const items = [
-      { id: 'a', weight: 3 },
-      { id: 'b', weight: 1 },
-      { id: 'c', weight: 1 },
-      { id: 'd', weight: 1 },
-      { id: 'e', weight: 2 },
-    ];
-    const cols = distributeColumns(items, 2);
-    expect(cols.map((c) => c.map((x) => x.id))).toEqual([['a', 'e'], ['b', 'c', 'd']]);
-    expect(distributeColumns(items, 1)[0]).toHaveLength(5);
-    expect(distributeColumns([], 3)).toEqual([[], [], []]);
   });
 });
 

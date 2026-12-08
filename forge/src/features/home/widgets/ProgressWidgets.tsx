@@ -4,7 +4,7 @@
  */
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { addDays, formatMinutes, startOfDayMs, startOfWeek, type DayKey } from '@/core/dates';
 import { goalProjection, weeklyRate } from '@/core/health/weight';
@@ -15,9 +15,10 @@ import { habitsForDay, HEALTH_TABLES, todaySummary } from '@/db/repos/health';
 import { dailyTotals, dayTotals } from '@/db/repos/nutrition';
 import { planFor } from '@/db/repos/programs';
 import { listSessions, sessionTotals, totalsForRange } from '@/db/repos/sessions';
-import { getActiveGoal } from '@/db/repos/settings';
+import { getActiveGoal, type WidgetSize } from '@/db/repos/settings';
 import { WeightSheet } from '@/features/body/WeightSheet';
 import { CoachWidget as CoachCard } from '@/features/coach/CoachWidget';
+import { useCoach } from '@/features/coach/useCoach';
 import { formatDelta, formatKg, shortDate } from '@/features/health/format';
 import { useDayTargets } from '@/features/nutrition/hooks';
 import { nutritionNav } from '@/features/nutrition/nav';
@@ -29,7 +30,9 @@ import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 import { recapCells, recapIsEmpty, type SummaryCell } from '../summaries';
-import { WidgetCard, WidgetEmpty } from '../WidgetCard';
+import { CompactTile, TILE_MIN_HEIGHT, WidgetCard, WidgetEmpty } from '../WidgetCard';
+
+type Props = { date: DayKey; size: WidgetSize; style?: StyleProp<ViewStyle> };
 
 function Cells({ cells }: { cells: SummaryCell[] }) {
   return (
@@ -51,7 +54,8 @@ function Cells({ cells }: { cells: SummaryCell[] }) {
 
 // ───────────────────────── Weight trend ─────────────────────────
 
-export function WeightTrendWidget({ date, compact }: { date: DayKey; compact?: boolean }) {
+export function WeightTrendWidget({ date, size, style }: Props) {
+  const compact = size === 'compact';
   const { c } = useTheme();
   const prefs = usePrefs();
   const u = prefs.unit_weight;
@@ -60,8 +64,20 @@ export function WeightTrendWidget({ date, compact }: { date: DayKey; compact?: b
   const { w, trend } = useLive(() => ({ w: weighIns(undefined, date), trend: weightTrendThrough(date) }), [date], ['body_measurements']);
   const sheet = <WeightSheet visible={log} onClose={() => setLog(false)} />;
   if (w.length < 2 || !trend.length)
-    return (
-      <WidgetCard id="weight_trend" info="weight_trend">
+    return compact ? (
+      <>
+        <CompactTile
+          id="weight_trend"
+          title="Weight trend"
+          style={style}
+          onPress={() => setLog(true)}
+          accessibilityLabel={w.length ? 'Weight trend: one more weigh-in needed. Log weight' : 'Weight trend: no weigh-ins yet. Log weight'}
+          empty={{ message: w.length ? 'One more weigh-in for a trend' : 'No weigh-ins yet', action: 'Add', onAction: () => setLog(true) }}
+        />
+        {sheet}
+      </>
+    ) : (
+      <WidgetCard id="weight_trend" info="weight_trend" style={style}>
         <WidgetEmpty
           title={w.length ? 'One more weigh-in for a trend' : 'No weigh-ins yet'}
           message="The trend smooths out day-to-day swings from water and food, so it needs at least two weigh-ins."
@@ -76,8 +92,24 @@ export function WeightTrendWidget({ date, compact }: { date: DayKey; compact?: b
   const last30 = trend.filter((p) => p.date >= addDays(date, -30));
   const change30 = last30.length > 1 ? last30[last30.length - 1].trend - last30[0].trend : null;
   const current = trend[trend.length - 1].trend;
+  const rateText = rate == null ? 'Smoothed estimate' : `${formatDelta(fromKg(rate, u), `${u}/week`, 2)} (est.)`;
+  if (compact)
+    return (
+      <CompactTile
+        id="weight_trend"
+        title="Weight trend"
+        style={style}
+        value={trimNumber(fromKg(current, u), 1)}
+        unit={u}
+        sub={rateText}
+        onPress={() => router.push('/body/weight')}
+        accessibilityLabel={`Weight trend ${trimNumber(fromKg(current, u), 1)} ${u}, ${rateText}. Open weight`}
+      >
+        <Sparkline values={last30.map((p) => p.trend)} width={112} height={24} color={c.category.hypertrophy} />
+      </CompactTile>
+    );
   return (
-    <WidgetCard id="weight_trend" info="weight_trend" onPress={() => router.push('/body/weight')} accessibilityLabel={`Weight trend ${trimNumber(fromKg(current, u), 1)} ${u}. Open weight`}>
+    <WidgetCard id="weight_trend" info="weight_trend" style={style} onPress={() => router.push('/body/weight')} accessibilityLabel={`Weight trend ${trimNumber(fromKg(current, u), 1)} ${u}. Open weight`}>
       <Row gap={space.lg} align="flex-end">
         <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
           <Text variant="metric" tabular>
@@ -88,15 +120,15 @@ export function WeightTrendWidget({ date, compact }: { date: DayKey; compact?: b
             </Text>
           </Text>
           <Text variant="caption" tone="muted">
-            {rate == null ? 'Smoothed estimate' : `${formatDelta(fromKg(rate, u), `${u}/week`, 2)} (est.)`}
+            {rateText}
           </Text>
-          {!compact && change30 != null && (
+          {change30 != null && (
             <Text variant="caption" tone="faint">
               {formatDelta(fromKg(change30, u), u)} over 30 days
             </Text>
           )}
         </Stack>
-        <Sparkline values={last30.map((p) => p.trend)} width={compact ? 96 : 128} height={compact ? 36 : 52} color={c.category.hypertrophy} />
+        <Sparkline values={last30.map((p) => p.trend)} width={128} height={52} color={c.category.hypertrophy} />
       </Row>
     </WidgetCard>
   );
@@ -104,7 +136,8 @@ export function WeightTrendWidget({ date, compact }: { date: DayKey; compact?: b
 
 // ───────────────────────── Goal progress ─────────────────────────
 
-export function GoalProgressWidget({ date, compact }: { date: DayKey; compact?: boolean }) {
+export function GoalProgressWidget({ date, size, style }: Props) {
+  const compact = size === 'compact';
   const prefs = usePrefs();
   const u = prefs.unit_weight;
   const [log, setLog] = useState(false);
@@ -114,16 +147,30 @@ export function GoalProgressWidget({ date, compact }: { date: DayKey; compact?: 
   const start = goal?.start_weight_kg ?? trend[0]?.trend ?? null;
   const p = useMemo(() => (target != null && start != null && trend.length ? goalProjection(trend, start, target, date) : null), [target, start, trend, date]);
   const open = () => router.push('/settings/goals');
+  if (compact && (!goal || target == null || !p || p.currentKg == null))
+    return (
+      <>
+        <CompactTile
+          id="goal_progress"
+          title="Goal"
+          style={style}
+          onPress={!goal || target == null ? open : () => setLog(true)}
+          accessibilityLabel={!goal ? 'Goal: none set. Set a goal' : target == null ? 'Goal: no target weight yet' : 'Goal: log your weight to see progress'}
+          empty={!goal ? { message: 'No goal set', action: 'Set', onAction: open } : target == null ? { message: 'No target weight', action: 'Set', onAction: open } : { message: 'Log weight to see progress', action: 'Add', onAction: () => setLog(true) }}
+        />
+        <WeightSheet visible={log} onClose={() => setLog(false)} />
+      </>
+    );
   if (!goal)
     return (
-      <WidgetCard id="goal_progress" info="home_goal">
+      <WidgetCard id="goal_progress" info="home_goal" style={style}>
         <WidgetEmpty title="No goal set" message="Choose a goal and Forge sets your targets and tracks your progress." action="Set a goal" onAction={open} />
       </WidgetCard>
     );
   const name = FITNESS_GOAL_LABELS[goal.type] ?? 'Goal';
   if (target == null)
     return (
-      <WidgetCard id="goal_progress" title={name} info="home_goal">
+      <WidgetCard id="goal_progress" title={name} info="home_goal" style={style}>
         <WidgetEmpty
           title={WEIGHT_GOALS.includes(goal.type) ? 'No target weight yet' : (FITNESS_GOAL_HINTS[goal.type] ?? name)}
           message={WEIGHT_GOALS.includes(goal.type) ? 'Add a target weight to see how far you’ve come and an estimated date.' : 'Add a target weight if you have one, and this card tracks it.'}
@@ -134,7 +181,7 @@ export function GoalProgressWidget({ date, compact }: { date: DayKey; compact?: 
     );
   if (!p || p.currentKg == null)
     return (
-      <WidgetCard id="goal_progress" title={name} info="home_goal">
+      <WidgetCard id="goal_progress" title={name} info="home_goal" style={style}>
         <WidgetEmpty title={`Target ${formatKg(target, u)}`} message="Log your weight to see your progress toward it." action="Log weight" actionIcon="add" onAction={() => setLog(true)} />
         <WeightSheet visible={log} onClose={() => setLog(false)} />
       </WidgetCard>
@@ -149,11 +196,26 @@ export function GoalProgressWidget({ date, compact }: { date: DayKey; compact?: 
           : p.status === 'not_moving'
             ? 'The trend is roughly flat, so there’s no estimate yet.'
             : 'A couple of weeks of weigh-ins give an estimated date.';
+  const pct = Math.round(p.progress * 100);
+  if (compact)
+    return (
+      <CompactTile
+        id="goal_progress"
+        title="Goal"
+        style={style}
+        value={`${pct}%`}
+        progress={p.progress}
+        sub={p.remainingKg > 0 ? `${formatKg(p.remainingKg, u)} to go` : 'Target reached'}
+        onPress={() => router.push('/body/weight')}
+        accessibilityLabel={`${name}: ${pct}% of the way to ${formatKg(target, u)}, ${formatKg(p.remainingKg, u)} to go. Open weight`}
+      />
+    );
   return (
     <WidgetCard
       id="goal_progress"
       title={name}
       info="home_goal"
+      style={style}
       onPress={() => router.push('/body/weight')}
       accessibilityLabel={`${name}: ${Math.round(p.progress * 100)}% of the way to ${formatKg(target, u)}, ${formatKg(p.remainingKg, u)} to go. ${eta}`}
       gap={space.sm}
@@ -175,19 +237,17 @@ export function GoalProgressWidget({ date, compact }: { date: DayKey; compact?: 
           {p.remainingKg > 0 ? `${formatKg(p.remainingKg, u)} to go` : 'Reached'}
         </Text>
       </Row>
-      {!compact && (
-        <Text variant="caption" tone="faint">
-          {eta}
-          {goal.target_date ? ` Your target date: ${shortDate(goal.target_date)}.` : ''}
-        </Text>
-      )}
+      <Text variant="caption" tone="faint">
+        {eta}
+        {goal.target_date ? ` Your target date: ${shortDate(goal.target_date)}.` : ''}
+      </Text>
     </WidgetCard>
   );
 }
 
 // ───────────────────────── Week so far ─────────────────────────
 
-export function WeekSummaryWidget({ date, compact }: { date: DayKey; compact?: boolean }) {
+export function WeekSummaryWidget({ date, style }: { date: DayKey; style?: StyleProp<ViewStyle> }) {
   const prefs = usePrefs();
   const from = startOfWeek(date, prefs.week_start);
   const s = useLive(
@@ -216,7 +276,7 @@ export function WeekSummaryWidget({ date, compact }: { date: DayKey; compact?: b
   const nothing = !s.workouts && s.kcal == null && s.sleep == null && s.steps == null && s.water == null;
   if (nothing)
     return (
-      <WidgetCard id="week_summary" title="Week so far">
+      <WidgetCard id="week_summary" title="Week so far" style={style}>
         <WidgetEmpty title="Nothing logged this week yet" message="Workouts, food, sleep and steps add up here as you log them." action="Log food" onAction={() => nutritionNav.search({ date })} />
       </WidgetCard>
     );
@@ -226,15 +286,11 @@ export function WeekSummaryWidget({ date, compact }: { date: DayKey; compact?: b
     { key: 'protein', label: 'Avg protein', value: s.protein == null ? '—' : `${Math.round(s.protein)} g` },
     { key: 'sleep', label: 'Avg sleep', value: s.sleep == null ? '—' : formatMinutes(s.sleep) },
     { key: 'steps', label: 'Avg steps', value: s.steps == null ? '—' : Math.round(s.steps).toLocaleString() },
-    ...(compact
-      ? []
-      : [
-          { key: 'workouts', label: 'Workouts', value: String(s.workouts) },
-          { key: 'water', label: 'Avg water', value: s.water == null ? '—' : formatFluid(s.water, prefs.unit_fluid) },
-        ]),
+    { key: 'workouts', label: 'Workouts', value: String(s.workouts) },
+    { key: 'water', label: 'Avg water', value: s.water == null ? '—' : formatFluid(s.water, prefs.unit_fluid) },
   ];
   return (
-    <WidgetCard id="week_summary" title="Week so far" action="Report" onAction={() => router.push('/progress/report')}>
+    <WidgetCard id="week_summary" title="Week so far" action="Report" onAction={() => router.push('/progress/report')} style={style}>
       <Cells cells={cells} />
     </WidgetCard>
   );
@@ -242,7 +298,7 @@ export function WeekSummaryWidget({ date, compact }: { date: DayKey; compact?: b
 
 // ───────────────────────── Yesterday ─────────────────────────
 
-export function YesterdayWidget({ date, compact }: { date: DayKey; compact?: boolean }) {
+export function YesterdayWidget({ date, style }: { date: DayKey; style?: StyleProp<ViewStyle> }) {
   const prefs = usePrefs();
   const y = addDays(date, -1);
   const { target } = useDayTargets(y);
@@ -269,13 +325,13 @@ export function YesterdayWidget({ date, compact }: { date: DayKey; compact?: boo
   const full = { ...recap, kcalTarget: target?.kcal ?? null, proteinTarget: target?.protein ?? null, stepGoal: prefs.step_goal };
   if (recapIsEmpty(full))
     return (
-      <WidgetCard id="yesterday">
+      <WidgetCard id="yesterday" style={style}>
         <WidgetEmpty title="Nothing logged yesterday" message="Forgot a meal or a workout? You can still add it to yesterday." action="Log yesterday’s food" onAction={() => nutritionNav.search({ date: y })} />
       </WidgetCard>
     );
   return (
-    <WidgetCard id="yesterday" action="History" onAction={() => router.push('/history')}>
-      <Cells cells={recapCells(full, { full: !compact, formatWater: (ml) => formatFluid(ml, prefs.unit_fluid) })} />
+    <WidgetCard id="yesterday" action="History" onAction={() => router.push('/history')} style={style}>
+      <Cells cells={recapCells(full, { full: true, formatWater: (ml) => formatFluid(ml, prefs.unit_fluid) })} />
     </WidgetCard>
   );
 }
@@ -283,16 +339,23 @@ export function YesterdayWidget({ date, compact }: { date: DayKey; compact?: boo
 // ───────────────────────── Coach and assistant ─────────────────────────
 
 export function CoachWidget() {
+  const coach = useCoach();
+  if (!coach)
+    return (
+      <WidgetCard id="coach" title="Coach">
+        <WidgetEmpty title="No suggestions yet" message="Suggestions come from your own logs; a couple of weeks of workouts and food give the first ones." action="Open coach" onAction={() => router.push('/progress/coach')} />
+      </WidgetCard>
+    );
   return <CoachCard />;
 }
 
-export function AssistantWidget() {
+export function AssistantWidget({ style }: { style?: StyleProp<ViewStyle> }) {
   return (
-    <WidgetCard id="insight" onPress={() => router.push('/assistant')} accessibilityLabel="Ask your assistant. Optional">
-      <View style={{ gap: 2 }}>
-        <Text variant="small">Ask about your training, food or recovery.</Text>
+    <WidgetCard id="insight" small gap={space.xs} style={[{ minHeight: TILE_MIN_HEIGHT }, style]} onPress={() => router.push('/assistant')} accessibilityLabel="Ask the assistant about your training, food or recovery. Optional">
+      <View style={{ flex: 1, justifyContent: 'flex-end', gap: 2 }}>
+        <Text variant="smallStrong">Ask about your training, food or recovery</Text>
         <Text variant="caption" tone="muted">
-          Optional. Answers use only the data you allow, and Forge works fully without it.
+          Uses only the data you allow
         </Text>
       </View>
     </WidgetCard>
