@@ -54,12 +54,17 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(
           accessibilityLabel={label ?? rest.placeholder}
           // minWidth 0: a web <input> has an intrinsic ~20-character width that otherwise pushes
           // narrow fields (times, sets) past the screen edge. The input fills the whole field
-          // height so the tap target is the full 48 pt box, not just the text line.
+          // height, and reaches over the side padding where no icon or suffix sits, so the tap
+          // target is the full box, not just the text line (the text stays where it was).
           style={[
             {
               flex: 1,
               minWidth: 0,
               alignSelf: 'stretch',
+              marginLeft: icon ? 0 : -space.md,
+              paddingLeft: icon ? 0 : space.md,
+              marginRight: suffix ? 0 : -space.md,
+              paddingRight: suffix ? 0 : space.md,
               color: c.text,
               fontSize: 16 * textScale,
               paddingVertical: multiline ? 12 : 8,
