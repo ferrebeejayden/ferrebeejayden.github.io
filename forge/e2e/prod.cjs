@@ -438,13 +438,18 @@ async function deviceFirstRun(key, build) {
   await check(g, 'onboarding completes and Home shows the plan', async () => {
     await onboard(page);
     await vis(page.getByRole('button', { name: /^Water / })).waitFor({ timeout: 30_000 });
-    const nut = await label(page.getByRole('button', { name: /^Nutrition: 0 of \d+ calories$/ }));
     await waitSaved(page);
     await shot(page, key, 'home');
     // A new install has nothing to catch up on and nothing to back up yet.
     assert(!(await page.getByLabel(/^What's new in Forge/).count()), '"What\'s new" shown to a brand-new install');
     assert(!(await page.getByLabel('Backup reminder').count()), 'backup reminder shown to a brand-new install');
-    return `${nut}; no "What's new" or backup reminder for a new install`;
+    // Since 1.3.0 Home shows steps, sleep, water and weight; the calorie target is on Nutrition.
+    await page.goto(U('nutrition'));
+    await appReady(page);
+    const nut = await label(page.getByLabel(/^0 of [\d,]+ kcal eaten/));
+    await page.goto(U());
+    await appReady(page);
+    return `Home ready (water widget); Nutrition: ${nut}; no "What's new" or backup reminder for a new install`;
   });
 
   if (SITE_VERSION)

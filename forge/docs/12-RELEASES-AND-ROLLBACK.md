@@ -8,9 +8,9 @@ is in [09-DEPLOYMENT.md](09-DEPLOYMENT.md).
 
 | What | Example | Where it comes from | Where you see it |
 |---|---|---|---|
-| Version | `1.2.0` | `package.json` and `app.json` (tests keep them equal) | Bottom of Profile, Profile › Release notes, Install & offline, About, problem reports |
-| Build | `20261207.220221-2832c84` | Build time (UTC) and commit, stamped by `scripts/build-pwa.mjs` | Same places, plus `<meta name="forge-build">`, `sw.js` and `/forge/version.json` |
-| Data format | `v8` | Highest schema migration applied (`PRAGMA user_version`) | Install & offline, problem reports |
+| Version | `1.3.0` | `package.json` and `app.json` (tests keep them equal) | Bottom of Profile, Profile › Release notes, Install & offline, About, problem reports |
+| Build | `20261208.170305-64c3751` | Build time (UTC) and commit, stamped by `scripts/build-pwa.mjs` | Same places, plus `<meta name="forge-build">`, `sw.js` and `/forge/version.json` |
+| Data format | `v9` | Highest schema migration applied (`PRAGMA user_version`) | Install & offline, problem reports |
 
 - **PATCH** (1.1.0 → 1.1.1): fixes only.
 - **MINOR** (1.1.0 → 1.2.0): new features. May add tables or columns.
@@ -123,7 +123,8 @@ Releases so far. **ref** accepts the commit as well as the tag:
 
 | Release | Commit | Build on the live site | Tag |
 |---|---|---|---|
-| 1.2.0 | `2832c84` | `20261207.220221-2832c84` (live since 7 Dec 2026) | `forge-v1.2.0` |
+| 1.3.0 | `64c3751` | `20261208.170305-64c3751` (live since 8 Dec 2026) | `forge-v1.3.0` |
+| 1.2.0 | `2832c84` | `20261207.220221-2832c84` | `forge-v1.2.0` |
 | 1.1.0 | `cda779b` | `20261205.163532-cda779b` | `forge-v1.1.0` |
 | 1.0.0 | `ebd5cb6` | `20261205.155323-ebd5cb6` | `forge-v1.0.0` |
 
@@ -132,8 +133,8 @@ To create them, run these once on a computer with the repository:
 
 ```
 git fetch origin main
-git tag forge-v1.0.0 ebd5cb6 && git tag forge-v1.1.0 cda779b && git tag forge-v1.2.0 2832c84
-git push origin forge-v1.0.0 forge-v1.1.0 forge-v1.2.0
+git tag forge-v1.0.0 ebd5cb6 && git tag forge-v1.1.0 cda779b && git tag forge-v1.2.0 2832c84 && git tag forge-v1.3.0 64c3751
+git push origin forge-v1.0.0 forge-v1.1.0 forge-v1.2.0 forge-v1.3.0
 ```
 
 Or on GitHub: **Releases** → **Draft a new release** → **Choose a tag** → type `forge-v1.2.0` →

@@ -313,8 +313,8 @@ Welcome, then eight steps with "Step x of 8", a segmented progress bar and Back 
 
 Everything below ran on Linux in this environment. **Browser results are Chromium with device
 emulation, not physical devices and not Safari.** Builds are named by commit: `01b2722` is the
-1.3.0 candidate, `73f4eb3` the same plus the text-field tap-area fix (the build that ships,
-apart from documentation and the device checklist).
+1.3.0 candidate, `73f4eb3` the same plus the text-field tap-area fix, and `64c3751` the
+released commit (adds the device checklist, release-note wording and the logo in the sidebar).
 
 | Suite | What it covers | Result |
 |---|---|---|
@@ -323,7 +323,7 @@ apart from documentation and the device checklist).
 | Lint | – | Not run: no ESLint configuration (section 13) |
 | Phone UI audit (`e2e/ui-audit.cjs`), build `73f4eb3` | 98 screens (every tab, workout, builder, plans, nutrition, health, settings, sheets and toasts) on iPhone SE (375 × 667), a 360 × 800 Android phone and iPhone 13 (390 × 844), dark | 294 screen checks: horizontal overflow 0, touch targets under 44 pt 0, text below AA contrast 0, controls in the safe-area bands 0, missing ARIA state 0, input keyboard issues 0, console errors 0; 20 toast-over-controls (section 13) and 113 truncations, all reviewed one-line summaries (exercise and muscle lists) |
 | Phone UI audit, build `01b2722` | iPhone SE (375 × 667) and iPhone 13 (390 × 844), dark and light | 392 screen checks: overflow 0, small targets 0, contrast 0, safe-area 0, console errors 0; 25 toast-over-controls (section 13) and 118 reviewed truncations |
-| Wide UI audit, tablet and desktop, build `73f4eb3` | AUDIT_WIDE_SCOPE | AUDIT_WIDE_RESULT |
+| Wide UI audit, build `64c3751` (released commit) | The same 98 screens on an 820 × 1180 tablet (rail) and a 1280 × 800 desktop window (sidebar), dark and light | 392 screen checks: overflow 0, small targets 0, contrast 0, safe-area 0, console errors 0; 4 toast-over-controls in a workout (section 13) and 128 reviewed truncations |
 | End-to-end journeys (`e2e/journeys.cjs`), build `73f4eb3` | 14 journeys × iPhone 13 and Pixel 7 profiles: onboarding, gym and machine, build a workout, warm-up and working sets, browser killed mid-workout, finish, repeat days later, previous performance, progression, meals / water / steps / sleep / weight, weekly check-in, export and restore, share with a friend, install and offline | **28 of 28 passed**, no console errors |
 | Short flows (`e2e/flows.cjs`), builds `01b2722` and `73f4eb3` | Start a planned or saved workout, log water, pause / repeat / resume a plan, shift with undo, redo setup keeps answers, history search and share, editing a workout keeps history, reload right after a write | **9 of 9 passed** on both |
 | PWA and durability (`e2e/pwa.spec.cjs`), two builds of `01b2722` | Install and manifest, service worker scope, offline cold start, offline workout and food, reload / tab close / renderer crash right after a write, full browser restart offline, update prompt with a running workout, two tabs, deep links, large database (1,500 workouts, 30,000 food entries) | **63 of 63 passed**; update downloads in the background without reloading, the running workout and food log survive it |
@@ -400,4 +400,29 @@ demo data restored through Profile › Export & import, unless a folder says oth
 
 ## 14. Deployment
 
-DEPLOYMENT_PLACEHOLDER
+Deployed on 8 December 2026 the same way as 1.2.0:
+
+1. `main` fast-forwarded to `64c3751` (from `2832c84`, the 1.2.0 release).
+2. GitHub's automatic "pages build and deployment" run for that push was **cancelled** by the
+   Pages guard before it published, so raw source never reached the site.
+3. "Deploy site + Forge to GitHub Pages" dispatched on `main`: build, deploy and its own verify
+   job all succeeded.
+4. Live: https://ferrebeejayden.github.io/forge/ serves **1.3.0, build
+   `20261208.170305-64c3751`** (`version.json`, the page's build stamp and the service worker
+   agree).
+
+Checks against the live site afterwards (`e2e/prod.cjs` and `e2e/upgrade.cjs`; Chromium with
+iPhone 13 and Pixel 7 emulation through this environment's proxy, **not physical phones**):
+
+| Run | Result |
+|---|---|
+| The two phone profiles saved on 1.2.0 (a workout with 2 sets, a food entry and 16 oz of water) reopened after the deploy: "Update ready" offered, Restart, data checked | **18 of 18 passed**: same workout, sets, food and water; "What's new in Forge 1.3.0" shown once; Profile shows 1.3.0 |
+| The 1.2.0 profile with the Light theme and a rearranged Home (Habits first, workout card hidden) | **5 of 5 passed**: update offered and applied; background and lime accent unchanged; Habits-first Home kept; 20 workouts, 290 sets, 142 food entries, 223 water logs, 40 weigh-ins and 4 workouts saved, all still there |
+| Fresh visitor on the new version, both profiles | **42 of 42 passed**: app shell, manifest, service worker files match their hashes, no source or docs published, portfolio page byte-identical, onboarding to Home (Nutrition shows 0 of 2,700 kcal), deep links, a workout with the rest timer, bundled food search, an Open Food Facts barcode lookup, offline use of all five tabs; Welcome visible in 1,468 ms (iPhone) and 1,303 ms (Pixel) on a cold cache |
+
+**Rollback**, if 1.3.0 has to be withdrawn: dispatch the same workflow with `ref` = the 1.2.0
+commit `2832c84` (docs/12-RELEASES-AND-ROLLBACK.md). Section 10 shows 1.2.0 opening data that
+1.3.0 has migrated.
+
+**Still to do on the phone** (section 13): install from Safari and run Profile › Check this
+device, especially "Edges of the installed app".

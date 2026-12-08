@@ -17,7 +17,7 @@ EXPO_PUBLIC_SOCIAL_STUB=1 node scripts/build-pwa.mjs --base /forge --out dist
 NODE_PATH=$(npm root -g) node e2e/ui-audit.cjs dist /tmp/forge-shots --base /forge/ --viewports iphone13,small --dpr 2 --jpeg 80 --shots docs/screenshots --shots-only
 ```
 
-Build `20261208.163454-73f4eb3` (1.3.0). New installs start on the Graphite look; the demo backup keeps Match device, so light mode uses Light.
+Build `20261208.163454-73f4eb3` (1.3.0) for the phone shots; tablet and desktop from the released commit `64c3751` (the same screens plus the logo in the sidebar). New installs start on the Graphite look; the demo backup keeps Match device, so light mode uses Light.
 
 ## iPhone 13 (390 × 844)
 
@@ -113,8 +113,8 @@ Chromium emulation at 1×, not physical devices.
 
 | Screen | Shows | Tablet | Desktop |
 | --- | --- | --- | --- |
-| Home | Widget grid; today's workout with its exercises, Start and Preview | [dark](tablet/dark/home.jpg) · [light](tablet/light/home.jpg) | [dark](desktop/dark/home.jpg) · [light](desktop/light/home.jpg) |
-| Training | Today's workout, plan week and My workouts side by side | [dark](tablet/dark/training.jpg) · [light](tablet/light/training.jpg) | [dark](desktop/dark/training.jpg) · [light](desktop/light/training.jpg) |
+| Home | Greeting, picture and the four basics in one row; Edit Home | [dark](tablet/dark/home.jpg) · [light](tablet/light/home.jpg) | [dark](desktop/dark/home.jpg) · [light](desktop/light/home.jpg) |
+| Training | Today's workout and action bar; This week (calendar) beside My workouts and Library | [dark](tablet/dark/training.jpg) · [light](tablet/light/training.jpg) | [dark](desktop/dark/training.jpg) · [light](desktop/light/training.jpg) |
 | Active workout | Set table with the planned sets and current-set dock | [dark](tablet/dark/workout.jpg) · [light](tablet/light/workout.jpg) | [dark](desktop/dark/workout.jpg) · [light](desktop/light/workout.jpg) |
 | Workout complete | Stats, PRs, comparison with last time and muscles trained | [dark](tablet/dark/workout-summary.jpg) · [light](tablet/light/workout-summary.jpg) | [dark](desktop/dark/workout-summary.jpg) · [light](desktop/light/workout-summary.jpg) |
 | Workout builder | Exercises with movement slots, set plans and A/B variations | [dark](tablet/dark/template.jpg) · [light](tablet/light/template.jpg) | [dark](desktop/dark/template.jpg) · [light](desktop/light/template.jpg) |
@@ -131,8 +131,8 @@ Chromium emulation at 1×, not physical devices.
 | Health | Recovery, sleep, steps and habits | [dark](tablet/dark/health.jpg) · [light](tablet/light/health.jpg) | [dark](desktop/dark/health.jpg) · [light](desktop/light/health.jpg) |
 | Body weight | Trend and log | [dark](tablet/dark/body-weight.jpg) · [light](tablet/light/body-weight.jpg) | [dark](desktop/dark/body-weight.jpg) · [light](desktop/light/body-weight.jpg) |
 | Profile | Goals, settings and tools | [dark](tablet/dark/profile.jpg) · [light](tablet/light/profile.jpg) | [dark](desktop/dark/profile.jpg) · [light](desktop/light/profile.jpg) |
-| Appearance | Themes and custom accent | [dark](tablet/dark/settings-appearance.jpg) · [light](tablet/light/settings-appearance.jpg) | [dark](desktop/dark/settings-appearance.jpg) · [light](desktop/light/settings-appearance.jpg) |
-| Customize Home | Reorder, hide and size widgets | [dark](tablet/dark/settings-dashboard.jpg) · [light](tablet/light/settings-dashboard.jpg) | [dark](desktop/dark/settings-dashboard.jpg) · [light](desktop/light/settings-dashboard.jpg) |
+| Appearance | Look previews, Custom, layout, text, motion, navigation, widgets | [dark](tablet/dark/settings-appearance.jpg) · [light](tablet/light/settings-appearance.jpg) | [dark](desktop/dark/settings-appearance.jpg) · [light](desktop/light/settings-appearance.jpg) |
+| Home widgets | Add, remove, move and resize widgets | [dark](tablet/dark/settings-dashboard.jpg) · [light](tablet/light/settings-dashboard.jpg) | [dark](desktop/dark/settings-dashboard.jpg) · [light](desktop/light/settings-dashboard.jpg) |
 
 ## Before and after: 1.2.0 → 1.3.0
 

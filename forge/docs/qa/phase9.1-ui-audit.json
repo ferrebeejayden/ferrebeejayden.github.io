@@ -1,0 +1,110 @@
+{
+  "note": "Chromium device emulation on Linux (Playwright), not physical devices and not Safari. e2e/ui-audit.cjs with the demo backup restored.",
+  "phones": {
+    "build": "20261208.163454-73f4eb3",
+    "summary": {
+      "kind": "Chromium mobile emulation (Playwright), not physical devices",
+      "generated": "2026-12-08T16:46:11.197Z",
+      "viewports": [
+        "se",
+        "small",
+        "iphone13"
+      ],
+      "themes": [
+        "dark"
+      ],
+      "seconds": 633,
+      "screens": 98,
+      "checks": 294,
+      "totals": {
+        "overflowScreens": 0,
+        "offscreenElements": 0,
+        "smallTargets": 0,
+        "smallTargetsDistinct": 0,
+        "contrast": 0,
+        "contrastDistinct": 0,
+        "truncated": 113,
+        "truncatedDistinct": 41,
+        "ariaState": 0,
+        "safeArea": 0,
+        "inputs": 0,
+        "toastOverlap": 20,
+        "consoleErrors": 0,
+        "navigationErrors": 0
+      },
+      "byViewport": {
+        "se": {
+          "checks": 98,
+          "overflowScreens": 0,
+          "smallTargets": 0,
+          "contrast": 0,
+          "truncated": 29
+        },
+        "small": {
+          "checks": 98,
+          "overflowScreens": 0,
+          "smallTargets": 0,
+          "contrast": 0,
+          "truncated": 54
+        },
+        "iphone13": {
+          "checks": 98,
+          "overflowScreens": 0,
+          "smallTargets": 0,
+          "contrast": 0,
+          "truncated": 30
+        }
+      }
+    }
+  },
+  "tabletDesktop": {
+    "build": "64c3751 (local stub build of the released commit)",
+    "summary": {
+      "kind": "Chromium mobile emulation (Playwright), not physical devices",
+      "generated": "2026-12-08T17:04:26.354Z",
+      "viewports": [
+        "tablet",
+        "desktop"
+      ],
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "seconds": 452,
+      "screens": 98,
+      "checks": 392,
+      "totals": {
+        "overflowScreens": 0,
+        "offscreenElements": 0,
+        "smallTargets": 0,
+        "smallTargetsDistinct": 0,
+        "contrast": 0,
+        "contrastDistinct": 0,
+        "truncated": 128,
+        "truncatedDistinct": 37,
+        "ariaState": 0,
+        "safeArea": 0,
+        "inputs": 0,
+        "toastOverlap": 4,
+        "consoleErrors": 0,
+        "navigationErrors": 0
+      },
+      "byViewport": {
+        "tablet": {
+          "checks": 196,
+          "overflowScreens": 0,
+          "smallTargets": 0,
+          "contrast": 0,
+          "truncated": 112
+        },
+        "desktop": {
+          "checks": 196,
+          "overflowScreens": 0,
+          "smallTargets": 0,
+          "contrast": 0,
+          "truncated": 16
+        }
+      }
+    }
+  }
+}

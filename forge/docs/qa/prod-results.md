@@ -8,6 +8,21 @@ phone or in Safari**; those checks are in [../11-DEVICE-TESTING.md](../11-DEVICE
 How to re-run: `node e2e/prod.cjs` (fresh visitor). Before a deploy, `--keep DIR` saves the
 two browser profiles with their data; after the deploy, `--after-update DIR` reopens them.
 
+## Summary (8 December 2026): 1.3.0
+
+| Run | Site | Result |
+|---|---|---|
+| The two phone profiles saved on 1.2.0 (a workout with 2 sets, a food entry and 16 oz of water) reopened after 1.3.0 was deployed: update offered, Restart, data checked | 1.3.0, build `20261208.170305-64c3751` | 18 of 18 passed |
+| A 1.2.0 profile with the Light theme and a rearranged Home (`e2e/upgrade.cjs --verify`) | same | 5 of 5 passed: look, lime accent, Habits-first Home and every row kept |
+| Fresh visitor on the new version | same | 42 of 42 passed |
+
+This update moved the saved data from format v8 to v9 (migration 9). Both phone profiles kept
+their workout, sets, food entry and water, Home showed "What's new in Forge 1.3.0" once, and
+Profile showed the new version. First load for a fresh visitor: Welcome visible in 1,468 ms
+(iPhone 13 emulation) and 1,303 ms (Pixel 7 emulation). The automatic "pages build and
+deployment" run for the release commit was cancelled by the Pages guard before it published.
+Details: [phase9.1.md](phase9.1.md), section 14.
+
 ## Summary (7 December 2026): 1.2.0
 
 | Run | Site | Result |
