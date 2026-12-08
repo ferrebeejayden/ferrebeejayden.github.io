@@ -13,10 +13,11 @@ import { currentBuildContext, buildDraftExercise } from '@/features/workout/buil
 import { batch, emit } from '../bus';
 import { db, type Param } from '../driver';
 import { ALIVE, json, kvSet, now } from '../helpers';
+import { legacyPrefsPatch } from '../legacy';
 import { LATEST_VERSION, SYNCED_TABLES, type SyncedTable } from '../migrations';
 import { exerciseIndex, invalidateExerciseIndex, saveCustomExercise, searchExercises } from './exercises';
 import { saveWorkout } from './sessions';
-import { ensureSingletons } from './settings';
+import { DEFAULT_DASHBOARD, ensureSingletons } from './settings';
 
 export const BACKUP_FORMAT = 'forge-backup';
 export const BACKUP_VERSION = 1;
@@ -114,13 +115,16 @@ export function applyRows(byTable: Partial<Record<string, Row[]>>, tombstones: {
         if (!Array.isArray(rows) || !rows.length) continue;
         const cols = columns(table);
         for (const raw of rows as unknown[]) {
-          const r = raw as Record<string, unknown> | null;
+          let r = raw as Record<string, unknown> | null;
           if (!r || typeof r !== 'object' || Array.isArray(r) || !validId(r.id) || (table === 'exercises' && r.is_builtin)) {
             skipped++;
             continue;
           }
+          // Settings from Forge 1.2 or earlier (a backup, or a device not yet updated): the same
+          // changes migration v9 makes, so the restored look matches what that device showed.
+          if (table === 'preferences' && !('appearance_json' in r)) r = { ...r, ...legacyPrefsPatch(r, json(DEFAULT_DASHBOARD)) };
           const updatedAt = Math.min(finite(r.updated_at, 0), latest);
-          const local = db().get<Record<string, Param>>(`SELECT * FROM ${table} WHERE id = ?`, [r.id]);
+          const local = db().get<Record<string, Param>>(`SELECT * FROM ${table} WHERE id = ?`, [r.id as string]);
           if (local && (Number(local.updated_at) >= updatedAt || (table === 'exercises' && local.is_builtin))) {
             skipped++;
             continue;

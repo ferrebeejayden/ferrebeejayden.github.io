@@ -100,7 +100,7 @@ export function ProfileForm({ initial, submitLabel, onSaved }: { initial?: Publi
   const { c } = useTheme();
   const [handle, setHandle] = useState(initial?.handle ?? '');
   const [name, setName] = useState(initial?.display_name ?? '');
-  const [color, setColor] = useState<AvatarColor>(initial?.avatar_color ?? 'lime');
+  const [color, setColor] = useState<AvatarColor>(initial?.avatar_color ?? 'blue');
   const [initials, setInitials] = useState(initial?.avatar_initials ?? '');
   const [busy, setBusy] = useState(false);
   const validHandle = HANDLE.test(handle);

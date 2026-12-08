@@ -13,19 +13,20 @@ export type { RestActivityProps };
 
 const RestTimerActivity = createLiveActivity<RestActivityProps>('RestTimer', (p) => {
   'widget';
+  const tint = p.accent ?? '#8AA9E3';
   const range = { lower: new Date(p.startedAt), upper: new Date(p.endsAt) };
   const mm = Math.floor(p.remainingSec / 60);
   const ss = String(p.remainingSec % 60).padStart(2, '0');
   const timer = p.paused ? (
     <Text modifiers={[monospacedDigit(), font({ size: 34, weight: 'bold' })]}>{`${mm}:${ss}`}</Text>
   ) : (
-    <Text timerInterval={range} countsDown modifiers={[monospacedDigit(), font({ size: 34, weight: 'bold' }), foregroundStyle('#C6F36B')]} />
+    <Text timerInterval={range} countsDown modifiers={[monospacedDigit(), font({ size: 34, weight: 'bold' }), foregroundStyle(tint)]} />
   );
   return {
     banner: (
       <HStack>
         <VStack alignment="leading">
-          <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundStyle('#C6F36B')]}>{p.paused ? 'REST PAUSED' : 'REST'}</Text>
+          <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundStyle(tint)]}>{p.paused ? 'REST PAUSED' : 'REST'}</Text>
           <Text modifiers={[font({ size: 15, weight: 'semibold' })]}>{p.title}</Text>
           <Text modifiers={[font({ size: 13 }), foregroundStyle({ type: 'hierarchical', style: 'secondary' })]}>{p.subtitle}</Text>
         </VStack>
@@ -33,8 +34,8 @@ const RestTimerActivity = createLiveActivity<RestActivityProps>('RestTimer', (p)
         {timer}
       </HStack>
     ),
-    compactLeading: <Text modifiers={[foregroundStyle('#C6F36B'), font({ size: 13, weight: 'semibold' })]}>Rest</Text>,
-    compactTrailing: p.paused ? <Text modifiers={[monospacedDigit()]}>{`${mm}:${ss}`}</Text> : <Text timerInterval={range} countsDown modifiers={[monospacedDigit(), foregroundStyle('#C6F36B')]} />,
+    compactLeading: <Text modifiers={[foregroundStyle(tint), font({ size: 13, weight: 'semibold' })]}>Rest</Text>,
+    compactTrailing: p.paused ? <Text modifiers={[monospacedDigit()]}>{`${mm}:${ss}`}</Text> : <Text timerInterval={range} countsDown modifiers={[monospacedDigit(), foregroundStyle(tint)]} />,
     minimal: p.paused ? <Text>{`${mm}`}</Text> : <Text timerInterval={range} countsDown modifiers={[monospacedDigit(), font({ size: 12 })]} />,
     expandedLeading: <Text modifiers={[font({ size: 15, weight: 'semibold' })]}>{p.title}</Text>,
     expandedTrailing: timer,

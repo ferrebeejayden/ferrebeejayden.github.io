@@ -11,7 +11,7 @@ import { compactNumber, healthTiles, loggedTodayText, withSourceText, type Healt
 import { groupStrings, profileGroups, toneColor, TRAINING_PREFS_ROUTE, type ProfileState, type RowTone } from '@/features/profile/settingsGroups';
 import { themeSummary } from '@/features/settings/themeSummary';
 import { contrastRatio } from '@/ui/color';
-import { palette, THEME_IDS, THEMES } from '@/ui/tokens';
+import { DEFAULT_APPEARANCE, palette, THEME_IDS, THEMES } from '@/ui/tokens';
 
 const ALL_PALETTES = THEME_IDS.flatMap((id) => [palette(id, 'theme'), palette(id, 'blue'), palette(id, 'custom', '#ffee00')]);
 
@@ -137,7 +137,10 @@ describe('theme summary', () => {
 
   it('follows the device and reads old preferences', () => {
     expect(themeSummary('system', 'theme', null, 'light').label).toBe('Match device · Light');
-    expect(themeSummary('system', 'theme', null, 'dark').label).toBe('Match device · Forge Original');
+    // New users: Graphite for dark. Users who had "Match device" before 1.3 keep Forge Original (migration v9).
+    expect(themeSummary('system', 'theme', null, 'dark').label).toBe('Match device · Graphite');
+    expect(themeSummary('system', 'lime', null, 'dark', { ...DEFAULT_APPEARANCE, systemDark: 'original' }).label).toBe('Match device · Forge Original');
+    expect(themeSummary('custom', 'theme', null, 'dark').label).toBe('Custom');
     expect(themeSummary('dark', 'theme', null, 'light').name).toBe('Forge Original');
     expect(themeSummary(null, null, null, null).id).toBe('original');
   });

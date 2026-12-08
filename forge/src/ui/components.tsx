@@ -23,13 +23,19 @@ export function useMuscleColor(): (g: MuscleGroup | MuscleGroupKey) => string {
   return (g) => c.muscle[g as MuscleGroupKey] ?? c.accent;
 }
 
-/** Rounded icon on a tint of its colour (quick actions, categories, list leading icons). */
+/**
+ * Rounded icon tile (quick actions, categories, list leading icons). Appearance → Icons sets
+ * the look: `colour` tints the tile with the icon's colour, `subtle` (default) keeps the
+ * colour on the icon only, `mono` is neutral.
+ */
 export function IconTile({ icon, color, size = 40, iconSize, style }: { icon: IconName; color?: string; size?: number; iconSize?: number; style?: StyleProp<ViewStyle> }) {
-  const { c } = useTheme();
-  const fg = color ?? c.accent;
-  const bg = mixColor(c.surface, fg, c.mode === 'light' ? 0.12 : 0.18);
+  const { c, ui } = useTheme();
+  const tint = color ?? c.accent;
+  const fg = ui.icons === 'mono' ? c.textMuted : tint;
+  const bg = ui.icons === 'colour' ? mixColor(c.surface, tint, c.mode === 'light' ? 0.12 : 0.18) : c.surface2;
+  const r = ui.cardRadius <= 4 ? 4 : Math.round(size * (ui.cardRadius >= 22 ? 0.36 : ui.cardRadius <= 10 ? 0.22 : 0.3));
   return (
-    <View style={[{ width: size, height: size, borderRadius: Math.round(size * 0.3), backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }, style]}>
+    <View style={[{ width: size, height: size, borderRadius: r, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }, style]}>
       {/* Light colours (teal, pink, orange) on their own pale tint fall under 3:1 in light mode. */}
       <Icon name={icon} size={iconSize ?? Math.round(size * 0.5)} color={readableOn(fg, bg)} />
     </View>
@@ -41,16 +47,16 @@ export function IconTile({ icon, color, size = 40, iconSize, style }: { icon: Ic
  * and a stronger border lift it above ordinary cards without a gradient.
  */
 export function HeroCard({ children, style, color, onPress, accessibilityLabel }: { children: ReactNode; style?: StyleProp<ViewStyle>; color?: string; onPress?: () => void; accessibilityLabel?: string }) {
-  const { c } = useTheme();
+  const { c, ui } = useTheme();
   const tint = color ?? c.accent;
   const s: StyleProp<ViewStyle> = [
     {
       backgroundColor: mixColor(c.surface, tint, c.mode === 'light' ? 0.05 : 0.07),
-      borderRadius: radius.xl,
+      borderRadius: ui.cardRadius,
       borderWidth: 1,
       borderColor: mixColor(c.border, tint, 0.35),
-      padding: space.lg,
-      gap: space.md,
+      padding: ui.cardPad,
+      gap: ui.gap,
     },
     style,
   ];
@@ -127,17 +133,21 @@ export function SkeletonCard({ lines = 2 }: { lines?: number }) {
   );
 }
 
-/** Fades content in (and up by a few points) once, on mount. Instant with reduced motion. */
+/**
+ * Fades content in once, on mount: up by a few points with full motion, a short fade in place
+ * with reduced motion, and instantly with motion off.
+ */
 export function FadeIn({ children, delay = 0, style }: { children: ReactNode; delay?: number; style?: StyleProp<ViewStyle> }) {
-  const { reduceMotion } = useTheme();
-  const v = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
+  const { motion: level } = useTheme();
+  const v = useRef(new Animated.Value(level === 'off' ? 1 : 0)).current;
   useEffect(() => {
-    if (reduceMotion) return;
-    const a = Animated.timing(v, { toValue: 1, duration: motion.base, delay, useNativeDriver: Platform.OS !== 'web' });
+    if (level === 'off') return;
+    const a = Animated.timing(v, { toValue: 1, duration: level === 'reduced' ? motion.fast : motion.base, delay: level === 'reduced' ? 0 : delay, useNativeDriver: Platform.OS !== 'web' });
     a.start();
     return () => a.stop();
-  }, [v, delay, reduceMotion]);
-  return <Animated.View style={[{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }, style]}>{children}</Animated.View>;
+  }, [v, delay, level]);
+  const lift = level === 'full' ? 6 : 0;
+  return <Animated.View style={[{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [lift, 0] }) }] }, style]}>{children}</Animated.View>;
 }
 
 /**

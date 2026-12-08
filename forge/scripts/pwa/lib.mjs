@@ -4,7 +4,16 @@
  */
 import { createHash } from 'node:crypto';
 
-export const THEME = { background: '#0B0C0E', theme: '#0B0C0E', accent: '#C6F36B' };
+export const THEME = { background: '#0B0C0E', theme: '#0B0C0E', accent: '#8AA9E3' };
+
+/**
+ * Installed (standalone) web apps on recent iOS report a layout viewport shorter than the screen
+ * by the top safe area when the status bar is translucent, which left an empty band under the
+ * tab bar. Sizing the root to the large viewport (capped, so it is a no-op wherever 100% is
+ * already the full screen) fills the screen; the bottom safe area is still applied by the app.
+ * Browser tabs keep the default 100% sizing.
+ */
+export const STANDALONE_VIEWPORT_CSS = '@media (display-mode: standalone){html,body,#root{height:min(100lvh,calc(100% + env(safe-area-inset-top)))}}';
 
 /** '/forge/' | 'forge' | '/forge' → '/forge' ; '' | '/' → '' */
 export function normalizeBase(input) {
@@ -164,7 +173,7 @@ export function headTags(base, splash, { buildId, supabaseUrl } = {}) {
     `<meta name="format-detection" content="telephone=no">`,
     ...splash.map((x) => `<link rel="apple-touch-startup-image" media="${esc(x.media)}" href="${s}${x.href}">`),
     buildId ? `<meta name="forge-build" content="${esc(buildId)}">` : null,
-    `<style id="forge-shell">html,body{background:${THEME.background};color-scheme:dark}#root{background:${THEME.background}}</style>`,
+    `<style id="forge-shell">html,body{background:${THEME.background};color-scheme:dark}#root{background:${THEME.background}}${STANDALONE_VIEWPORT_CSS}</style>`,
     `<script>${shellBootScript(base)}</script>`,
   ];
   return lines.filter(Boolean).join('\n    ');

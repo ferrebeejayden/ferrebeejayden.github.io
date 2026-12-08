@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { haptic } from '@/services/haptics';
 
+import { mixColor } from './color';
 import { CONTENT_MAX_WIDTH } from './layout';
 import { Button, Icon, Row, Text, type IconName } from './primitives';
 import { useBreakpoint } from './responsive';
@@ -411,7 +412,7 @@ export function SwitchRow({ label, value, onChange, hint, icon, disabled }: { la
  * at the content width; on the web it rises above the on-screen keyboard so inputs stay visible.
  */
 export function Sheet({ visible, onClose, title, children, footer, maxHeight = 0.88 }: { visible: boolean; onClose: () => void; title?: string; children: ReactNode; footer?: ReactNode; maxHeight?: number }) {
-  const { c, reduceMotion } = useTheme();
+  const { c, reduceMotion, ui } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboard = useWebKeyboard();
   const kbOpen = keyboard.inset > 0 && keyboard.visibleHeight != null;
@@ -432,9 +433,9 @@ export function Sheet({ visible, onClose, title, children, footer, maxHeight = 0
             maxWidth: wide ? 560 : CONTENT_MAX_WIDTH,
             maxHeight: kbOpen ? keyboard.visibleHeight! - Math.max(insets.top, space.md) : `${maxHeight * 100}%`,
             backgroundColor: c.surface,
-            borderRadius: wide ? radius.xxl : 0,
-            borderTopLeftRadius: radius.xxl,
-            borderTopRightRadius: radius.xxl,
+            borderRadius: wide ? ui.sheetRadius : 0,
+            borderTopLeftRadius: ui.sheetRadius,
+            borderTopRightRadius: ui.sheetRadius,
             borderWidth: wide ? 1 : 0,
             borderColor: c.border,
             paddingBottom: kbOpen ? space.sm : wide ? space.lg : Math.max(insets.bottom, space.lg),
@@ -584,7 +585,7 @@ export function ToastHost({ inSheet = false }: { inSheet?: boolean }) {
             accessibilityLabel={t.action}
             style={{ minHeight: touch.min, minWidth: touch.min, marginVertical: -space.md, marginRight: -space.sm, paddingHorizontal: space.sm, alignItems: 'center', justifyContent: 'center' }}
           >
-            <Text variant="smallStrong" color={c.mode === 'light' ? '#C6F36B' : c.accent}>
+            <Text variant="smallStrong" color={c.mode === 'light' ? mixColor(c.accent, '#FFFFFF', 0.5) : c.accent}>
               {t.action}
             </Text>
           </Pressable>

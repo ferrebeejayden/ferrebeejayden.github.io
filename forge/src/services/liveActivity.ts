@@ -6,6 +6,8 @@ export interface RestActivityProps {
   subtitle: string;
   paused: boolean;
   remainingSec: number;
+  /** The user's accent as `#rrggbb` (fitted for a dark background). */
+  accent?: string;
 }
 
 export function startRestActivity(_p: RestActivityProps): void {}

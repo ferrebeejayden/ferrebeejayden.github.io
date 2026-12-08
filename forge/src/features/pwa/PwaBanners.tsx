@@ -16,7 +16,7 @@ import { maybeRequestPersistence, usePwa } from '@/services/pwa';
 import { APP_VERSION } from '@/services/version';
 import { useWorkout } from '@/state/workout';
 import { toast } from '@/ui/inputs';
-import { TAB_BAR_HEIGHT } from '@/ui/layout';
+import { TAB_BAR_HEIGHT, WORKOUT_BAR_HEIGHT } from '@/ui/layout';
 import { Button, Icon, IconButton, Row, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
@@ -84,7 +84,7 @@ function WebBanners() {
         </View>
       )}
       {showUpdate && (
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: insets.bottom + TAB_BAR_HEIGHT + space.md + (workoutActive ? 64 : 0), alignItems: 'center' }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: insets.bottom + TAB_BAR_HEIGHT + space.md + (workoutActive ? WORKOUT_BAR_HEIGHT : 0), alignItems: 'center' }}>
           <Row
             gap={space.sm}
             accessibilityLabel="Update ready"

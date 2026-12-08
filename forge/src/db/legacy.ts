@@ -1,0 +1,108 @@
+/**
+ * Rules for bringing settings saved by Forge 1.2 or earlier up to 1.3 without changing what
+ * anybody sees. Shared by migration v9 (this device's own data) and `applyRows` (a 1.2 backup
+ * or a synced row from a device still on 1.2), so both paths give the same result.
+ * Pure: plain values in, plain values out.
+ */
+
+/**
+ * Themes whose own accent changed in 1.3. Light and True Black showed lime when "Theme accent"
+ * was chosen; they now default to steel blue, so existing users of them keep lime explicitly.
+ * Forge Original is unchanged (still lime) and the other presets kept their accents.
+ */
+const ACCENT_CHANGED = ['light', 'oled', 'system'];
+
+/** Dashboard defaults shipped by earlier versions, `[id, visible, size]` in order. */
+type Entry = readonly [id: string, visible: boolean, size: 'compact' | 'full'];
+const V1_0: Entry[] = [
+  ['today_workout', true, 'full'],
+  ['nutrition', true, 'full'],
+  ['quick_stats', true, 'full'],
+  ['readiness', true, 'compact'],
+  ['weight_trend', true, 'full'],
+  ['consistency', true, 'compact'],
+  ['upcoming', true, 'full'],
+  ['habits', true, 'full'],
+  ['prs', true, 'compact'],
+  ['week_summary', true, 'compact'],
+  ['insight', false, 'full'],
+];
+const V1_1: Entry[] = [...V1_0.slice(0, 10), ['coach', true, 'full'], ['insight', false, 'full']];
+const V1_2: Entry[] = [
+  ['today_workout', true, 'full'],
+  ['nutrition', true, 'full'],
+  ['quick_stats', true, 'full'],
+  ['readiness', true, 'compact'],
+  ['consistency', true, 'compact'],
+  ['weight_trend', true, 'full'],
+  ['goal_progress', true, 'compact'],
+  ['upcoming', true, 'full'],
+  ['habits', true, 'full'],
+  ['prs', true, 'compact'],
+  ['week_summary', true, 'compact'],
+  ['coach', true, 'full'],
+  ['plan_progress', false, 'full'],
+  ['supplements', false, 'full'],
+  ['yesterday', false, 'compact'],
+  ['steps', false, 'compact'],
+  ['water', false, 'compact'],
+  ['sleep', false, 'compact'],
+  ['body_weight', false, 'compact'],
+  ['insight', false, 'full'],
+];
+/** An older default as 1.2 showed and saved it: its widgets, then the ones it lacked in 1.2 order. */
+const merged = (base: Entry[]): Entry[] => [...base, ...V1_2.filter(([id]) => !base.some(([b]) => b === id))];
+const UNTOUCHED: Entry[][] = [V1_0, V1_1, V1_2, merged(V1_0), merged(V1_1)];
+
+const key = (list: Entry[]) => list.map(([id, v, s]) => `${id}:${v ? 1 : 0}:${s}`).join('|');
+const UNTOUCHED_KEYS = new Set(UNTOUCHED.map(key));
+
+/**
+ * True when a saved Home layout is a default an earlier version wrote and the user never
+ * changed (same widgets, order, visibility and sizes), or nothing was saved. Those Homes move
+ * to the new, simpler default; any layout the user arranged is kept as it is.
+ */
+export function isUntouchedLegacyDashboard(raw: unknown): boolean {
+  let v = raw;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return false;
+    }
+  }
+  if (v == null) return true;
+  if (!Array.isArray(v)) return false;
+  if (!v.length) return true;
+  const list: Entry[] = [];
+  for (const w of v) {
+    if (!w || typeof w !== 'object') return false;
+    const o = w as { id?: unknown; visible?: unknown; size?: unknown };
+    if (typeof o.id !== 'string' || typeof o.visible !== 'boolean' || (o.size !== 'compact' && o.size !== 'full')) return false;
+    list.push([o.id, o.visible, o.size]);
+  }
+  return UNTOUCHED_KEYS.has(key(list));
+}
+
+export interface LegacyPrefsPatch {
+  accent?: string;
+  appearance_json?: string;
+  dashboard_json?: string;
+}
+
+/**
+ * Changes that keep a 1.2 preferences row looking as it did:
+ * - Light, True Black and "Match device" with the theme's own accent pin the accent to lime.
+ * - "Match device" keeps Forge Original as its dark theme (1.3 otherwise uses Graphite).
+ * - An untouched default Home moves to `newDashboard` (the 1.3 default) when it is given.
+ * `appearance_json` is only written when the row has none.
+ */
+export function legacyPrefsPatch(row: { theme?: unknown; accent?: unknown; appearance_json?: unknown; dashboard_json?: unknown }, newDashboard?: string): LegacyPrefsPatch {
+  const out: LegacyPrefsPatch = {};
+  const theme = typeof row.theme === 'string' ? row.theme : '';
+  const accent = typeof row.accent === 'string' && row.accent ? row.accent : 'lime';
+  if (ACCENT_CHANGED.includes(theme) && accent === 'theme') out.accent = 'lime';
+  if (theme === 'system' && (row.appearance_json == null || row.appearance_json === '')) out.appearance_json = JSON.stringify({ systemDark: 'original', systemLight: 'light' });
+  if (newDashboard && isUntouchedLegacyDashboard(row.dashboard_json)) out.dashboard_json = newDashboard;
+  return out;
+}

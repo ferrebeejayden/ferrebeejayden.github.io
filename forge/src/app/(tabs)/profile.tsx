@@ -31,7 +31,7 @@ export default function Profile() {
   const weight = useLive(() => latestWeightKg(), [], ['body_measurements']);
   const totals = useLive(() => sessionTotals(), [], ['workout_sessions']);
   const u = prefs.unit_weight;
-  const theme = themeSummary(prefs.theme, prefs.accent, prefs.custom_accent, system === 'light' ? 'light' : 'dark');
+  const theme = themeSummary(prefs.theme, prefs.accent, prefs.custom_accent, system === 'light' ? 'light' : 'dark', prefs.appearance);
   const groups = profileGroups({
     goalLabel: goal ? FITNESS_GOAL_LABELS[goal.type] : null,
     workoutCount: totals.count,

@@ -39,7 +39,7 @@ export default function Appearance() {
           ))}
         </Columns>
       </Section>
-      <AccentSection accent={p.accent} custom={p.custom_accent} themeId={theme} />
+      <AccentSection accent={p.accent} custom={p.custom_accent} themeId={theme === 'custom' ? 'graphite' : theme} />
       <Section title="Preview">
         <PreviewCard />
       </Section>
@@ -56,7 +56,7 @@ export default function Appearance() {
           onChange={(v) => updatePreferences({ text_scale: v / 100 })}
         />
         <Group>
-          <SwitchRow label="Reduce motion" hint="Fewer animations and transitions. Also follows your device’s reduce-motion setting." value={p.reduce_motion} onChange={(v) => updatePreferences({ reduce_motion: v })} />
+          <SwitchRow label="Reduce motion" hint="Fewer animations and transitions. Also follows your device’s reduce-motion setting." value={p.appearance.motion !== 'full'} onChange={(v) => updatePreferences({ reduce_motion: v, appearance: { ...p.appearance, motion: v ? 'off' : 'full' } })} />
           <SwitchRow label="Haptics" hint="Vibration feedback for set completion and timers." value={p.haptics} onChange={(v) => updatePreferences({ haptics: v })} />
           <SwitchRow label="Sounds" hint="Rest timer sound when the app is open." value={p.sounds} onChange={(v) => updatePreferences({ sounds: v })} />
         </Group>

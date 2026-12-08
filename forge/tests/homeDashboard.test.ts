@@ -59,9 +59,10 @@ describe('dashboard layout merge (upgrades)', () => {
     expect(merged.slice(0, V11_LAYOUT.length)).toEqual(V11_LAYOUT);
     const appended = merged.slice(V11_LAYOUT.length);
     expect(ids(appended)).toEqual(ids(DEFAULT_DASHBOARD).filter((id) => NEW_IN_12.includes(id)));
-    // Appended widgets take their default visibility and size.
-    for (const w of appended) expect(w).toEqual(DEFAULT_DASHBOARD.find((d) => d.id === w.id));
-    // An upgraded Home gains at most one visible widget.
+    // Appended widgets take their default size; only Goal progress (shown by 1.2 when appended) is visible.
+    for (const w of appended) expect(w.size).toBe(DEFAULT_DASHBOARD.find((d) => d.id === w.id)!.size);
+    // An upgraded Home gains at most one visible widget, even though 1.3 shows steps, sleep,
+    // water and weight to new users.
     expect(appended.filter((w) => w.visible).map((w) => w.id)).toEqual(['goal_progress']);
   });
 
@@ -77,7 +78,7 @@ describe('dashboard layout merge (upgrades)', () => {
       { visible: true },
     ]);
     expect(merged.filter((w) => w.id === 'prs')).toEqual([{ id: 'prs', visible: false, size: 'compact' }]);
-    expect(merged.find((w) => w.id === 'habits')).toEqual({ id: 'habits', visible: true, size: 'full' });
+    expect(merged.find((w) => w.id === 'habits')).toEqual({ id: 'habits', visible: DEFAULT_DASHBOARD.find((d) => d.id === 'habits')!.visible, size: 'full' });
     expect(merged.some((w) => (w.id as string) === 'mystery_widget')).toBe(false);
     expect(new Set(ids(merged)).size).toBe(merged.length);
     expect(merged).toHaveLength(DEFAULT_DASHBOARD.length);
@@ -158,8 +159,9 @@ describe('editing the layout', () => {
 
   it('knows the default layout', () => {
     expect(isDefaultLayout(restoreDefaults())).toBe(true);
-    expect(isDefaultLayout(moveWidget(restoreDefaults(), 'nutrition', -1))).toBe(false);
-    expect(isDefaultLayout(setSize(restoreDefaults(), 'nutrition', 'compact'))).toBe(false);
+    expect(isDefaultLayout(moveWidget(restoreDefaults(), 'sleep', -1))).toBe(false);
+    expect(isDefaultLayout(setSize(restoreDefaults(), 'steps', 'full'))).toBe(false);
+    expect(isDefaultLayout(setVisible(restoreDefaults(), 'nutrition', true))).toBe(false);
     // restoreDefaults returns a copy, not the shared constant.
     const r = restoreDefaults();
     r[0].visible = false;

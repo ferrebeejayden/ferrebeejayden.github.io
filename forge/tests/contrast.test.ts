@@ -131,7 +131,9 @@ describe('theme tokens meet WCAG AA contrast', () => {
     expect(resolveTheme('oled')).toBe('oled');
     expect(resolveTheme('light')).toBe('light');
     expect(resolveTheme('system', 'light')).toBe('light');
-    expect(resolveTheme('system', 'dark')).toBe('original');
+    expect(resolveTheme('system', 'dark')).toBe('graphite');
+    expect(resolveTheme('system', 'dark', { dark: 'original', light: 'paper' })).toBe('original');
+    expect(resolveTheme('system', 'light', { dark: 'original', light: 'paper' })).toBe('paper');
     expect(resolveTheme('nonsense')).toBe('original');
     expect(resolveTheme(null)).toBe('original');
     for (const id of THEME_IDS) expect(THEMES[id].id).toBe(id);

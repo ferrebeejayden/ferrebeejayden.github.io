@@ -206,7 +206,9 @@ function makeBackup(opts = {}) {
     unit_length: 'cm',
     unit_fluid: 'ml',
     theme: 'system',
-    accent: 'lime',
+    // 1.3 settings (appearance saved): Graphite in dark, Light in light, each with its own accent.
+    accent: 'theme',
+    appearance_json: JSON.stringify({ systemDark: 'graphite', systemLight: 'light' }),
     bar_weight_kg: 20,
     water_goal_ml: 2500,
     step_goal: 9000,

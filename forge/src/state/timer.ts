@@ -10,6 +10,7 @@ import { db, hasDb } from '@/db/driver';
 import { kvDelete, kvSet, parseJson } from '@/db/helpers';
 import { getPreferences } from '@/db/repos/settings';
 import { haptic } from '@/services/haptics';
+import { resolvePalette } from '@/ui/tokens';
 import { endRestActivity, updateRestActivity } from '@/services/liveActivity';
 import { cancelRestNotifications, scheduleRestEnd } from '@/services/notifications';
 import { cancelRestAlert, clearRestNotification, LATE_ALERT_MS, pageHidden, playRestBeep, scheduleRestAlert, showRestNotification, vibrate } from '@/services/restAlert';
@@ -72,7 +73,12 @@ function sideEffects(t: RestTimer | null) {
     if (prefs?.notifications.rest_timer.enabled !== false) void scheduleRestEnd(t.endsAt, t.label, prefs?.sounds ?? true);
     if (!t.alerted) scheduleRestAlert(t.endsAt, () => useRestTimer.getState().fireEnd());
   }
-  updateRestActivity({ startedAt: t.startedAt, endsAt: t.endsAt, title: t.label || 'Rest', subtitle: t.reason ?? 'Next set coming up', paused, remainingSec: Math.round(remainingMs(t, now) / 1000) });
+  updateRestActivity({ startedAt: t.startedAt, endsAt: t.endsAt, title: t.label || 'Rest', subtitle: t.reason ?? 'Next set coming up', paused, remainingSec: Math.round(remainingMs(t, now) / 1000), accent: prefs ? lockScreenAccent(prefs) : undefined });
+}
+
+/** The user's accent on a dark theme (Lock Screen and Dynamic Island are dark). */
+function lockScreenAccent(p: ReturnType<typeof getPreferences>): string {
+  return resolvePalette({ pref: p.theme === 'custom' ? 'custom' : 'graphite', accent: p.accent, customAccent: p.custom_accent, appearance: { ...p.appearance, mode: 'dark' } }).c.accent;
 }
 
 export const useRestTimer = create<TimerStore>((set, get) => {

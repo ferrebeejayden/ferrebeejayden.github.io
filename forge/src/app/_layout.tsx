@@ -59,7 +59,8 @@ export default function RootLayout() {
   if (!ready)
     return (
       <View style={{ flex: 1, backgroundColor: '#0B0C0E', alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator color="#C6F36B" />
+        {/* Before the database opens the theme isn't known yet: a neutral spinner. */}
+        <ActivityIndicator color="#A1A7B0" />
       </View>
     );
   return <AppShell />;
@@ -102,7 +103,7 @@ function AppShell() {
   return (
     <GestureRoot style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <ThemeProvider pref={prefs.theme} accent={prefs.accent} customAccent={prefs.custom_accent} textScale={prefs.text_scale} reduceMotion={prefs.reduce_motion}>
+        <ThemeProvider pref={prefs.theme} accent={prefs.accent} customAccent={prefs.custom_accent} textScale={prefs.text_scale} appearance={prefs.appearance}>
           <Navigator />
         </ThemeProvider>
       </SafeAreaProvider>

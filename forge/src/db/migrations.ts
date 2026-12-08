@@ -1,4 +1,5 @@
 import type { Db } from './driver';
+import { legacyPrefsPatch } from './legacy';
 
 /**
  * Ordered, append-only schema migrations. `PRAGMA user_version` stores the applied version.
@@ -829,6 +830,48 @@ const V8_PERSONALIZATION: [table: string, column: string, type: string][] = [
   ['programs', 'meta_json', "TEXT NOT NULL DEFAULT '{}'"],
 ];
 
+/**
+ * 1.3 (Phase 9.1): appearance (shape, feel and custom colours), avatar, and how maintenance is
+ * estimated (standard multiplier or the detailed breakdown, the multiplier chosen by hand, and
+ * training intensity). Additive: all columns are new and nullable, so 1.2 ignores them.
+ */
+const V9_COLUMNS: [table: string, column: string, type: string][] = [
+  ['preferences', 'appearance_json', 'TEXT'],
+  ['profile', 'avatar_json', 'TEXT'],
+  ['profile', 'tdee_method', 'TEXT'],
+  ['profile', 'standard_activity', 'TEXT'],
+  ['profile', 'training_intensity', 'TEXT'],
+];
+
+/**
+ * The 1.3 default Home (frozen here: later versions change DEFAULT_DASHBOARD, not this): steps,
+ * sleep, water and weight, everything else available but hidden.
+ */
+const V9_DEFAULT_HOME = JSON.stringify(
+  [
+    ['steps', true, 'compact'],
+    ['sleep', true, 'compact'],
+    ['water', true, 'compact'],
+    ['body_weight', true, 'compact'],
+    ['today_workout', false, 'full'],
+    ['nutrition', false, 'full'],
+    ['quick_stats', false, 'full'],
+    ['readiness', false, 'compact'],
+    ['consistency', false, 'compact'],
+    ['weight_trend', false, 'full'],
+    ['goal_progress', false, 'compact'],
+    ['upcoming', false, 'full'],
+    ['habits', false, 'full'],
+    ['prs', false, 'compact'],
+    ['week_summary', false, 'compact'],
+    ['coach', false, 'full'],
+    ['plan_progress', false, 'full'],
+    ['supplements', false, 'full'],
+    ['yesterday', false, 'compact'],
+    ['insight', false, 'full'],
+  ].map(([id, visible, size]) => ({ id, visible, size })),
+);
+
 export const MIGRATIONS: Migration[] = [
   {
     version: 1,
@@ -884,6 +927,30 @@ CREATE INDEX IF NOT EXISTS idx_sessions_template ON workout_sessions(template_id
         if (!have.has(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
       }
       db.exec(`CREATE INDEX IF NOT EXISTS idx_templates_variant ON workout_templates(variant_group);`);
+    },
+  },
+  {
+    // Columns only, plus three changes that keep existing settings looking as they did (see
+    // src/db/legacy.ts): Light / True Black / Match device keep their lime accent, Match device
+    // keeps Forge Original for dark, and a Home layout nobody customised moves to the simpler
+    // 1.3 default. A customised Home, every saved target and all other data are left alone.
+    // updated_at is not touched, so a newer copy elsewhere still wins a sync.
+    version: 9,
+    name: 'appearance, avatar, maintenance method',
+    up: (db) => {
+      for (const [table, column, type] of V9_COLUMNS) {
+        const have = new Set(db.all<{ name: string }>(`PRAGMA table_info(${table})`).map((c) => c.name));
+        if (!have.has(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+      }
+      const rows = db.all<{ id: string; theme: string; accent: string; appearance_json: string | null; dashboard_json: string | null }>(
+        'SELECT id, theme, accent, appearance_json, dashboard_json FROM preferences',
+      );
+      for (const r of rows) {
+        const patch = legacyPrefsPatch(r, V9_DEFAULT_HOME);
+        const keys = Object.keys(patch) as (keyof typeof patch)[];
+        if (!keys.length) continue;
+        db.run(`UPDATE preferences SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...keys.map((k) => patch[k] as string), r.id]);
+      }
     },
   },
 ];

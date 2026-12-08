@@ -64,11 +64,15 @@ export interface CardProps extends ViewProps {
 }
 
 export function Card({ level = 1, padded = true, style, onPress, onLongPress, children, ...rest }: CardProps) {
-  const { c } = useTheme();
+  const { c, ui } = useTheme();
   const bg = level === 1 ? c.surface : level === 2 ? c.surface2 : c.surface3;
-  const pad = padded === true ? space.lg : padded === false ? 0 : padded;
-  // Top-level cards get a hairline border in every theme: depth without shadows or gradients.
-  const s: StyleProp<ViewStyle> = [{ backgroundColor: bg, borderRadius: level === 1 ? radius.xl : radius.lg, padding: pad, borderWidth: level === 1 ? 1 : 0, borderColor: c.border }, style];
+  // Padding, corners and borders follow Appearance → Layout (density, corner style, borders).
+  const pad = padded === true ? ui.cardPad : padded === false ? 0 : padded;
+  // Top-level cards get a hairline border unless borders are turned off: depth without shadows.
+  const s: StyleProp<ViewStyle> = [
+    { backgroundColor: bg, borderRadius: level === 1 ? ui.cardRadius : ui.controlRadius, padding: pad, borderWidth: level === 1 ? ui.borderWidth : 0, borderColor: c[ui.borderTone] },
+    style,
+  ];
   if (onPress || onLongPress) {
     return (
       <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" style={({ pressed }) => [s, pressed && { opacity: 0.85, transform: [{ scale: 0.995 }] }]} {...(rest as PressableProps)}>
@@ -125,7 +129,7 @@ export const Button = forwardRef<ComponentRef<typeof View>, ButtonProps>(functio
   { title, icon, iconRight, variant = 'primary', size = 'md', loading, full, disabled, style, onPress, hapticFeedback = true, children, ...rest },
   ref,
 ) {
-  const { c } = useTheme();
+  const { c, ui } = useTheme();
   const h = size === 'sm' ? 36 : size === 'lg' ? touch.large + 4 : touch.min + 2;
   // The dark-theme danger tone is a light red for text on dark surfaces; white on it is only
   // 2.8:1, so filled danger buttons use the deeper red (5.2:1 with white) in every theme.
@@ -137,7 +141,7 @@ export const Button = forwardRef<ComponentRef<typeof View>, ButtonProps>(functio
   const face: ViewStyle = {
     height: h,
     paddingHorizontal: size === 'sm' ? space.md : space.lg,
-    borderRadius: size === 'sm' ? radius.md : radius.lg,
+    borderRadius: size === 'sm' ? Math.max(4, ui.controlRadius - 2) : ui.controlRadius,
     backgroundColor: bg,
     flexDirection: 'row',
     alignItems: 'center',
@@ -171,7 +175,7 @@ export const Button = forwardRef<ComponentRef<typeof View>, ButtonProps>(functio
         onPress?.(e);
       }}
       style={({ pressed }) => [
-        slop > 0 ? { minHeight: touch.min, minWidth: touch.min, marginVertical: -slop, justifyContent: 'center', borderRadius: radius.md } : face,
+        slop > 0 ? { minHeight: touch.min, minWidth: touch.min, marginVertical: -slop, justifyContent: 'center', borderRadius: ui.controlRadius } : face,
         { alignSelf: full ? 'stretch' : 'auto', opacity: disabled ? 0.45 : pressed ? 0.82 : 1 },
         style,
       ]}
@@ -230,10 +234,10 @@ export function IconButton({
 }
 
 export function Badge({ label, tone = 'accent', style }: { label: string; tone?: BadgeTone; style?: StyleProp<ViewStyle> }) {
-  const { c } = useTheme();
+  const { c, ui } = useTheme();
   const [bg, fg] = badgeColors(c)[tone];
   return (
-    <View style={[{ backgroundColor: bg, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' }, style]}>
+    <View style={[{ backgroundColor: bg, borderRadius: Math.min(ui.chipRadius, radius.pill), paddingHorizontal: 8, paddingVertical: 3, alignSelf: 'flex-start' }, style]}>
       <Text variant="caption" color={fg} weight="700">
         {label}
       </Text>
@@ -260,7 +264,7 @@ export function Chip({
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
 }) {
-  const { c } = useTheme();
+  const { c, ui } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -271,7 +275,7 @@ export function Chip({
         haptic('selection');
         onPress?.();
       }}
-      style={{ minHeight: touch.min, marginVertical: -4, justifyContent: 'center', borderRadius: radius.pill, maxWidth: '100%' }}
+      style={{ minHeight: touch.min, marginVertical: -4, justifyContent: 'center', borderRadius: ui.chipRadius, maxWidth: '100%' }}
     >
       {({ pressed }) => (
         <View
@@ -285,7 +289,7 @@ export function Chip({
               minWidth: touch.min,
               justifyContent: 'center',
               paddingHorizontal: 14,
-              borderRadius: radius.pill,
+              borderRadius: ui.chipRadius,
               backgroundColor: selected ? c.accent : c.surface2,
               borderWidth: 1,
               borderColor: selected ? c.accent : c.border,

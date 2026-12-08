@@ -1,6 +1,6 @@
-import type { ActivityLevel, Experience, FitnessGoal, Sex, TrainingPrefs } from '@/core/types';
+import type { ActivityLevel, AvatarConfig, Experience, FitnessGoal, OccupationType, Sex, StandardActivity, TdeeMethod, TrainingIntensity, TrainingPrefs } from '@/core/types';
 import type { CalorieStrategy } from '@/core/nutrition/targets';
-import type { AccentChoice, ThemePreference } from '@/ui/tokens';
+import { DEFAULT_THEME, parseAppearance, type AccentChoice, type Appearance, type ThemePreference } from '@/ui/tokens';
 
 import { emit } from '../bus';
 import { db } from '../driver';
@@ -15,7 +15,8 @@ export interface Profile {
   sex: Sex | null;
   height_cm: number | null;
   activity_level: ActivityLevel;
-  occupation: string | null;
+  /** Kind of work or study day; used to suggest the activity level. */
+  occupation: OccupationType | null;
   avg_steps: number | null;
   experience: Experience;
   training_days: number[];
@@ -36,6 +37,14 @@ export interface Profile {
    * estimated from current activity; planned activity is shown as a what-if.
    */
   current_sessions_per_week: number | null;
+  /** Profile picture (null = initials on the accent colour). */
+  avatar: AvatarConfig | null;
+  /** Maintenance estimate: standard multiplier (default, also when null) or detailed breakdown. */
+  tdee_method: TdeeMethod | null;
+  /** Multiplier category chosen by hand (null = Forge's suggestion from work, steps and training). */
+  standard_activity: StandardActivity | null;
+  /** Typical session effort (null = moderate). */
+  training_intensity: TrainingIntensity | null;
 }
 
 export type WidgetId =
@@ -71,30 +80,32 @@ export interface WidgetConfig {
 }
 
 /**
- * Home for new users and "Restore defaults". Widgets added in later versions are appended to
- * saved layouts with the visibility and size given here, so most new ones start hidden and an
- * upgraded Home doesn't suddenly fill up.
+ * Home for new users and "Restore defaults" (1.3): a short overview of steps, sleep, water and
+ * weight; every other widget is available in the editor but hidden. Widgets added in later
+ * versions are appended to saved layouts with the visibility and size given here, so new ones
+ * start hidden and an upgraded Home doesn't suddenly fill up. Migration v9 moves Homes that
+ * still had an earlier version's untouched default to this one (src/db/legacy.ts).
  */
 export const DEFAULT_DASHBOARD: WidgetConfig[] = [
-  { id: 'today_workout', visible: true, size: 'full' },
-  { id: 'nutrition', visible: true, size: 'full' },
-  { id: 'quick_stats', visible: true, size: 'full' },
-  { id: 'readiness', visible: true, size: 'compact' },
-  { id: 'consistency', visible: true, size: 'compact' },
-  { id: 'weight_trend', visible: true, size: 'full' },
-  { id: 'goal_progress', visible: true, size: 'compact' },
-  { id: 'upcoming', visible: true, size: 'full' },
-  { id: 'habits', visible: true, size: 'full' },
-  { id: 'prs', visible: true, size: 'compact' },
-  { id: 'week_summary', visible: true, size: 'compact' },
-  { id: 'coach', visible: true, size: 'full' },
+  { id: 'steps', visible: true, size: 'compact' },
+  { id: 'sleep', visible: true, size: 'compact' },
+  { id: 'water', visible: true, size: 'compact' },
+  { id: 'body_weight', visible: true, size: 'compact' },
+  { id: 'today_workout', visible: false, size: 'full' },
+  { id: 'nutrition', visible: false, size: 'full' },
+  { id: 'quick_stats', visible: false, size: 'full' },
+  { id: 'readiness', visible: false, size: 'compact' },
+  { id: 'consistency', visible: false, size: 'compact' },
+  { id: 'weight_trend', visible: false, size: 'full' },
+  { id: 'goal_progress', visible: false, size: 'compact' },
+  { id: 'upcoming', visible: false, size: 'full' },
+  { id: 'habits', visible: false, size: 'full' },
+  { id: 'prs', visible: false, size: 'compact' },
+  { id: 'week_summary', visible: false, size: 'compact' },
+  { id: 'coach', visible: false, size: 'full' },
   { id: 'plan_progress', visible: false, size: 'full' },
   { id: 'supplements', visible: false, size: 'full' },
   { id: 'yesterday', visible: false, size: 'compact' },
-  { id: 'steps', visible: false, size: 'compact' },
-  { id: 'water', visible: false, size: 'compact' },
-  { id: 'sleep', visible: false, size: 'compact' },
-  { id: 'body_weight', visible: false, size: 'compact' },
   { id: 'insight', visible: false, size: 'full' },
 ];
 
@@ -124,10 +135,18 @@ export const WIDGET_LABELS: Record<WidgetId, string> = {
 const isWidgetId = (id: unknown): id is WidgetId => typeof id === 'string' && DEFAULT_DASHBOARD.some((d) => d.id === id);
 
 /**
+ * Widgets that earlier versions added to an existing Home as visible (Coach in 1.1, Goal
+ * progress in 1.2), so a layout saved before them shows them as it did then. Every other widget
+ * a saved layout doesn't know yet arrives hidden: upgrades never fill up a Home.
+ */
+const APPENDED_VISIBLE: readonly WidgetId[] = ['coach', 'goal_progress'];
+
+/**
  * A saved layout brought up to date: unknown ids (from a newer version or a damaged value) and
  * duplicates are dropped, missing or invalid fields take the widget's defaults, and widgets the
- * saved layout doesn't know yet are appended in default order with their default visibility.
- * The user's order, visibility and sizes are kept. Pure; accepts anything JSON can hold.
+ * saved layout doesn't know yet are appended in default order (hidden, except APPENDED_VISIBLE).
+ * The user's order, visibility and sizes are kept. Nothing saved (or nothing usable) means the
+ * default Home. Pure; accepts anything JSON can hold.
  */
 export function mergeDashboard(saved: unknown): WidgetConfig[] {
   const out: WidgetConfig[] = [];
@@ -139,7 +158,8 @@ export function mergeDashboard(saved: unknown): WidgetConfig[] {
     const def = DEFAULT_DASHBOARD.find((d) => d.id === id)!;
     out.push({ id, visible: typeof w.visible === 'boolean' ? w.visible : def.visible, size: w.size === 'compact' || w.size === 'full' ? w.size : def.size });
   }
-  for (const d of DEFAULT_DASHBOARD) if (!out.some((x) => x.id === d.id)) out.push({ ...d });
+  if (!out.length) return DEFAULT_DASHBOARD.map((d) => ({ ...d }));
+  for (const d of DEFAULT_DASHBOARD) if (!out.some((x) => x.id === d.id)) out.push({ ...d, visible: APPENDED_VISIBLE.includes(d.id) });
   return out;
 }
 
@@ -190,7 +210,10 @@ export interface Preferences {
   /** `#rrggbb` used when `accent` is "custom" (fitted to each theme for contrast). */
   custom_accent: string | null;
   text_scale: number;
+  /** Older on/off motion setting, kept in step with `appearance.motion` for earlier versions. */
   reduce_motion: boolean;
+  /** Shape, feel and custom colours (parsed from `appearance_json` with defaults). */
+  appearance: Appearance;
   haptics: boolean;
   sounds: boolean;
   keep_awake: boolean;
@@ -232,6 +255,7 @@ function mapPrefs(r: PrefRow): Preferences {
     custom_accent: (r.custom_accent as string) ?? null,
     text_scale: Number(r.text_scale),
     reduce_motion: !!r.reduce_motion,
+    appearance: parseAppearance(parseJson<unknown>(r.appearance_json, null), !!r.reduce_motion),
     haptics: !!r.haptics,
     sounds: !!r.sounds,
     keep_awake: !!r.keep_awake,
@@ -262,7 +286,13 @@ function mapPrefs(r: PrefRow): Preferences {
 export function ensureSingletons(): void {
   if (!db().get('SELECT id FROM preferences WHERE id = ?', [ME])) {
     // updated_at 0: defaults never win last-writer-wins against a restored backup or a synced copy.
-    insert('preferences', { id: ME, dashboard_json: json(DEFAULT_DASHBOARD), notifications_json: json(DEFAULT_NOTIFICATIONS), updated_at: 0 }, { emit: false });
+    // New users start on the neutral Graphite theme with its own (steel blue) accent; the
+    // column defaults ('dark' / 'lime') are what pre-1.3 rows were created with.
+    insert(
+      'preferences',
+      { id: ME, theme: DEFAULT_THEME, accent: 'theme', dashboard_json: json(DEFAULT_DASHBOARD), notifications_json: json(DEFAULT_NOTIFICATIONS), updated_at: 0 },
+      { emit: false },
+    );
   }
   if (!db().get('SELECT id FROM profile WHERE id = ?', [ME])) insert('profile', { id: ME, updated_at: 0 }, { emit: false });
 }
@@ -296,6 +326,13 @@ export function updatePreferences(patch: Partial<Preferences>): void {
       case 'health_priority':
         row.health_priority_json = json(v);
         break;
+      case 'appearance': {
+        const a = v as Appearance;
+        row.appearance_json = json(a);
+        // Earlier versions read only the on/off switch.
+        if (patch.reduce_motion === undefined) row.reduce_motion = a.motion === 'full' ? 0 : 1;
+        break;
+      }
       default:
         row[k] = typeof v === 'boolean' ? (v ? 1 : 0) : (v as string | number | null);
     }
@@ -311,7 +348,7 @@ function mapProfile(r: Record<string, unknown>): Profile {
     sex: (r.sex as Sex) ?? null,
     height_cm: (r.height_cm as number) ?? null,
     activity_level: r.activity_level as ActivityLevel,
-    occupation: (r.occupation as string) ?? null,
+    occupation: (r.occupation as OccupationType) ?? null,
     avg_steps: (r.avg_steps as number) ?? null,
     experience: r.experience as Experience,
     training_days: parseJson<number[]>(r.training_days_json, []),
@@ -326,6 +363,10 @@ function mapProfile(r: Record<string, unknown>): Profile {
     secondary_goals: parseJson<FitnessGoal[]>(r.secondary_goals_json, []),
     training_prefs: parseJson<TrainingPrefs>(r.training_prefs_json, {}),
     current_sessions_per_week: r.current_sessions_per_week == null ? null : Number(r.current_sessions_per_week),
+    avatar: parseJson<AvatarConfig | null>(r.avatar_json, null),
+    tdee_method: r.tdee_method === 'advanced' || r.tdee_method === 'standard' ? r.tdee_method : null,
+    standard_activity: (r.standard_activity as StandardActivity) ?? null,
+    training_intensity: (r.training_intensity as TrainingIntensity) ?? null,
   };
 }
 
@@ -342,7 +383,7 @@ export function updateProfile(patch: Partial<Profile>): void {
   const row: Record<string, string | number | null> = {};
   for (const [k, v] of Object.entries(patch)) {
     if (v === undefined || k === 'id') continue;
-    if (Array.isArray(v) || k === 'training_prefs') row[`${k}_json`] = json(v);
+    if (Array.isArray(v) || k === 'training_prefs' || k === 'avatar') row[`${k}_json`] = v === null ? null : json(v);
     else row[k] = v as string | number | null;
   }
   update('profile', ME, row);

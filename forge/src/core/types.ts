@@ -346,6 +346,34 @@ export type Experience = 'beginner' | 'intermediate' | 'advanced';
 export const ACTIVITY_LEVELS = ['sedentary', 'light', 'moderate', 'active', 'very_active'] as const;
 export type ActivityLevel = (typeof ACTIVITY_LEVELS)[number];
 
+/**
+ * Conventional activity categories for the standard maintenance estimate (Mifflin–St Jeor ×
+ * multiplier). They describe the whole day, exercise included, unlike ActivityLevel.
+ */
+export const STANDARD_ACTIVITY_LEVELS = ['sedentary', 'lightly', 'moderately', 'very', 'extremely'] as const;
+export type StandardActivity = (typeof STANDARD_ACTIVITY_LEVELS)[number];
+
+/** How maintenance is estimated: the standard multiplier (default) or the detailed breakdown. */
+export type TdeeMethod = 'standard' | 'advanced';
+
+/** Typical effort of the user's sessions. */
+export type TrainingIntensity = 'light' | 'moderate' | 'hard';
+
+/** Kind of work or study day (stored in `profile.occupation`). */
+export const OCCUPATION_TYPES = ['desk', 'standing', 'physical', 'heavy'] as const;
+export type OccupationType = (typeof OCCUPATION_TYPES)[number];
+
+/** Profile picture: initials on a colour, or a small photo. */
+export interface AvatarConfig {
+  kind: 'initials' | 'photo';
+  /** Accent key or `#rrggbb` behind the initials. */
+  color?: string | null;
+  /** Up to two characters; null = from the display name. */
+  initials?: string | null;
+  /** Local file URI (native) or a small data URI (web), when kind is `photo`. */
+  photoUri?: string | null;
+}
+
 export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
 export type DefaultMealSlot = (typeof MEAL_SLOTS)[number];
 

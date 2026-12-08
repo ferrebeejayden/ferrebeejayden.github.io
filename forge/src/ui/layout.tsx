@@ -13,7 +13,14 @@ import { useToastBottom } from './toastHooks';
 import { radius, space, touch } from './tokens';
 import { insetFocus, useWebKeyboard } from './web';
 
-export const TAB_BAR_HEIGHT = 64;
+/**
+ * Height of the phone tab bar above the bottom safe area (the home-indicator zone stays clear
+ * below it: taps there would fight the system swipe). 1.2 used 64; 54 matches the density of
+ * the platform's own bars while keeping 44 pt targets.
+ */
+export const TAB_BAR_HEIGHT = 54;
+/** Space the "workout in progress" bar takes above the tab bar (ActiveWorkoutBar). */
+export const WORKOUT_BAR_HEIGHT = 64;
 /**
  * Content column width. Phones use the full width; on tablets and desktop browsers screens,
  * the tab bar and sheets are centred at this width instead of stretching edge to edge.
@@ -52,7 +59,7 @@ export interface ScreenProps {
 }
 
 export function Screen({ title, subtitle, overline, back, close, onBack, right, children, scroll = true, tabBar: tabBarProp, footer, contentStyle, refreshing, onRefresh, scrollProps, largeTitle = true, width = 'narrow' }: ScreenProps) {
-  const { c } = useTheme();
+  const { c, ui } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboard = useWebKeyboard();
   const workoutActive = useWorkout((s) => !!s.draft);
@@ -60,19 +67,22 @@ export function Screen({ title, subtitle, overline, back, close, onBack, right, 
   // Tablets and desktop navigate with the side bar: no bottom tab bar to leave room for.
   const tabBar = tabBarProp && !wide;
   const column: ViewStyle = { width: '100%', maxWidth: CONTENT_WIDTHS[width], alignSelf: 'center' };
-  const sidePad = wide ? space.xl : space.lg;
-  const bottomPad = (tabBar ? TAB_BAR_HEIGHT + space.lg + (workoutActive ? 64 : 0) : space.xl) + insets.bottom;
+  // Side padding and the gap between blocks follow Appearance → Layout density.
+  const sidePad = wide ? space.xl : ui.screenPad;
+  // Room for the tab bar (and the workout bar) plus one gap, so the last card ends just above
+  // it; without a tab bar, the safe area plus a small margin.
+  const bottomPad = tabBar ? TAB_BAR_HEIGHT + insets.bottom + ui.gap + (workoutActive ? WORKOUT_BAR_HEIGHT : 0) : Math.max(insets.bottom, space.md) + space.md;
   // Toasts sit above the tab bar (and the "workout in progress" bar) or this screen's footer.
   const focused = useIsFocused();
   const [footerH, setFooterH] = useState(0);
-  const tabBarTop = tabBar ? TAB_BAR_HEIGHT + insets.bottom + (workoutActive ? 64 : 0) : 0;
+  const tabBarTop = tabBar ? TAB_BAR_HEIGHT + insets.bottom + (workoutActive ? WORKOUT_BAR_HEIGHT : 0) : 0;
   useToastBottom(Math.max(tabBarTop, footer ? footerH + keyboard.inset : 0), focused);
   const header = (title || back || close || right) && <ScreenHeader title={title} subtitle={subtitle} overline={overline} back={back} close={close} onBack={onBack} right={right} large={largeTitle} />;
   const body = scroll ? (
     <ScrollView
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
-      contentContainerStyle={[{ paddingHorizontal: sidePad, paddingBottom: footer ? space.xl : bottomPad, gap: space.md }, column, contentStyle]}
+      contentContainerStyle={[{ paddingHorizontal: sidePad, paddingBottom: footer ? ui.gap : bottomPad, gap: ui.gap }, column, contentStyle]}
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.accent} /> : undefined}
       {...scrollProps}
     >
@@ -95,7 +105,9 @@ export function Screen({ title, subtitle, overline, back, close, onBack, right, 
             onLayout={(e) => setFooterH(e.nativeEvent.layout.height)}
             style={{
               paddingTop: space.sm,
-              paddingBottom: (keyboard.inset ? space.sm : Math.max(insets.bottom, space.md)) + (tabBar ? TAB_BAR_HEIGHT : 0),
+              // The safe area already leaves space under the buttons; add a small margin only
+              // where there is none (no home indicator, or the keyboard is open).
+              paddingBottom: (keyboard.inset ? space.sm : insets.bottom > 0 ? insets.bottom : space.md) + (tabBar ? TAB_BAR_HEIGHT : 0),
               backgroundColor: c.bg,
               borderTopWidth: 1,
               borderTopColor: c.border,
@@ -266,10 +278,10 @@ export function ListRow({ title, subtitle, left, icon, iconColor, value, right, 
 
 /** Grouped list container (iOS-style inset group). */
 export function Group({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const { c } = useTheme();
+  const { c, ui } = useTheme();
   const items = (Array.isArray(children) ? children : [children]).flat().filter(Boolean);
   return (
-    <View style={[{ backgroundColor: c.surface, borderRadius: radius.xl, overflow: 'hidden', borderWidth: 1, borderColor: c.border }, style]}>
+    <View style={[{ backgroundColor: c.surface, borderRadius: ui.cardRadius, overflow: 'hidden', borderWidth: ui.borderWidth, borderColor: c[ui.borderTone] }, style]}>
       {items.map((child, i) => (
         <View key={i}>
           {i > 0 && <View style={{ height: 1, backgroundColor: c.border, marginLeft: space.lg }} />}

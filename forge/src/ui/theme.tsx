@@ -1,21 +1,55 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Platform, useColorScheme } from 'react-native';
 
-import { palette, resolveTheme, type AccentChoice, type Palette, type ThemeId, type ThemeMode, type ThemePreference } from './tokens';
+import {
+  DEFAULT_APPEARANCE,
+  DEFAULT_UI,
+  palette,
+  resolvePalette,
+  uiMetrics,
+  type AccentChoice,
+  type Appearance,
+  type MotionLevel,
+  type Palette,
+  type ThemeId,
+  type ThemeMode,
+  type ThemePreference,
+  type UiMetrics,
+} from './tokens';
 import { applyWebTheme } from './web';
 
 export interface Theme {
   c: Palette;
   mode: ThemeMode;
-  theme: ThemeId;
+  /** Theme shown: a preset id, or `custom`. */
+  theme: ThemeId | 'custom';
   accent: AccentChoice;
   textScale: number;
-  /** The app setting OR the system "reduce motion" preference. */
+  /** Motion is reduced or off (the app setting or the system "reduce motion" preference). */
   reduceMotion: boolean;
+  /** Motion level after the system preference: system "reduce motion" caps it at `reduced`. */
+  motion: MotionLevel;
   dark: boolean;
+  /** Shape and feel: card padding, radii, borders, navigation and widget style. */
+  ui: UiMetrics;
+  appearance: Appearance;
+  /** Custom colours Forge adjusted so text stays readable (shown in the appearance editor). */
+  adjusted: ('background' | 'surface')[];
 }
 
-const ThemeCtx = createContext<Theme>({ c: palette('original', 'theme'), mode: 'dark', theme: 'original', accent: 'theme', textScale: 1, reduceMotion: false, dark: true });
+const ThemeCtx = createContext<Theme>({
+  c: palette('original', 'theme'),
+  mode: 'dark',
+  theme: 'original',
+  accent: 'theme',
+  textScale: 1,
+  reduceMotion: false,
+  motion: 'full',
+  dark: true,
+  ui: DEFAULT_UI,
+  appearance: DEFAULT_APPEARANCE,
+  adjusted: [],
+});
 
 /** System reduce-motion setting (iOS/Android accessibility, `prefers-reduced-motion` on web). */
 function useSystemReduceMotion(): boolean {
@@ -39,27 +73,41 @@ export function ThemeProvider({
   accent,
   customAccent = null,
   textScale = 1,
-  reduceMotion = false,
+  appearance = DEFAULT_APPEARANCE,
   children,
 }: {
   pref: ThemePreference;
   accent: AccentChoice;
   customAccent?: string | null;
   textScale?: number;
-  reduceMotion?: boolean;
+  /** Parsed appearance (`Preferences.appearance`); its motion level already reflects the older reduce-motion switch. */
+  appearance?: Appearance;
   children: ReactNode;
 }) {
   const system = useColorScheme();
   const systemReduce = useSystemReduceMotion();
-  const theme = resolveTheme(pref, system === 'light' ? 'light' : 'dark');
-  const reduce = reduceMotion || systemReduce;
+  const scheme = system === 'light' ? 'light' : 'dark';
+  const motion: MotionLevel = systemReduce && appearance.motion === 'full' ? 'reduced' : appearance.motion;
   const value = useMemo<Theme>(() => {
-    const c = palette(theme, accent, customAccent);
-    return { c, mode: c.mode, theme, accent, textScale, reduceMotion: reduce, dark: c.mode !== 'light' };
-  }, [theme, accent, customAccent, textScale, reduce]);
+    const r = resolvePalette({ pref, accent, customAccent, appearance, systemScheme: scheme });
+    const ui = { ...uiMetrics(appearance), motion };
+    return {
+      c: r.c,
+      mode: r.c.mode,
+      theme: r.id,
+      accent,
+      textScale,
+      reduceMotion: motion !== 'full',
+      motion,
+      dark: r.c.mode !== 'light',
+      ui,
+      appearance,
+      adjusted: r.adjusted,
+    };
+  }, [pref, accent, customAccent, appearance, scheme, textScale, motion]);
   useEffect(() => {
-    if (Platform.OS === 'web') applyWebTheme(value.c, reduce);
-  }, [value.c, reduce]);
+    if (Platform.OS === 'web') applyWebTheme(value.c, value.reduceMotion);
+  }, [value.c, value.reduceMotion]);
   return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>;
 }
 

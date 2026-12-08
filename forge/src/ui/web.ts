@@ -17,7 +17,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 [role="button"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"], [role="link"], a, button { outline: none; }
 [role="button"]:focus-visible, [role="tab"]:focus-visible, [role="switch"]:focus-visible, [role="checkbox"]:focus-visible,
 [role="radio"]:focus-visible, [role="link"]:focus-visible, a:focus-visible, button:focus-visible {
-  outline: 2px solid var(--forge-focus, #C6F36B); outline-offset: 2px;
+  outline: 2px solid var(--forge-focus, #8AA9E3); outline-offset: 2px;
 }
 [data-focus="inset"]:focus-visible { outline-offset: -3px; }
 input, textarea { outline: none; }
