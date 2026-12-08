@@ -3,16 +3,20 @@
  * window opens, and start or end a recovery break. Switching something off hides it everywhere;
  * nothing is deleted, and it comes back as it was (docs/13-PROGRESSION.md).
  */
+import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { formatDay, today } from '@/core/dates';
 import { uuid } from '@/core/ids';
 import { endBreak, ongoingBreak, removeBreak, startBreak } from '@/core/progression/breaks';
 import { BREAK_REASON_LABELS, BREAK_REASONS, type BreakReason, type ProgressionPrefs } from '@/core/progression/prefs';
+import { ACHIEVEMENTS, achievementById } from '@/core/progression/achievements';
 import { LEVEL_DISCLAIMER } from '@/core/progression/rules';
+import { listAchievements } from '@/db/repos/achievements';
 import { getPreferences, updatePreferences } from '@/db/repos/settings';
 import { toneColor } from '@/features/profile/settingsGroups';
 import { InfoSection } from '@/features/settings/ui';
+import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { Segmented, SwitchRow } from '@/ui/inputs';
 import { Group, ListRow, Screen } from '@/ui/layout';
@@ -31,6 +35,7 @@ export default function ProgressionSettings() {
   const current = ongoingBreak(p);
   const past = p.breaks.filter((b) => b.to != null).reverse();
   const [reason, setReason] = useState<BreakReason>('injury');
+  const earned = useLive(() => listAchievements().filter((a) => achievementById(a.id)).length, [], ['achievements']);
 
   return (
     <Screen back title="Progression" subtitle="Levels, mastery and achievements">
@@ -44,6 +49,11 @@ export default function ProgressionSettings() {
           <SwitchRow label="Games while resting" hint="Just for fun: games never give XP or rewards." value={p.minigames} onChange={(v) => set('minigames', v)} />
           <SwitchRow label="Progression with friends" hint="Comparisons and progression leaderboards on Friends. What you share stays off until you choose it there." value={p.social} onChange={(v) => set('social', v)} />
         </Group>
+        {p.achievements && (
+          <Group>
+            <ListRow icon="ribbon-outline" iconColor={toneColor(c, 'gold')} title="Achievements" subtitle={`${earned} of ${ACHIEVEMENTS.length} earned · pinned, upcoming and the full collection`} onPress={() => router.push('/progress/achievements')} />
+          </Group>
+        )}
       </InfoSection>
 
       <InfoSection icon="person-outline" iconColor={toneColor(c, 'info')} title="Status window on Home">

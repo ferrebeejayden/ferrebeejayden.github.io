@@ -60,6 +60,43 @@ export function computeSessionPrs(sessionId: string): SessionPrHit[] {
 }
 
 /**
+ * Every earlier set a session's sets of one exercise are judged against: the same exercise and
+ * load type, started before `before`; for machine and cable loads only the same machine (when
+ * one is recorded) or else the same gym's sets without a machine (see prBucket).
+ */
+function priorContextSets(o: { exerciseId: string; loadType: LoadType; before: number; gymId: string | null; equipmentId: string | null }): ContextSetRow[] {
+  const exClause = { sql: 'l.exercise_id = ? AND l.load_type = ?', params: [o.exerciseId, o.loadType] as Param[] };
+  // Machine and cable loads aren't comparable across machines: compare on the same machine
+  // when one is recorded, otherwise within the same gym (sets without a machine). See prBucket.
+  const machineLoad = isMachineLoad(o.loadType, equipmentOf(o.exerciseId));
+  const machine = machineLoad ? o.equipmentId : null;
+  const gym = !machineLoad || machine ? { sql: '', params: [] } : o.gymId ? { sql: ' AND s.gym_id = ?', params: [o.gymId] } : { sql: ' AND s.gym_id IS NULL', params: [] };
+  const priorSetWhere = !machineLoad
+    ? exClause
+    : machine
+      ? { sql: `${exClause.sql} AND l.equipment_id = ?`, params: [...exClause.params, machine] }
+      : { sql: `${exClause.sql} AND l.equipment_id IS NULL`, params: exClause.params };
+  return contextSets({
+    sessionWhere: {
+      // IN (…) is evaluated once; a correlated EXISTS here made SQLite scan the exercise's logs per session.
+      sql: `s.started_at < ? AND s.id IN (SELECT l2.session_id FROM exercise_logs l2 WHERE l2.exercise_id = ? AND l2.${ALIVE})${gym.sql}`,
+      params: [o.before, o.exerciseId, ...gym.params],
+    },
+    setWhere: priorSetWhere,
+    columns: 'records',
+  });
+}
+
+/**
+ * The earlier sets a workout in progress is judged against for one exercise (the live record
+ * marker, features/workout/livePr): exactly the history the saved workout's records will be
+ * detected against, as PR sets with their own load context.
+ */
+export function priorRecordSets(o: { exerciseId: string; loadType: LoadType; before: number; gymId: string | null; equipmentId: string | null }): PrSet[] {
+  return priorContextSets(o).map(contextToPrSet);
+}
+
+/**
  * The records one session sets against everything before it, without writing anything (the
  * summary uses it for "was …" values). Each hit carries the previous best it beat.
  */
@@ -79,25 +116,7 @@ export function detectSessionPrs(sessionId: string): (SessionPrHit & { loadType:
     const exClause = { sql: 'l.exercise_id = ? AND l.load_type = ?', params: [exerciseId, loadType] as Param[] };
     const cur = contextSets({ sessionWhere: { sql: 's.id = ?', params: [sessionId] }, setWhere: exClause, columns: 'records' });
     if (!cur.length) continue;
-    // Machine and cable loads aren't comparable across machines: compare on the same machine
-    // when one is recorded, otherwise within the same gym (sets without a machine). See prBucket.
-    const machineLoad = isMachineLoad(loadType, equipmentOf(exerciseId));
-    const machine = machineLoad ? (cur.find((r) => r.equipment_id)?.equipment_id ?? null) : null;
-    const gym = !machineLoad || machine ? { sql: '', params: [] } : session.gym_id ? { sql: ' AND s.gym_id = ?', params: [session.gym_id] } : { sql: ' AND s.gym_id IS NULL', params: [] };
-    const priorSetWhere = !machineLoad
-      ? exClause
-      : machine
-        ? { sql: `${exClause.sql} AND l.equipment_id = ?`, params: [...exClause.params, machine] }
-        : { sql: `${exClause.sql} AND l.equipment_id IS NULL`, params: exClause.params };
-    const prior = contextSets({
-      sessionWhere: {
-        // IN (…) is evaluated once; a correlated EXISTS here made SQLite scan the exercise's logs per session.
-        sql: `s.started_at < ? AND s.id IN (SELECT l2.session_id FROM exercise_logs l2 WHERE l2.exercise_id = ? AND l2.${ALIVE})${gym.sql}`,
-        params: [session.started_at, exerciseId, ...gym.params],
-      },
-      setWhere: priorSetWhere,
-      columns: 'records',
-    });
+    const prior = priorContextSets({ exerciseId, loadType, before: session.started_at, gymId: session.gym_id, equipmentId: cur.find((r) => r.equipment_id)?.equipment_id ?? null });
     const found = detectPrs(cur.map(contextToPrSet), prior.map(contextToPrSet), metric, loadType);
     const vol = cur.reduce((a, r) => a + r.vol, 0);
     if (vol > 0 && prior.length) {

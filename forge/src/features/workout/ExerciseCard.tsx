@@ -24,7 +24,9 @@ import { useTheme } from '@/ui/theme';
 import { radius, space, touch } from '@/ui/tokens';
 
 import { fieldsFor, showWeight } from './format';
+import { livePrLabel } from './livePr';
 import { COL, SetRow, setTypeColor, type PrevLike } from './SetRow';
+import { useLivePrs } from './useLivePrs';
 import { planLines } from './plan';
 
 export interface ExerciseCardProps {
@@ -106,6 +108,7 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
   const exWithPrev = useMemo(() => ({ sets: ex.sets, previous: prev }), [ex.sets, prev]);
   const prevSets = useMemo(() => alignPrevious(ex.sets, prev?.sets ?? []) as (PrevLike | null)[], [ex.sets, prev]);
   const machines = useLive(() => (gymId ? listEquipment(gymId) : []), [gymId], ['equipment']);
+  const prMarks = useLivePrs(ex, before, gymId);
 
   const fields = fieldsFor(ex.metric, ex.loadType !== 'none');
   const settingsText = Object.entries(ex.settings)
@@ -314,6 +317,7 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
                 showRir={showRir}
                 splitSides={!!ex.splitSides}
                 current={isCur}
+                pr={livePrLabel(prMarks.get(s.id) ?? [])}
                 onChange={(patch) => w.updateSet(ex.id, s.id, patch)}
                 onComplete={() => {
                   const ok = useWorkout.getState().completeSet(ex.id, s.id);

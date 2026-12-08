@@ -1,17 +1,22 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
+import { View } from 'react-native';
 
 import { PR_SHORT } from '@/core/training/prs';
 import type { LoadType, MuscleGroup } from '@/core/types';
+import { upcomingAchievements } from '@/db/repos/achievements';
 import { updateSessionMeta } from '@/db/repos/sessions';
 import { loadSummaryComparison, loadSummaryCore } from '@/features/summary/data';
 import { heatFills } from '@/features/summary/muscles';
+import { completionModel, overlayProps } from '@/features/summary/progression';
+import { ProgressionSection } from '@/features/summary/ProgressionSection';
 import { normalizeRating } from '@/features/summary/rating';
 import { SaveOptionsCard } from '@/features/summary/SaveOptionsCard';
 import { compactSets } from '@/features/summary/setsText';
 import type { ShareSource } from '@/features/summary/shareCard';
 import { ShareSheet } from '@/features/summary/ShareSheet';
 import { ComparisonCard, MuscleHeatCard, PrCard, RatingPicker, SummaryHero } from '@/features/summary/SummaryCards';
+import { useWorkoutProgression } from '@/features/summary/useWorkoutProgression';
 import { prValueText, sessionText } from '@/features/workout/format';
 import { SessionView } from '@/features/workout/SessionView';
 import { useLive } from '@/hooks/useLive';
@@ -19,6 +24,7 @@ import { usePrefs } from '@/hooks/usePrefs';
 import { TextField } from '@/ui/inputs';
 import { EmptyState, Screen } from '@/ui/layout';
 import { Button, Card, Row, Stack } from '@/ui/primitives';
+import { LevelUpOverlay } from '@/ui/progression';
 import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { space, type MuscleGroupKey } from '@/ui/tokens';
@@ -26,9 +32,10 @@ import { space, type MuscleGroupKey } from '@/ui/tokens';
 export default function WorkoutSummary() {
   const { id, deload } = useLocalSearchParams<{ id: string; deload?: string }>();
   const deloadFlag = deload === '1';
-  const { c } = useTheme();
+  const { c, motion } = useTheme();
   const { wide, desktop } = useBreakpoint();
   const prefs = usePrefs();
+  const pp = prefs.progression;
   const u = prefs.unit_weight;
   const du = prefs.unit_distance;
   // Name, notes and rating edits touch the session row only; the comparison re-runs on set changes.
@@ -42,6 +49,16 @@ export default function WorkoutSummary() {
   const s = core?.detail.session;
   const name = nameEdit ?? s?.name ?? '';
   const notes = notesEdit ?? s?.notes ?? '';
+
+  // Progression: worked out after the summary is on screen (the workout is already saved), each part per its switch.
+  const wp = useWorkoutProgression(id, s?.date, pp.achievements);
+  const model = useMemo(
+    () => (wp ? completionModel({ xp: wp.progress.xp, after: wp.progress.after, earned: wp.progress.earned, levelUps: wp.levelUps, prefs: pp, motion, storedBefore: wp.storedBefore }) : null),
+    [wp, pp, motion],
+  );
+  const next = useMemo(() => (wp && model && pp.achievements && !model.achievements.length ? (upcomingAchievements(wp.progress.after, 1)[0] ?? null) : null), [wp, model, pp.achievements]);
+  // The celebration shows once, for the most significant level-up; it never holds anything up.
+  const [celebrated, setCelebrated] = useState(false);
 
   const shareSource = useMemo<ShareSource | null>(() => {
     if (!core || !s) return null;
@@ -66,8 +83,15 @@ export default function WorkoutSummary() {
       bodyweightKg: s.bodyweight_kg,
       notes: notes || null,
       gymName: core.gymName,
+      progression: model
+        ? {
+            level: model.level ? model.level.after.level : null,
+            xpGained: model.xp ? model.xp.total : null,
+            rankUps: model.mastery.filter((m) => m.rankUp && m.rankBefore).map((m) => ({ exercise: m.name, from: m.rankBefore!, to: m.rankAfter })),
+          }
+        : null,
     };
-  }, [core, s, name, notes, u, du, c]);
+  }, [core, s, name, notes, u, du, c, model]);
 
   if (!core || !s) {
     return (
@@ -121,6 +145,7 @@ export default function WorkoutSummary() {
   );
   const prs = <PrCard groups={core.prs} previous={cmp?.prPrevious} unit={u} distanceUnit={du} />;
   const muscles = <MuscleHeatCard muscles={core.muscles} />;
+  const progression = model ? <ProgressionSection model={model} next={next} /> : null;
   const comparison = cmp && cmp.rows.length > 0 ? <ComparisonCard cmp={cmp} unit={u} /> : null;
   const reflect = (
     <Card style={{ gap: space.md }}>
@@ -142,43 +167,51 @@ export default function WorkoutSummary() {
     </Stack>
   );
 
+  const overlay = model?.overlay && !celebrated ? { ...overlayProps(model.overlay, model.xp?.total ?? null) } : null;
+
   return (
-    <Screen
-      title="Workout complete"
-      width="wide"
-      footer={
-        <Row gap={space.sm}>
-          <Button title="Share" icon="share-outline" variant="secondary" onPress={() => setShareOpen(true)} />
-          <Button title="Finish and save" icon="checkmark" onPress={finish} accessibilityHint="Saves the name and notes and returns to Training" style={{ flex: 1 }} />
-        </Row>
-      }
-    >
-      {hero}
-      {wide ? (
-        <Row gap={space.lg} align="flex-start">
-          <Stack gap={space.md} style={{ flex: 1, minWidth: 0 }}>
+    <View style={{ flex: 1 }}>
+      <Screen
+        title="Workout complete"
+        width="wide"
+        footer={
+          <Row gap={space.sm}>
+            <Button title="Share" icon="share-outline" variant="secondary" onPress={() => setShareOpen(true)} />
+            <Button title="Finish and save" icon="checkmark" onPress={finish} accessibilityHint="Saves the name and notes and returns to Training" style={{ flex: 1 }} />
+          </Row>
+        }
+      >
+        {hero}
+        {wide ? (
+          <Row gap={space.lg} align="flex-start">
+            <Stack gap={space.md} style={{ flex: 1, minWidth: 0 }}>
+              {prs}
+              {progression}
+              {comparison}
+              {log}
+            </Stack>
+            {/* A fixed side column on desktop; even halves on a tablet so the comparison isn't squeezed. */}
+            <Stack gap={space.md} style={desktop ? { width: 380 } : { flex: 1, minWidth: 0 }}>
+              {muscles}
+              {reflect}
+              {save}
+            </Stack>
+          </Row>
+        ) : (
+          <>
             {prs}
-            {comparison}
-            {log}
-          </Stack>
-          {/* A fixed side column on desktop; even halves on a tablet so the comparison isn't squeezed. */}
-          <Stack gap={space.md} style={desktop ? { width: 380 } : { flex: 1, minWidth: 0 }}>
+            {progression}
             {muscles}
+            {comparison}
             {reflect}
             {save}
-          </Stack>
-        </Row>
-      ) : (
-        <>
-          {prs}
-          {muscles}
-          {comparison}
-          {reflect}
-          {save}
-          {log}
-        </>
-      )}
-      {shareSource && <ShareSheet visible={shareOpen} onClose={() => setShareOpen(false)} source={shareSource} fullLogText={fullLogText} />}
-    </Screen>
+            {log}
+          </>
+        )}
+        {shareSource && <ShareSheet visible={shareOpen} onClose={() => setShareOpen(false)} source={shareSource} fullLogText={fullLogText} />}
+      </Screen>
+      {/* Floats over the summary without blocking it: scrolling and Finish keep working while it shows. */}
+      {overlay && <LevelUpOverlay visible blocking={false} {...overlay} onDismiss={() => setCelebrated(true)} />}
+    </View>
   );
 }

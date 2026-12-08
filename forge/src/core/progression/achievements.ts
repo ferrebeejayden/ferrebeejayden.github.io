@@ -339,3 +339,15 @@ export function nextAchievements(state: ProgressionState, limit = 3, exclude: Re
   list.sort((a, b) => b.share - a.share || a.achievement.tier - b.achievement.tier || a.i - b.i);
   return list.slice(0, Math.max(0, limit)).map(({ achievement, progress }) => ({ achievement, progress }));
 }
+
+/**
+ * What one workout earned: the achievements met in the state with it (`after`) that are not met
+ * in the state without it (`before`), oldest first. The same with-vs-without comparison as the
+ * workout's XP (engine.ts workoutComparison), so it is deterministic: the same data always gives
+ * the same list, however often the summary is opened.
+ */
+export function achievementsEarnedBetween(before: ProgressionState, after: ProgressionState): EarnedAchievement[] {
+  const had = new Set<string>();
+  for (const a of ACHIEVEMENTS) if (a.earnedOn(before)) had.add(a.id);
+  return earnedAchievements(after).filter((e) => !had.has(e.id));
+}
