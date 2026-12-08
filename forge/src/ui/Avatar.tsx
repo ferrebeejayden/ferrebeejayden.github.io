@@ -1,6 +1,7 @@
 import { Image, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { AvatarConfig } from '@/core/types';
+import { AvatarFigureView, figureBackdrop } from '@/features/avatar/AvatarFigureView';
 
 import { contrastRatio, normalizeHex } from './color';
 import { Icon, Text } from './primitives';
@@ -26,10 +27,29 @@ export function useAvatarColor(avatar: AvatarConfig | null | undefined): string 
 }
 
 /**
- * Profile picture: a photo, or initials on a colour (a person icon when there is no name).
+ * Profile picture: a photo, the custom avatar's head and shoulders (kind `figure`), initials on
+ * a colour (a person icon when there is no name), or a neutral person glyph (kind `none`;
+ * `hideWhenNone` renders nothing instead, where the caller has a layout without it).
  * Purely presentational; it never shows placeholder numbers or levels.
+ *
+ * Forge 1.3 only knew `initials` and `photo`; it shows initials for `figure` and `none`.
  */
-export function Avatar({ avatar, name, size = 44, style, label }: { avatar: AvatarConfig | null | undefined; name?: string | null; size?: number; style?: StyleProp<ViewStyle>; label?: string }) {
+export function Avatar({
+  avatar,
+  name,
+  size = 44,
+  style,
+  label,
+  hideWhenNone,
+}: {
+  avatar: AvatarConfig | null | undefined;
+  name?: string | null;
+  size?: number;
+  style?: StyleProp<ViewStyle>;
+  label?: string;
+  hideWhenNone?: boolean;
+}) {
+  const { c } = useTheme();
   const bg = useAvatarColor(avatar);
   // Dark or white initials, whichever reads better on the colour.
   const fg = contrastRatio('#0B0C0E', bg) >= contrastRatio('#FFFFFF', bg) ? '#0B0C0E' : '#FFFFFF';
@@ -42,6 +62,20 @@ export function Avatar({ avatar, name, size = 44, style, label }: { avatar: Avat
         <Image source={{ uri: avatar.photoUri }} style={{ width: size, height: size }} resizeMode="cover" />
       </View>
     );
+  if (avatar?.kind === 'figure' && avatar.figure)
+    return (
+      <View style={[box, { backgroundColor: figureBackdrop(avatar.figure) ?? c.surface2 }, style]} {...a11y}>
+        <AvatarFigureView figure={avatar.figure} variant="bust" size={size} accessibilityLabel="" />
+      </View>
+    );
+  if (avatar?.kind === 'none') {
+    if (hideWhenNone) return null;
+    return (
+      <View style={[box, { backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border }, style]} {...a11y}>
+        <Icon name="person-outline" size={Math.round(size * 0.5)} color={c.textMuted} />
+      </View>
+    );
+  }
   return (
     <View style={[box, style]} {...a11y}>
       {text ? (

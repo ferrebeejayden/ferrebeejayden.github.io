@@ -2,7 +2,8 @@
  * The custom avatar ("figure"): an original, locally drawn character the user builds from parts.
  * Stored inside `profile.avatar_json` (AvatarConfig.figure), so it syncs and is backed up with
  * the profile. Every value is an option id from the part catalogues (src/features/avatar),
- * which also define the defaults and how unknown ids from a newer version are handled.
+ * which also define the defaults and how unknown ids from a newer version are handled
+ * (normalizeFigure in src/features/avatar/catalog.ts; docs/15-AVATAR.md).
  * Pure types.
  */
 export interface AvatarFigure {
@@ -32,4 +33,8 @@ export interface AvatarFigure {
   pose: string;
   /** Backdrop behind the figure in round avatars. */
   background: string;
+  /** Colour of a head covering (hijab, turban), from the clothing palette. Added in 1.4; optional. */
+  coverColor?: string;
+  /** Colour of caps, headbands, sweatbands, belts and similar extras. Added in 1.4; optional. */
+  accentColor?: string;
 }

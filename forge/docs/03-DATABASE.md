@@ -100,7 +100,7 @@ only, so 1.2 opens a database that has been through v9 and ignores them:
 | Table | New columns | Used for |
 |---|---|---|
 | `preferences` | `appearance_json` | The look: preset or custom colours, corners, borders, density, text size, motion, navigation, widget and icon style |
-| `profile` | `avatar_json` | Profile picture: initials and colour, or a photo (a data URL on the web, a file in the app folder on phones) |
+| `profile` | `avatar_json` | Profile picture: initials and colour, a photo (a data URL on the web, a file in the app folder on phones), a custom avatar (`figure`: option ids, from 1.4) or none. See `15-AVATAR.md` |
 | `profile` | `tdee_method`, `standard_activity`, `training_intensity` | Standard (multiplier) or detailed maintenance method, the chosen activity level, and training effort |
 
 The same step keeps existing settings looking as they did (`src/db/legacy.ts`): Light, True

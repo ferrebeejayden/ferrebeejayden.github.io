@@ -8,7 +8,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 
 import { uuid } from '@/core/ids';
-import { addPhoto, deletePhoto, getPhoto, type PhotoPose } from '@/db/repos/body';
+import { addPhoto, allPhotoRefs, deletePhoto, getPhoto, type PhotoPose } from '@/db/repos/body';
 
 const DIR = 'progress-photos';
 const QUALITY = 0.8;
@@ -67,8 +67,23 @@ function persist(asset: ImagePicker.ImagePickerAsset): string {
   return dest.uri;
 }
 
-/** Capture or pick a photo, copy it into app storage and save it as a progress photo. */
-export async function addProgressPhoto(source: 'camera' | 'library', meta: { date: string; pose: PhotoPose; weightKg: number | null; notes?: string | null }, hooks: { onPicked?: () => void } = {}): Promise<PickOutcome> {
+/** A photo taken or chosen in a session and kept in app storage, not saved as a progress photo yet. */
+export interface PhotoDraft {
+  uri: string;
+}
+export type DraftOutcome = { ok: true; draft: PhotoDraft } | { ok: false; reason: 'canceled' | 'denied' | 'error'; message?: string };
+export interface PhotoMeta {
+  date: string;
+  pose: PhotoPose;
+  weightKg: number | null;
+  notes?: string | null;
+}
+
+/** Drafts on screen right now (never swept). */
+const liveDrafts = new Set<string>();
+
+/** Capture or pick a photo and copy it into app storage, for review before it is saved. */
+export async function pickProgressPhoto(source: 'camera' | 'library', hooks: { onPicked?: () => void } = {}): Promise<DraftOutcome> {
   try {
     if (!(await permission(source))) return { ok: false, reason: 'denied' };
     const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: QUALITY, allowsEditing: false, base64: Platform.OS === 'web', exif: false };
@@ -76,10 +91,64 @@ export async function addProgressPhoto(source: 'camera' | 'library', meta: { dat
     if (res.canceled || !res.assets?.length) return { ok: false, reason: 'canceled' };
     hooks.onPicked?.();
     const uri = persist(res.assets[0]);
-    const id = addPhoto({ date: meta.date, uri, pose: meta.pose, weight_kg: meta.weightKg, notes: meta.notes?.trim() || null });
-    return { ok: true, id };
+    liveDrafts.add(uri);
+    return { ok: true, draft: { uri } };
   } catch (e) {
     return { ok: false, reason: 'error', message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Saves a reviewed draft as a progress photo; returns its id. */
+export function commitProgressPhoto(draft: PhotoDraft, meta: PhotoMeta): string {
+  liveDrafts.delete(draft.uri);
+  return addPhoto({ date: meta.date, uri: draft.uri, pose: meta.pose, weight_kg: meta.weightKg, notes: meta.notes?.trim() || null });
+}
+
+/** Deletes a draft that was not kept (retake, or a session left without saving). */
+export function discardPhotoDraft(draft: PhotoDraft): void {
+  liveDrafts.delete(draft.uri);
+  if (Platform.OS === 'web' || !draft.uri.startsWith('file:')) return;
+  try {
+    const f = new File(resolvePhotoUri(draft.uri));
+    if (f.exists) f.delete();
+  } catch {
+    // A leftover file is cleared by sweepPhotoDrafts.
+  }
+}
+
+/** Capture or pick a photo, copy it into app storage and save it as a progress photo. */
+export async function addProgressPhoto(source: 'camera' | 'library', meta: PhotoMeta, hooks: { onPicked?: () => void } = {}): Promise<PickOutcome> {
+  const r = await pickProgressPhoto(source, hooks);
+  if (!r.ok) return r;
+  try {
+    return { ok: true, id: commitProgressPhoto(r.draft, meta) };
+  } catch (e) {
+    discardPhotoDraft(r.draft);
+    return { ok: false, reason: 'error', message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * Deletes images left behind by a session that was closed without saving (the app was quit
+ * mid-session): files in the photo folder that no progress photo refers to. Returns how many.
+ */
+export async function sweepPhotoDrafts(): Promise<number> {
+  if (Platform.OS === 'web') return 0;
+  try {
+    const d = new Directory(Paths.document, DIR);
+    if (!d.exists) return 0;
+    const name = (uri: string) => uri.slice(uri.lastIndexOf('/') + 1);
+    const keep = new Set([...allPhotoRefs().map((r) => r.uri), ...liveDrafts].map(name));
+    let n = 0;
+    for (const f of d.list()) {
+      if (f instanceof File && !keep.has(f.name)) {
+        f.delete();
+        n++;
+      }
+    }
+    return n;
+  } catch {
+    return 0;
   }
 }
 

@@ -5,6 +5,7 @@
 - `dark/` and `light/`: iPhone 13 / 14 size, 390 × 844 CSS px at 2× (780 × 1688 JPEG), dark and light mode (`prefers-color-scheme`).
 - `android/`: the tightest layouts at 360 × 800 CSS px at 2× (small Android phones), `-dark` and `-light`.
 - `tablet/` and `desktop/`: 820 × 1180 and 1280 × 800 CSS px at 1×, dark and light. These use the tablet rail and the desktop sidebar, with layouts built for the wider screen rather than a stretched phone layout.
+- `phase10/avatar/` and `phase10/photos/`: the custom avatar builder, sample avatars, the avatar in place, and progress photo sessions, timeline, schedule and comparison at 390 × 844 and 412 × 915 CSS px at 2× (`e2e/avatar-shots.cjs`; the "photos" are drawn mannequins). See [`../15-AVATAR.md`](../15-AVATAR.md), section 6.
 - `phase9.1/`: before (1.2.0) and after (1.3.0) side by side, plus the Home editor, Appearance, onboarding, tab lengths and the rollback check (see [`../qa/phase9.1.md`](../qa/phase9.1.md), section 12).
 - `phase9/`: before (1.1.0) and after (1.2.0) side by side, dark mode.
 - iPhone 13 shots emulate the status bar and home indicator as 47 / 34 px safe-area insets (the bands themselves are not drawn); the 360 × 800 shots have none, as in Android Chrome.

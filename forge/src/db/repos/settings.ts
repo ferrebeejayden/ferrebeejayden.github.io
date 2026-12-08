@@ -188,10 +188,12 @@ export interface NotificationPrefs {
   quiet_hours: { enabled: boolean };
   /**
    * Progress photo schedule (1.4). `everyDays` is used with the custom schedule; `weekday` (ISO,
-   * 0 = Monday) picks the day for weekly and biweekly; monthly uses the day of the month of the
-   * last photo. `views` are the poses to take each time.
+   * 0 = Monday) picks the day for weekly and biweekly; monthly uses `monthDay` (1–31, the
+   * month's last day when it is shorter), else the day of the month of the last photo. `views`
+   * are the poses to take each time. Read it through normalizePhotoSchedule
+   * (features/body/photoSchedule.ts): saved values are merged shallowly.
    */
-  progress_photos: { enabled: boolean; schedule: 'weekly' | 'biweekly' | 'monthly' | 'custom'; everyDays: number; weekday: number; time: string; views: ('front' | 'side' | 'back')[] };
+  progress_photos: { enabled: boolean; schedule: 'weekly' | 'biweekly' | 'monthly' | 'custom'; everyDays: number; weekday: number; time: string; views: ('front' | 'side' | 'back')[]; monthDay?: number | null };
 }
 
 export const DEFAULT_NOTIFICATIONS: NotificationPrefs = {

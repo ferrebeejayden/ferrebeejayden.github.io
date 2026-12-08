@@ -1,21 +1,27 @@
 /**
- * Profile picture editor (controlled): a live preview, initials (default from the name, up to
- * two characters) on a colour (the theme accent or a preset), or a photo from the library or
- * camera. `value` null is the default. It saves nothing itself: the Avatar settings screen
- * and onboarding call `updateProfile({ avatar })` with `normalizeAvatar(value)`.
+ * Profile picture editor (controlled): a custom avatar (the builder), a photo from the library
+ * or camera, initials (default from the name, up to two characters) on a colour, or none (a
+ * plain person icon). `value` null is the default (initials). It saves nothing itself: the
+ * Avatar settings screen and onboarding call `updateProfile({ avatar })` with
+ * `normalizeAvatar(value)`.
+ *
+ * It fills the space it is given (flex: 1): the builder keeps its preview fixed and scrolls the
+ * options; the other kinds scroll as one column. The custom avatar is kept when switching to
+ * another kind, so switching back finds it again.
  */
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, ScrollView, View } from 'react-native';
 
 import type { AvatarConfig } from '@/core/types';
+import { AvatarBuilder, type BuilderTab } from '@/features/avatar/AvatarBuilder';
+import { DEFAULT_FIGURE, normalizeFigure } from '@/features/avatar/catalog';
+import { Swatch } from '@/features/avatar/controls';
 import { Avatar, initialsFor } from '@/ui/Avatar';
-import { contrastRatio } from '@/ui/color';
 import { Segmented, TextField, toast } from '@/ui/inputs';
-import { Button, Icon, Row, Stack, Text } from '@/ui/primitives';
+import { Button, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { ACCENTS, fitAccent, space, type AccentKey } from '@/ui/tokens';
-import { insetFocus } from '@/ui/web';
 
-import { cleanInitials } from './avatar';
+import { avatarKind, cleanInitials } from './avatar';
 import { pickAvatarPhoto, resolveAvatarUri } from './avatarPhoto';
 
 const PRESETS = Object.keys(ACCENTS) as AccentKey[];
@@ -26,11 +32,32 @@ export function resolvedAvatar(a: AvatarConfig | null | undefined): AvatarConfig
   return a.kind === 'photo' ? { ...a, photoUri: resolveAvatarUri(a.photoUri) } : a;
 }
 
-export function AvatarEditor({ value, onChange, name, previewSize = 96 }: { value: AvatarConfig | null; onChange: (v: AvatarConfig | null) => void; name: string | null | undefined; previewSize?: number }) {
+const KINDS: { value: AvatarConfig['kind']; label: string }[] = [
+  { value: 'figure', label: 'Avatar' },
+  { value: 'photo', label: 'Photo' },
+  { value: 'initials', label: 'Initials' },
+  { value: 'none', label: 'None' },
+];
+
+export function AvatarEditor({
+  value,
+  onChange,
+  name,
+  previewSize = 96,
+  initialTab,
+}: {
+  value: AvatarConfig | null;
+  onChange: (v: AvatarConfig | null) => void;
+  name: string | null | undefined;
+  previewSize?: number;
+  /** Builder tab to open on. */
+  initialTab?: BuilderTab;
+}) {
   const { c } = useTheme();
-  const kind = value?.kind === 'photo' && value.photoUri ? 'photo' : 'initials';
+  const kind = avatarKind(value);
   const fromName = initialsFor(name);
-  const set = (patch: Partial<AvatarConfig>) => onChange({ kind, color: value?.color ?? null, initials: value?.initials ?? null, photoUri: value?.photoUri ?? null, ...patch });
+  const set = (patch: Partial<AvatarConfig>) =>
+    onChange({ kind, color: value?.color ?? null, initials: value?.initials ?? null, photoUri: value?.photoUri ?? null, figure: value?.figure ?? null, ...patch });
 
   const pick = async (source: 'camera' | 'library') => {
     const r = await pickAvatarPhoto(source);
@@ -40,84 +67,84 @@ export function AvatarEditor({ value, onChange, name, previewSize = 96 }: { valu
     else if (r.reason === 'error') toast(r.message ? `Could not use that photo: ${r.message}` : 'Could not use that photo');
   };
 
-  return (
-    <Stack gap={space.lg}>
-      <View style={{ alignItems: 'center', gap: space.sm }}>
-        <Avatar avatar={resolvedAvatar(value)} name={name} size={previewSize} label="Preview of your profile picture" />
-        <Text variant="caption" tone="muted" center>
-          Shown on your profile and to friends you share with.
-        </Text>
-      </View>
-
-      <Segmented
-        accessibilityLabel="Profile picture type"
-        options={[
-          { value: 'initials', label: 'Initials' },
-          { value: 'photo', label: 'Photo' },
-        ]}
-        value={kind}
-        onChange={(k) => {
-          if (k === 'initials') set({ kind: 'initials' });
-          else if (value?.photoUri) set({ kind: 'photo' });
+  const kinds = (
+    <Segmented
+      accessibilityLabel="Profile picture type"
+      options={KINDS}
+      value={kind}
+      onChange={(k) => {
+        if (k === 'figure') set({ kind: 'figure', figure: value?.figure ? normalizeFigure(value.figure) : normalizeFigure(DEFAULT_FIGURE) });
+        else if (k === 'photo') {
+          if (value?.photoUri) set({ kind: 'photo' });
           else void pick('library');
-        }}
-      />
-
-      {kind === 'initials' ? (
-        <Stack gap={space.md}>
-          <TextField
-            label="Initials"
-            value={value?.initials ?? ''}
-            placeholder={fromName || 'AB'}
-            onChangeText={(t) => set({ initials: cleanInitials(t) || null })}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={4}
-            hint={fromName ? `Leave empty to use ${fromName} from your name.` : 'Up to two letters or numbers.'}
-          />
-          <Stack gap={space.sm}>
-            <Text variant="smallStrong" tone="muted">
-              Colour
-            </Text>
-            <Row gap={space.xs} wrap accessibilityRole="radiogroup" accessibilityLabel="Colour">
-              <Swatch color={c.accent} label="Theme accent" selected={!value?.color} onPress={() => set({ color: null })} />
-              {PRESETS.map((k) => (
-                <Swatch key={k} color={fitAccent(ACCENTS[k].base, c, c.mode).base} label={ACCENTS[k].name} selected={value?.color === k} onPress={() => set({ color: k })} />
-              ))}
-            </Row>
-          </Stack>
-        </Stack>
-      ) : (
-        <Row gap={space.sm} wrap>
-          <Button title="Choose another photo" icon="images-outline" variant="secondary" size="sm" onPress={() => void pick('library')} />
-          {Platform.OS !== 'web' && <Button title="Take a photo" icon="camera-outline" variant="secondary" size="sm" onPress={() => void pick('camera')} />}
-          <Button title="Remove photo" icon="trash-outline" variant="ghost" size="sm" onPress={() => set({ kind: 'initials', photoUri: null })} />
-        </Row>
-      )}
-
-      <Text variant="caption" tone="faint">
-        {kind === 'photo' ? 'The photo is shrunk on this device and stays on it.' : 'Changing your name updates the initials unless you set your own.'}
-      </Text>
-    </Stack>
+        } else set({ kind: k });
+      }}
+    />
   );
-}
 
-/** A 44 pt colour choice with a check on the selected one. */
-function Swatch({ color, label, selected, onPress }: { color: string; label: string; selected: boolean; onPress: () => void }) {
-  const { c } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityLabel={label}
-      aria-checked={selected}
-      accessibilityState={{ checked: selected }}
-      onPress={onPress}
-      style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
-      {...insetFocus}
-    >
-      <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: color, borderWidth: selected ? 3 : 1, borderColor: selected ? c.text : c.borderStrong, alignItems: 'center', justifyContent: 'center' }}>
-        {selected && <Icon name="checkmark" size={18} color={contrastRatio('#0B0C0E', color) >= contrastRatio('#FFFFFF', color) ? '#0B0C0E' : '#FFFFFF'} />}
+  if (kind === 'figure' && value?.figure)
+    return (
+      <View style={{ flex: 1, gap: space.md }}>
+        {kinds}
+        <AvatarBuilder value={value.figure} onChange={(f) => set({ kind: 'figure', figure: f })} initialTab={initialTab} />
       </View>
-    </Pressable>
+    );
+
+  return (
+    <View style={{ flex: 1, gap: space.md }}>
+      {kinds}
+      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space.lg, paddingTop: space.sm, paddingBottom: space.xl }}>
+        <View style={{ alignItems: 'center', gap: space.sm }}>
+          <Avatar avatar={resolvedAvatar(value)} name={name} size={previewSize} label="Preview of your profile picture" />
+          <Text variant="caption" tone="muted" center>
+            Shown in Forge on this device. Your photo and custom avatar are never shared.
+          </Text>
+        </View>
+
+        {kind === 'initials' ? (
+          <Stack gap={space.md}>
+            <TextField
+              label="Initials"
+              value={value?.initials ?? ''}
+              placeholder={fromName || 'AB'}
+              onChangeText={(t) => set({ initials: cleanInitials(t) || null })}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={4}
+              hint={fromName ? `Leave empty to use ${fromName} from your name.` : 'Up to two letters or numbers.'}
+            />
+            <Stack gap={space.sm}>
+              <Text variant="smallStrong" tone="muted">
+                Colour
+              </Text>
+              <Row gap={space.xs} wrap accessibilityRole="radiogroup" accessibilityLabel="Colour">
+                <Swatch color={c.accent} label="Theme accent" selected={!value?.color} onPress={() => set({ color: null })} />
+                {PRESETS.map((k) => (
+                  <Swatch key={k} color={fitAccent(ACCENTS[k].base, c, c.mode).base} label={ACCENTS[k].name} selected={value?.color === k} onPress={() => set({ color: k })} />
+                ))}
+              </Row>
+            </Stack>
+          </Stack>
+        ) : kind === 'photo' ? (
+          <Row gap={space.sm} wrap>
+            <Button title="Choose another photo" icon="images-outline" variant="secondary" size="sm" onPress={() => void pick('library')} />
+            {Platform.OS !== 'web' && <Button title="Take a photo" icon="camera-outline" variant="secondary" size="sm" onPress={() => void pick('camera')} />}
+            <Button title="Remove photo" icon="trash-outline" variant="ghost" size="sm" onPress={() => set({ kind: 'initials', photoUri: null })} />
+          </Row>
+        ) : (
+          <Text variant="small" tone="muted" center>
+            No picture: a plain person icon is shown instead.
+          </Text>
+        )}
+
+        <Text variant="caption" tone="faint">
+          {kind === 'photo'
+            ? 'The photo is shrunk on this device and stays on it.'
+            : kind === 'none'
+              ? 'You can switch back at any time; your custom avatar is kept.'
+              : 'Changing your name updates the initials unless you set your own.'}
+        </Text>
+      </ScrollView>
+    </View>
   );
 }

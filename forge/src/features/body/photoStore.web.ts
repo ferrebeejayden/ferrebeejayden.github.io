@@ -10,7 +10,7 @@
 import { useEffect, useState } from 'react';
 
 import { uuid } from '@/core/ids';
-import { addPhoto, deletePhoto, getPhoto, type PhotoPose } from '@/db/repos/body';
+import { addPhoto, allPhotoRefs, deletePhoto, getPhoto, type PhotoPose } from '@/db/repos/body';
 
 import { blobIdOf, blobUriFor, DELETED_URI, inlinePhotoCount, isBlobUri, migrateInlinePhotos, type BlobBackend } from './photoBlobs';
 
@@ -237,7 +237,23 @@ async function shrink(file: File): Promise<Blob> {
   }
 }
 
-export async function addProgressPhoto(source: 'camera' | 'library', meta: { date: string; pose: PhotoPose; weightKg: number | null; notes?: string | null }, hooks: { onPicked?: () => void } = {}): Promise<PickOutcome> {
+/** A photo taken or chosen in a session and kept in photo storage, not saved as a progress photo yet. */
+export interface PhotoDraft {
+  uri: string;
+}
+export type DraftOutcome = { ok: true; draft: PhotoDraft } | { ok: false; reason: 'canceled' | 'denied' | 'error'; message?: string };
+export interface PhotoMeta {
+  date: string;
+  pose: PhotoPose;
+  weightKg: number | null;
+  notes?: string | null;
+}
+
+/** Drafts on screen right now (never swept). */
+const liveDrafts = new Set<string>();
+
+/** Opens the chooser (the camera on phones) and keeps the image for review before it is saved. */
+export async function pickProgressPhoto(source: 'camera' | 'library', hooks: { onPicked?: () => void } = {}): Promise<DraftOutcome> {
   // The chooser must open synchronously inside the tap, before any await.
   const picked = chooseFile(source === 'camera');
   try {
@@ -251,10 +267,61 @@ export async function addProgressPhoto(source: 'camera' | 'library', meta: { dat
     await idbBlobs.put(key, blob);
     const back = await idbBlobs.get(key);
     if (!back) throw new Error('The photo could not be stored (browser storage may be full).');
-    const id = addPhoto({ date: meta.date, uri: blobUriFor(key), pose: meta.pose, weight_kg: meta.weightKg, notes: meta.notes?.trim() || null });
-    return { ok: true, id };
+    const uri = blobUriFor(key);
+    liveDrafts.add(uri);
+    return { ok: true, draft: { uri } };
   } catch (e) {
     return { ok: false, reason: 'error', message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Saves a reviewed draft as a progress photo; returns its id. */
+export function commitProgressPhoto(draft: PhotoDraft, meta: PhotoMeta): string {
+  liveDrafts.delete(draft.uri);
+  return addPhoto({ date: meta.date, uri: draft.uri, pose: meta.pose, weight_kg: meta.weightKg, notes: meta.notes?.trim() || null });
+}
+
+/** Deletes a draft that was not kept (retake, or a session left without saving). */
+export function discardPhotoDraft(draft: PhotoDraft): void {
+  liveDrafts.delete(draft.uri);
+  if (!isBlobUri(draft.uri)) return;
+  const key = blobIdOf(draft.uri);
+  evict(key);
+  void idbBlobs.delete(key).catch(() => undefined);
+}
+
+export async function addProgressPhoto(source: 'camera' | 'library', meta: PhotoMeta, hooks: { onPicked?: () => void } = {}): Promise<PickOutcome> {
+  const r = await pickProgressPhoto(source, hooks);
+  if (!r.ok) return r;
+  try {
+    return { ok: true, id: commitProgressPhoto(r.draft, meta) };
+  } catch (e) {
+    discardPhotoDraft(r.draft);
+    return { ok: false, reason: 'error', message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * Deletes images left behind by a session that was closed without saving (the tab was closed
+ * mid-session): stored images that no progress photo refers to. Returns how many.
+ */
+export async function sweepPhotoDrafts(): Promise<number> {
+  try {
+    const keys = await tx<IDBValidKey[]>('readonly', (s) => s.getAllKeys());
+    // Older inline photos are moved to a blob named after their row id: keep those too.
+    const refs = allPhotoRefs();
+    const keep = new Set([...refs.map((r) => r.id), ...[...refs.map((r) => r.uri), ...liveDrafts].filter(isBlobUri).map(blobIdOf)]);
+    let n = 0;
+    for (const k of keys ?? []) {
+      if (typeof k === 'string' && !keep.has(k)) {
+        evict(k);
+        await idbBlobs.delete(k);
+        n++;
+      }
+    }
+    return n;
+  } catch {
+    return 0;
   }
 }
 
