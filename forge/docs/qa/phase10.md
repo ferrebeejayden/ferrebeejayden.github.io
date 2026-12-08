@@ -294,7 +294,8 @@ All JPEG, 2×, Chromium emulation, under `docs/screenshots/phase10/`:
   It shows training activity, not growth.
 - **Friends progression** has not been run against a real Supabase project; group owners must
   apply `supabase/migrations/20261208000100_progression_social.sql` first.
-- **Deployment:** the Pages guard fix (section 11) is untested until the next push to `main`.
+- **Deployment:** the Pages guard fix (section 11) has been tested once, not yet against two
+  pushes in quick succession.
 - **Rolling back to 1.3.0** shows initials instead of a drawn avatar and ignores achievements;
   data is not lost (section 11).
 - **Desktop sidebar** is not glass-styled in the System look.
@@ -331,8 +332,9 @@ Deployed on 8 December 2026:
    `20261208.225618-f5ad8a4`**. `version.json`, the page's build stamp and the service worker
    agree.
 5. The guard now uses one run per commit (`.github/workflows/pages-guard.yml`), so a quick second
-   push can no longer wait behind the first. Changed after this release. The next push to `main`
-   is its first real test.
+   push can no longer wait behind the first. The push that added this report to `main`
+   (`405c123`) was guarded by the new version: its branch build was cancelled, and the live
+   build stayed `20261208.225618-f5ad8a4`.
 
 Checks against the live site afterwards (`e2e/prod.cjs` and `e2e/upgrade.cjs`; Chromium with
 iPhone 13 and Pixel 7 emulation through this environment's proxy, **not physical phones**):
