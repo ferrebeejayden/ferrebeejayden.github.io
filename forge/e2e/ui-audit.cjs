@@ -190,7 +190,7 @@ const ROUTES = [
     prepare: async (p, x) => {
       await ensureWorkout(p, x);
       await p
-        .getByRole('button', { name: /^Set 1, done\. Set type/ })
+        .getByRole('button', { name: /^Set 1, done(, [^.]+)?\. Set type/ })
         .first()
         .click({ timeout: 8000 });
       await settle(p, 600);

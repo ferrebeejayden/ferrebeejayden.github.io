@@ -521,17 +521,29 @@ function loadSocial(nowFn) {
       return nowFn();
     }
   }
+  // Resolves './x' next to the importing file and '@/x' under src/, transpiling TypeScript on
+  // the way; anything else (node modules) is required as usual. Type-only imports vanish.
   const cache = {};
-  const load = (name) => {
-    if (cache[name]) return cache[name].exports;
+  const SRC = path.join(FORGE, 'src');
+  const resolve = (spec, fromDir) => {
+    const base = spec.startsWith('@/') ? path.join(SRC, spec.slice(2)) : path.resolve(fromDir, spec);
+    return [`${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')].find((f) => fs.existsSync(f)) || null;
+  };
+  const loadFile = (file) => {
+    if (cache[file]) return cache[file].exports;
     const m = { exports: {} };
-    cache[name] = m;
-    const src = fs.readFileSync(path.join(FORGE, 'src', 'features', 'social', `${name}.ts`), 'utf8');
-    const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
-    new Function('exports', 'require', 'module', 'Date', js)(m.exports, (r) => (r === './types' ? load('types') : require(r)), m, StoryDate);
+    cache[file] = m;
+    const js = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+    const req = (r) => {
+      if (!r.startsWith('.') && !r.startsWith('@/')) return require(r);
+      const f = resolve(r, path.dirname(file));
+      if (!f) throw new Error(`journeys: cannot resolve ${r} from ${path.relative(FORGE, file)}`);
+      return loadFile(f);
+    };
+    new Function('exports', 'require', 'module', 'Date', js)(m.exports, req, m, StoryDate);
     return m.exports;
   };
-  return load('memoryApi');
+  return loadFile(path.join(SRC, 'features', 'social', 'memoryApi.ts'));
 }
 
 async function bridgeSocial(S, ctx, user) {

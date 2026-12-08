@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-08T19:06:53.152Z",
+  "when": "2026-12-08T21:02:03.885Z",
   "engine": "Chromium emulation",
   "results": [
     {
@@ -30,7 +30,7 @@
       "vp": "iphone13",
       "ok": true,
       "what": "the rest timer keeps counting while Snake runs",
-      "detail": "57 s → 54 s after ~3 s"
+      "detail": "57 s → 55 s after ~3 s"
     },
     {
       "vp": "iphone13",
@@ -78,19 +78,19 @@
       "vp": "iphone13",
       "ok": true,
       "what": "Plate Merge slides and adds plates",
-      "detail": "11 numbers on the rack"
+      "detail": "12 numbers on the rack"
     },
     {
       "vp": "iphone13",
       "ok": true,
       "what": "Memory match turns cards",
-      "detail": "4 face up"
+      "detail": "2 face up"
     },
     {
       "vp": "iphone13",
       "ok": true,
       "what": "Reaction times a tap",
-      "detail": "728 ms"
+      "detail": "546 ms"
     },
     {
       "vp": "iphone13",
@@ -222,7 +222,7 @@
       "vp": "pixel7",
       "ok": true,
       "what": "Plate Merge slides and adds plates",
-      "detail": "10 numbers on the rack"
+      "detail": "11 numbers on the rack"
     },
     {
       "vp": "pixel7",
@@ -234,7 +234,7 @@
       "vp": "pixel7",
       "ok": true,
       "what": "Reaction times a tap",
-      "detail": "450 ms"
+      "detail": "426 ms"
     },
     {
       "vp": "pixel7",

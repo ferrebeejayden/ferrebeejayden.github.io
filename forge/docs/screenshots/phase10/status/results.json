@@ -31,7 +31,7 @@
       "detail": ""
     },
     {
-      "name": "system-390: no achievements link while that screen doesn't exist",
+      "name": "system-390: the achievements collection is linked",
       "ok": true,
       "detail": ""
     },
@@ -96,101 +96,6 @@
       "detail": ""
     },
     {
-      "name": "system-412: status window on the default Home",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: no status notice on the default Home",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: chevron expands in place (stays on Home)",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: expanded shows the attribute meters",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: expanded choice kept after a reload",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: tapping the status window opens the progression screen",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: no achievements link while that screen doesn't exist",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: attribute screen opens",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: a ranking opens its exercise",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: catalogue has a Progression group",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: arranged Home gets the status window notice",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: arranged Home doesn't show the status window by itself",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: Add to Home puts the status window on top and the notice goes",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: notice stays answered after a reload",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: all off: no status window",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: all off: the editor says why",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: all off: the catalogue explains the missing widgets",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: empty status says how to start",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "system-412: empty status shows no level",
-      "ok": true,
-      "detail": ""
-    },
-    {
       "name": "graphite-390: status window on the default Home",
       "ok": true,
       "detail": ""
@@ -221,7 +126,7 @@
       "detail": ""
     },
     {
-      "name": "graphite-390: no achievements link while that screen doesn't exist",
+      "name": "graphite-390: the achievements collection is linked",
       "ok": true,
       "detail": ""
     },
@@ -286,6 +191,101 @@
       "detail": ""
     },
     {
+      "name": "system-412: status window on the default Home",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: no status notice on the default Home",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: chevron expands in place (stays on Home)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: expanded shows the attribute meters",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: expanded choice kept after a reload",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: tapping the status window opens the progression screen",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: the achievements collection is linked",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: attribute screen opens",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: a ranking opens its exercise",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: catalogue has a Progression group",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: arranged Home gets the status window notice",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: arranged Home doesn't show the status window by itself",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: Add to Home puts the status window on top and the notice goes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: notice stays answered after a reload",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: all off: no status window",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: all off: the editor says why",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: all off: the catalogue explains the missing widgets",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: empty status says how to start",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "system-412: empty status shows no level",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "graphite-412: status window on the default Home",
       "ok": true,
       "detail": ""
@@ -316,7 +316,7 @@
       "detail": ""
     },
     {
-      "name": "graphite-412: no achievements link while that screen doesn't exist",
+      "name": "graphite-412: the achievements collection is linked",
       "ok": true,
       "detail": ""
     },
@@ -601,224 +601,6 @@
       "errors": []
     },
     {
-      "name": "01-home-compact-system-412",
-      "file": "docs/screenshots/phase10/status/01-home-compact-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "02-home-expanded-system-412",
-      "file": "docs/screenshots/phase10/status/02-home-expanded-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "03-home-expanded-lower-system-412",
-      "file": "docs/screenshots/phase10/status/03-home-expanded-lower-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "04-progression-system-412",
-      "file": "docs/screenshots/phase10/status/04-progression-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "05-progression-xp-system-412",
-      "file": "docs/screenshots/phase10/status/05-progression-xp-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "06-progression-ranks-system-412",
-      "file": "docs/screenshots/phase10/status/06-progression-ranks-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "07-progression-how-system-412",
-      "file": "docs/screenshots/phase10/status/07-progression-how-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "08-attribute-system-412",
-      "file": "docs/screenshots/phase10/status/08-attribute-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "09-attribute-history-system-412",
-      "file": "docs/screenshots/phase10/status/09-attribute-history-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "10-attribute-milestones-system-412",
-      "file": "docs/screenshots/phase10/status/10-attribute-milestones-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "11-mastery-card-system-412",
-      "file": "docs/screenshots/phase10/status/11-mastery-card-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "12-mastery-untrained-system-412",
-      "file": "docs/screenshots/phase10/status/12-mastery-untrained-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "13-editor-progression-system-412",
-      "file": "docs/screenshots/phase10/status/13-editor-progression-system-412.jpg",
-      "errors": []
-    },
-    {
-      "name": "14-editor-progression-more-system-412",
-      "file": "docs/screenshots/phase10/status/14-editor-progression-more-system-412.jpg",
-      "errors": []
-    },
-    {
-      "name": "15-widgets-system-412",
-      "file": "docs/screenshots/phase10/status/15-widgets-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "16-widgets-2-system-412",
-      "file": "docs/screenshots/phase10/status/16-widgets-2-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "17-widgets-3-system-412",
-      "file": "docs/screenshots/phase10/status/17-widgets-3-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "18-widgets-4-system-412",
-      "file": "docs/screenshots/phase10/status/18-widgets-4-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "22-notice-system-412",
-      "file": "docs/screenshots/phase10/status/22-notice-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "23-notice-added-system-412",
-      "file": "docs/screenshots/phase10/status/23-notice-added-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "24-off-home-system-412",
-      "file": "docs/screenshots/phase10/status/24-off-home-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "25-off-editor-system-412",
-      "file": "docs/screenshots/phase10/status/25-off-editor-system-412.jpg",
-      "errors": []
-    },
-    {
-      "name": "26-off-catalogue-system-412",
-      "file": "docs/screenshots/phase10/status/26-off-catalogue-system-412.jpg",
-      "errors": []
-    },
-    {
-      "name": "20-empty-home-system-412",
-      "file": "docs/screenshots/phase10/status/20-empty-home-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "21-empty-progression-system-412",
-      "file": "docs/screenshots/phase10/status/21-empty-progression-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
-      "name": "27-empty-attribute-system-412",
-      "file": "docs/screenshots/phase10/status/27-empty-attribute-system-412.jpg",
-      "overflow": false,
-      "offscreen": [],
-      "small": [],
-      "contrast": [],
-      "errors": []
-    },
-    {
       "name": "01-home-compact-graphite-390",
       "file": "docs/screenshots/phase10/status/01-home-compact-graphite-390.jpg",
       "overflow": false,
@@ -1030,6 +812,224 @@
     {
       "name": "27-empty-attribute-graphite-390",
       "file": "docs/screenshots/phase10/status/27-empty-attribute-graphite-390.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "01-home-compact-system-412",
+      "file": "docs/screenshots/phase10/status/01-home-compact-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "02-home-expanded-system-412",
+      "file": "docs/screenshots/phase10/status/02-home-expanded-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "03-home-expanded-lower-system-412",
+      "file": "docs/screenshots/phase10/status/03-home-expanded-lower-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "04-progression-system-412",
+      "file": "docs/screenshots/phase10/status/04-progression-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "05-progression-xp-system-412",
+      "file": "docs/screenshots/phase10/status/05-progression-xp-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "06-progression-ranks-system-412",
+      "file": "docs/screenshots/phase10/status/06-progression-ranks-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "07-progression-how-system-412",
+      "file": "docs/screenshots/phase10/status/07-progression-how-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "08-attribute-system-412",
+      "file": "docs/screenshots/phase10/status/08-attribute-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "09-attribute-history-system-412",
+      "file": "docs/screenshots/phase10/status/09-attribute-history-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "10-attribute-milestones-system-412",
+      "file": "docs/screenshots/phase10/status/10-attribute-milestones-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "11-mastery-card-system-412",
+      "file": "docs/screenshots/phase10/status/11-mastery-card-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "12-mastery-untrained-system-412",
+      "file": "docs/screenshots/phase10/status/12-mastery-untrained-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "13-editor-progression-system-412",
+      "file": "docs/screenshots/phase10/status/13-editor-progression-system-412.jpg",
+      "errors": []
+    },
+    {
+      "name": "14-editor-progression-more-system-412",
+      "file": "docs/screenshots/phase10/status/14-editor-progression-more-system-412.jpg",
+      "errors": []
+    },
+    {
+      "name": "15-widgets-system-412",
+      "file": "docs/screenshots/phase10/status/15-widgets-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "16-widgets-2-system-412",
+      "file": "docs/screenshots/phase10/status/16-widgets-2-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "17-widgets-3-system-412",
+      "file": "docs/screenshots/phase10/status/17-widgets-3-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "18-widgets-4-system-412",
+      "file": "docs/screenshots/phase10/status/18-widgets-4-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "22-notice-system-412",
+      "file": "docs/screenshots/phase10/status/22-notice-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "23-notice-added-system-412",
+      "file": "docs/screenshots/phase10/status/23-notice-added-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "24-off-home-system-412",
+      "file": "docs/screenshots/phase10/status/24-off-home-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "25-off-editor-system-412",
+      "file": "docs/screenshots/phase10/status/25-off-editor-system-412.jpg",
+      "errors": []
+    },
+    {
+      "name": "26-off-catalogue-system-412",
+      "file": "docs/screenshots/phase10/status/26-off-catalogue-system-412.jpg",
+      "errors": []
+    },
+    {
+      "name": "20-empty-home-system-412",
+      "file": "docs/screenshots/phase10/status/20-empty-home-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "21-empty-progression-system-412",
+      "file": "docs/screenshots/phase10/status/21-empty-progression-system-412.jpg",
+      "overflow": false,
+      "offscreen": [],
+      "small": [],
+      "contrast": [],
+      "errors": []
+    },
+    {
+      "name": "27-empty-attribute-system-412",
+      "file": "docs/screenshots/phase10/status/27-empty-attribute-system-412.jpg",
       "overflow": false,
       "offscreen": [],
       "small": [],

@@ -17,7 +17,7 @@ templates and programs.
 ```
 /onboarding                     setup: welcome + 8 steps (you, body, goals, training, right now, food & sleep, look, plan)
 (tabs)
-├── /                Home       greeting, picture; steps, sleep, water, weight; optional widgets (Edit Home in place)
+├── /                Home       greeting, picture; status window, steps, sleep, water, weight; optional widgets (Edit Home in place)
 ├── /training        Training   today's workout; action bar; This week; My workouts; Library rows
 ├── /nutrition       Nutrition  eaten vs target and macros; action bar; Food diary; Plan & cook
 ├── /health          Health     Today (readiness, steps, sleep, water, weight); habits; supplements; More health
@@ -39,6 +39,10 @@ Training
   /plans/build          guided training-plan builder (6 steps)
   /programs/[id]        my training plan            /programs/edit      edit a training plan (weekdays or rotation)
   /progress             analytics                   /progress/records  personal records
+  /progress/level       progression: level, XP by source, attributes, exercise ranks, achievements, how levels work
+  /progress/attribute/[key]  one attribute: level, recent gains, history, how it's calculated, how to raise it
+  /progress/achievements     the achievement collection: pinned, recent, next up, by category
+  /progress/muscles     muscle map: front and back, weekly sets, frequency, exercises, records per muscle
   /gyms, /gyms/[id]     gyms, equipment, saved machine settings
 
 Nutrition
@@ -53,13 +57,20 @@ Nutrition
 Health and body
   /health/sleep  /health/water  /health/activity  /health/cardio  /health/cardio/[id]
   /health/recovery  /health/habits  /health/supplements  /health/connections
-  /body  /body/weight  /body/measurements (?kind)  /body/photos
+  /body  /body/weight  /body/measurements (?kind)  /body/photos (timeline, schedule)
+  /body/photo-session   take front, side and back photos with pose outlines   /body/photo-compare  side by side or slider
+
+Friends (needs your group's own server; an honest set-up screen without one, docs/10)
+  /social               feed and challenges       /social/settings  what friends can see, progression sharing
+  /social/invite  /social/post  /social/share  /social/shared/[id]  /social/challenge/[id]
+  /social/friend/[id]   a friend's profile and shared progression (remove, block)
+  /social/compare/[id]  compare shared progression  /social/leaderboard  opt-in weekly leaderboards
 
 Assistant and settings
   /assistant (modal; ?text, task=log from the workout quick-log bar)
   /settings/goals  /settings/training-prefs  /settings/units  /settings/appearance  /settings/avatar  /settings/training
   /settings/notifications  /settings/dashboard (Home widgets)  /settings/ai  /settings/sync
-  /settings/data  /settings/about
+  /settings/data  /settings/about  /settings/progression (switches, status window style, recovery breaks)
 ```
 
 ## Deep links
