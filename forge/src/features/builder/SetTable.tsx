@@ -172,7 +172,7 @@ export function SetTable({
                   />
                 )}
                 <RepField
-                  containerStyle={{ flex: 1 }}
+                  containerStyle={{ flex: 1, minWidth: 44 }}
                   value={s}
                   onChangeReps={(r) => onSets(e.sets.map((x) => (x.id === s.id ? { ...x, ...r } : x)))}
                   placeholder={reps.inherited ? reps.text || (s.setType === 'warmup' ? '—' : 'reps') : ''}

@@ -392,9 +392,9 @@ async function deviceFlow(key) {
 
   await check(key, 'offline: start a workout and log a set', async () => {
     // Freestyle workout lives on Training (1.3.0 moved it off Home).
-    await home(page);
-    await page.getByRole('tab', { name: 'Training', exact: true }).filter({ visible: true }).first().click();
-    await page.waitForURL(/\/forge\/training/);
+    // Loaded offline through the service worker; phones use the tab bar, desktop the sidebar.
+    await page.goto(URL0 + '/forge/training');
+    await appReady(page);
     const s = await startWorkoutAndLogSet(page);
     await shot(page, key, '04-workout-offline');
     return `saved in ${s.last.commitMs} ms (${s.last.chunksWritten} chunk(s), ${Math.round(s.last.bytesWritten / 1024)} KB written of a ${(s.last.dbBytes / 1024 / 1024).toFixed(1)} MB DB)`;
@@ -402,7 +402,8 @@ async function deviceFlow(key) {
 
   await check(key, 'offline: log a bundled food', async () => {
     await page.getByLabel('Minimise workout').click();
-    await page.getByRole('tab', { name: 'Nutrition', exact: true }).filter({ visible: true }).first().click();
+    await page.goto(URL0 + '/forge/nutrition');
+    await appReady(page);
     await page.getByText('Search food', { exact: true }).filter({ visible: true }).first().click();
     await page.waitForURL(/\/forge\/nutrition\/search/);
     await logBanana(page);
