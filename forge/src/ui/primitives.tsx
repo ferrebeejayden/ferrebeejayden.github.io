@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { forwardRef, memo, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
+import { createContext, forwardRef, memo, useContext, type ComponentProps, type ComponentRef, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, Text as RNText, View, type PressableProps, type StyleProp, type TextProps as RNTextProps, type TextStyle, type ViewProps, type ViewStyle } from 'react-native';
 
 import { haptic } from '@/services/haptics';
@@ -63,26 +63,45 @@ export interface CardProps extends ViewProps {
   accessibilityLabel?: string;
 }
 
+/**
+ * Frame for the outermost card below it. Home sets it to the widget style (Appearance → Widgets:
+ * filled, outlined or minimal), so screens reused as widgets (today's workout, coach…) are drawn
+ * like every other widget. A Card clears it for its own children, so nested cards are unchanged.
+ */
+export interface CardFrame {
+  backgroundColor: string;
+  borderWidth: number;
+  borderColor: string;
+  borderRadius: number;
+  padding: number;
+}
+export const CardFrameContext = createContext<CardFrame | null>(null);
+
 export function Card({ level = 1, padded = true, style, onPress, onLongPress, children, ...rest }: CardProps) {
   const { c, ui } = useTheme();
-  const bg = level === 1 ? c.surface : level === 2 ? c.surface2 : c.surface3;
+  const frame = useContext(CardFrameContext);
+  const framed = level === 1 && frame;
+  const bg = framed ? frame.backgroundColor : level === 1 ? c.surface : level === 2 ? c.surface2 : c.surface3;
   // Padding, corners and borders follow Appearance → Layout (density, corner style, borders).
-  const pad = padded === true ? ui.cardPad : padded === false ? 0 : padded;
+  const pad = padded === true ? (framed ? frame.padding : ui.cardPad) : padded === false ? 0 : padded;
   // Top-level cards get a hairline border unless borders are turned off: depth without shadows.
   const s: StyleProp<ViewStyle> = [
-    { backgroundColor: bg, borderRadius: level === 1 ? ui.cardRadius : ui.controlRadius, padding: pad, borderWidth: level === 1 ? ui.borderWidth : 0, borderColor: c[ui.borderTone] },
+    framed
+      ? { backgroundColor: bg, borderRadius: frame.borderRadius, padding: pad, borderWidth: frame.borderWidth, borderColor: frame.borderColor }
+      : { backgroundColor: bg, borderRadius: level === 1 ? ui.cardRadius : ui.controlRadius, padding: pad, borderWidth: level === 1 ? ui.borderWidth : 0, borderColor: c[ui.borderTone] },
     style,
   ];
+  const inner = frame ? <CardFrameContext.Provider value={null}>{children}</CardFrameContext.Provider> : children;
   if (onPress || onLongPress) {
     return (
       <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" style={({ pressed }) => [s, pressed && { opacity: 0.85, transform: [{ scale: 0.995 }] }]} {...(rest as PressableProps)}>
-        {children}
+        {inner}
       </Pressable>
     );
   }
   return (
     <View style={s} {...rest}>
-      {children}
+      {inner}
     </View>
   );
 }

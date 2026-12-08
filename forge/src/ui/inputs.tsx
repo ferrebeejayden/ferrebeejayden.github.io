@@ -24,7 +24,7 @@ export interface FieldProps extends TextInputProps {
 }
 
 export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(function TextField({ label, hint, error, suffix, icon, containerStyle, style, multiline, ...rest }, ref) {
-  const { c, textScale } = useTheme();
+  const { c, textScale, ui } = useTheme();
   const [focus, setFocus] = useState(false);
   return (
     <View style={[{ gap: 6, minWidth: 0 }, containerStyle]}>
@@ -37,7 +37,7 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(
         gap={space.sm}
         style={{
           backgroundColor: c.surface2,
-          borderRadius: radius.lg,
+          borderRadius: ui.controlRadius,
           borderWidth: 1,
           borderColor: error ? c.danger : focus ? c.accent : c.border,
           paddingHorizontal: space.md,
@@ -52,14 +52,6 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(
           selectionColor={c.accent}
           multiline={multiline}
           accessibilityLabel={label ?? rest.placeholder}
-          onFocus={(e) => {
-            setFocus(true);
-            rest.onFocus?.(e);
-          }}
-          onBlur={(e) => {
-            setFocus(false);
-            rest.onBlur?.(e);
-          }}
           // minWidth 0: a web <input> has an intrinsic ~20-character width that otherwise pushes
           // narrow fields (times, sets) past the screen edge. The input fills the whole field
           // height so the tap target is the full 48 pt box, not just the text line.
@@ -77,6 +69,15 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(
             style,
           ]}
           {...rest}
+          // After the spread, so a caller's handlers are composed with the focus ring, not replacing it.
+          onFocus={(e) => {
+            setFocus(true);
+            rest.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocus(false);
+            rest.onBlur?.(e);
+          }}
         />
         {suffix && (
           <Text variant="small" tone="muted">
@@ -148,7 +149,7 @@ export function Segmented<T extends string | number>({
   size?: 'sm' | 'md';
   accessibilityLabel?: string;
 }) {
-  const { c } = useTheme();
+  const { c, ui, textScale } = useTheme();
   const [width, setWidth] = useState(0);
   // Equal segments when every label fits; otherwise widths follow the labels, so "Dates" or
   // "Volume (kg)" aren't cut off on a 360 pt phone.
@@ -157,13 +158,14 @@ export function Segmented<T extends string | number>({
     segmentsFit(
       width,
       options.map((o) => o.label),
+      textScale,
     );
   // Each segment is a full-height 44 pt target; the selected "pill" is drawn inside it.
   return (
     <Row
       gap={0}
       onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))}
-      style={[{ backgroundColor: c.surface2, borderRadius: radius.lg }, style]}
+      style={[{ backgroundColor: c.surface2, borderRadius: ui.controlRadius + 4 }, style]}
       accessibilityRole="tablist"
       accessibilityLabel={accessibilityLabel}
     >
@@ -179,10 +181,10 @@ export function Segmented<T extends string | number>({
               haptic('selection');
               onChange(o.value);
             }}
-            style={{ flexGrow: 1, flexShrink: 1, flexBasis: equal ? 0 : 'auto', minHeight: touch.min + (size === 'sm' ? 0 : 2), padding: 4, borderRadius: radius.lg, justifyContent: 'center' }}
+            style={{ flexGrow: 1, flexShrink: 1, flexBasis: equal ? 0 : 'auto', minHeight: touch.min + (size === 'sm' ? 0 : 2), padding: 4, borderRadius: ui.controlRadius + 4, justifyContent: 'center' }}
             {...insetFocus}
           >
-            <View style={{ flex: 1, minHeight: size === 'sm' ? 32 : 38, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: sel ? c.surface3 : 'transparent', paddingHorizontal: 6 }}>
+            <View style={{ flex: 1, minHeight: size === 'sm' ? 32 : 38, borderRadius: ui.controlRadius, alignItems: 'center', justifyContent: 'center', backgroundColor: sel ? c.surface3 : 'transparent', paddingHorizontal: 6 }}>
               <Text variant="smallStrong" color={sel ? c.text : c.textMuted} numberOfLines={1}>
                 {o.label}
               </Text>
@@ -596,7 +598,7 @@ export function ToastHost({ inSheet = false }: { inSheet?: boolean }) {
 }
 
 export function OptionList<T extends string>({ options, value, onChange, multi }: { options: { value: T; label: string; hint?: string; icon?: IconName }[]; value: T | T[]; onChange: (v: T) => void; multi?: boolean }) {
-  const { c } = useTheme();
+  const { c, ui } = useTheme();
   const isSel = (v: T) => (Array.isArray(value) ? value.includes(v) : value === v);
   return (
     <View style={{ gap: space.sm }}>
@@ -617,7 +619,7 @@ export function OptionList<T extends string>({ options, value, onChange, multi }
               gap: space.md,
               padding: space.md,
               minHeight: 56,
-              borderRadius: radius.lg,
+              borderRadius: ui.controlRadius,
               backgroundColor: sel ? c.accentDim : c.surface2,
               borderWidth: 1.5,
               borderColor: sel ? c.accent : 'transparent',

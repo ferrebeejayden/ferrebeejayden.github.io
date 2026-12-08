@@ -3,30 +3,15 @@
  * a button, an icon tile and the tab bar) rendered inside a nested ThemeProvider and scaled
  * down. Used by the preset gallery, the colour editor and the onboarding quick picker.
  */
-import { useEffect } from 'react';
-import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { IconTile } from '@/ui/components';
 import { Badge, Button, Card, ProgressBar, Row, Text } from '@/ui/primitives';
 import { ThemeProvider, useTheme } from '@/ui/theme';
 import { widgetFrame } from '@/ui/tokens';
-import { applyWebTheme } from '@/ui/web';
 
 import type { LookState } from './model';
 import { NavBarSample } from './parts';
-
-/**
- * ThemeProvider paints its palette onto the web document (page background, `theme-color`, focus
- * ring). A nested preview provider would repaint the page in the previewed look, so every
- * preview puts the app's own look back. Parent effects run after their children's, so this runs
- * after the nested provider's.
- */
-function useKeepDocumentTheme() {
-  const { c, reduceMotion } = useTheme();
-  useEffect(() => {
-    if (Platform.OS === 'web') applyWebTheme(c, reduceMotion);
-  });
-}
 
 /** `tile`: gallery card; `mini`: quick-picker tile; `wide`: the colour editor's preview. */
 export type PreviewVariant = 'tile' | 'mini' | 'wide';
@@ -50,10 +35,9 @@ export function LookPreview({
   textScale?: number;
   style?: StyleProp<ViewStyle>;
 }) {
-  useKeepDocumentTheme();
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={[{ width, height, overflow: 'hidden' }, style]}>
-      <ThemeProvider pref={look.theme} accent={look.accent} customAccent={look.custom_accent} appearance={look.appearance} textScale={textScale}>
+      <ThemeProvider scoped pref={look.theme} accent={look.accent} customAccent={look.custom_accent} appearance={look.appearance} textScale={textScale}>
         <PreviewScreen width={width / scale} height={height / scale} scale={scale} variant={variant} />
       </ThemeProvider>
     </View>

@@ -711,15 +711,35 @@ export function uiMetrics(a: Appearance): UiMetrics {
 export const DEFAULT_UI: UiMetrics = uiMetrics(DEFAULT_APPEARANCE);
 
 /**
- * Frame of a Home widget for Appearance → Widgets: `filled` is a card (the default), `outlined`
- * an outline on the screen background, `minimal` no frame at all (content on the background,
- * separated by space). Text tones are readable on both the card and the background, so every
- * style keeps AA contrast.
+ * Frame of a Home widget for Appearance → Widgets: `filled` is a card on the surface colour (the
+ * default), `outlined` a visible border on the screen background (the border is the card, so it
+ * is always drawn, in the stronger tone), `minimal` no frame at all (content on the background,
+ * with wider gaps between widgets). Corners, padding and borders follow Appearance → Layout.
+ * Text tones are readable on both the card and the background, so every style keeps AA contrast.
+ * Home (features/home/chrome.ts) and the appearance previews both draw widgets with this.
  */
-export function widgetFrame(c: Palette, ui: UiMetrics): { backgroundColor: string; borderWidth: number; borderColor: string; borderRadius: number; padding: number } {
-  if (ui.widgets === 'outlined') return { backgroundColor: 'transparent', borderWidth: 1, borderColor: c.borderStrong, borderRadius: ui.cardRadius, padding: ui.cardPad };
-  if (ui.widgets === 'minimal') return { backgroundColor: 'transparent', borderWidth: 0, borderColor: 'transparent', borderRadius: 0, padding: Math.round(ui.cardPad / 3) };
-  return { backgroundColor: c.surface, borderWidth: ui.borderWidth, borderColor: c[ui.borderTone], borderRadius: ui.cardRadius, padding: ui.cardPad };
+export interface WidgetFrame {
+  backgroundColor: string;
+  borderWidth: number;
+  borderColor: string;
+  borderRadius: number;
+  /** Padding inside a widget. */
+  padding: number;
+  /** Space between widgets in the grid. */
+  gap: number;
+}
+export function widgetFrame(
+  c: Pick<Palette, 'surface' | 'border' | 'borderStrong'>,
+  ui: Pick<UiMetrics, 'widgets' | 'cardPad' | 'cardRadius' | 'borderWidth' | 'borderTone' | 'gap'>,
+): WidgetFrame {
+  switch (ui.widgets) {
+    case 'outlined':
+      return { backgroundColor: 'transparent', borderWidth: Math.max(1, ui.borderWidth), borderColor: c.borderStrong, borderRadius: ui.cardRadius, padding: ui.cardPad, gap: ui.gap };
+    case 'minimal':
+      return { backgroundColor: 'transparent', borderWidth: 0, borderColor: 'transparent', borderRadius: ui.cardRadius, padding: 4, gap: ui.gap + 12 };
+    default:
+      return { backgroundColor: c.surface, borderWidth: ui.borderWidth, borderColor: c[ui.borderTone], borderRadius: ui.cardRadius, padding: ui.cardPad, gap: ui.gap };
+  }
 }
 
 export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 } as const;
@@ -771,13 +791,13 @@ export const motion = { fast: 140, base: 220, slow: 320 } as const;
 
 /**
  * Whether equal-width segments of a `Segmented` control `width` px wide fit every label (14 px
- * semibold, about 7.6 px a character, plus 20 px of padding per segment). When they don't, the
+ * semibold, about 7.6 px a character at text size 1, plus 20 px of padding per segment). When they don't, the
  * control sizes segments by their labels instead of truncating the longest.
  */
-export function segmentsFit(width: number, labels: string[]): boolean {
+export function segmentsFit(width: number, labels: string[], textScale = 1): boolean {
   if (!labels.length) return true;
   const longest = Math.max(...labels.map((l) => l.length));
-  return width / labels.length >= longest * 7.6 + 20;
+  return width / labels.length >= longest * 7.6 * textScale + 20;
 }
 
 /**

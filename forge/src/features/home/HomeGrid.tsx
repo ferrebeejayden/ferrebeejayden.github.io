@@ -16,7 +16,7 @@ import type { DayKey } from '@/core/dates';
 import type { WidgetConfig, WidgetId } from '@/db/repos/settings';
 import { haptic } from '@/services/haptics';
 import { FadeIn } from '@/ui/components';
-import { Icon, IconButton } from '@/ui/primitives';
+import { CardFrameContext, Icon, IconButton } from '@/ui/primitives';
 import { CONTENT_WIDTHS, useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { space, touch } from '@/ui/tokens';
@@ -154,7 +154,11 @@ export function HomeGrid({ date, widgets, context, editing, onLongPress, onRemov
         const w = byId.get(id)!;
         const cell = cells.find((x) => x.id === id)!;
         const ctx: WidgetContext = { date, ...context, style: fill };
-        const content = <WidgetBoundary id={id}>{renderWidget(w, ctx)}</WidgetBoundary>;
+        const content = (
+          <CardFrameContext.Provider value={ch}>
+            <WidgetBoundary id={id}>{renderWidget(w, ctx)}</WidgetBoundary>
+          </CardFrameContext.Provider>
+        );
         const layout = (e: { nativeEvent: { layout: { height: number } } }) => onCellLayout(id, e.nativeEvent.layout.height);
         if (!editing)
           return (

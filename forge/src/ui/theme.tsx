@@ -74,6 +74,7 @@ export function ThemeProvider({
   customAccent = null,
   textScale = 1,
   appearance = DEFAULT_APPEARANCE,
+  scoped = false,
   children,
 }: {
   pref: ThemePreference;
@@ -82,6 +83,8 @@ export function ThemeProvider({
   textScale?: number;
   /** Parsed appearance (`Preferences.appearance`); its motion level already reflects the older reduce-motion switch. */
   appearance?: Appearance;
+  /** A nested preview: provides the look to its children without repainting the web page (background, theme-color, focus ring). */
+  scoped?: boolean;
   children: ReactNode;
 }) {
   const system = useColorScheme();
@@ -106,8 +109,8 @@ export function ThemeProvider({
     };
   }, [pref, accent, customAccent, appearance, scheme, textScale, motion]);
   useEffect(() => {
-    if (Platform.OS === 'web') applyWebTheme(value.c, value.reduceMotion);
-  }, [value.c, value.reduceMotion]);
+    if (Platform.OS === 'web' && !scoped) applyWebTheme(value.c, value.reduceMotion);
+  }, [value.c, value.reduceMotion, scoped]);
   return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>;
 }
 

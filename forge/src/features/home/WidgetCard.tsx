@@ -12,7 +12,7 @@ import type { WidgetId } from '@/db/repos/settings';
 import { haptic } from '@/services/haptics';
 import { ExplanationSheet, IconTile } from '@/ui/components';
 import { TextAction } from '@/ui/layout';
-import { Button, Icon, ProgressBar, Row, Text, type IconName } from '@/ui/primitives';
+import { Button, CardFrameContext, Icon, ProgressBar, Row, Text, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space, touch, type Palette } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
@@ -161,11 +161,12 @@ export function WidgetCard({
   ];
   // List rows (flush) bring their own 16 pt side padding: the header lines up with them.
   const header = <WidgetHeader id={id} title={title} info={info} action={action} onAction={onAction} right={right} small={small} />;
+  // Cards inside a widget are the widget's content, not widgets: they keep their own frame.
   const inner = (
-    <>
+    <CardFrameContext.Provider value={null}>
       {flush ? <View style={{ paddingHorizontal: space.lg, paddingTop: Math.max(pad, space.sm), paddingBottom: space.xs }}>{header}</View> : header}
       {children}
-    </>
+    </CardFrameContext.Provider>
   );
   if (onPress)
     return (
