@@ -148,7 +148,7 @@ build.
 | Suite | Scope | Result |
 |---|---|---|
 | Typecheck (`npm run typecheck`) | whole app, typed routes regenerated | clean |
-| Unit and integration (`npx vitest run`) | 122 files | **2,195 passed**, 4 skipped (opt-in generators). In one of five full runs one test failed and passed again on the next four; the output of that run was not kept. The suite has two time limits that heavy load can break (25 ms per library search, 1.5 s for four years of progression), the likely cause |
+| Unit and integration (`npx vitest run`) | 122 files | **2,195 passed**, 4 skipped (opt-in generators). One test was flaky: "games store › writes a best score only when it improves" failed in one of five local runs and in the first deploy's build job (section 11). After the snake ate the planted food, the next food appeared at random and was sometimes in its path, so the best score became 2. The test now moves that food out of the path. The game itself was right |
 | Friends server SQL (`npm run test:db`) | 7 migrations, row-level security, sharing rules | **323 passed**, 0 failed (104 new) |
 | End-to-end journeys (`e2e/journeys.cjs`), final | 14 journeys × iPhone 13 and Pixel 7: onboarding, gym, build a workout, warm-ups, browser killed mid-workout, finish, previous performance, progression, daily logging, check-in, export and restore, share with a friend, install and offline | **28 of 28 passed** |
 | Flows (`e2e/flows.cjs`), final | tap counts for common tasks, reload right after a write | **9 of 9 passed** |

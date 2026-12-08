@@ -571,6 +571,13 @@ describe('games store', () => {
     const s0 = g().snake!;
     useGames.setState({ snake: { ...s0, food: { x: s0.snake[0].x + 1, y: s0.snake[0].y } } });
     g().snakeTurn('right');
+    g().snakeTick();
+    expect(g().snake!.score).toBe(1);
+    // The next food lands anywhere free (the seed is random): move it off the row, so nothing
+    // else is eaten on the way to the wall (it sometimes was, and the best became 2).
+    const s1 = g().snake!;
+    const head = s1.snake[0];
+    useGames.setState({ snake: { ...s1, food: { x: head.x, y: head.y > 0 ? head.y - 1 : head.y + 1 } } });
     for (let i = 0; i < 20 && !g().snake!.over; i++) g().snakeTick();
     expect(g().snake!.over).toBe(true);
     expect(kvGet(BEST_KEY, {})).toEqual({ snake: 1 });
