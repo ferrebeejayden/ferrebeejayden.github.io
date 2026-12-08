@@ -5,6 +5,7 @@
 - `dark/` and `light/`: iPhone 13 / 14 size, 390 × 844 CSS px at 2× (780 × 1688 JPEG), dark and light mode (`prefers-color-scheme`).
 - `android/`: the tightest layouts at 360 × 800 CSS px at 2× (small Android phones), `-dark` and `-light`.
 - `tablet/` and `desktop/`: 820 × 1180 and 1280 × 800 CSS px at 1×, dark and light. These use the tablet rail and the desktop sidebar, with layouts built for the wider screen rather than a stretched phone layout.
+- `phase10/education/` and `phase10/muscles/`: exercise demonstrations, setup and steps, video links, the library filters and the muscle map, at 390 × 844 (`-iphone13`) and 412 × 915 (`-pixel7`) CSS px at 2×, dark mode. Taken by `e2e/education-shots.cjs`. The two video links in them are placeholders (a YouTube address with a dummy id, and an example.com page); see [`../14-EXERCISE-EDUCATION.md`](../14-EXERCISE-EDUCATION.md).
 - `phase9.1/`: before (1.2.0) and after (1.3.0) side by side, plus the Home editor, Appearance, onboarding, tab lengths and the rollback check (see [`../qa/phase9.1.md`](../qa/phase9.1.md), section 12).
 - `phase9/`: before (1.1.0) and after (1.2.0) side by side, dark mode.
 - `phase10/social/`: progression on Friends (privacy switches, a friend's profile, compare, leaderboards, progress challenges, no server configured), from a stub test build with fixture progression; see its [README](phase10/social/README.md).

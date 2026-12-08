@@ -1,3 +1,5 @@
+import { validateVideoUrl } from '@/core/videoLinks';
+
 import { emit } from '../bus';
 import { db } from '../driver';
 import { ALIVE, insert, json, now, parseJson, remove, update } from '../helpers';
@@ -88,8 +90,22 @@ export function getEquipment(id: string): Equipment | null {
   return db().get<Equipment>(`SELECT * FROM equipment WHERE id = ?`, [id]) ?? null;
 }
 
+/** A machine's video link as it will be stored: trimmed, checked, null when empty. Throws for an invalid link. */
+function checkedVideoUrl(url: string | null | undefined): string | null | undefined {
+  if (url === undefined) return undefined;
+  if (url == null || !url.trim()) return null;
+  const check = validateVideoUrl(url);
+  if (!check.ok) throw new Error(check.error);
+  return check.url;
+}
+
+/**
+ * Adds or edits a machine. `video_url` is only changed when it is passed (null removes it);
+ * an invalid link throws before anything is saved.
+ */
 export function saveEquipment(e: Partial<Equipment> & { name: string }): string {
   if (!e.name.trim()) throw new Error('Name is required');
+  const videoUrl = checkedVideoUrl(e.video_url);
   const row = {
     gym_id: e.gym_id ?? null,
     name: e.name.trim(),
@@ -100,6 +116,7 @@ export function saveEquipment(e: Partial<Equipment> & { name: string }): string 
     base_weight_kg: e.base_weight_kg ?? null,
     notes: e.notes ?? null,
     photo_uri: e.photo_uri ?? null,
+    ...(videoUrl !== undefined ? { video_url: videoUrl } : {}),
   };
   if (e.id) {
     update('equipment', e.id, row);
@@ -110,6 +127,37 @@ export function saveEquipment(e: Partial<Equipment> & { name: string }): string 
 
 export function deleteEquipment(id: string): void {
   remove('equipment', id);
+}
+
+/** Saves (or with null / an empty string, removes) a machine's video link. Throws for an invalid link. */
+export function setEquipmentVideoUrl(id: string, url: string | null): string | null {
+  const v = checkedVideoUrl(url) ?? null;
+  update('equipment', id, { video_url: v });
+  return v;
+}
+
+export interface MachineVideo {
+  equipmentId: string;
+  name: string;
+  gymId: string | null;
+  gymName: string | null;
+  videoUrl: string;
+}
+
+/**
+ * Machines with a video link that this exercise has been done on or set up for (saved settings
+ * or logged workouts), by name.
+ */
+export function machineVideosForExercise(exerciseId: string): MachineVideo[] {
+  return db().all<MachineVideo>(
+    `SELECT q.id AS equipmentId, q.name, q.gym_id AS gymId, g.name AS gymName, q.video_url AS videoUrl
+     FROM equipment q LEFT JOIN gyms g ON g.id = q.gym_id AND g.${ALIVE}
+     WHERE q.${ALIVE} AND q.video_url IS NOT NULL AND q.video_url != '' AND q.id IN (
+       SELECT equipment_id FROM equipment_settings WHERE exercise_id = ? AND equipment_id IS NOT NULL AND ${ALIVE}
+       UNION SELECT equipment_id FROM exercise_logs WHERE exercise_id = ? AND equipment_id IS NOT NULL AND ${ALIVE})
+     ORDER BY q.name`,
+    [exerciseId, exerciseId],
+  );
 }
 
 type SettingsRow = Omit<EquipmentSettings, 'values'> & { values_json: string };

@@ -336,6 +336,26 @@ const ROUTES = [
     path: '/exercises/bench-press-barbell',
     prepare: async (p) => tap(p, 'History', { role: 'tab' }),
   },
+  {
+    id: 'exercise-detail-videos',
+    group: 'exercises',
+    path: '/exercises/bench-press-barbell',
+    prepare: async (p) => {
+      await p.getByText('Videos', { exact: true }).first().scrollIntoViewIfNeeded();
+      await settle(p, 500);
+    },
+  },
+  {
+    id: 'exercise-video-sheet',
+    group: 'exercises',
+    path: '/exercises/lat-pulldown-wide-grip',
+    prepare: async (p) => {
+      await p.getByRole('button', { name: /^Add a video link for / }).first().click({ timeout: 8000 });
+      await settle(p, 600);
+      await p.getByLabel('Video link', { exact: true }).fill('https://youtu.be/');
+      await settle(p, 300);
+    },
+  },
   { id: 'exercise-edit', group: 'exercises', path: '/exercises/edit', shot: '15-exercise-create' },
   { id: 'progress', group: 'progress', path: '/progress', shot: '16-progress', android: true },
   {
@@ -361,6 +381,16 @@ const ROUTES = [
     },
   },
   { id: 'records', group: 'progress', path: '/progress/records' },
+  { id: 'progress-muscles', group: 'progress', path: '/progress/muscles' },
+  {
+    id: 'progress-muscles-selected',
+    group: 'progress',
+    path: '/progress/muscles',
+    prepare: async (p) => {
+      await p.getByRole('button', { name: /^Quads:/ }).first().click({ timeout: 8000 });
+      await settle(p, 900);
+    },
+  },
   { id: 'coach', group: 'progress', path: '/progress/coach', shot: '18-coach' },
   { id: 'report', group: 'progress', path: '/progress/report', shot: '19-report' },
 
@@ -482,6 +512,21 @@ const ROUTES = [
       await settle(p, 700);
     },
   },
+  {
+    id: 'gym-equipment-sheet',
+    group: 'more',
+    path: '/gyms',
+    prepare: async (p) => {
+      await p
+        .getByRole('button', { name: /^City Gym/ })
+        .first()
+        .click();
+      await settle(p, 700);
+      await tap(p, 'Add · Equipment');
+      await p.getByLabel('Video link', { exact: true }).fill('https://vimeo.com/');
+      await settle(p, 300);
+    },
+  },
   { id: 'settings-goals', group: 'settings', path: '/settings/goals', shot: '51-settings-goals' },
   { id: 'settings-training-prefs', group: 'settings', path: '/settings/training-prefs', shot: '51a-settings-training-prefs' },
   { id: 'settings-units', group: 'settings', path: '/settings/units' },
@@ -507,6 +552,7 @@ const EMPTY_ROUTES = [
   { id: 'empty-history', group: 'empty', path: '/history', shot: '63-empty-history' },
   { id: 'empty-progress', group: 'empty', path: '/progress', shot: '64-empty-progress' },
   { id: 'empty-records', group: 'empty', path: '/progress/records' },
+  { id: 'empty-muscles', group: 'empty', path: '/progress/muscles' },
   { id: 'empty-coach', group: 'empty', path: '/progress/coach' },
   { id: 'empty-report', group: 'empty', path: '/progress/report' },
   { id: 'empty-workout', group: 'empty', path: '/workout' },

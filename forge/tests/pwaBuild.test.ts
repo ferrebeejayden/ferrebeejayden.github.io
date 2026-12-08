@@ -174,6 +174,15 @@ describe('content security policy', () => {
     expect(csp).toContain("object-src 'none'");
   });
 
+  it('allows only the two privacy-enhanced video players in frames', async () => {
+    const { contentSecurityPolicy } = await import('../scripts/pwa/lib.mjs');
+    const frame = contentSecurityPolicy('/forge')
+      .split('; ')
+      .find((d: string) => d.startsWith('frame-src'));
+    expect(frame).toBe('frame-src https://www.youtube-nocookie.com https://player.vimeo.com');
+    expect(contentSecurityPolicy('/forge')).not.toMatch(/frame-src[^;]*(\*|www\.youtube\.com)/);
+  });
+
   it('adds the configured Supabase project and ignores anything that is not an https URL', async () => {
     const { contentSecurityPolicy } = await import('../scripts/pwa/lib.mjs');
     expect(contentSecurityPolicy('/forge', { supabaseUrl: 'https://abc.supabase.co' })).toContain('https://abc.supabase.co wss://abc.supabase.co');

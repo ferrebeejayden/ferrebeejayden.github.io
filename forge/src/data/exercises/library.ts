@@ -74,6 +74,21 @@ export function hiddenDuplicatesOf(canonicalId: string): string[] {
   return out;
 }
 
+let setupCounts: Map<string, number> | null = null;
+
+/**
+ * How many of a built-in's instructions are its equipment setup (they always come first; the
+ * movement steps follow). Undefined for ids that are not built-ins. Read from the family specs,
+ * so the detail screen can split "Setup" from "Steps" without building the library.
+ */
+export function builtinSetupSteps(id: string): number | undefined {
+  if (!setupCounts) {
+    setupCounts = new Map();
+    for (const spec of FAMILIES) for (const variant of spec.variants) setupCounts.set(variant.key ? `${spec.family}-${variant.key}` : spec.family, variant.setup.length);
+  }
+  return setupCounts.get(id);
+}
+
 /** True once the full library has been built (start-up should not need it). */
 export function isLibraryBuilt(): boolean {
   return built != null;
