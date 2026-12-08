@@ -19,6 +19,7 @@ import { createDemoSocialApi, createMemorySocialWorld } from '@/features/social/
 import { importSnapshot, previewSnapshot, programSnapshot, templateSnapshot } from '@/features/social/share';
 import { parseSnapshot } from '@/features/social/shareSchema';
 import { prPost, prShareable, prSourceId, sessionPrs, workoutPost } from '@/features/social/summary';
+import { DEFAULT_SETTINGS } from '@/features/social/types';
 import { buildDraftExercise, currentBuildContext } from '@/features/workout/build';
 
 import { freshDb } from './helpers/db';
@@ -322,7 +323,7 @@ describe('automatic posting', () => {
     const api = w.as('me');
     setSocialApi(api);
     logWorkout('Before', Date.now() - 3 * 86400_000, [ex(BENCH, [{ w: 60, r: 8 }])]);
-    const settings = { share_workouts: true, share_prs: false, auto_post_workouts: true, auto_share_prs: false, appear_in_challenges: false };
+    const settings = { ...DEFAULT_SETTINGS, share_workouts: true, share_prs: false, auto_post_workouts: true, auto_share_prs: false, appear_in_challenges: false };
     await api.updateSettings(settings);
     rememberSettings('me', settings, Date.now() - 1000);
     const after = logWorkout('After', Date.now() - 500, [ex(BENCH, [{ w: 65, r: 8 }])]);

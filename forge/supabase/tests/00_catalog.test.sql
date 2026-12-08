@@ -38,7 +38,8 @@ select tests.is(
    where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')
      and p.proname not in ('sync_push', 'server_time_ms',
                            'create_invite', 'invite_preview', 'redeem_invite', 'block_user',
-                           'share_item', 'create_challenge', 'join_challenge', 'challenge_leaderboard')),
+                           'share_item', 'create_challenge', 'join_challenge', 'challenge_leaderboard',
+                           'post_progress_profile', 'post_progress_weeks', 'progress_leaderboard', 'challenge_progress')),
   null, 'authenticated can execute only the allow-listed RPCs');
 
 select tests.ok(not has_function_privilege('authenticated', 'public.ai_usage_hit(uuid, integer)', 'execute'), 'ai_usage_hit is service-role only');

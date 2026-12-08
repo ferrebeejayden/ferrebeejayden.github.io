@@ -6,14 +6,18 @@
  * Local state (kv, per device): the cached server settings, the time each auto switch was turned
  * on, and which items were already posted. Posting is idempotent on the server too
  * (unique per author/kind/source), so two devices never double-post.
+ *
+ * The same loop keeps shared progression up to date (progressSync.ts), again only on devices
+ * where Friends was opened and only for what the switches allow.
  */
 import { subscribe } from '@/db/bus';
 import { db, hasDb } from '@/db/driver';
 import { kvGet, kvSet } from '@/db/helpers';
 
 import { socialApi } from './api';
+import { forgetProgressSync, syncProgression, type ProgressSyncResult } from './progressSync';
 import { prPost, prSourceId, sessionPrs, workoutPost } from './summary';
-import { DEFAULT_SETTINGS, type SocialSettings } from './types';
+import { DEFAULT_SETTINGS, normalizeSettings, type SocialSettings } from './types';
 
 const SETTINGS_KEY = 'social.settings';
 const SINCE_KEY = 'social.autopost.since';
@@ -30,7 +34,8 @@ interface CachedSettings {
 
 export const cachedSettings = (userId: string | null): SocialSettings => {
   const c = kvGet<CachedSettings | null>(SETTINGS_KEY, null);
-  return c && c.userId === userId ? c.settings : DEFAULT_SETTINGS;
+  // Older caches lack the progression switches: missing ones read as off.
+  return c && c.userId === userId ? normalizeSettings(c.settings) : DEFAULT_SETTINGS;
 };
 
 /** Call after every successful settings read/update. Records when auto switches turn on. */
@@ -50,6 +55,22 @@ export function rememberSettings(userId: string, s: SocialSettings, at = Date.no
 export function forgetSocialCache(): void {
   kvSet(SETTINGS_KEY, null);
   kvSet(SINCE_KEY, { workouts: null, prs: null });
+  forgetProgressSync();
+}
+
+/**
+ * Sends shared progression for the signed-in account whose settings are cached here. Does
+ * nothing (and sends nothing) on devices where Friends was never opened. `force` skips the
+ * "unchanged" and back-off checks (used right after a switch changes).
+ */
+export async function runProgressSync(opts: { force?: boolean } = {}): Promise<ProgressSyncResult> {
+  const none: ProgressSyncResult = { profile: 'unchanged', weeks: 'unchanged' };
+  if (!hasDb()) return { ...none, skipped: 'no database' };
+  const cache = kvGet<CachedSettings | null>(SETTINGS_KEY, null);
+  if (!cache) return { ...none, skipped: 'off' };
+  const acct = await socialApi().account();
+  if (!acct.signedIn || acct.userId !== cache.userId) return { ...none, skipped: 'signed out' };
+  return syncProgression(acct.userId, cachedSettings(acct.userId), opts);
 }
 
 const postedSet = () => new Set(kvGet<string[]>(POSTED_KEY, []));
@@ -124,18 +145,30 @@ async function autoPost(): Promise<AutoPostResult> {
 /** Starts background auto-posting: shortly after workouts are saved, and when the app returns. */
 export function startSocialAutoPost(onForeground: (cb: () => void) => () => void): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let progressTimer: ReturnType<typeof setTimeout> | null = null;
+  const friendsUsed = () => hasDb() && !!kvGet<CachedSettings | null>(SETTINGS_KEY, null);
   const kick = (delay: number) => {
     // Nothing to do on devices where Friends was never opened (no network calls for them).
-    if (!hasDb() || !kvGet<CachedSettings | null>(SETTINGS_KEY, null)) return;
+    if (!friendsUsed()) return;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => void runAutoPost(), delay);
+    kickProgress(delay + 2000);
+  };
+  const kickProgress = (delay: number) => {
+    if (!friendsUsed()) return;
+    if (progressTimer) clearTimeout(progressTimer);
+    progressTimer = setTimeout(() => void runProgressSync(), delay);
   };
   kick(4000);
   const offBus = subscribe(['workout_sessions', 'personal_records'], () => kick(5000));
+  // Pinning an achievement, changing the avatar or the progression settings.
+  const offProgress = subscribe(['achievements', 'profile', 'preferences'], () => kickProgress(8000));
   const offFg = onForeground(() => kick(1500));
   return () => {
     if (timer) clearTimeout(timer);
+    if (progressTimer) clearTimeout(progressTimer);
     offBus();
+    offProgress();
     offFg();
   };
 }

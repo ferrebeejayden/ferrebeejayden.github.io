@@ -12,8 +12,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { currentSession, supabase } from '@/services/supabase';
 
+import type { Attribute } from '@/core/progression/rules';
+
 import {
   fail,
+  normalizeSettings,
   ok,
   type Account,
   type Challenge,
@@ -23,14 +26,19 @@ import {
   type FeedPost,
   type Invite,
   type InvitePreview,
+  type LeaderboardMetric,
   type LeaderboardRow,
   type NewPost,
   type ProfileInput,
+  type ProgressProfileInput,
+  type ProgressScoreRow,
+  type ProgressWeek,
   type PublicProfile,
   type RedeemResult,
   type Result,
   type SharedItem,
   type SharedKind,
+  type SharedProgress,
   type SocialSettings,
 } from './types';
 
@@ -76,6 +84,22 @@ export interface SocialApi {
   leaveChallenge(id: string): Promise<Result<null>>;
   deleteChallenge(id: string): Promise<Result<null>>;
   leaderboard(id: string): Promise<Result<LeaderboardRow[]>>;
+
+  // Progression on Friends (supabase/migrations/20261208000100_progression_social.sql)
+  /** What these people (friends, or yourself) share. Only people sharing something are listed. */
+  progress(ids: string[]): Promise<Result<SharedProgress[]>>;
+  /** Stores your snapshot. The server keeps only fields whose switch is on; null = nothing is shared. */
+  postProgress(p: ProgressProfileInput): Promise<Result<SharedProgress | null>>;
+  /** Posts 1–4 weekly counts; posting a week again replaces it. Returns how many weeks were kept. */
+  postProgressWeeks(weeks: ProgressWeek[]): Promise<Result<number>>;
+  myProgressWeeks(): Promise<Result<ProgressWeek[]>>;
+  /** Deletes your weekly counts from the server (switches stay as they are). Your shared profile
+   *  fields are cleared by turning their switches off, or by posting a profile with nothing in it. */
+  deleteProgressWeeks(): Promise<Result<null>>;
+  /** You and friends who appear on leaderboards, over `weeks` weeks ending with the week starting `thisWeek` (a Monday). */
+  progressLeaderboard(metric: LeaderboardMetric, weeks: number, thisWeek: string): Promise<Result<ProgressScoreRow[]>>;
+  /** Board of a progress challenge (consistency, improvement, plan or mastery). */
+  challengeProgress(id: string): Promise<Result<ProgressScoreRow[]>>;
 }
 
 // ───────────── Seam ─────────────
@@ -100,6 +124,12 @@ export function socialApi(): SocialApi {
 }
 
 // ───────────── Errors ─────────────
+
+/** Shown when the app is newer than the Friends server (the progression migration isn't applied yet). */
+export const NEEDS_UPDATE = 'This Friends server hasn’t been updated for progression yet. Whoever runs it needs to apply the latest database update.';
+/** Postgres / PostgREST codes for a missing table, column or function. */
+const MISSING = new Set(['42P01', '42703', '42883', 'PGRST202', 'PGRST204', 'PGRST205']);
+export const needsServerUpdate = (code: string | undefined) => code === 'needs_update' || (!!code && MISSING.has(code));
 
 interface PgError {
   message?: string;
@@ -127,6 +157,7 @@ export function friendlyError(e: PgError | null | undefined): string {
     case '401':
       return 'Your session expired. Sign in again.';
   }
+  if (needsServerUpdate(e?.code)) return NEEDS_UPDATE;
   if (/fetch|network|Failed to fetch|Load failed/i.test(m)) return 'You appear to be offline.';
   return m || 'Something went wrong. Try again.';
 }
@@ -134,7 +165,11 @@ export function friendlyError(e: PgError | null | undefined): string {
 // ───────────── Supabase implementation ─────────────
 
 const PROFILE_COLS = 'id,handle,display_name,avatar_color,avatar_initials';
-const SETTINGS_COLS = 'share_workouts,share_prs,auto_post_workouts,auto_share_prs,appear_in_challenges';
+// Settings are read with '*' so switches added by later migrations are optional: on a server
+// without them they read as off (normalizeSettings) instead of failing the whole screen.
+const PROGRESS_COLS = 'user_id,as_of,level,strength_level,endurance_level,consistency_level,mobility_level,recovery_level,streak_weeks,mastery,achievements,avatar_figure,updated_at';
+const WEEK_COLS = 'week_start,training_days,workouts,records,improvements,planned_done,planned_target,mastery_levels,mastery_ranks';
+const ATTRIBUTE_COLS: Record<Attribute, string> = { strength: 'strength_level', endurance: 'endurance_level', consistency: 'consistency_level', mobility: 'mobility_level', recovery: 'recovery_level' };
 const POST_COLS = 'id,author_id,kind,source_id,title,performed_on,duration_sec,exercise_count,set_count,volume_kg,exercises,pr_kind,pr_value,pr_weight_kg,pr_reps,created_at';
 
 async function ctx(): Promise<{ sb: SupabaseClient; me: string } | null> {
@@ -181,6 +216,57 @@ function mapPost(r: Record<string, unknown>): FeedPost {
   };
 }
 
+/** A progress_profiles row (typed attribute columns) as SharedProgress. */
+export function mapProgress(r: Record<string, unknown>): SharedProgress {
+  const attributes: Partial<Record<Attribute, number>> = {};
+  for (const [k, col] of Object.entries(ATTRIBUTE_COLS) as [Attribute, string][]) if (r[col] != null) attributes[k] = Number(r[col]);
+  return {
+    user_id: String(r.user_id),
+    as_of: String(r.as_of),
+    level: num(r.level),
+    attributes: Object.keys(attributes).length ? attributes : null,
+    streak_weeks: num(r.streak_weeks),
+    mastery: Array.isArray(r.mastery) ? (r.mastery as SharedProgress['mastery']) : null,
+    achievements: Array.isArray(r.achievements) ? (r.achievements as SharedProgress['achievements']) : null,
+    avatar_figure: r.avatar_figure && typeof r.avatar_figure === 'object' ? (r.avatar_figure as SharedProgress['avatar_figure']) : null,
+    updated_at: String(r.updated_at ?? ''),
+  };
+}
+
+const mapWeek = (r: Record<string, unknown>): ProgressWeek => ({
+  week_start: String(r.week_start),
+  training_days: Number(r.training_days),
+  workouts: Number(r.workouts),
+  records: Number(r.records),
+  improvements: Number(r.improvements),
+  planned_done: Number(r.planned_done),
+  planned_target: Number(r.planned_target),
+  mastery_levels: num(r.mastery_levels),
+  mastery_ranks: num(r.mastery_ranks),
+});
+
+export const mapScore = (r: Record<string, unknown>): ProgressScoreRow => ({
+  user_id: String(r.user_id),
+  handle: String(r.handle),
+  display_name: String(r.display_name),
+  avatar_color: r.avatar_color as ProgressScoreRow['avatar_color'],
+  avatar_initials: (r.avatar_initials as string | null) ?? null,
+  score: num(r.score),
+  training_days: Number(r.training_days ?? 0),
+  workouts: Number(r.workouts ?? 0),
+  records: Number(r.records ?? 0),
+  improvements: Number(r.improvements ?? 0),
+  planned_done: Number(r.planned_done ?? 0),
+  planned_target: Number(r.planned_target ?? 0),
+  mastery_levels: num(r.mastery_levels),
+  rank_ups: num(r.rank_ups),
+  weeks: Number(r.weeks ?? 0),
+  is_me: r.is_me === true,
+});
+
+/** Like `done`, but a missing table or function (server not updated yet) gets the code `needs_update`. */
+const doneP = <T>(error: PgError | null, data: T): Result<T> => (error ? fail(friendlyError(error), needsServerUpdate(error.code) ? 'needs_update' : error.code) : ok(data));
+
 export const supabaseApi: SocialApi = {
   async account() {
     const sb = supabase();
@@ -217,14 +303,14 @@ export const supabaseApi: SocialApi = {
 
   getSettings: () =>
     run(async ({ sb, me }) => {
-      const { data, error } = await sb.from('social_settings').select(SETTINGS_COLS).eq('user_id', me).single();
-      return done(error, data as SocialSettings);
+      const { data, error } = await sb.from('social_settings').select('*').eq('user_id', me).single();
+      return done(error, normalizeSettings(data));
     }),
 
   updateSettings: (patch) =>
     run(async ({ sb, me }) => {
-      const { data, error } = await sb.from('social_settings').update(patch).eq('user_id', me).select(SETTINGS_COLS).single();
-      return done(error, data as SocialSettings);
+      const { data, error } = await sb.from('social_settings').update(patch).eq('user_id', me).select('*').single();
+      return doneP<SocialSettings>(error, normalizeSettings(data));
     }),
 
   friends: () =>
@@ -483,5 +569,57 @@ export const supabaseApi: SocialApi = {
         error,
         ((data ?? []) as LeaderboardRow[]).map((r) => ({ ...r, workouts: Number(r.workouts), sets: Number(r.sets), volume_kg: Number(r.volume_kg) })),
       );
+    }),
+
+  progress: (ids) =>
+    run(async ({ sb }) => {
+      const uniq = [...new Set(ids)].slice(0, 300);
+      if (!uniq.length) return ok([]);
+      const { data, error } = await sb.from('progress_profiles').select(PROGRESS_COLS).in('user_id', uniq);
+      return doneP(error, ((data ?? []) as Record<string, unknown>[]).map(mapProgress));
+    }),
+
+  postProgress: (p) =>
+    run(async ({ sb }) => {
+      const { data, error } = await sb.rpc('post_progress_profile', {
+        p_as_of: p.as_of,
+        p_level: p.level,
+        p_attributes: p.attributes,
+        p_streak_weeks: p.streak_weeks,
+        p_mastery: p.mastery,
+        p_achievements: p.achievements,
+        p_avatar_figure: p.avatar_figure,
+      });
+      return doneP(error, data && typeof data === 'object' ? mapProgress(data as Record<string, unknown>) : null);
+    }),
+
+  postProgressWeeks: (weeks) =>
+    run(async ({ sb }) => {
+      const { data, error } = await sb.rpc('post_progress_weeks', { p_weeks: weeks });
+      return doneP(error, Number(data ?? 0));
+    }),
+
+  myProgressWeeks: () =>
+    run(async ({ sb, me }) => {
+      const { data, error } = await sb.from('progress_weeks').select(WEEK_COLS).eq('user_id', me).order('week_start', { ascending: false }).limit(20);
+      return doneP(error, ((data ?? []) as Record<string, unknown>[]).map(mapWeek));
+    }),
+
+  deleteProgressWeeks: () =>
+    run(async ({ sb, me }) => {
+      const { error } = await sb.from('progress_weeks').delete().eq('user_id', me);
+      return doneP(error, null);
+    }),
+
+  progressLeaderboard: (metric, weeks, thisWeek) =>
+    run(async ({ sb }) => {
+      const { data, error } = await sb.rpc('progress_leaderboard', { p_metric: metric, p_weeks: weeks, p_this_week: thisWeek });
+      return doneP(error, ((data ?? []) as Record<string, unknown>[]).map(mapScore));
+    }),
+
+  challengeProgress: (id) =>
+    run(async ({ sb }) => {
+      const { data, error } = await sb.rpc('challenge_progress', { p_id: id });
+      return doneP(error, ((data ?? []) as Record<string, unknown>[]).map(mapScore));
     }),
 };

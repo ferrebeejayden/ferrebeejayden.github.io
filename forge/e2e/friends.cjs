@@ -152,7 +152,8 @@ const check = (name, ok, extra = '') => {
   await page.getByRole('button', { name: 'Friends settings and privacy' }).click();
   check('Privacy settings', await visible('What friends can see'));
   const states = await page.getByRole('switch').evaluateAll((els) => els.map((e) => e.getAttribute('aria-checked') ?? String(e.checked)));
-  check('Sharing switches start off (only “Appear in challenges” on, from the join flow)', JSON.stringify(states) === JSON.stringify(['false', 'false', 'true']), JSON.stringify(states));
+  // Share workouts, Share PRs, Appear in challenges, Share my drawn avatar, then the five progression switches.
+  check('Sharing switches start off (only “Appear in challenges” on, from the join flow)', JSON.stringify(states) === JSON.stringify(['false', 'false', 'true', ...Array(6).fill('false')]), JSON.stringify(states));
   await shot('12-settings');
   await page.getByRole('switch').first().click();
   await wait(600);

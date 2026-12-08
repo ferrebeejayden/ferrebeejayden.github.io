@@ -3,11 +3,14 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
+import type { AvatarFigure } from '@/core/avatar/figure';
 import { formatDay } from '@/core/dates';
+import type { Rank } from '@/core/progression/rules';
 import { displayWeight, fromKg, type WeightUnit } from '@/core/units';
 import { EmailSignIn } from '@/features/account/EmailSignIn';
+import { Avatar as ProfilePicture } from '@/ui/Avatar';
 import { mixColor } from '@/ui/color';
-import { Card, Chip, Icon, IconButton, Row, Stack, Text, Button } from '@/ui/primitives';
+import { Badge, Card, Chip, Icon, IconButton, Row, Stack, Text, Button } from '@/ui/primitives';
 import { EmptyState } from '@/ui/layout';
 import { TextField, toast } from '@/ui/inputs';
 import { useTheme } from '@/ui/theme';
@@ -15,7 +18,7 @@ import { radius, space, touch } from '@/ui/tokens';
 
 import { socialApi } from './api';
 import { rememberSettings } from './autopost';
-import { AVATAR_COLORS, type Account, type AvatarColor, type FeedItem, type ProfileInput, type PublicProfile, type Result } from './types';
+import { AVATAR_COLORS, type Account, type AvatarColor, type ChallengeMetric, type FeedItem, type ProfileInput, type PublicProfile, type Result } from './types';
 
 export const AVATAR_HEX: Record<AvatarColor, string> = { lime: '#C6F36B', blue: '#7AA7FF', violet: '#B59BFF', pink: '#FF7EB6', orange: '#FFB45C', teal: '#5EE6C8', red: '#FF8A80', yellow: '#FFD966' };
 
@@ -30,7 +33,21 @@ export const initialsOf = (p: Pick<PublicProfile, 'avatar_initials' | 'display_n
       .join('')
   ).toUpperCase() || '?';
 
-export function Avatar({ profile, size = 40 }: { profile: Pick<PublicProfile, 'avatar_color' | 'avatar_initials' | 'display_name'> | null; size?: number }) {
+/**
+ * A Friends avatar: initials on the chosen colour, or the person's drawn avatar when they share
+ * it (`figure`, option ids only; never a photo). The drawing comes from the app's profile picture
+ * component, which shows the initials until it can draw figures.
+ */
+export function Avatar({ profile, size = 40, figure }: { profile: Pick<PublicProfile, 'avatar_color' | 'avatar_initials' | 'display_name'> | null; size?: number; figure?: AvatarFigure | null }) {
+  if (figure && profile)
+    return (
+      <ProfilePicture
+        avatar={{ kind: 'figure', figure, color: AVATAR_HEX[profile.avatar_color] ?? AVATAR_HEX.lime, initials: initialsOf(profile) }}
+        name={profile.display_name}
+        size={size}
+        label={`${profile.display_name}’s avatar`}
+      />
+    );
   const bg = profile ? (AVATAR_HEX[profile.avatar_color] ?? AVATAR_HEX.lime) : '#555';
   return (
     <View accessible={false} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
@@ -298,7 +315,27 @@ const dur = (sec: number) => {
   return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
 };
 
-export function PostCard({ item, unit, onKudos, onMenu }: { item: FeedItem; unit: WeightUnit; onKudos?: () => void; onMenu?: () => void }) {
+/** A mastery rank ("Rank C"), shown only when its owner shares mastery. */
+export function RankBadge({ rank }: { rank: Rank }) {
+  return <Badge label={`Rank ${rank}`} tone="info" />;
+}
+
+export function PostCard({
+  item,
+  unit,
+  onKudos,
+  onMenu,
+  rank,
+  figure,
+}: {
+  item: FeedItem;
+  unit: WeightUnit;
+  onKudos?: () => void;
+  onMenu?: () => void;
+  /** The author's shared mastery rank for this PR's exercise (only when they share mastery). */
+  rank?: Rank | null;
+  figure?: AvatarFigure | null;
+}) {
   const { c } = useTheme();
   const p = item.post;
   const who = item.mine ? 'You' : (item.author?.display_name ?? 'A friend');
@@ -306,7 +343,7 @@ export function PostCard({ item, unit, onKudos, onMenu }: { item: FeedItem; unit
     <Card>
       <Stack gap={space.sm}>
         <Row gap={space.md}>
-          <Avatar profile={item.author} size={36} />
+          <Avatar profile={item.author} size={36} figure={figure} />
           <Stack gap={0} style={{ flex: 1 }}>
             <Text variant="smallStrong" numberOfLines={2}>
               {who}
@@ -341,13 +378,14 @@ export function PostCard({ item, unit, onKudos, onMenu }: { item: FeedItem; unit
             )}
           </>
         ) : (
-          <Row gap={space.sm}>
+          <Row gap={space.sm} wrap>
             <View style={{ paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: c.accentDim }}>
               <Text variant="caption" tone="accent">
                 {prLabel(p.pr_kind)}
               </Text>
             </View>
             <Text variant="small">{prLine(p, unit)}</Text>
+            {rank && <RankBadge rank={rank} />}
           </Row>
         )}
         {onKudos && (
@@ -370,7 +408,15 @@ export function PostCard({ item, unit, onKudos, onMenu }: { item: FeedItem; unit
 /** Large volumes with thousands separators: "20,062 lb". */
 export const volumeText = (kg: number, u: WeightUnit) => `${Math.round(fromKg(kg, u)).toLocaleString('en-US')} ${u}`;
 
-export const METRIC_LABEL = { workouts: 'Most workouts', sets: 'Most sets', volume: 'Most volume' } as const;
+export const METRIC_LABEL: Record<ChallengeMetric, string> = {
+  workouts: 'Most workouts',
+  sets: 'Most sets',
+  volume: 'Most volume',
+  consistency: 'Training days',
+  improvement: 'Records and improvements',
+  plan: 'Plan completion',
+  mastery: 'Mastery gained',
+};
 
 /** A challenge's dates as people read them ("Fri, Nov 27 – Fri, Dec 25"), not "2026-11-27 → 2026-12-25". */
 export const challengeDates = (ch: { starts_on: string; ends_on: string }) => `${formatDay(ch.starts_on)} – ${formatDay(ch.ends_on)}`;

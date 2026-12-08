@@ -2,7 +2,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
 import { socialApi } from '@/features/social/api';
-import { rememberSettings } from '@/features/social/autopost';
+import { rememberSettings, runProgressSync } from '@/features/social/autopost';
+import { LEADERBOARD_INFO, scoreText } from '@/features/social/progression';
+import { ProgressionOffNotice } from '@/features/social/progressUi';
+import { isProgressMetric, ok, type LeaderboardRow, type ProgressScoreRow } from '@/features/social/types';
 import { Avatar, challengeDates, ErrorCard, METRIC_LABEL, SocialGate, useResult, volumeText } from '@/features/social/ui';
 import { toneColor } from '@/features/profile/settingsGroups';
 import { InfoSection } from '@/features/settings/ui';
@@ -28,7 +31,15 @@ function ChallengeBody({ id, meId, userId }: { id: string; meId: string; userId:
   const prefs = usePrefs();
   const list = useResult(() => socialApi().challenges(), [id]);
   const ch = list.data?.find((c) => c.id === id);
-  const board = useResult(async () => (ch?.joined ? socialApi().leaderboard(id) : { ok: true as const, data: [] }), [id, ch?.joined]);
+  const progress = !!ch && isProgressMetric(ch.metric);
+  // Progress challenges are scored from weekly summaries, and hidden while progression on Friends is off here.
+  const board = useResult<(LeaderboardRow | ProgressScoreRow)[]>(async () => {
+    if (!ch?.joined) return ok([]);
+    if (!progress) return socialApi().leaderboard(id);
+    if (!prefs.progression.social) return ok([]);
+    await runProgressSync();
+    return socialApi().challengeProgress(id);
+  }, [id, ch?.joined, progress, prefs.progression.social]);
   const [busy, setBusy] = useState(false);
 
   if (list.error) return <ErrorCard error={list.error} onRetry={() => void list.reload()} />;
@@ -42,7 +53,9 @@ function ChallengeBody({ id, meId, userId }: { id: string; meId: string; userId:
       setBusy(false);
       const yes = await confirm({
         title: 'Appear in challenges?',
-        message: 'Members of challenges you join will see your name and your totals from workouts you post. You can turn this off any time in Friends settings.',
+        message: progress
+          ? 'Members of challenges you join will see your name and, for this one, a weekly summary while it runs: training days, workouts, records, planned sessions done and mastery gained. You can turn this off any time in Friends settings.'
+          : 'Members of challenges you join will see your name and your totals from workouts you post. You can turn this off any time in Friends settings.',
         confirm: 'Turn on',
       });
       if (!yes) return;
@@ -54,11 +67,17 @@ function ChallengeBody({ id, meId, userId }: { id: string; meId: string; userId:
     setBusy(false);
     if (!r.ok) return toast(r.error);
     toast('Joined');
+    // A progress challenge needs this week's summary from you.
+    if (progress) await runProgressSync({ force: true });
     void list.reload();
   };
 
-  const score = (row: { workouts: number; sets: number; volume_kg: number }) =>
-    ch.metric === 'workouts' ? `${row.workouts} workouts` : ch.metric === 'sets' ? `${row.sets} sets` : volumeText(row.volume_kg, prefs.unit_weight);
+  const score = (row: LeaderboardRow | ProgressScoreRow) => {
+    if ('score' in row) return isProgressMetric(ch.metric) ? scoreText(ch.metric, row) : '';
+    return ch.metric === 'workouts' ? `${row.workouts} workouts` : ch.metric === 'sets' ? `${row.sets} sets` : volumeText(row.volume_kg, prefs.unit_weight);
+  };
+  // Members with nothing shared for the challenge's weeks are left out (except you), never shown as zero.
+  const rows = (board.data ?? []).filter((r) => !('score' in r) || r.score != null || r.is_me);
 
   return (
     <Stack gap={space.lg}>
@@ -73,15 +92,30 @@ function ChallengeBody({ id, meId, userId }: { id: string; meId: string; userId:
           </Text>
         </Stack>
       </Card>
-      {ch.joined ? (
-        <InfoSection icon="podium-outline" iconColor={tone} title="Leaderboard" hint="From workouts members posted to Friends. Volume counts weight on the bar only.">
+      {progress && !prefs.progression.social ? (
+        <ProgressionOffNotice what="Progress challenges are hidden" />
+      ) : ch.joined ? (
+        <InfoSection
+          icon="podium-outline"
+          iconColor={tone}
+          title="Leaderboard"
+          hint={
+            progress && isProgressMetric(ch.metric)
+              ? `${LEADERBOARD_INFO[ch.metric].explain} From weekly summaries members shared during the challenge.`
+              : 'From workouts members posted to Friends. Volume counts weight on the bar only.'
+          }
+        >
           {board.error && <ErrorCard error={board.error} onRetry={() => void board.reload()} />}
-          {board.data && !board.data.length && <Text tone="muted">No posted workouts in this date range yet.</Text>}
-          {!!board.data?.length && (
+          {board.data && !rows.length && <Text tone="muted">{progress ? 'No weekly summaries in this challenge yet.' : 'No posted workouts in this date range yet.'}</Text>}
+          {!!rows.length && (
             <Group>
-              {board.data.map((r, i) => (
-                <ListRow key={r.user_id} left={<Avatar profile={r} size={32} />} title={`${i + 1}. ${r.display_name}${r.is_me ? ' (you)' : ''}`} subtitle={`@${r.handle}`} value={score(r)} />
-              ))}
+              {rows.map((r, i) =>
+                progress ? (
+                  <ListRow key={r.user_id} left={<Avatar profile={r} size={32} />} title={`${'score' in r && r.score == null ? '' : `${i + 1}. `}${r.display_name}${r.is_me ? ' (you)' : ''}`} subtitle={score(r)} />
+                ) : (
+                  <ListRow key={r.user_id} left={<Avatar profile={r} size={32} />} title={`${i + 1}. ${r.display_name}${r.is_me ? ' (you)' : ''}`} subtitle={`@${r.handle}`} value={score(r)} />
+                ),
+              )}
             </Group>
           )}
         </InfoSection>
