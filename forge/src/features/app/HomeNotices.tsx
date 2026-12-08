@@ -1,12 +1,17 @@
 /**
  * At most one quiet card at the top of Home:
  *   1. "What's new in X" once after an update (dismiss or open the notes: both mark it seen);
- *   2. otherwise a backup reminder when one is due (see core/app/backupReminder.ts).
+ *   2. otherwise "Review your targets" when the calculation now gives noticeably different
+ *      numbers than the saved calculated targets (nothing changes until the person chooses;
+ *      see features/nutrition/plan.ts → targetsReview);
+ *   3. otherwise a backup reminder when one is due (see core/app/backupReminder.ts).
  */
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
 import { EVERY_DAYS } from '@/core/app/backupReminder';
+import { dismissTargetsReview, type TargetsReview } from '@/features/nutrition/plan';
+import { useTargetsReview } from '@/features/nutrition/targetsUi';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
@@ -26,12 +31,14 @@ export function HomeNotices() {
     [day, prefs.sync_enabled],
     [`kv:${BACKUP_AT_KEY}`, `kv:${BACKUP_SNOOZE_KEY}`, 'kv:sync.status', ...BACKUP_DATA_TABLES],
   );
+  const review = useTargetsReview();
   if (releases?.length) return <WhatsNew version={releases[0].version} title={releases[0].title} count={releases.length} />;
+  if (review) return <TargetsReviewNotice review={review} />;
   if (reminder?.show) return <BackupReminderCard daysSince={reminder.daysSince} />;
   return null;
 }
 
-function Badge({ icon }: { icon: 'sparkles-outline' | 'archive-outline' }) {
+function Badge({ icon }: { icon: 'sparkles-outline' | 'archive-outline' | 'refresh-outline' }) {
   const { c } = useTheme();
   return (
     <View style={{ width: 36, height: 36, borderRadius: radius.md, backgroundColor: c.accentDim, alignItems: 'center', justifyContent: 'center' }}>
@@ -87,6 +94,30 @@ function BackupReminderCard({ daysSince }: { daysSince: number | null }) {
         <Row gap={space.sm}>
           <Button title="Back up now" icon="archive-outline" size="sm" style={{ flex: 1 }} onPress={() => router.push('/settings/data')} />
           <Button title="Not now" variant="ghost" size="sm" onPress={() => snoozeBackupReminder()} />
+        </Row>
+      </Stack>
+    </Card>
+  );
+}
+
+/** Short form of the Nutrition › Targets review: the full comparison and "Use new targets" live there. */
+function TargetsReviewNotice({ review }: { review: TargetsReview }) {
+  const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+  return (
+    <Card accessibilityLabel="Review your calorie targets">
+      <Stack gap={space.md}>
+        <Row gap={space.md} align="flex-start">
+          <Badge icon="refresh-outline" />
+          <Stack gap={2} style={{ flex: 1 }}>
+            <Text variant="bodyStrong">Review your targets</Text>
+            <Text variant="small" tone="muted">
+              {`Forge’s estimate now suggests about ${fmt(review.next.kcal)} kcal and ${fmt(review.next.protein)} g protein (you have ${fmt(review.saved.kcal)} kcal and ${fmt(review.saved.protein)} g). Nothing changes until you choose.`}
+            </Text>
+          </Stack>
+        </Row>
+        <Row gap={space.sm}>
+          <Button title="Compare" icon="git-compare-outline" size="sm" style={{ flex: 1 }} onPress={() => router.push('/nutrition/targets')} />
+          <Button title="Keep mine" variant="ghost" size="sm" onPress={() => dismissTargetsReview(review)} />
         </Row>
       </Stack>
     </Card>
