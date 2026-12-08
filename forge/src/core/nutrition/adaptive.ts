@@ -272,6 +272,8 @@ export interface CheckinResult {
 }
 
 const fmt = (v: number) => Math.round(v).toLocaleString('en-US');
+/** Estimates (maintenance, adjustments) are shown to the nearest 10 kcal, like everywhere else. */
+const fmt10 = (v: number) => (Math.round(v / 10) * 10).toLocaleString('en-US');
 const signedWeight = (kg: number, u: WeightUnit) => `${kg >= 0 ? '+' : '−'}${Math.abs(fromKg(kg, u)).toFixed(2)} ${u}`;
 
 export function weeklyCheckin(i: CheckinInput): CheckinResult {
@@ -316,7 +318,7 @@ export function weeklyCheckin(i: CheckinInput): CheckinResult {
       ex.push(
         `That is more than 25% away from your current estimate (${fmt(i.priorTdee)} kcal). This often means some food wasn’t logged, so Forge counts it at half weight until more weeks agree.`,
       );
-    ex.push(`Confidence ${Math.round(used * 100)}% (${confidenceLevel(used)}), so your maintenance estimate moves ${k}% of the way from ${fmt(i.priorTdee)} toward ${fmt(e.tdee)}: now ${fmt(newTdee)} kcal.`);
+    ex.push(`Confidence ${Math.round(used * 100)}% (${confidenceLevel(used)}), so your maintenance estimate moves ${k}% of the way from ${fmt(i.priorTdee)} toward ${fmt(e.tdee)}: now about ${fmt10(newTdee)} kcal.`);
   } else if (!suff.sufficient && suff.missing.length) {
     ex.push(`Not enough data yet (Forge needs ${MIN_LOGGED_DAYS} fully logged days and ${MIN_WEIGH_INS} weigh-ins; ${suff.missing.join(' and ')} to go), so your maintenance estimate stays at ${fmt(i.priorTdee)} kcal.`);
   } else ex.push(`Confidence ${Math.round(used * 100)}%, so your maintenance estimate stays at ${fmt(i.priorTdee)} kcal.`);
@@ -324,7 +326,7 @@ export function weeklyCheckin(i: CheckinInput): CheckinResult {
   const goalName = i.goalLabel ? `${i.goalLabel}: ` : 'Your goal: ';
   const atFloor = rawIdeal < i.floorKcal;
   ex.push(
-    `${goalName}${adjustment === 0 ? 'eat at maintenance' : `${adjustment > 0 ? '+' : '−'}${fmt(Math.abs(adjustment))} kcal vs maintenance`} → ${fmt(ideal)} kcal${atFloor ? ' (the lowest target Forge suggests for you)' : ''}.`,
+    `${goalName}${adjustment === 0 ? 'eat at maintenance' : `${adjustment > 0 ? '+' : '−'}${fmt10(Math.abs(adjustment))} kcal vs maintenance`} → ${fmt(ideal)} kcal${atFloor ? ' (the lowest target Forge suggests for you)' : ''}.`,
   );
   if (change === 0) ex.push(Math.abs(ideal - i.currentTargetKcal) < 30 ? 'That’s within 30 kcal of your current target, so nothing changes this week.' : 'No change to your target this week.');
   else

@@ -195,7 +195,7 @@ export default function Goals() {
         {strategy === 'custom' && <NumberField label="Adjustment from maintenance (kcal/day, − for deficit)" value={adjust} onChangeValue={setAdjust} decimals={0} />}
         {plan && <GoalNutritionNote plan={plan} />}
         <Group>
-          <ListRow icon="options-outline" title="Nutrition targets" subtitle="Maintenance range, your own maintenance, quick adjustments and macros" onPress={() => router.push('/nutrition/targets')} />
+          <ListRow icon="options-outline" title="Nutrition targets" subtitle="Maintenance, calorie target and macros" onPress={() => router.push('/nutrition/targets')} />
         </Group>
       </Section>
 

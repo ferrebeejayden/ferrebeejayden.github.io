@@ -276,7 +276,7 @@ describe('weekly check-in decision (hand-computed)', () => {
     expect(text).toContain('Average logged intake: 2,000 kcal over 14 of 14 days');
     expect(text).toContain('not counted as zero');
     expect(text).toContain('expenditure ≈ 2,000 + 300 = 2,300 kcal/day');
-    expect(text).toContain('moves 60% of the way from 2,500 toward 2,300: now 2,380 kcal');
+    expect(text).toContain('moves 60% of the way from 2,500 toward 2,300: now about 2,380 kcal');
     expect(text).toContain('2,000 → 1,880 kcal');
     expect(text).toContain('Trend weight changed −0.27 kg a week');
     expect(text).toContain('7,700 kcal per kg');

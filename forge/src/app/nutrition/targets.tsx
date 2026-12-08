@@ -309,7 +309,7 @@ export default function TargetsScreen() {
         )}
         {projection && goalKg != null && (
           <Card level={2}>
-            <KeyValue label={`Reach ${displayWeight(goalKg, u, 1)}`} hint="Estimated range at this target" value={`${formatDay(projection.earliest)} – ${formatDay(projection.latest)}`} />
+            <KeyValue label={`Reach ${displayWeight(goalKg, u, 1)} ${u}`} hint="Estimated range at this target" value={`${formatDay(projection.earliest)} – ${formatDay(projection.latest)}`} />
           </Card>
         )}
       </Section>
