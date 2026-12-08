@@ -19,8 +19,11 @@ permissions:
   actions: write
   contents: read
 
+# One group per commit: a push's guard must start at once, never queue behind the previous
+# push's 4-minute watch (on 8 December 2026 a second push 3.5 minutes after the first waited
+# 62 s, its branch build published in 49 s, and /forge/ was missing until the redeploy).
 concurrency:
-  group: pages-guard-${{ github.event_name }}
+  group: pages-guard-${{ github.event_name }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
