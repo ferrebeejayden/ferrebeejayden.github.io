@@ -203,7 +203,7 @@ export function GoalPicker({
           <InfoButton topic="goals_conflicts" size={16} />
         </Row>
         <Text variant="small" tone="muted">
-          {`Pick up to ${MAX_GOALS - 1} more. They shape your training and health features; only your main goal sets calories and protein.`}
+          {`Pick up to ${MAX_GOALS - 1} more. Forge combines them: calories follow your body-composition goals, and protein, carbs and fat consider every goal you pick.`}
         </Text>
         <Row gap={space.xs} wrap style={{ minHeight: touch.min }}>
           {others.map((g) => (

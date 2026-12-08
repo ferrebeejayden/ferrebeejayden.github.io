@@ -54,7 +54,7 @@ export default function SyncSettings() {
   return (
     <Screen back title="Backup & sync" subtitle="An optional copy in your account">
       <Text variant="small" tone="muted">
-        Forge keeps everything on this device and works offline. Sync is optional: it keeps a copy in your Forge account so you can restore it or use a second device. The copy is encrypted in transit but not end-to-end,
+        Forge keeps everything on this device, and tracking works offline. Sync is optional: it keeps a copy in your Forge account so you can restore it or use a second device. The copy is encrypted in transit but not end-to-end,
         so whoever runs the Forge server can see it; other users can’t.
       </Text>
 

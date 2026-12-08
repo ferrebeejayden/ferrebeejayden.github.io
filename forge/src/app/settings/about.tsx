@@ -27,7 +27,7 @@ export default function About() {
 
       <InfoSection icon="lock-closed-outline" iconColor={tone} title="Privacy">
         <Stack gap={space.sm}>
-          <Text variant="small">• Your data is stored on this device in a local database. The app works fully offline.</Text>
+          <Text variant="small">• Your data is stored on this device in a local database. Tracking works offline; food search, barcode lookup, sync, Friends and the optional AI assistant need a connection.</Text>
           <Text variant="small">• Health information is never sold, shared with advertisers or used for advertising.</Text>
           <Text variant="small">• Apple Health / Health Connect data is read only for the types you approve, and only used inside Forge.</Text>
           <Text variant="small">• Cloud backup and sync are off unless you turn them on. Synced data is tied to your account and protected by row-level security.</Text>

@@ -126,7 +126,7 @@ export default function ConnectionsScreen() {
         <Note>Re-syncing never duplicates entries, and anything you delete in Forge stays deleted. Entries you made in Forge aren’t imported back as duplicates.</Note>
       </Section>
 
-      <Note icon="lock-closed-outline">Health data is stored in Forge’s database on this device. It only leaves the device if you turn on account sync, and it is never sold or shared. Forge works fully offline.</Note>
+      <Note icon="lock-closed-outline">Health data is stored in Forge’s database on this device. It only leaves the device if you turn on account sync, and it is never sold or shared. Tracking works offline.</Note>
     </Screen>
   );
 }
