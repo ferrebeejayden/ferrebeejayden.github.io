@@ -13,7 +13,7 @@ import { currentBuildContext, buildDraftExercise } from '@/features/workout/buil
 import { batch, emit } from '../bus';
 import { db, type Param } from '../driver';
 import { ALIVE, json, kvSet, now } from '../helpers';
-import { legacyPrefsPatch } from '../legacy';
+import { isUntouched13Dashboard, legacyPrefsPatch } from '../legacy';
 import { LATEST_VERSION, SYNCED_TABLES, type SyncedTable } from '../migrations';
 import { exerciseIndex, invalidateExerciseIndex, saveCustomExercise, searchExercises } from './exercises';
 import { saveWorkout } from './sessions';
@@ -123,6 +123,8 @@ export function applyRows(byTable: Partial<Record<string, Row[]>>, tombstones: {
           // Settings from Forge 1.2 or earlier (a backup, or a device not yet updated): the same
           // changes migration v9 makes, so the restored look matches what that device showed.
           if (table === 'preferences' && !('appearance_json' in r)) r = { ...r, ...legacyPrefsPatch(r, json(DEFAULT_DASHBOARD)) };
+          // From 1.3: an untouched 1.3 Home moves to the current default, as migration v10 does.
+          else if (table === 'preferences' && !('progression_json' in r) && isUntouched13Dashboard(r.dashboard_json)) r = { ...r, dashboard_json: json(DEFAULT_DASHBOARD) };
           const updatedAt = Math.min(finite(r.updated_at, 0), latest);
           const local = db().get<Record<string, Param>>(`SELECT * FROM ${table} WHERE id = ?`, [r.id as string]);
           if (local && (Number(local.updated_at) >= updatedAt || (table === 'exercises' && local.is_builtin))) {

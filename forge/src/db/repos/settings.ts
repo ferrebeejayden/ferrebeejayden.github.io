@@ -1,5 +1,6 @@
 import type { ActivityLevel, AvatarConfig, Experience, FitnessGoal, OccupationType, Sex, StandardActivity, TdeeMethod, TrainingIntensity, TrainingPrefs } from '@/core/types';
 import type { CalorieStrategy } from '@/core/nutrition/targets';
+import { parseProgressionPrefs, type ProgressionPrefs } from '@/core/progression/prefs';
 import { DEFAULT_THEME, parseAppearance, type AccentChoice, type Appearance, type ThemePreference } from '@/ui/tokens';
 
 import { emit } from '../bus';
@@ -185,6 +186,12 @@ export interface NotificationPrefs {
   steps: { enabled: boolean; time: string };
   weekly_checkin: { enabled: boolean; weekday: number; time: string };
   quiet_hours: { enabled: boolean };
+  /**
+   * Progress photo schedule (1.4). `everyDays` is used with the custom schedule; `weekday` (ISO,
+   * 0 = Monday) picks the day for weekly and biweekly; monthly uses the day of the month of the
+   * last photo. `views` are the poses to take each time.
+   */
+  progress_photos: { enabled: boolean; schedule: 'weekly' | 'biweekly' | 'monthly' | 'custom'; everyDays: number; weekday: number; time: string; views: ('front' | 'side' | 'back')[] };
 }
 
 export const DEFAULT_NOTIFICATIONS: NotificationPrefs = {
@@ -198,6 +205,7 @@ export const DEFAULT_NOTIFICATIONS: NotificationPrefs = {
   steps: { enabled: false, time: '18:00' },
   weekly_checkin: { enabled: true, weekday: 0, time: '09:00' },
   quiet_hours: { enabled: true },
+  progress_photos: { enabled: false, schedule: 'monthly', everyDays: 28, weekday: 6, time: '08:00', views: ['front', 'side', 'back'] },
 };
 
 export interface AiPermissions {
@@ -249,6 +257,8 @@ export interface Preferences {
   ai_permissions: AiPermissions;
   health_priority: string[];
   sync_enabled: boolean;
+  /** Progression switches, status window style and recovery breaks (1.4). */
+  progression: ProgressionPrefs;
 }
 
 type PrefRow = Record<string, unknown>;
@@ -291,6 +301,7 @@ function mapPrefs(r: PrefRow): Preferences {
     ai_permissions: { ...DEFAULT_AI_PERMISSIONS, ...parseJson<Partial<AiPermissions>>(r.ai_permissions_json, {}) },
     health_priority: parseJson<string[]>(r.health_priority_json, ['manual', 'apple_health', 'health_connect']),
     sync_enabled: !!r.sync_enabled,
+    progression: parseProgressionPrefs(r.progression_json),
   };
 }
 
@@ -336,6 +347,9 @@ export function updatePreferences(patch: Partial<Preferences>): void {
         break;
       case 'health_priority':
         row.health_priority_json = json(v);
+        break;
+      case 'progression':
+        row.progression_json = json(v);
         break;
       case 'appearance': {
         const a = v as Appearance;

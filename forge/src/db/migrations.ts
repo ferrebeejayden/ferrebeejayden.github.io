@@ -1,5 +1,5 @@
 import type { Db } from './driver';
-import { legacyPrefsPatch } from './legacy';
+import { isUntouched13Dashboard, legacyPrefsPatch } from './legacy';
 
 /**
  * Ordered, append-only schema migrations. `PRAGMA user_version` stores the applied version.
@@ -872,6 +872,62 @@ const V9_DEFAULT_HOME = JSON.stringify(
   ].map(([id, visible, size]) => ({ id, visible, size })),
 );
 
+/**
+ * 1.4 (Phase 10): progression. Experience, levels, attributes and exercise mastery are worked
+ * out from existing data each time (src/core/progression), so they need no tables. What is
+ * stored: achievements once earned (kept even if the data behind one is later edited), the
+ * progression settings (on/off switches, recovery breaks), and a video link per exercise.
+ * Additive: one new table and two nullable columns; 1.3 ignores all of them.
+ */
+const V10_ACHIEVEMENTS = `
+CREATE TABLE IF NOT EXISTS achievements (
+  id TEXT PRIMARY KEY NOT NULL,
+  earned_on TEXT NOT NULL,
+  earned_at INTEGER NOT NULL,
+  detail TEXT,
+  seen_at INTEGER,
+  pinned_at INTEGER,
+  ${SYNC}
+);
+CREATE INDEX IF NOT EXISTS idx_achievements_earned ON achievements(earned_on);
+`;
+const V10_COLUMNS: [table: string, column: string, type: string][] = [
+  ['preferences', 'progression_json', 'TEXT'],
+  ['exercise_prefs', 'video_url', 'TEXT'],
+];
+
+/**
+ * The 1.4 default Home (frozen here; later versions change DEFAULT_DASHBOARD, not this): the
+ * personal status window, then steps, sleep, water and weight. Everything else is hidden.
+ */
+export const V10_DEFAULT_HOME = JSON.stringify(
+  [
+    ['status', true, 'full'],
+    ['steps', true, 'compact'],
+    ['sleep', true, 'compact'],
+    ['water', true, 'compact'],
+    ['body_weight', true, 'compact'],
+    ['today_workout', false, 'full'],
+    ['nutrition', false, 'full'],
+    ['quick_stats', false, 'full'],
+    ['readiness', false, 'compact'],
+    ['consistency', false, 'compact'],
+    ['weight_trend', false, 'full'],
+    ['goal_progress', false, 'compact'],
+    ['upcoming', false, 'full'],
+    ['habits', false, 'full'],
+    ['prs', false, 'compact'],
+    ['week_summary', false, 'compact'],
+    ['coach', false, 'full'],
+    ['plan_progress', false, 'full'],
+    ['supplements', false, 'full'],
+    ['yesterday', false, 'compact'],
+    ['insight', false, 'full'],
+    ['cardio', false, 'compact'],
+    ['friends', false, 'full'],
+  ].map(([id, visible, size]) => ({ id, visible, size })),
+);
+
 export const MIGRATIONS: Migration[] = [
   {
     version: 1,
@@ -953,6 +1009,22 @@ CREATE INDEX IF NOT EXISTS idx_sessions_template ON workout_sessions(template_id
       }
     },
   },
+  {
+    // A new table and columns, plus one change: a Home nobody customised in 1.3 moves to the
+    // 1.4 default, which adds the personal status window on top (src/db/legacy.ts). A Home the
+    // user arranged keeps its layout (the status window is added hidden). updated_at untouched.
+    version: 10,
+    name: 'progression: achievements, settings, exercise video links',
+    up: (db) => {
+      db.exec(V10_ACHIEVEMENTS);
+      for (const [table, column, type] of V10_COLUMNS) {
+        const have = new Set(db.all<{ name: string }>(`PRAGMA table_info(${table})`).map((c) => c.name));
+        if (!have.has(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+      }
+      for (const r of db.all<{ id: string; dashboard_json: string | null }>('SELECT id, dashboard_json FROM preferences'))
+        if (isUntouched13Dashboard(r.dashboard_json)) db.run('UPDATE preferences SET dashboard_json = ? WHERE id = ?', [V10_DEFAULT_HOME, r.id]);
+    },
+  },
 ];
 
 /** Migrations in ascending version order (the array is kept sorted; this guards against merge slips). */
@@ -1025,5 +1097,6 @@ export const SYNCED_TABLES = [
   'habit_logs',
   'ai_conversations',
   'ai_messages',
+  'achievements',
 ] as const;
 export type SyncedTable = (typeof SYNCED_TABLES)[number];

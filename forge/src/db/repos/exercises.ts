@@ -57,6 +57,8 @@ export interface ExercisePrefs {
   increment_kg: number | null;
   target_rir: number | null;
   notes: string | null;
+  /** A video link the user attached (1.4); any https URL, shown as a link or embedded when allowed. */
+  video_url?: string | null;
 }
 
 type ExRow = Record<string, unknown>;

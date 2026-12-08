@@ -12,6 +12,8 @@
  *   day       → local calendar date string 'YYYY-MM-DD'
  */
 
+import type { AvatarFigure } from './avatar/figure';
+
 export const MUSCLES = [
   'chest',
   'front_delts',
@@ -363,15 +365,20 @@ export type TrainingIntensity = 'light' | 'moderate' | 'hard';
 export const OCCUPATION_TYPES = ['desk', 'standing', 'physical', 'heavy'] as const;
 export type OccupationType = (typeof OCCUPATION_TYPES)[number];
 
-/** Profile picture: initials on a colour, or a small photo. */
+/**
+ * Profile picture: initials on a colour, a small photo, a custom avatar (figure) or nothing.
+ * Forge 1.3 knew only initials and photo and shows initials for the newer kinds.
+ */
 export interface AvatarConfig {
-  kind: 'initials' | 'photo';
+  kind: 'initials' | 'photo' | 'figure' | 'none';
   /** Accent key or `#rrggbb` behind the initials. */
   color?: string | null;
   /** Up to two characters; null = from the display name. */
   initials?: string | null;
   /** Local file URI (native) or a small data URI (web), when kind is `photo`. */
   photoUri?: string | null;
+  /** The custom avatar, when kind is `figure` (kept when switching kinds so it isn't lost). */
+  figure?: AvatarFigure | null;
 }
 
 export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'] as const;

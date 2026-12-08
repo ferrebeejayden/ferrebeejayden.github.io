@@ -1,6 +1,6 @@
 /**
- * Rules for bringing settings saved by Forge 1.2 or earlier up to 1.3 without changing what
- * anybody sees. Shared by migration v9 (this device's own data) and `applyRows` (a 1.2 backup
+ * Rules for bringing settings saved by earlier versions up to date without changing what
+ * anybody sees (1.2 → 1.3: themes and Home; 1.3 → 1.4: Home). Shared by migration v9 (this device's own data) and `applyRows` (a 1.2 backup
  * or a synced row from a device still on 1.2), so both paths give the same result.
  * Pure: plain values in, plain values out.
  */
@@ -82,6 +82,63 @@ export function isUntouchedLegacyDashboard(raw: unknown): boolean {
     list.push([o.id, o.visible, o.size]);
   }
   return UNTOUCHED_KEYS.has(key(list));
+}
+
+/** The Homes 1.3 wrote without the user changing them: migration v9's default and the 1.3 default. */
+const V1_3_MIGRATED: Entry[] = [
+  ['steps', true, 'compact'],
+  ['sleep', true, 'compact'],
+  ['water', true, 'compact'],
+  ['body_weight', true, 'compact'],
+  ['today_workout', false, 'full'],
+  ['nutrition', false, 'full'],
+  ['quick_stats', false, 'full'],
+  ['readiness', false, 'compact'],
+  ['consistency', false, 'compact'],
+  ['weight_trend', false, 'full'],
+  ['goal_progress', false, 'compact'],
+  ['upcoming', false, 'full'],
+  ['habits', false, 'full'],
+  ['prs', false, 'compact'],
+  ['week_summary', false, 'compact'],
+  ['coach', false, 'full'],
+  ['plan_progress', false, 'full'],
+  ['supplements', false, 'full'],
+  ['yesterday', false, 'compact'],
+  ['insight', false, 'full'],
+];
+const V1_3: Entry[] = [...V1_3_MIGRATED, ['cardio', false, 'compact'], ['friends', false, 'full']];
+const UNTOUCHED_13_KEYS = new Set([V1_3_MIGRATED, V1_3].map(key));
+
+function entries(raw: unknown): Entry[] | null {
+  let v = raw;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return null;
+    }
+  }
+  if (v == null) return [];
+  if (!Array.isArray(v)) return null;
+  const list: Entry[] = [];
+  for (const w of v) {
+    if (!w || typeof w !== 'object') return null;
+    const o = w as { id?: unknown; visible?: unknown; size?: unknown };
+    if (typeof o.id !== 'string' || typeof o.visible !== 'boolean' || (o.size !== 'compact' && o.size !== 'full')) return null;
+    list.push([o.id, o.visible, o.size]);
+  }
+  return list;
+}
+
+/**
+ * True when a saved Home is the 1.3 default the user never changed (or nothing was saved). Those
+ * Homes move to the 1.4 default (personal status window on top); arranged Homes are kept.
+ */
+export function isUntouched13Dashboard(raw: unknown): boolean {
+  const list = entries(raw);
+  if (!list) return false;
+  return !list.length || UNTOUCHED_13_KEYS.has(key(list));
 }
 
 export interface LegacyPrefsPatch {
