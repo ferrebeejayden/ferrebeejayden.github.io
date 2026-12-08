@@ -116,6 +116,12 @@ async function home(page) {
 }
 const label = async (loc) => (await vis(loc).getAttribute('aria-label')) || '';
 const waterLabel = (page) => label(page.getByRole('button', { name: /^Water / }));
+/**
+ * Amount and goal in a Home water label ("16 oz / 100 oz"). 1.3 reworded the label
+ * ("Water 16 oz, Manual · Goal 100 oz" → "Water today 16 oz, goal 100 oz"), so the check
+ * across an update compares what was logged, not the wording.
+ */
+const waterAmounts = (l) => ((l || '').match(/[\d.,]+\s*(?:fl oz|oz|ml|mL|L)\b/g) || []).join(' / ');
 const metaBuild = (page) => page.evaluate(() => document.querySelector('meta[name="forge-build"]')?.getAttribute('content') ?? null);
 const swVersion = (page) =>
   page.evaluate(
@@ -682,7 +688,7 @@ async function deviceAfterUpdate(key, before, newBuild) {
   await check(g, 'every workout, food and water entry is still there', async () => {
     await home(page);
     const w = await waterLabel(page);
-    assert(w === before.water, `water ${w}, expected ${before.water}`);
+    assert(waterAmounts(w) && waterAmounts(w) === waterAmounts(before.water), `water ${w}, expected ${before.water}`);
     await page.goto(U('nutrition'));
     await appReady(page);
     await text(page, 'Bananas, raw');
