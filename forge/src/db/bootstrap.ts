@@ -9,6 +9,7 @@ import { Platform } from 'react-native';
 
 import { EXERCISE_LIBRARY_VERSION, exerciseLibrary } from '@/data/exercises/library';
 import { seedSeenVersion } from '@/features/app/notices';
+import { startProgression } from '@/features/progression/state';
 import { APP_VERSION } from '@/services/version';
 import { preloadMirror } from '@/state/mirror';
 import { TIMER_MIRROR_KEY, useRestTimer } from '@/state/timer';
@@ -53,4 +54,6 @@ async function run() {
   if (Platform.OS === 'web') await preloadMirror([DRAFT_MIRROR_KEY, TIMER_MIRROR_KEY]);
   useWorkout.getState().hydrate();
   useRestTimer.getState().hydrate();
+  // Seen levels and achievements catch up shortly after start, off the start-up path.
+  startProgression();
 }

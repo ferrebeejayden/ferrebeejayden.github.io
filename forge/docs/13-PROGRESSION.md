@@ -23,8 +23,10 @@ document and that file agree.
    - eating less or a larger calorie deficit;
    - drinking more water;
    - weighing in, or any change in body weight or measurements;
-   - training on a planned rest day;
-   - training while on a recovery break.
+   - training on a planned rest day (a workout on one earns no XP and doesn't count toward
+     the weekly target; light mobility work and a walk under 20 minutes are fine, see §3);
+   - training while on a recovery break (workouts logged during a break count as usual, see
+     §7, but a break never adds anything: it only pauses the streak).
    Nutrition, water and body data are not inputs at all.
 4. **Rest is part of training.** Planned rest days never break a streak, and taking them
    earns a little recovery XP. Recovery breaks (injury, illness, travel) pause streaks
@@ -101,6 +103,37 @@ A record supersedes it, so the same exercise never earns both on one day.
 
 Records are stored per session and recomputed for the whole history after every edit and
 delete, so record XP always matches the records you can see.
+
+### Details
+
+How the engine (`src/core/progression/engine.ts`) reads the rules above where the table is
+short:
+
+- **Working sets** are completed sets that aren't warm-ups and have reps, a time or a
+  distance. Sets with nothing recorded are ignored. A typo set (see the table) is ignored, and
+  a record on that exercise in that session counts for nothing, since the typo may have made it.
+- **Set order:** the day's sets are taken in the order they were completed, across all of the
+  day's sessions, so the cheaper sets after 20 go to whatever came later.
+- **Followed your plan** needs a planned session with at least one working set.
+- **Personal records** come from the records list, which starts with an exercise's second
+  session (the first one has nothing to beat). Several records on one exercise in a day count
+  once; the record milestones count these exercise-days.
+- **Beat last time** compares the day's best on an exercise with the last earlier day it was
+  trained, in the same comparison group (load type and machine). Equal is not better.
+- **Cardio for a training day** uses the same minutes as cardio XP (sessions of 10 minutes or
+  more, each counted up to 6 hours), before the 45-a-day limit.
+- **Steps and sleep** use the same daily figures as Health: the day's steps from your chosen
+  source, and the sleep ending that day (naps excluded) with duplicates from other sources removed.
+  Nights longer than 24 hours are ignored.
+- **Planned rest days** are your rest weekdays from Settings (the rest days chosen in setup,
+  or else the days that aren't training days), except a day with a session from your plan.
+  Rest-day XP is added once the day is over. Light mobility work and cardio under 20 minutes
+  don't cancel it. Any other workout does: that workout earns no XP of any kind (training
+  day, sets, records, beat last time, cardio or mastery) and doesn't count toward the weekly
+  target, though it is still a workout in your history and the "last time" for the next one.
+  A third rest day in a week still counts toward rest-day achievements but earns no XP.
+- **Weekly target and streak bonus** are added on the day the target is reached, and a
+  streak milestone on that day too.
 
 ## 4. Levels
 
@@ -221,12 +254,24 @@ Milestones add XP once, on the day you reach them. They are also achievements.
 Workouts here means distinct, non-duplicate workout sessions that contain at least one
 working set.
 
+Other achievements add no XP: a first personal record; a first week on target; 1, 4, 12 and
+26 weeks reaching the target with workouts from your plan; rank D, C, B, A and S on any
+exercise; overall level 5, 10, 20, 30 and 50; 10, 50 and 100 hours of cardio; 10 and 50
+mobility days; 10 and 50 check-ins; 30 and 100 nights reaching the sleep goal; 10 planned rest
+days; every muscle group in one week; and a comeback, the first training day after 21 days or
+more without one. Each is dated by the day in your data when it was first met. None rewards
+weight change, food, water, body shape or training without rest. The catalogue is
+`src/core/progression/achievements.ts`.
+
 ## 9. Existing users and history
 
 Because everything is worked out from saved data, people upgrading from 1.3 get credit for
 all their history immediately, with nothing counted twice. To avoid a flood of level-up
-messages, the first launch of 1.4 records the current levels and ranks as already seen.
-Level-up messages start with the next workout.
+messages, the first launch of 1.4 records the current levels and ranks as already seen
+(kv `progression.seen`), and stores the achievements history already meets as already seen.
+Level-up messages start with the next workout. Restoring a backup or deleting all data does
+the same again. Seen levels only go up, so a level lost by deleting a workout and earned
+again isn't announced twice.
 
 Achievements are the one thing stored once earned (table `achievements`). They stay in your
 collection if you later edit or delete the workout that earned them, but they don't add XP.

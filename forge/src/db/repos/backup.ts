@@ -8,6 +8,7 @@ import { dayKey } from '@/core/dates';
 import type { MuscleId } from '@/core/types';
 import { fromKg, type WeightUnit } from '@/core/units';
 import { emptyDraft, newSet, type DraftExercise } from '@/core/workout';
+import { forgetSeen } from '@/features/progression/seen';
 import { currentBuildContext, buildDraftExercise } from '@/features/workout/build';
 
 import { batch, emit } from '../bus';
@@ -301,6 +302,8 @@ export function newerOnDevice(b: Backup): { rows: number; tables: SyncedTable[] 
 export function restoreBackup(b: Backup) {
   const res = applyRows(b.tables as Record<string, Row[]>, b.tombstones);
   ensureSingletons();
+  // Levels reached in the restored history are stored again silently (no burst of level-ups).
+  forgetSeen();
   return res;
 }
 

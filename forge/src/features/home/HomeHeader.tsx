@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
 import { formatDay, type DayKey } from '@/core/dates';
+import { useProgression } from '@/features/progression/useProgression';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { aiAvailable } from '@/services/ai/client';
 import { resolvedAvatar } from '@/features/profile/AvatarEditor';
@@ -17,7 +18,7 @@ import { space, touch } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
 
 import { greeting } from './dates';
-import { progressionFor, progressionLine } from './progression';
+import { progressionLine, progressionSummary } from './progression';
 
 const AVATAR = 44;
 
@@ -50,18 +51,21 @@ export function HomeHeader({ date, onEdit }: { date: DayKey; onEdit: () => void 
           <IconButton name="options-outline" label="Customize dashboard" onPress={onEdit} />
         </Row>
       </Row>
-      <ProgressionSlot date={date} />
+      <ProgressionSlot />
     </View>
   );
 }
 
 /**
- * Level and attributes, when the progression provider has real numbers for them. Today it
- * has none, so this renders nothing (never a placeholder).
+ * Level and attributes, once something has been logged that earns XP (never a placeholder).
+ * Hidden when levels are turned off, and when Home shows the status widget, which has them.
  */
-export function ProgressionSlot({ date }: { date: DayKey }) {
+export function ProgressionSlot() {
   const { c, ui } = useTheme();
-  const s = progressionFor(date);
+  const prefs = usePrefs();
+  const state = useProgression();
+  const statusShown = prefs.dashboard.some((w) => (w.id as string) === 'status' && w.visible);
+  const s = statusShown ? null : progressionSummary(state, prefs.progression);
   if (!s) return null;
   return (
     <View
@@ -74,7 +78,7 @@ export function ProgressionSlot({ date }: { date: DayKey }) {
         <Text variant="caption" tone="muted" style={{ flexShrink: 1, textAlign: 'right' }}>
           {s.attributes
             .slice(0, 3)
-            .map((a) => `${a.label} ${Math.round(a.value)}`)
+            .map((a) => `${a.label} ${a.level}`)
             .join(' · ')}
         </Text>
       </Row>
