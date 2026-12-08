@@ -876,8 +876,8 @@ const V9_DEFAULT_HOME = JSON.stringify(
  * 1.4 (Phase 10): progression. Experience, levels, attributes and exercise mastery are worked
  * out from existing data each time (src/core/progression), so they need no tables. What is
  * stored: achievements once earned (kept even if the data behind one is later edited), the
- * progression settings (on/off switches, recovery breaks), and a video link per exercise.
- * Additive: one new table and two nullable columns; 1.3 ignores all of them.
+ * progression settings (on/off switches, recovery breaks), and a video link per exercise and per
+ * machine. Additive: one new table and three nullable columns; 1.3 ignores all of them.
  */
 const V10_ACHIEVEMENTS = `
 CREATE TABLE IF NOT EXISTS achievements (
@@ -894,6 +894,7 @@ CREATE INDEX IF NOT EXISTS idx_achievements_earned ON achievements(earned_on);
 const V10_COLUMNS: [table: string, column: string, type: string][] = [
   ['preferences', 'progression_json', 'TEXT'],
   ['exercise_prefs', 'video_url', 'TEXT'],
+  ['equipment', 'video_url', 'TEXT'],
 ];
 
 /**

@@ -69,6 +69,7 @@ describe('migration v10', () => {
     expect(columns(db, 'achievements')).toEqual(expect.arrayContaining(['id', 'earned_on', 'earned_at', 'detail', 'seen_at', 'pinned_at', 'created_at', 'updated_at', 'deleted_at']));
     expect(columns(db, 'preferences')).toContain('progression_json');
     expect(columns(db, 'exercise_prefs')).toContain('video_url');
+    expect(columns(db, 'equipment')).toContain('video_url');
     expect(db.get<{ rest_sec: number; video_url: string | null }>(`SELECT rest_sec, video_url FROM exercise_prefs`)).toEqual({ rest_sec: 150, video_url: null });
     const p = db.get<Record<string, unknown>>('SELECT * FROM preferences');
     expect(p).toMatchObject({ theme: 'graphite', accent: 'theme', appearance_json: '{"density":"compact"}', updated_at: 1000, progression_json: null });

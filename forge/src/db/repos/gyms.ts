@@ -20,6 +20,8 @@ export interface Equipment {
   base_weight_kg: number | null;
   notes: string | null;
   photo_uri: string | null;
+  /** A video link for this machine (1.4); https only. */
+  video_url?: string | null;
 }
 
 export interface EquipmentSettings {
