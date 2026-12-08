@@ -1,8 +1,10 @@
 /**
  * Training calendar card: the month grid with a day-detail sheet. On phones it starts as this
  * week only (one row) and expands to the month; on wider screens the month is always shown.
+ * `footer` adds rows under the grid inside the same card (the week's numbers and plan).
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { View } from 'react-native';
 
 import { addDays, addMonths, daysInMonth, startOfMonth, startOfWeek, type DayKey } from '@/core/dates';
 import { calendarRange } from '@/db/repos/programs';
@@ -10,6 +12,7 @@ import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
 import { Card, IconButton } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 import { DaySheet } from './DaySheet';
@@ -17,7 +20,8 @@ import { MonthCalendar } from './MonthCalendar';
 
 export const CALENDAR_TABLES = ['workout_sessions', 'scheduled_workouts', 'programs', 'program_days', 'workout_templates', 'cardio_sessions'];
 
-export function CalendarCard({ collapsible, templates }: { collapsible: boolean; templates: { id: string; name: string }[] }) {
+export function CalendarCard({ collapsible, templates, footer }: { collapsible: boolean; templates: { id: string; name: string }[]; footer?: ReactNode }) {
+  const { c } = useTheme();
   const prefs = usePrefs();
   const t = useToday();
   const [month, setMonth] = useState(startOfMonth(t));
@@ -43,7 +47,7 @@ export function CalendarCard({ collapsible, templates }: { collapsible: boolean;
   return (
     <>
       {/* Narrower side padding so day cells stay 44 pt even on a 360 px wide phone. */}
-      <Card style={{ paddingHorizontal: space.sm, paddingVertical: space.md }}>
+      <Card style={{ paddingHorizontal: space.sm, paddingVertical: space.md, overflow: 'hidden' }}>
         <MonthCalendar
           month={month}
           days={days}
@@ -62,6 +66,7 @@ export function CalendarCard({ collapsible, templates }: { collapsible: boolean;
             </>
           }
         />
+        {footer ? <View style={{ marginHorizontal: -space.sm, marginBottom: -space.md, marginTop: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>{footer}</View> : null}
       </Card>
       <DaySheet day={selected ? (days.get(selected) ?? null) : null} onClose={() => setSelected(null)} templates={templates} />
     </>

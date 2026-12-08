@@ -1,3 +1,9 @@
+/**
+ * Nutrition hub: the day (date, calories and macros vs target), the logging actions (search,
+ * scan, quick add, saved meals), the food diary with every meal in one card, and one list for
+ * recipes, meal plans, groceries, targets and the weekly check-in. Insights and settings sit
+ * in the header. Desktop puts the diary beside the summary.
+ */
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -7,17 +13,18 @@ import { dayTypeLabel } from '@/core/nutrition/dayType';
 import { formatKcal } from '@/core/nutrition/servings';
 import { copyDay, copyEntries, copyMeal, dayTotals, deleteEntries, deleteEntry, entriesFor, mealName, restoreEntries, saveMealFromLog, setDayComplete, updateEntry, type FoodEntry } from '@/db/repos/nutrition';
 import { checkinStatus } from '@/features/nutrition/checkin';
-import { DateSwitcher, DaySummary, entryAmount, MealCard, MealChips, Notice, QuickAction } from '@/features/nutrition/components';
+import { DateSwitcher, DaySummary, entryAmount, MealCard, MealChips, Notice } from '@/features/nutrition/components';
 import { useDayComplete, useDayTargets, useEntries, useMealSlots, useMealTotals } from '@/features/nutrition/hooks';
 import { nutritionNav } from '@/features/nutrition/nav';
+import { ActionBar, HubHeader, InfoSection, TileRow, type BarAction } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { aiAvailable } from '@/services/ai/client';
 import { haptic } from '@/services/haptics';
 import { confirm, Sheet, SwitchRow, TextField, toast } from '@/ui/inputs';
-import { Group, ListRow, Screen, Section, Split } from '@/ui/layout';
+import { Group, ListRow, Screen, Split, TextAction } from '@/ui/layout';
 import { useBreakpoint } from '@/ui/responsive';
-import { Button, Card, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { Button, Card, IconButton, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
@@ -82,104 +89,99 @@ export default function NutritionScreen() {
 
       {!target && (
         <Card>
-          <Stack gap={space.md}>
-            <Notice>Set calorie and macro targets to see what’s left for the day. Forge estimates a starting point from your profile.</Notice>
-            <Button title="Set targets" icon="flag-outline" onPress={nutritionNav.targets} />
+          <Stack gap={space.sm}>
+            <Notice>Set calorie and macro targets to see what’s left. Forge suggests a start from your profile.</Notice>
+            <Button title="Set targets" icon="flag-outline" size="sm" onPress={nutritionNav.targets} style={{ alignSelf: 'flex-start' }} />
           </Stack>
         </Card>
       )}
 
       {(checkin.pending || checkin.due) && (
-        <Card onPress={nutritionNav.checkin} accessibilityLabel="Open weekly check-in" style={{ borderWidth: 1, borderColor: c.accent }}>
-          <Row gap={space.md}>
-            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.accentDim, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="pulse-outline" size={20} color={c.accent} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text variant="bodyStrong">Weekly check-in ready</Text>
-              <Text variant="small" tone="muted">
-                {checkin.pending?.recommendedKcal != null ? `Suggested target: ${formatKcal(checkin.pending.recommendedKcal)} kcal` : 'See how your intake and weight trend line up.'}
-              </Text>
-            </View>
-            <Icon name="chevron-forward" size={18} color={c.textFaint} />
-          </Row>
-        </Card>
+        <Group style={{ borderColor: c.accent }}>
+          <TileRow
+            dense
+            icon="pulse-outline"
+            title="Weekly check-in ready"
+            subtitle={checkin.pending?.recommendedKcal != null ? `Suggested target: ${formatKcal(checkin.pending.recommendedKcal)} kcal` : 'Intake vs your weight trend'}
+            accessibilityLabel="Open weekly check-in"
+            onPress={nutritionNav.checkin}
+          />
+        </Group>
       )}
     </>
   );
 
-  const actions = (
-    <>
-      <Row gap={space.sm} align="stretch">
-        <QuickAction icon="barcode-outline" label="Scan" color={c.info} onPress={() => nutritionNav.scan({ date })} />
-        <QuickAction icon="flash-outline" label="Quick add" color={c.accent} onPress={() => nutritionNav.quickAdd({ date })} />
-        <QuickAction icon="copy-outline" label={isToday ? 'Copy yesterday' : 'Copy prev. day'} color={c.success} onPress={copyPrevDay} />
-        <QuickAction icon="bookmark-outline" label="Saved meals" color={c.warning} onPress={() => nutritionNav.savedMeals({ date })} />
-      </Row>
-      {isToday && prefs.ai_enabled && aiAvailable() && (
-        <Button
-          title="Estimate a meal from a photo"
-          icon="camera-outline"
-          variant="ghost"
-          size="sm"
-          accessibilityHint="Opens the assistant, which prepares estimated entries for you to check"
-          onPress={() => router.push({ pathname: '/assistant', params: { task: 'log', photo: '1' } })}
-          style={{ alignSelf: 'flex-start' }}
-        />
-      )}
-    </>
-  );
+  const barActions: BarAction[] = [
+    { key: 'search', label: 'Search food', icon: 'search-outline', color: c.accent, onPress: () => nutritionNav.search({ date }) },
+    { key: 'scan', label: 'Scan', icon: 'barcode-outline', color: c.info, onPress: () => nutritionNav.scan({ date }), accessibilityHint: 'Scan a barcode' },
+    { key: 'quick', label: 'Quick add', icon: 'flash-outline', color: c.warning, onPress: () => nutritionNav.quickAdd({ date }), accessibilityHint: 'Log calories and macros without a food' },
+    { key: 'saved', label: 'Saved meals', icon: 'bookmark-outline', color: c.success, onPress: () => nutritionNav.savedMeals({ date }) },
+  ];
+  if (isToday && prefs.ai_enabled && aiAvailable())
+    barActions.push({
+      key: 'photo',
+      label: 'Photo estimate',
+      icon: 'camera-outline',
+      color: c.category.mobility,
+      accessibilityLabel: 'Estimate a meal from a photo',
+      accessibilityHint: 'Opens the assistant, which prepares estimated entries for you to check',
+      onPress: () => router.push({ pathname: '/assistant', params: { task: 'log', photo: '1' } }),
+    });
+  const actions = <ActionBar actions={barActions} />;
 
+  const copyLabel = isToday ? 'Copy yesterday' : 'Copy prev. day';
   const mealsBlock = (
-    <>
-      {meals.map((m) => (
-        <MealCard
-          key={m.meal}
-          name={m.label}
-          entries={entries.filter((e) => e.meal === m.meal)}
-          totals={m}
-          onAdd={() => nutritionNav.search({ date, meal: m.meal })}
-          onMore={() => setMealSheet(m.meal)}
-          onEntryPress={openEntry}
-          onEntryLongPress={setEntrySheet}
-        />
-      ))}
-
-      <Group>
-        <SwitchRow icon="checkmark-done-outline" label="Day fully logged" hint="Complete days make your weekly check-in more accurate." value={complete} onChange={(v) => setDayComplete(date, v)} />
-      </Group>
-    </>
+    <InfoSection title="Food diary" right={<TextAction label={copyLabel} onPress={copyPrevDay} />}>
+      <Card padded={false} style={{ overflow: 'hidden' }}>
+        {meals.map((m, i) => (
+          <View key={m.meal} style={i ? { borderTopWidth: 1, borderTopColor: c.border } : undefined}>
+            <MealCard
+              flat
+              name={m.label}
+              entries={entries.filter((e) => e.meal === m.meal)}
+              totals={m}
+              onAdd={() => nutritionNav.search({ date, meal: m.meal })}
+              onMore={() => setMealSheet(m.meal)}
+              onEntryPress={openEntry}
+              onEntryLongPress={setEntrySheet}
+            />
+          </View>
+        ))}
+        <View style={{ borderTopWidth: 1, borderTopColor: c.border }}>
+          <SwitchRow icon="checkmark-done-outline" label="Day fully logged" hint="Improves your weekly check-in" value={complete} onChange={(v) => setDayComplete(date, v)} />
+        </View>
+      </Card>
+    </InfoSection>
   );
 
   const planCook = (
     <>
-      <Section title="Plan & cook">
+      <InfoSection title="Plan & cook">
         <Group>
-          <ListRow icon="restaurant-outline" title="Recipes" subtitle="Batch cooking, per-serving nutrition" onPress={nutritionNav.recipes} />
-          <ListRow icon="calendar-outline" title="Meal plans" subtitle="Plan days ahead and log them in one tap" onPress={nutritionNav.plans} />
-          <ListRow icon="cart-outline" title="Grocery list" onPress={() => nutritionNav.grocery()} />
-          <ListRow icon="flag-outline" title="Targets" subtitle={target ? `${formatKcal(target.kcal)} kcal · ${target.protein} g protein` : 'Not set'} onPress={nutritionNav.targets} />
-          <ListRow icon="pulse-outline" title="Weekly check-in" onPress={nutritionNav.checkin} />
+          <TileRow dense icon="restaurant-outline" color={c.category.cardio} title="Recipes" subtitle="Batch cooking, per serving" onPress={nutritionNav.recipes} />
+          <TileRow dense icon="calendar-outline" color={c.category.mobility} title="Meal plans" subtitle="Plan days, log in one tap" onPress={nutritionNav.plans} />
+          <TileRow dense icon="cart-outline" color={c.success} title="Grocery list" subtitle="Built from your meal plans" onPress={() => nutritionNav.grocery()} />
+          <TileRow dense icon="flag-outline" color={c.accent} title="Targets" subtitle={target ? `${formatKcal(target.kcal)} kcal · ${target.protein} g protein` : 'Not set'} onPress={nutritionNav.targets} />
+          <TileRow dense icon="pulse-outline" color={c.category.hypertrophy} title="Weekly check-in" subtitle="Adjusts targets to your weight trend" onPress={nutritionNav.checkin} />
         </Group>
-      </Section>
-      <Text variant="caption" tone="faint" center style={{ marginTop: space.sm }}>
-        Calories and nutrients are estimates from food databases and labels.
+      </InfoSection>
+      <Text variant="caption" tone="faint" center>
+        Calories and nutrients are estimates.
       </Text>
     </>
   );
 
   return (
-    <Screen
-      title="Nutrition"
-      tabBar
-      width="wide"
-      right={
-        <>
-          <IconButton name="stats-chart-outline" label="Nutrition insights" onPress={nutritionNav.insights} />
-          <IconButton name="options-outline" label="Nutrition settings" onPress={nutritionNav.settings} />
-        </>
-      }
-    >
+    <Screen tabBar width="wide">
+      <HubHeader
+        title="Nutrition"
+        actions={
+          <>
+            <IconButton name="stats-chart-outline" label="Nutrition insights" onPress={nutritionNav.insights} />
+            <IconButton name="options-outline" label="Nutrition settings" onPress={nutritionNav.settings} />
+          </>
+        }
+      />
       {twoColumns ? (
         // Desktop: the day's log on the left, the summary and tools beside it.
         <Split
@@ -207,7 +209,6 @@ export default function NutritionScreen() {
           {planCook}
         </>
       )}
-
       {/* Meal options */}
       <Sheet visible={!!mealSheet} onClose={() => setMealSheet(null)} title={sheetMealName}>
         {mealSheet && (

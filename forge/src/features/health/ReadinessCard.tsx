@@ -1,6 +1,6 @@
 import { router, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { today, type DayKey } from '@/core/dates';
 import { CONFIDENCE_TEXT, GAP_TEXT, type ReadinessGap } from '@/core/health/readiness';
@@ -9,9 +9,10 @@ import { readinessFor, type ReadinessReport } from '@/db/repos/health';
 import { useLive } from '@/hooks/useLive';
 import { Ring } from '@/ui/charts';
 import { HeroCard, IconTile, InfoButton } from '@/ui/components';
-import { Badge, Button, Card, Row, Text } from '@/ui/primitives';
+import { Badge, Button, Card, Icon, Row, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
+import { insetFocus } from '@/ui/web';
 
 export const READINESS_TABLES = ['recovery_checkins', 'sleep_records', 'activity_days', 'sets', 'workout_sessions', 'preferences'];
 
@@ -215,5 +216,50 @@ export function ReadinessCard({ date = today(), showCta = true, maxReasons = 3, 
         {NOTE}
       </Text>
     </Frame>
+  );
+}
+
+/**
+ * Readiness as the top row of the Health tab's Today card: the score ring, the advice and the
+ * band, opening the Recovery screen (inputs used, what is missing, the check-in). With no score
+ * yet it asks for a check-in. The explanation and the medical note live on that screen.
+ */
+export function ReadinessRow({ date = today() }: { date?: DayKey }) {
+  const { c } = useTheme();
+  const r = useReadiness(date);
+  const band = r.score != null ? readinessBand(r.score, c) : null;
+  const conf = r.confidence === 'high' ? 'High confidence' : r.confidence === 'medium' ? 'Medium confidence' : r.confidence === 'low' ? 'Low confidence' : null;
+  const title = r.score == null ? (r.components.length ? 'Not enough data yet' : 'How are you feeling today?') : (r.adviceText ?? band!.label);
+  const sub = r.score == null ? (r.components.length ? 'Add a check-in or last night’s sleep' : 'Check in for an estimate') : [band!.label, conf].filter(Boolean).join(' · ');
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={r.score != null ? `Readiness ${r.score} out of 100, ${band!.label}. ${r.adviceText ?? ''}. ${conf ?? ''}. Open recovery details.` : `Readiness: ${title} ${sub}. Open recovery and check in.`}
+      onPress={() => router.push('/health/recovery')}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 72, paddingVertical: space.sm, paddingHorizontal: space.lg, backgroundColor: pressed ? c.surface2 : 'transparent' })}
+      {...insetFocus}
+    >
+      <Ring value={(r.score ?? 0) / 100} size={52} stroke={6} color={band?.color ?? c.accent}>
+        {r.score != null ? (
+          <Text variant="h3" tabular>
+            {r.score}
+          </Text>
+        ) : (
+          <Icon name="pulse-outline" size={20} color={c.accent} />
+        )}
+      </Ring>
+      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+        <Text variant="overline" tone="muted" numberOfLines={1}>
+          Readiness
+        </Text>
+        <Text variant="bodyStrong" numberOfLines={1}>
+          {title}
+        </Text>
+        <Text variant="caption" tone="muted" numberOfLines={1}>
+          {sub}
+        </Text>
+      </View>
+      <Icon name="chevron-forward" size={18} color={c.textFaint} />
+    </Pressable>
   );
 }

@@ -51,7 +51,7 @@ export function DateSwitcher({ date, onChange }: { date: DayKey; onChange: (d: D
   const rel = relativeDay(date, t);
   const long = formatDay(date, 'long');
   return (
-    <Row justify="space-between" style={{ backgroundColor: c.surface, borderRadius: radius.lg, paddingHorizontal: space.xs, minHeight: 52 }}>
+    <Row justify="space-between" style={{ backgroundColor: c.surface, borderRadius: radius.lg, paddingHorizontal: space.xs, minHeight: 48 }}>
       <IconButton name="chevron-back" label="Previous day" onPress={() => onChange(addDays(date, -1))} />
       <Pressable
         accessibilityRole="button"
@@ -133,23 +133,23 @@ export function DaySummary({
   const proteinLeft = target && target.protein > 0 ? Math.round(target.protein - totals.protein) : null;
   return (
     <HeroCard>
-      <Stack gap={space.lg}>
+      <Stack gap={space.md}>
         <Row gap={space.lg}>
           <Ring
             value={target ? totals.kcal / target.kcal : 0}
-            size={136}
-            stroke={12}
+            size={112}
+            stroke={10}
             color={over ? c.warning : c.accent}
             accessibilityLabel={target ? `${formatKcal(totals.kcal)} of ${formatKcal(target.kcal)} kcal eaten, ${formatKcal(Math.abs(remaining!))} ${over ? 'over' : 'left'}` : `${formatKcal(totals.kcal)} kcal eaten`}
           >
-            <Text variant="metric" tabular numberOfLines={1} adjustsFontSizeToFit style={{ maxWidth: 104 }}>
+            <Text variant="metric" tabular numberOfLines={1} adjustsFontSizeToFit style={{ maxWidth: 88 }}>
               {formatKcal(remaining == null ? totals.kcal : Math.abs(remaining))}
             </Text>
             <Text variant="caption" tone={over ? 'warning' : 'muted'}>
               {ringLabel}
             </Text>
           </Ring>
-          <Stack gap={space.md} style={{ flex: 1 }}>
+          <Stack gap={space.xs} style={{ flex: 1, minWidth: 0 }}>
             <SummaryStat label="Eaten" value={formatKcal(totals.kcal)} />
             <Pressable
               onPress={onPressTarget}
@@ -268,6 +268,7 @@ export function MealCard({
   onMore,
   onEntryPress,
   onEntryLongPress,
+  flat,
 }: {
   name: string;
   entries: FoodEntry[];
@@ -276,13 +277,15 @@ export function MealCard({
   onMore: () => void;
   onEntryPress: (e: FoodEntry) => void;
   onEntryLongPress: (e: FoodEntry) => void;
+  /** A section of the food diary card (no card of its own). */
+  flat?: boolean;
 }) {
   const { c } = useTheme();
-  return (
-    <Card padded={false} style={{ overflow: 'hidden' }}>
-      <Row gap={space.xs} style={{ paddingLeft: space.lg, paddingRight: space.xs, minHeight: 56 }}>
-        <View style={{ flex: 1, paddingVertical: space.sm }}>
-          <Text variant="h3" numberOfLines={1}>
+  const body = (
+    <>
+      <Row gap={space.xs} style={{ paddingLeft: space.lg, paddingRight: flat ? space.sm : space.xs, minHeight: flat ? 52 : 56 }}>
+        <View style={{ flex: 1, minWidth: 0, paddingVertical: flat ? 6 : space.sm }}>
+          <Text variant="h3" numberOfLines={1} accessibilityRole="header">
             {name}
           </Text>
           <Text variant="caption" tone="muted" tabular numberOfLines={1}>
@@ -298,6 +301,12 @@ export function MealCard({
           <EntryRow entry={e} onPress={() => onEntryPress(e)} onLongPress={() => onEntryLongPress(e)} />
         </View>
       ))}
+    </>
+  );
+  if (flat) return body;
+  return (
+    <Card padded={false} style={{ overflow: 'hidden' }}>
+      {body}
     </Card>
   );
 }

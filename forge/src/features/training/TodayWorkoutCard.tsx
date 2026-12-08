@@ -60,6 +60,7 @@ export function TodayWorkoutCard({
   showDate = true,
   compact = false,
   detail = false,
+  hideShortcuts = false,
   style,
 }: {
   readinessHint?: string | null;
@@ -67,6 +68,8 @@ export function TodayWorkoutCard({
   compact?: boolean;
   /** Adds the exercise list beside the summary (desktop hero row). */
   detail?: boolean;
+  /** Leaves out the Freestyle / My workouts / Training plans tiles when nothing is planned (the Training tab has its own). */
+  hideShortcuts?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const { c } = useTheme();
@@ -116,9 +119,23 @@ export function TodayWorkoutCard({
       kind === 'in_progress'
         ? ['play-circle-outline', draft!.name, 'In progress', 'Resume', () => router.push('/workout'), 'play']
         : kind === 'done'
-          ? ['checkmark-circle-outline', 'Workout complete', doneSession ? `${doneSession.name}${doneSession.duration_sec ? ` · ${formatMinutes(doneSession.duration_sec / 60)}` : ''}` : 'Done for today', 'Another', () => setSheet('choose'), 'add']
+          ? [
+              'checkmark-circle-outline',
+              'Workout complete',
+              doneSession ? `${doneSession.name}${doneSession.duration_sec ? ` · ${formatMinutes(doneSession.duration_sec / 60)}` : ''}` : 'Done for today',
+              'Another',
+              () => setSheet('choose'),
+              'add',
+            ]
           : kind === 'planned'
-            ? ['barbell-outline', name, [stats ? groupsLabel(stats.groups) : null, stats?.minutes ? `≈ ${durationLabel(stats.minutes)}` : null].filter(Boolean).join(' · ') || 'Planned today', 'Start', () => void startPlanned(), 'play']
+            ? [
+                'barbell-outline',
+                name,
+                [stats ? groupsLabel(stats.groups) : null, stats?.minutes ? `≈ ${durationLabel(stats.minutes)}` : null].filter(Boolean).join(' · ') || 'Planned today',
+                'Start',
+                () => void startPlanned(),
+                'play',
+              ]
             : kind === 'rest'
               ? ['moon-outline', 'Rest day', next ? `Next: ${next.template_name ?? next.title ?? 'Workout'} · ${upcomingDayLabel(next.date, t)}` : 'Recovery is part of the plan', 'Train', () => setSheet('choose'), 'add']
               : kind === 'cardio' || kind === 'recovery'
@@ -141,7 +158,13 @@ export function TodayWorkoutCard({
               {sub}
             </Text>
           </Stack>
-          <Button title={action} icon={actionIcon} size="sm" onPress={onPress} accessibilityLabel={action === 'Repeat' && last ? `Repeat last workout, ${last.name}, ${relativeDay(last.date, t)}` : `${action}: ${title}`} />
+          <Button
+            title={action}
+            icon={actionIcon}
+            size="sm"
+            onPress={onPress}
+            accessibilityLabel={action === 'Repeat' && last ? `Repeat last workout, ${last.name}, ${relativeDay(last.date, t)}` : `${action}: ${title}`}
+          />
         </Row>
         {sheets}
       </Card>
@@ -284,15 +307,15 @@ export function TodayWorkoutCard({
               <Text variant="h2">Workout complete</Text>
               {s && (
                 <Text variant="small" tone="muted" numberOfLines={2}>
-                  {[s.name, s.duration_sec ? formatMinutes(s.duration_sec / 60) : null, s.set_count ? `${s.set_count} sets` : null, s.pr_count ? `${s.pr_count} record${s.pr_count === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ')}
+                  {[s.name, s.duration_sec ? formatMinutes(s.duration_sec / 60) : null, s.set_count ? `${s.set_count} sets` : null, s.pr_count ? `${s.pr_count} record${s.pr_count === 1 ? '' : 's'}` : null]
+                    .filter(Boolean)
+                    .join(' · ')}
                   {sessionsToday.length > 1 ? ` · +${sessionsToday.length - 1} more` : ''}
                 </Text>
               )}
             </Stack>
           </Row>
-          {next && (
-            <MetaRow items={[{ icon: 'calendar-outline', label: `Next: ${next.template_name ?? next.title ?? 'Workout'} · ${upcomingDayLabel(next.date, t)}` }]} />
-          )}
+          {next && <MetaRow items={[{ icon: 'calendar-outline', label: `Next: ${next.template_name ?? next.title ?? 'Workout'} · ${upcomingDayLabel(next.date, t)}` }]} />}
           <Row gap={space.sm}>
             {s && <Button title="View workout" variant="secondary" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/history/[id]', params: { id: s.id } })} />}
             <Button title="Start another" icon="add" variant="ghost" onPress={() => setSheet('choose')} />
@@ -322,9 +345,9 @@ export function TodayWorkoutCard({
               <Text variant="h2">{rest ? 'Rest day' : kind === 'cardio' ? (plan?.title ?? 'Cardio day') : (plan?.title ?? 'Active recovery')}</Text>
               <Text variant="small" tone="muted">
                 {rest
-                  ? 'Recovery is part of the plan: muscles adapt between sessions. A walk or some light mobility work is a good option.'
+                  ? 'Muscles adapt between sessions. A walk or light mobility work is a good option.'
                   : kind === 'cardio'
-                    ? 'Planned cardio today. Log it when you’re done, or change the day.'
+                    ? 'Log it when you’re done, or change the day.'
                     : 'Easy movement today: a walk, mobility or light cardio.'}
               </Text>
             </Stack>
@@ -356,22 +379,17 @@ export function TodayWorkoutCard({
         <Stack gap={2}>
           <Text variant="h2">No workout planned</Text>
           <Text variant="small" tone="muted">
-            Start something now, or follow a training plan to fill your week.
+            {hideShortcuts ? 'Start a freestyle or saved workout, or follow a training plan.' : 'Start something now, or follow a training plan to fill your week.'}
           </Text>
         </Stack>
-        {last && (
-          <Button
-            title={`Repeat ${last.name}`}
-            icon="repeat"
-            onPress={() => repeatSessionFlow(last.id)}
-            accessibilityLabel={`Repeat last workout, ${last.name}, ${relativeDay(last.date, t)}`}
-          />
+        {last && <Button title={`Repeat ${last.name}`} icon="repeat" onPress={() => repeatSessionFlow(last.id)} accessibilityLabel={`Repeat last workout, ${last.name}, ${relativeDay(last.date, t)}`} />}
+        {!hideShortcuts && (
+          <Row gap={space.sm} align="stretch">
+            <QuickAction icon="flash-outline" label="Freestyle workout" a11y="Start a freestyle workout" color={c.accent} onPress={startEmptyFlow} />
+            <QuickAction icon="albums-outline" label="My workouts" a11y="Choose a saved workout" color={c.category.strength} onPress={() => setSheet('choose')} />
+            <QuickAction icon="map-outline" label="Training plans" a11y="Explore training plans" color={c.category.mobility} onPress={() => router.push('/plans')} />
+          </Row>
         )}
-        <Row gap={space.sm} align="stretch">
-          <QuickAction icon="flash-outline" label="Freestyle workout" a11y="Start a freestyle workout" color={c.accent} onPress={startEmptyFlow} />
-          <QuickAction icon="albums-outline" label="My workouts" a11y="Choose a saved workout" color={c.category.strength} onPress={() => setSheet('choose')} />
-          <QuickAction icon="map-outline" label="Training plans" a11y="Explore training plans" color={c.category.mobility} onPress={() => router.push('/plans')} />
-        </Row>
         {last && (
           <Text variant="caption" tone="muted">
             Last workout: {last.name} · {relativeDay(last.date, t)}
@@ -390,7 +408,17 @@ function QuickAction({ icon, label, a11y, color, onPress }: { icon: IconName; la
       accessibilityRole="button"
       accessibilityLabel={a11y}
       onPress={onPress}
-      style={({ pressed }) => ({ flex: 1, minWidth: 0, minHeight: 84, padding: space.sm, gap: space.sm, borderRadius: radius.lg, backgroundColor: pressed ? c.surface3 : c.surface2, alignItems: 'center', justifyContent: 'center' })}
+      style={({ pressed }) => ({
+        flex: 1,
+        minWidth: 0,
+        minHeight: 84,
+        padding: space.sm,
+        gap: space.sm,
+        borderRadius: radius.lg,
+        backgroundColor: pressed ? c.surface3 : c.surface2,
+        alignItems: 'center',
+        justifyContent: 'center',
+      })}
       {...insetFocus}
     >
       <IconTile icon={icon} color={color} size={36} iconSize={18} />

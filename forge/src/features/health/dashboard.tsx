@@ -89,6 +89,77 @@ export function MetricCard({ metric, label, value, unit, progress, caption, empt
 }
 
 /**
+ * One metric as a dense row (the Health tab's Today card): icon tile, name and a one-line
+ * caption, the value on the right with a small goal bar under it. `right` adds a sibling
+ * control (water's quick add) instead of the chevron, so buttons are never nested.
+ */
+export function MetricRow({ metric, label, value, unit, progress, caption, emptyText = 'Not logged', onPress, accessibilityLabel, right }: Omit<MetricCardProps, 'style' | 'children'> & { right?: ReactNode }) {
+  const { c } = useTheme();
+  const color = useMetricColors()[metric];
+  const meta = HEALTH_METRIC_META[metric];
+  const body = (
+    <>
+      <IconTile icon={meta.icon} color={color} size={32} iconSize={17} />
+      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+        <Row justify="space-between" gap={space.sm} align="flex-end">
+          <Text variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {label ?? meta.label}
+          </Text>
+          {value != null ? (
+            <Row gap={3} align="flex-end" style={{ flexShrink: 0 }}>
+              <Text variant="bodyStrong" tabular numberOfLines={1}>
+                {value}
+              </Text>
+              {unit ? (
+                <Text variant="caption" tone="muted" style={{ marginBottom: 1 }}>
+                  {unit}
+                </Text>
+              ) : null}
+            </Row>
+          ) : (
+            <Text variant="small" tone="muted" numberOfLines={1} style={{ flexShrink: 0 }}>
+              {emptyText}
+            </Text>
+          )}
+        </Row>
+        <Row justify="space-between" gap={space.sm}>
+          <Text variant="caption" tone="muted" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+            {caption}
+          </Text>
+          {progress != null && (
+            <View style={{ width: 56 }}>
+              <ProgressBar value={progress} color={color} height={4} />
+            </View>
+          )}
+        </Row>
+      </View>
+    </>
+  );
+  const rowStyle = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: space.md, minHeight: 56, paddingVertical: space.sm, paddingLeft: space.lg };
+  return (
+    <Row gap={0} style={{ paddingRight: right ? space.sm : 0 }}>
+      {onPress ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel}
+          onPress={onPress}
+          style={({ pressed }) => [rowStyle, { flex: 1, minWidth: 0, paddingRight: right ? space.sm : space.sm }, pressed && { backgroundColor: c.surface2 }]}
+          {...insetFocus}
+        >
+          {body}
+          {!right && <Icon name={value == null ? 'add-circle-outline' : 'chevron-forward'} size={18} color={value == null ? color : c.textFaint} />}
+        </Pressable>
+      ) : (
+        <View style={[rowStyle, { flex: 1, minWidth: 0, paddingRight: space.lg }]} accessible accessibilityLabel={accessibilityLabel}>
+          {body}
+        </View>
+      )}
+      {right}
+    </Row>
+  );
+}
+
+/**
  * The key number of a detail screen (today's steps, latest weight, average sleep) in a hero card
  * tinted with the metric's colour.
  */

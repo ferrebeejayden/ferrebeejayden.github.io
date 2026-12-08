@@ -32,7 +32,8 @@ export interface SettingsGroupDef {
 
 export interface ProfileState {
   goalLabel?: string | null;
-  workoutCount: number;
+  /** Logged workouts (shown in the Profile header, not in the groups). */
+  workoutCount?: number;
   unitWeight: string;
   unitDistance: string;
   themeLabel: string;
@@ -47,34 +48,16 @@ export interface ProfileState {
 
 export function profileGroups(s: ProfileState): SettingsGroupDef[] {
   const prefs = s.trainingPrefs ?? TRAINING_PREFS_ROUTE_READY;
+  // Training destinations (history, saved workouts, plans, progress, gyms) live on the Training
+  // tab; Profile keeps the person, their settings and their data.
   const you: SettingsRowDef[] = [
-    { key: 'goals', title: 'Goals', subtitle: 'Your details, goal and targets', value: s.goalLabel ?? undefined, icon: 'flag-outline', tone: 'accent', href: '/settings/goals' },
-    ...(prefs
-      ? [{ key: 'training-prefs', title: 'Training preferences', subtitle: 'Training days, split, experience and equipment', icon: 'options-outline' as IconName, tone: 'strength' as RowTone, href: TRAINING_PREFS_ROUTE }]
-      : []),
-    { key: 'gyms', title: 'Gyms & equipment', subtitle: 'Your gyms and their machines', icon: 'business-outline', tone: 'mobility', href: '/gyms' },
-    { key: 'friends', title: 'Friends', subtitle: 'Share workouts and challenges', icon: 'people-outline', tone: 'info', href: '/social' },
+    { key: 'goals', title: 'Goals', subtitle: 'Your details and targets', value: s.goalLabel ?? undefined, icon: 'flag-outline', tone: 'accent', href: '/settings/goals' },
+    { key: 'avatar', title: 'Profile picture', subtitle: 'Initials, colour or a photo', icon: 'person-circle-outline', tone: 'info', href: '/settings/avatar' },
+    ...(prefs ? [{ key: 'training-prefs', title: 'Training preferences', subtitle: 'Days, split and equipment', icon: 'options-outline' as IconName, tone: 'strength' as RowTone, href: TRAINING_PREFS_ROUTE }] : []),
+    { key: 'friends', title: 'Friends', subtitle: 'Share workouts and challenges', icon: 'people-outline', tone: 'mobility', href: '/social' },
   ];
   return [
     { key: 'you', title: 'You', rows: you },
-    {
-      key: 'training',
-      title: 'Training',
-      rows: [
-        {
-          key: 'history',
-          title: 'Workout history',
-          subtitle: 'Every workout you have finished',
-          value: s.workoutCount ? s.workoutCount.toLocaleString() : undefined,
-          icon: 'time-outline',
-          tone: 'strength',
-          href: '/history',
-        },
-        { key: 'workouts', title: 'My workouts & training plans', subtitle: 'Saved workouts and plans', icon: 'albums-outline', tone: 'hypertrophy', href: '/training' },
-        { key: 'progress', title: 'Progress & records', subtitle: 'Strength, volume and records', icon: 'trophy-outline', tone: 'gold', href: '/progress' },
-        { key: 'reports', title: 'Reports', subtitle: 'Weekly and monthly summaries', icon: 'document-text-outline', tone: 'info', href: '/progress/report' },
-      ],
-    },
     {
       key: 'preferences',
       title: 'Preferences',

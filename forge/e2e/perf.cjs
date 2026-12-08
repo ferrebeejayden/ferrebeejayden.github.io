@@ -306,7 +306,7 @@ const MARK = {
   training: { sel: '[aria-label="Workout history"]' },
   nutritionTab: { sel: '[aria-label="Nutrition insights"]' },
   healthTab: { sel: '[aria-label="Health connections"]' },
-  profileTab: { text: 'Profile & goal' },
+  profileTab: { sel: '[aria-label="Edit profile picture"]' },
   history: { sel: 'input[placeholder="Search workouts or exercises"]' },
   historyDetail: { text: 'Repeat this workout' },
   exercises: { sel: '[aria-label="Search exercises"]' },

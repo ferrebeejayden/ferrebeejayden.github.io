@@ -5,16 +5,18 @@
  * of side cards on tablets, one column on phones).
  */
 import { Children, type ReactNode } from 'react';
-import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { ExplanationKey } from '@/core/explanations';
 import { ensureContrast, tileTint } from '@/features/health/metrics';
+import { haptic } from '@/services/haptics';
 import { IconTile, TitleWithInfo } from '@/ui/components';
 import { ListRow, Masonry, TextAction, type ListRowProps } from '@/ui/layout';
-import { Row, Text, type IconName } from '@/ui/primitives';
+import { Icon, Row, Text, type IconName } from '@/ui/primitives';
 import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { radius, space, type Palette } from '@/ui/tokens';
+import { insetFocus } from '@/ui/web';
 
 /**
  * An icon colour that keeps 3:1 against the card, the raised surface and its own tile tint
@@ -24,10 +26,87 @@ export function tileIconColor(c: Palette, color: string): string {
   return ensureContrast(color, (x) => [c.surface, c.surface2, tileTint(c, x)], c.text);
 }
 
-/** A list row led by a tinted icon tile in the row's colour (category, metric or setting group). */
-export function TileRow({ icon, color, ...rest }: Omit<ListRowProps, 'icon' | 'iconColor' | 'left'> & { icon: IconName; color?: string }) {
+/**
+ * A list row led by a tinted icon tile in the row's colour (category, metric or setting group).
+ * `dense` rows (hub lists) use a 32 pt tile and a 44 pt row; the tile follows Appearance › Icons.
+ */
+export function TileRow({ icon, color, tileSize, ...rest }: Omit<ListRowProps, 'icon' | 'iconColor' | 'left'> & { icon: IconName; color?: string; tileSize?: number }) {
   const { c } = useTheme();
-  return <ListRow {...rest} left={<IconTile icon={icon} color={tileIconColor(c, color ?? c.accent)} size={36} iconSize={18} />} />;
+  const size = tileSize ?? (rest.dense ? 32 : 36);
+  return <ListRow subtitleLines={rest.dense ? 1 : undefined} {...rest} left={<IconTile icon={icon} color={tileIconColor(c, color ?? c.accent)} size={size} iconSize={Math.round(size * 0.5)} />} />;
+}
+
+/**
+ * Compact large title for a tab hub: the title and up to two icon buttons on one line (no
+ * subtitle), so the screen's first block starts high on a phone.
+ */
+export function HubHeader({ title, actions }: { title: string; actions?: ReactNode }) {
+  return (
+    <Row justify="space-between" gap={space.sm} style={{ paddingTop: space.sm, minHeight: 52 }}>
+      <Text variant="title" accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {title}
+      </Text>
+      {actions ? (
+        <Row gap={space.xs} style={{ marginRight: -space.sm }}>
+          {actions}
+        </Row>
+      ) : null}
+    </Row>
+  );
+}
+
+export interface BarAction {
+  key: string;
+  label: string;
+  icon: IconName;
+  onPress: () => void;
+  /** Icon colour (defaults to the accent); kept at 3:1 on the bar. */
+  color?: string;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+}
+
+/**
+ * A hub's secondary actions as one row of small buttons in a single container (icon above a
+ * short label), instead of a stack of cards. Each cell is at least 64 × 64 pt.
+ */
+export function ActionBar({ actions, style }: { actions: BarAction[]; style?: StyleProp<ViewStyle> }) {
+  const { c, ui } = useTheme();
+  return (
+    <View style={[{ flexDirection: 'row', backgroundColor: c.surface, borderRadius: ui.cardRadius, borderWidth: ui.borderWidth, borderColor: c[ui.borderTone], overflow: 'hidden' }, style]}>
+      {actions.map((a, i) => (
+        <Pressable
+          key={a.key}
+          accessibilityRole="button"
+          accessibilityLabel={a.accessibilityLabel ?? a.label}
+          accessibilityHint={a.accessibilityHint}
+          onPress={() => {
+            haptic('selection');
+            a.onPress();
+          }}
+          style={({ pressed }) => ({
+            flex: 1,
+            minWidth: 0,
+            minHeight: 64,
+            paddingVertical: space.sm,
+            paddingHorizontal: 2,
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 4,
+            backgroundColor: pressed ? c.surface2 : 'transparent',
+            borderLeftWidth: i ? 1 : 0,
+            borderLeftColor: c.border,
+          })}
+          {...insetFocus}
+        >
+          <Icon name={a.icon} size={22} color={ui.icons === 'mono' ? c.textMuted : tileIconColor(c, a.color ?? c.accent)} />
+          <Text variant="caption" weight="600" center numberOfLines={2}>
+            {a.label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
 }
 
 /** Section with a header that can carry an "i" explanation, a hint line and a trailing action. */
