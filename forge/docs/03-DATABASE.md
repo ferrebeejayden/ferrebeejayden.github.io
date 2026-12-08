@@ -25,7 +25,7 @@ conversation, sync cursor), `tombstones`, `sync_state`.
 (one active, history kept).
 
 **Training**
-- `exercises` (962 built-in, `is_builtin = 1`, plus custom ones), `exercise_muscles` (derived
+- `exercises` (978 built-in, `is_builtin = 1`, plus custom ones), `exercise_muscles` (derived
   index, rebuilt from the JSON columns), `exercise_favorites`, `exercise_prefs` (per-user
   overrides: rep range, rest, notes).
 - `gyms`, `equipment`, `equipment_settings` (seat, pin, handle per exercise × gym).
@@ -43,6 +43,12 @@ optional training/rest day split), `nutrition_checkins`.
 `source_id` for imports), `progress_photos` (local file URIs), `sleep_records`,
 `hydration_logs`, `activity_days`, `cardio_sessions`, `recovery_checkins`, `supplements` and
 logs, `habits` and logs.
+
+**Progression (1.4):** `achievements` (one row per earned achievement: `earned_on`, `earned_at`,
+optional `detail`, `seen_at`, `pinned_at`). Levels, XP, attributes and mastery are not stored:
+they are computed from the tables above every time (see `13-PROGRESSION.md`), so editing or
+deleting a workout changes them and nothing can be banked twice. The levels already shown are
+kept in `kv` (`progression.seen`) so a level-up is celebrated once.
 
 **AI (reserved):** `ai_conversations`, `ai_messages`. The current assistant keeps its single
 conversation in `kv` (`assistant.conversation`) so it is never synced.
@@ -110,6 +116,23 @@ a Home layout identical to a past default moves to the 1.3 default (any other la
 targets are never changed; the app compares them with the new calculation and asks. Restoring
 a 1.2 backup applies the same rules. `tests/appearance.test.ts` upgrades a real v8 database to
 v9; `tests/safeMigrate.test.ts` covers opening data saved by a newer version.
+
+Version 10 (progression, 1.4.0) adds one table and nullable columns only, so 1.3 opens a
+database that has been through v10 and ignores them:
+
+| Table | New columns | Used for |
+|---|---|---|
+| `achievements` (new, synced, in backups) | `id`, `earned_on`, `earned_at`, `detail`, `seen_at`, `pinned_at` | The permanent collection; pinned ones show on Home and to friends who may see them |
+| `preferences` | `progression_json` | Progression switches (levels, attributes, mastery, achievements, level-up animations, games while resting, progression with friends), status window style, avatar on the status window, recovery breaks |
+| `exercise_prefs` | `video_url` | A video link the user attached to an exercise |
+| `equipment` | `video_url` | A video link for one machine at one gym |
+
+The same step moves a Home that is still exactly the 1.3 default to the 1.4 default (status
+window first, then steps, sleep, water and weight; `V10_DEFAULT_HOME`). Any other layout is
+kept as it is, and the new widgets are added hidden. Restoring a 1.3 backup applies the same
+rule. Achievements that existing history already meets are stored as seen on first launch, and
+the current levels are stored as seen, so an upgrade shows no burst of celebrations.
+`tests/progressionMigration.test.ts` upgrades a v9 database to v10.
 
 ## Backup, export and sync
 
