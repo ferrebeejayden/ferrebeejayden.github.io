@@ -422,7 +422,7 @@ export default function WorkoutBuilder() {
 
   const footer = (
     <Row gap={space.sm}>
-      <Button title={isNew ? 'Create workout' : 'Save changes'} variant="secondary" onPress={() => save()} disabled={!dirty || !!err} style={{ flex: 1 }} />
+      <Button title={isNew ? 'Save' : 'Save changes'} variant="secondary" onPress={() => save()} disabled={!dirty || !!err} style={{ flex: 1 }} />
       <Button
         title="Start workout"
         icon="play"

@@ -809,7 +809,7 @@ J[3] = async (S, j) => {
   for (const [, name] of PICK) await vis(page.getByText(name, { exact: true })).waitFor();
   j.ok(true, 'workout builder lists the 4 picked exercises', PICK.map((p) => p[1]).join(', '));
   await j.shot(page, 'template', { key: true });
-  await btn(page, 'Create workout').click();
+  await btn(page, 'Save').click();
   await toast(page, /Workout created/);
   j.ok(true, 'saving shows "Workout created"');
   await home(page);

@@ -412,7 +412,10 @@ export function Split({ main, side, gap = space.lg, sideWidth = 360 }: { main: R
 /** Small stat tile (label / value / sub). */
 /** react-native-web ignores adjustsFontSizeToFit, so long values ("1:02:33") would be cut off in narrow tiles. */
 function webMetricFit(value: string) {
-  if (Platform.OS !== 'web' || value.length <= 5) return undefined;
+  // Web has no adjustsFontSizeToFit. Three tiles in a row on a 375 pt phone leave about 75 px of
+  // text width, so five characters ("2,335") already need a smaller size.
+  if (Platform.OS !== 'web' || value.length <= 4) return undefined;
+  if (value.length <= 5) return { fontSize: 24, lineHeight: 30 };
   return value.length <= 7 ? { fontSize: 20, lineHeight: 28 } : { fontSize: 18, lineHeight: 24 };
 }
 
@@ -434,7 +437,7 @@ export function StatTile({
   style?: StyleProp<ViewStyle>;
   accent?: boolean;
 }) {
-  const { c } = useTheme();
+  const { c, ui } = useTheme();
   const inner = (
     <>
       {/* Labels may wrap ("Week streak" in a row of three on a 360 pt phone); tiles in a row stretch to match. */}
@@ -451,7 +454,7 @@ export function StatTile({
       )}
     </>
   );
-  const s: StyleProp<ViewStyle> = [{ flex: 1, alignSelf: 'stretch', backgroundColor: c.surface2, borderRadius: radius.lg, padding: space.md, gap: 2, minHeight: 84 }, style];
+  const s: StyleProp<ViewStyle> = [{ flex: 1, alignSelf: 'stretch', backgroundColor: c.surface2, borderRadius: ui.controlRadius, padding: space.md, gap: 2, minHeight: 84 }, style];
   if (onPress)
     return (
       <Pressable accessibilityRole="button" accessibilityLabel={`${label} ${value}${sub ? `, ${sub}` : ''}`} onPress={onPress} style={({ pressed }) => [s, pressed && { opacity: 0.85 }]}>

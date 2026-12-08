@@ -343,7 +343,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
   oled: {
     id: 'oled',
     name: 'True Black',
-    description: 'Pure black for OLED screens, steel blue',
+    description: 'OLED black, steel blue',
     mode: 'oled',
     accent: 'steel',
     secondary: 'teal',
