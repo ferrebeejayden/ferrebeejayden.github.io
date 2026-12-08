@@ -9,6 +9,10 @@
  * - A preset ("look") sets the theme and its own accent and secondary. Layout (density, corners,
  *   borders, navigation, widgets, text size, motion) is never touched by a look: looks are
  *   colour schemes, and a colour tap that also reset someone's density would be surprising.
+ * - The one exception is System, which is a design system as well as colours: choosing it also
+ *   turns on its style (glass panels, subtle glow, display type, progression effects:
+ *   `SYSTEM_STYLE`). Each can be changed afterwards, and choosing another look leaves the style
+ *   options exactly as they are.
  * - Editing the background or cards of a preset turns it into a custom look that starts from
  *   that preset's colours and accent, so nothing jumps.
  * - Switching between dark, light and true black keeps the colour family (Royal Purple → Light
@@ -24,6 +28,7 @@ import {
   DEFAULT_THEME,
   resolvePalette,
   resolveTheme,
+  SYSTEM_STYLE,
   THEMES,
   type AccentChoice,
   type AccentKey,
@@ -40,17 +45,22 @@ export type Scheme = 'light' | 'dark';
 /** Colours the user can pick. */
 export type ColourRole = 'accent' | 'secondary' | 'background' | 'surface';
 
-/** Preset looks in gallery order: neutral first, then colours, light, true black, and the 1.x look. */
-export const PRESET_ORDER: readonly ThemeId[] = ['graphite', 'midnight', 'royal', 'crimson', 'ember', 'evergreen', 'mono', 'light', 'paper', 'oled', 'original'];
+/** Preset looks in gallery order: neutral first, System, then colours, light, true black, and the 1.x look. */
+export const PRESET_ORDER: readonly ThemeId[] = ['graphite', 'hud', 'midnight', 'royal', 'crimson', 'ember', 'evergreen', 'mono', 'light', 'paper', 'oled', 'original'];
+
+/** The look that brings its own style (panels, glow, type, effects) as well as colours. */
+export const SYSTEM_LOOK: ThemeId = 'hud';
 
 export const MODE_LABELS: Record<ThemeMode, string> = { dark: 'Dark', light: 'Light', oled: 'True black' };
 
 /**
  * Colour families: one accent with the dark preset built around it. The onboarding quick picker
  * offers these with a dark / light / match-device choice, and switching modes keeps the family.
+ * System comes second, as in the gallery (Graphite, System, Midnight Blue, …).
  */
 export const FAMILIES = [
   { key: 'neutral', label: 'Neutral', accent: 'steel', dark: 'graphite' },
+  { key: 'system', label: 'System', accent: 'blue', dark: 'hud' },
   { key: 'blue', label: 'Blue', accent: 'blue', dark: 'midnight' },
   { key: 'purple', label: 'Purple', accent: 'violet', dark: 'royal' },
   { key: 'red', label: 'Red', accent: 'red', dark: 'crimson' },
@@ -63,6 +73,16 @@ export type LookFamily = (typeof FAMILIES)[number]['key'];
 export type QuickMode = 'dark' | 'light' | 'system';
 
 const family = (key: LookFamily) => FAMILIES.find((f) => f.key === key) ?? FAMILIES[0];
+
+/**
+ * The family an accent belongs to. System shares the blue accent key with Midnight Blue; it is
+ * told apart by its style, so Light with System's style switches back to System, not Midnight.
+ */
+function familyForAccent(key: AccentKey | 'custom', a: Appearance) {
+  const sys = FAMILIES.find((f) => f.dark === SYSTEM_LOOK);
+  if (sys && key === sys.accent && isSystemStyle(a)) return sys;
+  return FAMILIES.find((f) => f !== sys && f.accent === key);
+}
 
 // ───────────────────────── Reading the current look ─────────────────────────
 
@@ -136,7 +156,8 @@ export function applyPatch(s: LookState, p: LookPatch): LookState {
  * it becomes the look used in dark or light mode (by the look's own mode) instead.
  */
 export function presetPatch(s: LookState, id: ThemeId): LookPatch {
-  const a = { ...s.appearance, secondary: null };
+  // System also turns on its style; every other look leaves the style options alone.
+  const a = { ...s.appearance, secondary: null, ...(id === SYSTEM_LOOK ? SYSTEM_STYLE : null) };
   if (s.theme === 'system') return { accent: 'theme', appearance: THEMES[id].mode === 'light' ? { ...a, systemLight: id } : { ...a, systemDark: id } };
   return { theme: id, accent: 'theme', appearance: a };
 }
@@ -147,16 +168,21 @@ export function seedCustomPatch(s: LookState, scheme: Scheme): LookPatch {
   if (id === 'custom') return {};
   const def = THEMES[id];
   const key = accentKeyOf(s, scheme);
+  // A look with its own hand-picked colours (System's blues) carries them over as custom colours.
+  const ownAccent = def.own?.accent && key === def.accent ? def.own.accent : null;
+  const sec = s.appearance.secondary ?? def.secondary;
+  const ownSecondary = def.own?.secondary && sec === def.secondary ? def.own.secondary : null;
   return {
     theme: 'custom',
-    accent: accentChoiceFor('custom', key),
+    accent: ownAccent ? 'custom' : accentChoiceFor('custom', key),
+    ...(ownAccent ? { custom_accent: ownAccent } : null),
     appearance: {
       ...s.appearance,
       mode: def.mode,
       // True black keeps its pure black background (the custom default for that mode).
       background: def.mode === 'oled' ? null : def.surfaces.bg,
       surface: def.surfaces.surface,
-      secondary: s.appearance.secondary ?? def.secondary,
+      secondary: ownSecondary ?? sec,
     },
   };
 }
@@ -215,7 +241,7 @@ export function modePatch(s: LookState, target: ThemeMode, scheme: Scheme): Look
   const id = shownTheme(s, scheme) as ThemeId;
   if (THEMES[id].mode === target) return {};
   const key = accentKeyOf(s, scheme);
-  const theme: ThemeId = target === 'light' ? 'light' : target === 'oled' ? 'oled' : (FAMILIES.find((f) => f.accent === key)?.dark ?? DEFAULT_THEME);
+  const theme: ThemeId = target === 'light' ? 'light' : target === 'oled' ? 'oled' : (familyForAccent(key, a)?.dark ?? DEFAULT_THEME);
   return { theme, accent: accentChoiceFor(theme, key) };
 }
 
@@ -246,6 +272,29 @@ export function isDefaultLayout(a: Appearance): boolean {
   return a.density === d.density && a.radius === d.radius && a.borders === d.borders;
 }
 
+/** The style options (panels, glow, typography, progression effects). */
+export type StyleOptions = Pick<Appearance, 'panels' | 'glow' | 'typography' | 'effects'>;
+
+export function styleOf(a: Appearance): StyleOptions {
+  return { panels: a.panels, glow: a.glow, typography: a.typography, effects: a.effects };
+}
+
+/** Style options back to the 1.3 look (solid panels, no glow, system type, no effects). */
+export function resetStylePatch(s: LookState): LookPatch {
+  const d = DEFAULT_APPEARANCE;
+  return { appearance: { ...s.appearance, panels: d.panels, glow: d.glow, typography: d.typography, effects: d.effects } };
+}
+
+export function isDefaultStyle(a: Appearance): boolean {
+  const d = DEFAULT_APPEARANCE;
+  return a.panels === d.panels && a.glow === d.glow && a.typography === d.typography && a.effects === d.effects;
+}
+
+/** Whether the style options are exactly what choosing System turns on. */
+export function isSystemStyle(a: Appearance): boolean {
+  return a.panels === SYSTEM_STYLE.panels && a.glow === SYSTEM_STYLE.glow && a.typography === SYSTEM_STYLE.typography && a.effects === SYSTEM_STYLE.effects;
+}
+
 // ───────────────────────── Quick picker (onboarding) ─────────────────────────
 
 export function quickModeOf(s: LookState, scheme: Scheme): QuickMode {
@@ -259,13 +308,16 @@ export function familyOf(s: LookState, scheme: Scheme): LookFamily | null {
   if (s.theme === 'system') return FAMILIES.find((f) => f.dark === s.appearance.systemDark)?.key ?? null;
   const id = shownTheme(s, scheme);
   if (id !== 'custom' && THEMES[id].mode !== 'light' && id !== 'oled') return FAMILIES.find((f) => f.dark === id && f.accent === key)?.key ?? null;
-  return FAMILIES.find((f) => f.accent === key)?.key ?? null;
+  return familyForAccent(key, s.appearance)?.key ?? null;
 }
 
-/** A family in a mode: its dark preset, Light with its accent, or both with Match device. */
+/**
+ * A family in a mode: its dark preset, Light with its accent, or both with Match device.
+ * System also turns on its style, in every mode (in light mode: Light with System's style).
+ */
 export function familyPatch(s: LookState, key: LookFamily, mode: QuickMode): LookPatch {
   const f = family(key);
-  const a = { ...s.appearance, secondary: null };
+  const a = { ...s.appearance, secondary: null, ...(f.dark === SYSTEM_LOOK ? SYSTEM_STYLE : null) };
   if (mode === 'dark') return { theme: f.dark, accent: 'theme', appearance: a };
   if (mode === 'light') return { theme: 'light', accent: accentChoiceFor('light', f.accent), appearance: a };
   const both = THEMES[f.dark].accent === f.accent && THEMES.light.accent === f.accent;

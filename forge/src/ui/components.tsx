@@ -12,6 +12,8 @@ import { haptic } from '@/services/haptics';
 
 import { mixColor, readableOn } from './color';
 import { Sheet } from './inputs';
+import { PanelSheen } from './PanelSheen';
+import { glow, heroSkin } from './panels';
 import { Icon, Row, Text, type IconName } from './primitives';
 import { useTheme } from './theme';
 import { motion, radius, space, touch, type MuscleGroupKey } from './tokens';
@@ -44,29 +46,41 @@ export function IconTile({ icon, color, size = 40, iconSize, style }: { icon: Ic
 
 /**
  * The most important card on a screen (today's workout, the active plan). A faint accent tint
- * and a stronger border lift it above ordinary cards without a gradient.
+ * and a stronger border lift it above ordinary cards without a gradient. With glass panels it
+ * is a tinted translucent panel with a luminous edge (and a halo when Glow is on).
  */
 export function HeroCard({ children, style, color, onPress, accessibilityLabel }: { children: ReactNode; style?: StyleProp<ViewStyle>; color?: string; onPress?: () => void; accessibilityLabel?: string }) {
   const { c, ui } = useTheme();
   const tint = color ?? c.accent;
+  const skin = heroSkin(c, ui, tint);
+  const halo = glow(tint, ui.glow, 'panel', c.mode);
   const s: StyleProp<ViewStyle> = [
     {
-      backgroundColor: mixColor(c.surface, tint, c.mode === 'light' ? 0.05 : 0.07),
+      backgroundColor: skin.backgroundColor,
       borderRadius: ui.cardRadius,
-      borderWidth: 1,
-      borderColor: mixColor(c.border, tint, 0.35),
+      borderWidth: skin.borderWidth,
+      borderColor: skin.borderColor,
       padding: ui.cardPad,
       gap: ui.gap,
     },
+    halo ? { boxShadow: halo } : null,
     style,
   ];
+  const inner = skin.sheen ? (
+    <>
+      <PanelSheen radius={ui.cardRadius} borderWidth={skin.borderWidth} />
+      {children}
+    </>
+  ) : (
+    children
+  );
   if (onPress)
     return (
       <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} style={({ pressed }) => [s, pressed && { opacity: 0.9 }]} {...insetFocus}>
-        {children}
+        {inner}
       </Pressable>
     );
-  return <View style={s}>{children}</View>;
+  return <View style={s}>{inner}</View>;
 }
 
 /** Small pill naming a muscle group in its colour, optionally with a set count. */
@@ -109,10 +123,7 @@ export function Skeleton({ width = '100%', height = 16, radius: r = radius.sm, s
   useEffect(() => {
     if (reduceMotion) return;
     const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: Platform.OS !== 'web' }),
-        Animated.timing(pulse, { toValue: 0.55, duration: 700, useNativeDriver: Platform.OS !== 'web' }),
-      ]),
+      Animated.sequence([Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: Platform.OS !== 'web' }), Animated.timing(pulse, { toValue: 0.55, duration: 700, useNativeDriver: Platform.OS !== 'web' })]),
     );
     loop.start();
     return () => loop.stop();

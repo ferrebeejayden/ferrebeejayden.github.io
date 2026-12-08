@@ -16,6 +16,7 @@ import {
   type ThemePreference,
   type UiMetrics,
 } from './tokens';
+import { useDisplayFont } from './fonts';
 import { applyWebTheme } from './web';
 
 export interface Theme {
@@ -30,7 +31,7 @@ export interface Theme {
   /** Motion level after the system preference: system "reduce motion" caps it at `reduced`. */
   motion: MotionLevel;
   dark: boolean;
-  /** Shape and feel: card padding, radii, borders, navigation and widget style. */
+  /** Shape and feel: card padding, radii, borders, navigation, widget style, panels, glow, type and effects. */
   ui: UiMetrics;
   appearance: Appearance;
   /** Custom colours Forge adjusted so text stays readable (shown in the appearance editor). */
@@ -91,9 +92,12 @@ export function ThemeProvider({
   const systemReduce = useSystemReduceMotion();
   const scheme = system === 'light' ? 'light' : 'dark';
   const motion: MotionLevel = systemReduce && appearance.motion === 'full' ? 'reduced' : appearance.motion;
+  // The display face renders only once it has loaded; until then headings use the system font.
+  const displayFont = useDisplayFont(appearance.typography === 'display');
   const value = useMemo<Theme>(() => {
     const r = resolvePalette({ pref, accent, customAccent, appearance, systemScheme: scheme });
-    const ui = { ...uiMetrics(appearance), motion };
+    // Effects follow the motion level after the system setting (reduced motion never animates).
+    const ui: UiMetrics = { ...uiMetrics({ ...appearance, motion }), displayFont };
     return {
       c: r.c,
       mode: r.c.mode,
@@ -107,7 +111,7 @@ export function ThemeProvider({
       appearance,
       adjusted: r.adjusted,
     };
-  }, [pref, accent, customAccent, appearance, scheme, textScale, motion]);
+  }, [pref, accent, customAccent, appearance, scheme, textScale, motion, displayFont]);
   useEffect(() => {
     if (Platform.OS === 'web' && !scoped) applyWebTheme(value.c, value.reduceMotion);
   }, [value.c, value.reduceMotion, scoped]);

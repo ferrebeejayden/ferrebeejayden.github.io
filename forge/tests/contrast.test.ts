@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
 import { mixColor, parseColor, readableOn } from '@/ui/color';
-import { ACCENTS, badgeColors, palette, resolveTheme, THEME_IDS, THEMES, type AccentChoice, type AccentKey, type ThemeId, type ThemeMode } from '@/ui/tokens';
+import { composite, GLASS_HIGHLIGHT, glassComposites, heroSkin, screenBackdrop } from '@/ui/panels';
+import { EMBLEM_SHEEN_ALPHA, emblemColors, rankColors, RANKS } from '@/ui/progression/model';
+import {
+  ACCENTS,
+  badgeColors,
+  DEFAULT_APPEARANCE,
+  palette,
+  resolvePalette,
+  resolveTheme,
+  SYSTEM_STYLE,
+  THEME_IDS,
+  THEMES,
+  type AccentChoice,
+  type AccentKey,
+  type Palette,
+  type ThemeId,
+  type ThemeMode,
+} from '@/ui/tokens';
 
 /** WCAG 2.x relative luminance / contrast ratio. */
 function lum(hex: string): number {
@@ -161,5 +178,120 @@ describe('coloured icon tiles', () => {
   it('keeps a colour unchanged when it already has enough contrast', () => {
     expect(readableOn('#000000', '#FFFFFF')).toBe('#000000');
     expect(readableOn('#F47230', '#FEEEE6')).not.toBe('#F47230');
+  });
+});
+
+describe('System look and glass panels (Appearance → Style)', () => {
+  /** Every look, plus custom looks in each mode (default and awkward colours), with glass panels on. */
+  function glassPalettes(): { name: string; c: Palette }[] {
+    const out: { name: string; c: Palette }[] = [];
+    for (const mode of MODES) for (const accent of ACCENT_KEYS) out.push({ name: `${mode}/${accent}`, c: palette(mode, accent) });
+    const customs: [ThemeMode, string | null, string | null][] = [
+      ['dark', null, null],
+      ['dark', '#1A0F2E', '#2A1B47'],
+      ['light', null, null],
+      ['light', '#FFF4E0', '#FFFFFF'],
+      ['oled', null, null],
+    ];
+    for (const [mode, background, surface] of customs)
+      for (const accent of ['theme', 'custom'] as const) {
+        const appearance = { ...DEFAULT_APPEARANCE, ...SYSTEM_STYLE, mode, background, surface };
+        const { c } = resolvePalette({ pref: 'custom', accent, customAccent: '#FF3366', appearance });
+        out.push({ name: `custom ${mode} ${background ?? 'default'}/${accent}`, c });
+      }
+    return out;
+  }
+  const textTones = (c: Palette) => ({
+    text: c.text,
+    textMuted: c.textMuted,
+    textFaint: c.textFaint,
+    accent: c.accent,
+    accent2: c.accent2,
+    gold: c.gold,
+    success: c.success,
+    warning: c.warning,
+    danger: c.danger,
+    info: c.info,
+  });
+
+  it('System has its own electric and ice blues, fitted to AA, and is a dark look', () => {
+    const c = palette('hud', 'theme');
+    expect(THEMES.hud.name).toBe('System');
+    expect(c.mode).toBe('dark');
+    expect(c.accent.toUpperCase()).toBe('#3E9BFF');
+    expect(c.accent2.toUpperCase()).toBe('#7FDBFF');
+    // The shared blue key elsewhere keeps its own colour (no other look changes).
+    expect(palette('midnight', 'theme').accent).not.toBe(c.accent);
+    for (const [tone, fg] of Object.entries(textTones(c))) for (const bg of [c.bg, c.surface, c.surface2, c.surface3]) expect(contrast(fg, bg), `${tone} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('every text tone is ≥ 4.5:1 on a glass panel as drawn (fill over the background and the backdrop, with and without the highlight)', () => {
+    const fails: string[] = [];
+    for (const { name, c } of glassPalettes())
+      for (const bg of glassComposites(c))
+        for (const [tone, fg] of Object.entries(textTones(c))) {
+          const r = contrast(fg, bg);
+          if (r < 4.5) fails.push(`${name} ${tone} ${fg} on glass ${bg}: ${r.toFixed(2)}`);
+        }
+    expect(fails).toEqual([]);
+  });
+
+  it('every text tone is ≥ 4.5:1 on emphasised glass panels (hero cards, accent and gold system panels)', () => {
+    const fails: string[] = [];
+    const ui = { panels: 'glass' as const };
+    for (const { name, c } of glassPalettes())
+      for (const [tint, hex] of Object.entries({ accent: c.accent, gold: c.gold })) {
+        const fill = heroSkin(c, ui, hex).backgroundColor;
+        const unders = [c.bg, ...(screenBackdrop(c, ui) ?? [])];
+        const hl = c.mode === 'light' ? GLASS_HIGHLIGHT.light : GLASS_HIGHLIGHT.dark;
+        for (const u of unders) {
+          const base = composite(fill, u);
+          for (const bg of [base, mixColor(base, '#FFFFFF', hl)])
+            for (const [tone, fg] of Object.entries(textTones(c))) {
+              const r = contrast(fg, bg);
+              if (r < 4.5) fails.push(`${name} ${tone} on ${tint} hero ${bg}: ${r.toFixed(2)}`);
+            }
+        }
+      }
+    expect(fails).toEqual([]);
+  });
+
+  it('sheets keep AA under the glass highlight', () => {
+    const fails: string[] = [];
+    for (const { name, c } of glassPalettes()) {
+      const bg = mixColor(c.surface, '#FFFFFF', c.mode === 'light' ? GLASS_HIGHLIGHT.light : GLASS_HIGHLIGHT.dark);
+      for (const [tone, fg] of Object.entries(textTones(c))) {
+        const r = contrast(fg, bg);
+        if (r < 4.5) fails.push(`${name} ${tone} on sheet ${bg}: ${r.toFixed(2)}`);
+      }
+    }
+    expect(fails).toEqual([]);
+  });
+
+  it('System tab bar labels are readable', () => {
+    const c = palette('hud', 'theme');
+    const bar = composite(c.tabBar, c.bg);
+    for (const fg of [c.text, c.textMuted, c.textFaint, c.accent]) expect(contrast(fg, bar)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('rank and level emblems: letters ≥ 4.5:1 on the fill, outlines ≥ 3:1 on solid and glass panels, in every look', () => {
+    const fails: string[] = [];
+    for (const { name, c } of glassPalettes()) {
+      const under = [c.surface, ...glassComposites(c)];
+      const sets = { ...Object.fromEntries(RANKS.map((r) => [`rank ${r}`, rankColors(c, r)])), level: emblemColors(c, c.accent), gold: emblemColors(c, c.gold) };
+      for (const [k, e] of Object.entries(sets)) {
+        const ink = contrast(e.ink, e.fill);
+        if (ink < 4.5) fails.push(`${name} ${k} ink ${e.ink} on ${e.fill}: ${ink.toFixed(2)}`);
+        // The middle of the holographic sheen (progression effects, and always on rank S).
+        const mid = mixColor(e.fill, e.sheen, c.mode === 'light' ? EMBLEM_SHEEN_ALPHA.light : EMBLEM_SHEEN_ALPHA.dark);
+        const inkMid = contrast(e.ink, mid);
+        if (inkMid < 4.5) fails.push(`${name} ${k} ink ${e.ink} on sheen ${mid}: ${inkMid.toFixed(2)}`);
+        for (const bg of under) {
+          const r = contrast(e.stroke, bg);
+          if (r < 3) fails.push(`${name} ${k} outline ${e.stroke} on ${bg}: ${r.toFixed(2)}`);
+        }
+      }
+    }
+    expect(fails).toEqual([]);
   });
 });

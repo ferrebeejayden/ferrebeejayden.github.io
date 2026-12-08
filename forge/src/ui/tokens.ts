@@ -10,11 +10,12 @@
  *   widget style. `uiMetrics` turns them into the numbers the core components use.
  */
 import { contrastRatio, mixColor, normalizeHex, withAlpha } from './color';
+import { glow, panelSkin } from './panels';
 
 /** Light or dark rendering family (status bar, charts, light-only borders). `oled` is dark on pure black. */
 export type ThemeMode = 'dark' | 'light' | 'oled';
 
-export const THEME_IDS = ['graphite', 'midnight', 'royal', 'crimson', 'ember', 'evergreen', 'mono', 'original', 'light', 'paper', 'oled'] as const;
+export const THEME_IDS = ['graphite', 'midnight', 'royal', 'crimson', 'ember', 'evergreen', 'mono', 'original', 'light', 'paper', 'oled', 'hud'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 /** Theme new users start with (existing users keep the theme they had: see migration v9). */
@@ -139,6 +140,12 @@ export interface ThemeDef {
   surfaces: Surfaces;
   /** Swatch colours for the picker preview: background, card, accent. */
   preview: [string, string, string];
+  /**
+   * Hand-picked colours for the theme's own accent and secondary keys (System's electric and
+   * icy blues), used instead of the shared preset colour whenever that key is shown on this
+   * theme. Still fitted for contrast like every accent.
+   */
+  own?: { accent?: string; secondary?: string; accentName?: string; secondaryName?: string };
 }
 
 const DARK_TEXT = { text: '#F2F4F7', textMuted: '#A1A7B0', textFaint: '#8A909A' };
@@ -151,7 +158,17 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     mode: 'dark',
     accent: 'steel',
     secondary: 'teal',
-    surfaces: { bg: '#0F1012', surface: '#17181B', surface2: '#1F2024', surface3: '#292B30', border: 'rgba(255,255,255,0.07)', borderStrong: 'rgba(255,255,255,0.13)', ...DARK_TEXT, tabBar: '#121316', chartGrid: 'rgba(255,255,255,0.07)' },
+    surfaces: {
+      bg: '#0F1012',
+      surface: '#17181B',
+      surface2: '#1F2024',
+      surface3: '#292B30',
+      border: 'rgba(255,255,255,0.07)',
+      borderStrong: 'rgba(255,255,255,0.13)',
+      ...DARK_TEXT,
+      tabBar: '#121316',
+      chartGrid: 'rgba(255,255,255,0.07)',
+    },
     preview: ['#0F1012', '#17181B', '#8AA9E3'],
   },
   evergreen: {
@@ -205,7 +222,17 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     mode: 'dark',
     accent: 'lime',
     secondary: 'blue',
-    surfaces: { bg: '#0B0C0E', surface: '#16181C', surface2: '#1F2227', surface3: '#2A2E35', border: 'rgba(255,255,255,0.06)', borderStrong: 'rgba(255,255,255,0.12)', ...DARK_TEXT, tabBar: 'rgba(14,15,18,0.96)', chartGrid: 'rgba(255,255,255,0.07)' },
+    surfaces: {
+      bg: '#0B0C0E',
+      surface: '#16181C',
+      surface2: '#1F2227',
+      surface3: '#2A2E35',
+      border: 'rgba(255,255,255,0.06)',
+      borderStrong: 'rgba(255,255,255,0.12)',
+      ...DARK_TEXT,
+      tabBar: 'rgba(14,15,18,0.96)',
+      chartGrid: 'rgba(255,255,255,0.07)',
+    },
     preview: ['#0B0C0E', '#16181C', '#C6F36B'],
   },
   midnight: {
@@ -347,8 +374,42 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
     mode: 'oled',
     accent: 'steel',
     secondary: 'teal',
-    surfaces: { bg: '#000000', surface: '#0C0D0F', surface2: '#16181B', surface3: '#202328', border: 'rgba(255,255,255,0.06)', borderStrong: 'rgba(255,255,255,0.12)', ...DARK_TEXT, tabBar: 'rgba(0,0,0,0.94)', chartGrid: 'rgba(255,255,255,0.07)' },
+    surfaces: {
+      bg: '#000000',
+      surface: '#0C0D0F',
+      surface2: '#16181B',
+      surface3: '#202328',
+      border: 'rgba(255,255,255,0.06)',
+      borderStrong: 'rgba(255,255,255,0.12)',
+      ...DARK_TEXT,
+      tabBar: 'rgba(0,0,0,0.94)',
+      chartGrid: 'rgba(255,255,255,0.07)',
+    },
     preview: ['#000000', '#0C0D0F', '#8AA9E3'],
+  },
+  hud: {
+    id: 'hud',
+    name: 'System',
+    description: 'Midnight panels, electric blue',
+    mode: 'dark',
+    accent: 'blue',
+    secondary: 'teal',
+    // Deep black-blue canvas, midnight panels, cool white text and luminous blue hairlines.
+    surfaces: {
+      bg: '#03060D',
+      surface: '#0A1222',
+      surface2: '#0F1A30',
+      surface3: '#16233F',
+      border: 'rgba(120,170,255,0.13)',
+      borderStrong: 'rgba(130,185,255,0.26)',
+      text: '#E8F1FF',
+      textMuted: '#9BAECB',
+      textFaint: '#8095B6',
+      tabBar: 'rgba(4,8,16,0.94)',
+      chartGrid: 'rgba(120,170,255,0.09)',
+    },
+    preview: ['#03060D', '#0A1222', '#3E9BFF'],
+    own: { accent: '#3E9BFF', secondary: '#7FDBFF', accentName: 'Electric blue', secondaryName: 'Ice blue' },
   },
 };
 
@@ -357,11 +418,7 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
  * and light themes chosen for it. `custom` is not a preset: callers check for it first. Values
  * from before 1.2 (`dark`, empty) mean Forge Original, so nobody's look changes on update.
  */
-export function resolveTheme(
-  pref: ThemePreference | string | null | undefined,
-  systemScheme: 'light' | 'dark' | null | undefined = 'dark',
-  system: { dark?: ThemeId | null; light?: ThemeId | null } = {},
-): ThemeId {
+export function resolveTheme(pref: ThemePreference | string | null | undefined, systemScheme: 'light' | 'dark' | null | undefined = 'dark', system: { dark?: ThemeId | null; light?: ThemeId | null } = {}): ThemeId {
   const valid = (v: unknown): v is ThemeId => typeof v === 'string' && (THEME_IDS as readonly string[]).includes(v);
   if (pref === 'system') return systemScheme === 'light' ? (valid(system.light) ? system.light : 'light') : valid(system.dark) ? system.dark : DEFAULT_THEME;
   if (pref === 'dark' || !pref) return 'original';
@@ -404,12 +461,14 @@ const MACROS_DARK = { protein: '#82AC30', carbs: '#5B8EF0', fat: '#CC8A33', fibe
 const MACROS_LIGHT = { protein: '#4E7A12', carbs: '#2F6FE0', fat: '#C07A1C', fiber: '#6B8E23' };
 
 /** Accent for a theme and choice: hand-tuned where earlier versions had one, otherwise fitted. */
-type DefLike = { id: ThemeId | 'custom'; mode: ThemeMode; accent: AccentKey; secondary: AccentKey };
+type DefLike = { id: ThemeId | 'custom'; mode: ThemeMode; accent: AccentKey; secondary: AccentKey; own?: ThemeDef['own'] };
 
 function accentFor(def: DefLike, s: Surfaces, accent: AccentChoice, custom?: string | null): { base: string; dim: string; on: string } {
   const light = def.mode === 'light';
   const key: AccentKey = accent === 'theme' || accent === 'custom' || !(accent in ACCENTS) ? def.accent : accent;
   if (accent === 'custom' && custom && normalizeHex(custom)) return fitAccent(custom, s, def.mode);
+  // A theme's own colour for its own accent key (System's electric blue).
+  if (def.own?.accent && key === def.accent) return fitAccent(def.own.accent, s, def.mode);
   if (light && def.id === 'light') return LIGHT_ACCENT[key];
   if (light) return fitAccent(LIGHT_ACCENT[key].base, s, 'light');
   // Forge Original and True Black keep the hand-tuned accents of earlier versions exactly.
@@ -421,7 +480,18 @@ function accentFor(def: DefLike, s: Surfaces, accent: AccentChoice, custom?: str
 function paletteFrom(def: DefLike, s: Surfaces, accent: AccentChoice, custom?: string | null, secondary?: string | null): Palette {
   const light = def.mode === 'light';
   const a = accentFor(def, s, accent, custom);
-  const secHex = secondary && secondary in ACCENTS ? (light ? LIGHT_ACCENT[secondary as AccentKey].base : ACCENTS[secondary as AccentKey].base) : secondary && normalizeHex(secondary) ? secondary : light ? LIGHT_ACCENT[def.secondary].base : ACCENTS[def.secondary].base;
+  const ownSec = def.own?.secondary && (!secondary || secondary === def.secondary) ? def.own.secondary : null;
+  const secHex = ownSec
+    ? ownSec
+    : secondary && secondary in ACCENTS
+      ? light
+        ? LIGHT_ACCENT[secondary as AccentKey].base
+        : ACCENTS[secondary as AccentKey].base
+      : secondary && normalizeHex(secondary)
+        ? secondary
+        : light
+          ? LIGHT_ACCENT[def.secondary].base
+          : ACCENTS[def.secondary].base;
   const a2 = fitAccent(secHex, s, def.mode);
   const status = light ? STATUS_LIGHT : STATUS_DARK;
   const muscle = light ? MUSCLE_LIGHT : MUSCLE_DARK;
@@ -462,6 +532,14 @@ function paletteFrom(def: DefLike, s: Surfaces, accent: AccentChoice, custom?: s
 export function palette(theme: ThemeId | ThemeMode, accent: AccentChoice = 'theme', custom?: string | null, secondary?: string | null): Palette {
   const def = THEMES[theme === 'dark' ? 'original' : theme];
   return paletteFrom(def, def.surfaces, accent, custom, secondary);
+}
+
+/** Display name of an accent key on a theme: the theme's own name for its own colours ("Electric blue" on System). */
+export function accentName(theme: ThemeId | 'custom', key: AccentKey, role: 'accent' | 'secondary' = 'accent'): string {
+  const def = theme === 'custom' ? null : THEMES[theme];
+  if (def?.own && role === 'accent' && key === def.accent && def.own.accentName) return def.own.accentName;
+  if (def?.own && role === 'secondary' && key === def.secondary && def.own.secondaryName) return def.own.secondaryName;
+  return ACCENTS[key].name;
 }
 
 // ───────────────────────── Custom colours ─────────────────────────
@@ -544,6 +622,14 @@ export type NavStyle = 'solid' | 'translucent';
 export type WidgetStyle = 'filled' | 'outlined' | 'minimal';
 /** Icon tiles: category colour on a tinted tile, category colour on a plain tile, or neutral. */
 export type IconStyle = 'colour' | 'subtle' | 'mono';
+/** Panels: opaque cards (default), or layered translucent panels with a luminous hairline edge. */
+export type PanelStyle = 'solid' | 'glass';
+/** Soft accent glow on progress fills, primary buttons and emphasised panels. */
+export type GlowLevel = 'off' | 'subtle' | 'strong';
+/** Headings, levels and metrics in the system font (default) or the display face. Body text is always the system font. */
+export type TypeStyle = 'system' | 'display';
+/** Holographic sheen and scan accents on progression elements (levels, ranks, XP bars). */
+export type EffectsLevel = 'off' | 'on';
 
 export interface Appearance {
   /** Custom theme only: light, dark or pure black. */
@@ -561,6 +647,11 @@ export interface Appearance {
   navStyle: NavStyle;
   widgets: WidgetStyle;
   icons: IconStyle;
+  /** Style (1.4): panel style, glow, typography and progression effects. Defaults draw exactly as 1.3. */
+  panels: PanelStyle;
+  glow: GlowLevel;
+  typography: TypeStyle;
+  effects: EffectsLevel;
   /** Themes used by "Match device". */
   systemDark: ThemeId;
   systemLight: ThemeId;
@@ -579,9 +670,16 @@ export const DEFAULT_APPEARANCE: Appearance = {
   navStyle: 'solid',
   widgets: 'filled',
   icons: 'subtle',
+  panels: 'solid',
+  glow: 'off',
+  typography: 'system',
+  effects: 'off',
   systemDark: DEFAULT_THEME,
   systemLight: 'light',
 };
+
+/** What choosing the System look turns on (each can be changed afterwards). */
+export const SYSTEM_STYLE: Pick<Appearance, 'panels' | 'glow' | 'typography' | 'effects'> = { panels: 'glass', glow: 'subtle', typography: 'display', effects: 'on' };
 
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T => (typeof v === 'string' && (allowed as readonly string[]).includes(v) ? (v as T) : fallback);
 const hexOrNull = (v: unknown): string | null => (typeof v === 'string' ? normalizeHex(v) : null);
@@ -608,6 +706,10 @@ export function parseAppearance(raw: unknown, reduceMotion = false): Appearance 
     navStyle: oneOf(o.navStyle, ['solid', 'translucent'] as const, d.navStyle),
     widgets: oneOf(o.widgets, ['filled', 'outlined', 'minimal'] as const, d.widgets),
     icons: oneOf(o.icons, ['colour', 'subtle', 'mono'] as const, d.icons),
+    panels: oneOf(o.panels, ['solid', 'glass'] as const, d.panels),
+    glow: oneOf(o.glow, ['off', 'subtle', 'strong'] as const, d.glow),
+    typography: oneOf(o.typography, ['system', 'display'] as const, d.typography),
+    effects: oneOf(o.effects, ['off', 'on'] as const, d.effects),
     systemDark: oneOf(o.systemDark, THEME_IDS, d.systemDark),
     systemLight: oneOf(o.systemLight, THEME_IDS, d.systemLight),
   };
@@ -622,7 +724,13 @@ export interface ResolvedTheme {
 }
 
 /** The palette for a stored preference, accent and appearance. */
-export function resolvePalette(o: { pref: ThemePreference | string | null | undefined; accent: AccentChoice; customAccent?: string | null; appearance: Appearance; systemScheme?: 'light' | 'dark' | null }): ResolvedTheme {
+export function resolvePalette(o: {
+  pref: ThemePreference | string | null | undefined;
+  accent: AccentChoice;
+  customAccent?: string | null;
+  appearance: Appearance;
+  systemScheme?: 'light' | 'dark' | null;
+}): ResolvedTheme {
   const a = o.appearance;
   let c: Palette;
   let adjusted: ResolvedTheme['adjusted'] = [];
@@ -674,6 +782,23 @@ export interface UiMetrics {
   navStyle: NavStyle;
   widgets: WidgetStyle;
   icons: IconStyle;
+  panels: PanelStyle;
+  glow: GlowLevel;
+  typography: TypeStyle;
+  /**
+   * Progression effects after the motion level: `animated` (effects on, full motion: one
+   * sheen sweep when a value changes), `static` (effects on, reduced or no motion: the
+   * holographic tint without movement) or `off`.
+   */
+  fx: 'off' | 'static' | 'animated';
+  /** The display face is chosen and loaded (set by the ThemeProvider; false until the font is ready). */
+  displayFont: boolean;
+}
+
+/** Progression effects for an effects setting and a motion level (reduced or no motion never animates). */
+export function effectsMode(effects: EffectsLevel, motionLevel: MotionLevel): UiMetrics['fx'] {
+  if (effects !== 'on') return 'off';
+  return motionLevel === 'full' ? 'animated' : 'static';
 }
 
 const DENSITY: Record<Density, { cardPad: number; gap: number; screenPad: number }> = {
@@ -705,6 +830,11 @@ export function uiMetrics(a: Appearance): UiMetrics {
     navStyle: a.navStyle,
     widgets: a.widgets,
     icons: a.icons,
+    panels: a.panels,
+    glow: a.glow,
+    typography: a.typography,
+    fx: effectsMode(a.effects, a.motion),
+    displayFont: false,
   };
 }
 
@@ -715,6 +845,8 @@ export const DEFAULT_UI: UiMetrics = uiMetrics(DEFAULT_APPEARANCE);
  * default), `outlined` a visible border on the screen background (the border is the card, so it
  * is always drawn, in the stronger tone), `minimal` no frame at all (content on the background,
  * with wider gaps between widgets). Corners, padding and borders follow Appearance → Layout.
+ * With glass panels (Appearance → Style) a filled widget is a translucent panel with a luminous
+ * edge (`panelSkin`), and an outlined one takes the luminous border; Glow → Strong adds a halo.
  * Text tones are readable on both the card and the background, so every style keeps AA contrast.
  * Home (features/home/chrome.ts) and the appearance previews both draw widgets with this.
  */
@@ -727,18 +859,33 @@ export interface WidgetFrame {
   padding: number;
   /** Space between widgets in the grid. */
   gap: number;
+  /** Glass panels (Appearance → Style): draw the highlight and luminous top edge inside. */
+  sheen?: boolean;
+  /** Glow → Strong: a soft accent halo (CSS box-shadow). */
+  boxShadow?: string;
 }
-export function widgetFrame(
-  c: Pick<Palette, 'surface' | 'border' | 'borderStrong'>,
-  ui: Pick<UiMetrics, 'widgets' | 'cardPad' | 'cardRadius' | 'borderWidth' | 'borderTone' | 'gap'>,
-): WidgetFrame {
+type FramePalette = Pick<Palette, 'surface' | 'border' | 'borderStrong'> & Partial<Pick<Palette, 'mode' | 'bg' | 'surface2' | 'accent'>>;
+type FrameUi = Pick<UiMetrics, 'widgets' | 'cardPad' | 'cardRadius' | 'borderWidth' | 'borderTone' | 'gap'> & Partial<Pick<UiMetrics, 'panels' | 'glow'>>;
+export function widgetFrame(c: FramePalette, ui: FrameUi): WidgetFrame {
+  // Glass panels (and the strong glow) need the full palette; without it widgets draw as in 1.3.
+  const full = c.mode && c.bg && c.surface2 && c.accent ? (c as Palette) : null;
+  const glass = ui.panels === 'glass' && full;
+  const halo = full && ui.glow ? glow(full.accent, ui.glow, 'card', full.mode) : undefined;
+  const extra = (f: WidgetFrame): WidgetFrame => (halo && f.backgroundColor !== 'transparent' ? { ...f, boxShadow: halo } : f);
   switch (ui.widgets) {
-    case 'outlined':
-      return { backgroundColor: 'transparent', borderWidth: Math.max(1, ui.borderWidth), borderColor: c.borderStrong, borderRadius: ui.cardRadius, padding: ui.cardPad, gap: ui.gap };
+    case 'outlined': {
+      const border = glass ? panelSkin(full, { panels: 'glass', borderWidth: 1, borderTone: 'borderStrong' }).borderColor : c.borderStrong;
+      return { backgroundColor: 'transparent', borderWidth: Math.max(1, ui.borderWidth), borderColor: border, borderRadius: ui.cardRadius, padding: ui.cardPad, gap: ui.gap };
+    }
     case 'minimal':
       return { backgroundColor: 'transparent', borderWidth: 0, borderColor: 'transparent', borderRadius: ui.cardRadius, padding: 4, gap: ui.gap + 12 };
-    default:
-      return { backgroundColor: c.surface, borderWidth: ui.borderWidth, borderColor: c[ui.borderTone], borderRadius: ui.cardRadius, padding: ui.cardPad, gap: ui.gap };
+    default: {
+      if (glass) {
+        const s = panelSkin(full, { panels: 'glass', borderWidth: ui.borderWidth, borderTone: ui.borderTone });
+        return extra({ backgroundColor: s.backgroundColor, borderWidth: s.borderWidth, borderColor: s.borderColor, borderRadius: ui.cardRadius, padding: ui.cardPad, gap: ui.gap, sheen: true });
+      }
+      return extra({ backgroundColor: c.surface, borderWidth: ui.borderWidth, borderColor: c[ui.borderTone], borderRadius: ui.cardRadius, padding: ui.cardPad, gap: ui.gap });
+    }
   }
 }
 
