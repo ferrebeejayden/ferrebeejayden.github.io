@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { addDays } from '@/core/dates';
 import { dayTypeLabel, resolveDayType } from '@/core/nutrition/dayType';
-import { estimateExpenditure, trendWeight, weeklyCheckin } from '@/core/nutrition/adaptive';
+import { confidenceLevel, dataSufficiency, estimateExpenditure, trendWeight, weeklyCheckin } from '@/core/nutrition/adaptive';
 import { bmr, estimateMaintenance, estimateTdee, katchMcArdle, mifflinStJeor, netMetKcal, stepEnergy } from '@/core/nutrition/energy';
 import { explainGoal, explainPlan, explanationText } from '@/core/nutrition/explain';
 import { calorieFloor, calorieTarget, macroKcal, macroTargets, maxDeficitFor, trainingRestSplit } from '@/core/nutrition/targets';
@@ -291,6 +291,28 @@ describe('weekly check-in decision (hand-computed)', () => {
     expect(text).toContain('The smoothed trend itself moved −0.88 lb;');
     expect(text).toContain('about 3,500 kcal per lb');
     expect(text).not.toMatch(/\bkg\b/);
+  });
+
+  it('too few logged days or weigh-ins: maintenance stays put and the check-in says what is missing', () => {
+    const r = weeklyCheckin({ priorTdee: 2500, currentTargetKcal: 2000, goalAdjustment: -500, estimate: { ...est(2300), loggedDays: 5, weighIns: 2 }, floorKcal: 1780, targetFor: moderate });
+    expect(r.newTdee).toBe(2500);
+    expect(r.usedObservation).toBe(false);
+    expect(r.confidenceLevel).toBe('none');
+    expect(r.explanation.join(' ')).toContain('2 more fully logged days and 1 more weigh-in');
+    expect(r.requiresConfirmation).toBe(true);
+    expect(confidenceLevel(0.3)).toBe('low');
+    expect(confidenceLevel(0.55)).toBe('moderate');
+    expect(confidenceLevel(0.8)).toBe('high');
+    expect(dataSufficiency({ loggedDays: 7, weighIns: 3, tdee: 2400 })).toEqual({ sufficient: true, missing: [] });
+  });
+
+  it('an estimate more than 25 % from the current one counts at half weight', () => {
+    // new = 2,500 + 0.6 × 0.5 × (3,400 − 2,500) = 2,770
+    const r = weeklyCheckin({ priorTdee: 2500, currentTargetKcal: 2000, goalAdjustment: -500, estimate: est(3400), floorKcal: 1780, targetFor: moderate });
+    expect(r.implausible).toBe(true);
+    expect(r.confidenceUsed).toBeCloseTo(0.5, 9);
+    expect(r.newTdee).toBeCloseTo(2770, 6);
+    expect(r.explanation.join(' ')).toContain('often means some food wasn’t logged');
   });
 
   it('never recommends below the floor and ignores changes under 30 kcal', () => {

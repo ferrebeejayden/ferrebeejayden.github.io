@@ -121,7 +121,7 @@ export function rateText(kgPerWeek: number, unit: 'kg' | 'lb' = 'kg'): string {
   const kg = Math.abs(kgPerWeek);
   if (!(kg >= 0.05)) return 'about stable';
   const lb = kg / KG_PER_LB_EXACT;
-  const one = (v: number) => (v < 0.1 ? 'under 0.1' : (Math.round(v * 10) / 10).toFixed(1));
+  const one = (v: number) => Math.max(0.1, Math.round(v * 10) / 10).toFixed(1);
   return unit === 'lb' ? `about ${one(lb)} lb (${one(kg)} kg) a week` : `about ${one(kg)} kg (${one(lb)} lb) a week`;
 }
 
