@@ -39,6 +39,8 @@ export function ProgressionSection({ model, next }: { model: CompletionModel; /*
   const lv = model.level;
   const bar = lv ? span(ended ? lv.after : lv.before) : null;
   const toNext = lv ? lv.after.nextXp - lv.after.xp : 0;
+  // The level block already says "Level 7 → 8": the chips list the other level-ups.
+  const chips = lv?.up ? model.levelUps.filter((u) => u.kind !== 'overall') : model.levelUps;
 
   return (
     <SystemPanel
@@ -46,13 +48,13 @@ export function ProgressionSection({ model, next }: { model: CompletionModel; /*
       right={model.achievements.length || showNext ? <TextAction label="Achievements" onPress={openAchievements} accessibilityLabel="Open achievements" /> : undefined}
       gap={space.md}
     >
-      {model.levelUps.length > 0 && (
-        <View accessible accessibilityLabel={`New: ${model.levelUps.map(levelUpText).join(', ')}`} style={{ gap: space.xs }}>
+      {chips.length > 0 && (
+        <View accessible accessibilityLabel={`New: ${chips.map(levelUpText).join(', ')}`} style={{ gap: space.xs }}>
           <Text variant="overline" color={c.accent}>
-            {model.levelUps.length === 1 ? 'Level up' : 'Level-ups'}
+            {chips.length === 1 ? (chips[0].kind === 'rank' ? 'New rank' : 'Level up') : 'Level-ups'}
           </Text>
           <Row gap={space.sm} wrap>
-            {model.levelUps.map((u) => (
+            {chips.map((u) => (
               <Row key={u.kind === 'rank' ? `r${u.exerciseId}` : u.kind === 'attribute' ? `a${u.attribute}` : 'o'} gap={6} style={{ paddingVertical: 4, paddingLeft: 4, paddingRight: 10, borderRadius: 999, backgroundColor: c.surface2, maxWidth: '100%' }}>
                 {u.kind === 'rank' ? <RankBadge rank={u.rank} size="sm" /> : <LevelBadge level={u.level} size="sm" tone={u.kind === 'attribute' ? 'neutral' : 'accent'} caption={null} />}
                 <Text variant="smallStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
@@ -69,8 +71,8 @@ export function ProgressionSection({ model, next }: { model: CompletionModel; /*
           <Row gap={space.md}>
             <LevelBadge level={lv.after.level} size="md" />
             <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
-              <Text variant="overline" tone="muted">
-                {lv.up ? 'Overall level' : 'Overall'}
+              <Text variant="overline" color={lv.up ? c.accent : c.textMuted}>
+                {lv.up ? 'Level up' : 'Overall level'}
               </Text>
               <Text variant="h2" tabular>
                 {lv.up ? `Level ${lv.before.level} → ${lv.after.level}` : `Level ${lv.after.level}`}

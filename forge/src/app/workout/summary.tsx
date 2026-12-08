@@ -171,45 +171,45 @@ export default function WorkoutSummary() {
 
   return (
     <View style={{ flex: 1 }}>
-    <Screen
-      title="Workout complete"
-      width="wide"
-      footer={
-        <Row gap={space.sm}>
-          <Button title="Share" icon="share-outline" variant="secondary" onPress={() => setShareOpen(true)} />
-          <Button title="Finish and save" icon="checkmark" onPress={finish} accessibilityHint="Saves the name and notes and returns to Training" style={{ flex: 1 }} />
-        </Row>
-      }
-    >
-      {hero}
-      {wide ? (
-        <Row gap={space.lg} align="flex-start">
-          <Stack gap={space.md} style={{ flex: 1, minWidth: 0 }}>
+      <Screen
+        title="Workout complete"
+        width="wide"
+        footer={
+          <Row gap={space.sm}>
+            <Button title="Share" icon="share-outline" variant="secondary" onPress={() => setShareOpen(true)} />
+            <Button title="Finish and save" icon="checkmark" onPress={finish} accessibilityHint="Saves the name and notes and returns to Training" style={{ flex: 1 }} />
+          </Row>
+        }
+      >
+        {hero}
+        {wide ? (
+          <Row gap={space.lg} align="flex-start">
+            <Stack gap={space.md} style={{ flex: 1, minWidth: 0 }}>
+              {prs}
+              {progression}
+              {comparison}
+              {log}
+            </Stack>
+            {/* A fixed side column on desktop; even halves on a tablet so the comparison isn't squeezed. */}
+            <Stack gap={space.md} style={desktop ? { width: 380 } : { flex: 1, minWidth: 0 }}>
+              {muscles}
+              {reflect}
+              {save}
+            </Stack>
+          </Row>
+        ) : (
+          <>
             {prs}
             {progression}
-            {comparison}
-            {log}
-          </Stack>
-          {/* A fixed side column on desktop; even halves on a tablet so the comparison isn't squeezed. */}
-          <Stack gap={space.md} style={desktop ? { width: 380 } : { flex: 1, minWidth: 0 }}>
             {muscles}
+            {comparison}
             {reflect}
             {save}
-          </Stack>
-        </Row>
-      ) : (
-        <>
-          {prs}
-          {progression}
-          {muscles}
-          {comparison}
-          {reflect}
-          {save}
-          {log}
-        </>
-      )}
-      {shareSource && <ShareSheet visible={shareOpen} onClose={() => setShareOpen(false)} source={shareSource} fullLogText={fullLogText} />}
-    </Screen>
+            {log}
+          </>
+        )}
+        {shareSource && <ShareSheet visible={shareOpen} onClose={() => setShareOpen(false)} source={shareSource} fullLogText={fullLogText} />}
+      </Screen>
       {/* Floats over the summary without blocking it: scrolling and Finish keep working while it shows. */}
       {overlay && <LevelUpOverlay visible blocking={false} {...overlay} onDismiss={() => setCelebrated(true)} />}
     </View>

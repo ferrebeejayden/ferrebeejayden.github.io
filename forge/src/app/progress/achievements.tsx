@@ -25,11 +25,12 @@ import { SystemPanel } from '@/ui/progression';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
-/** Tiles per row for the content width (3 on small phones). */
+/** Tiles per row for the content width (3 on phones). */
 function columnsFor(width: number): number {
   if (width >= 1100) return 6;
   if (width >= 768) return 5;
-  return width >= 400 ? 4 : 3;
+  // Phones get three: two-line titles ("First personal record") fit without being cut.
+  return width >= 520 ? 4 : 3;
 }
 
 function Grid({ entries, cols, fresh, onOpen }: { entries: BoardEntry[]; cols: number; fresh: ReadonlySet<string>; onOpen: (id: string) => void }) {

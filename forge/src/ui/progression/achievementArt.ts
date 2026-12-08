@@ -121,9 +121,9 @@ export const GLYPH_BOX = { x: 19, y: 19, size: 26 } as const;
 
 // ───────────────────────── Colours ─────────────────────────
 
-/** Hues per tier (dark looks, light looks): slate, teal, blue, violet, gold. */
+/** Hues per tier (dark looks, light looks): bronze, teal, blue, violet, gold. */
 export const TIER_HUES: Record<AchievementTier, [dark: string, light: string]> = {
-  1: ['#A6B0BE', '#56606C'],
+  1: ['#D9A27A', '#8C5530'],
   2: ['#4FD1B5', '#0A7A63'],
   3: ['#5AA9FF', '#2361C9'],
   4: ['#B39BFF', '#6A47D6'],

@@ -247,12 +247,15 @@ component works in every look (dark, light, true black, custom) with solid or gl
 | `AttributeMeter` | `label`, `level`, `value`, `max`, `delta` ("+120 XP"), `icon`, `segments` | Label, level, bar and gain on one row |
 | `StatTile` | `label`, `value`, `unit`, `sub`, `delta` (`{ text, tone }`) | Deltas carry an arrow and a sign, never colour alone |
 | `ProgressRing` | `progress` or `value`/`max`, `size`, `stroke`, `ticks`, `children` | Ring with optional tick marks and centre content |
-| `LevelUpOverlay` | `visible`, `kind` (`level` / `rank` / `attribute`), `level`, `rank`, `subject`, `detail`, `onDismiss`, `duration`, `haptics` | See motion rules |
+| `LevelUpOverlay` | `visible`, `kind` (`level` / `rank` / `attribute`), `level`, `rank`, `subject`, `detail`, `onDismiss`, `duration`, `haptics`, `blocking` | See motion rules. `blocking={false}` floats over the screen with no backdrop and lets touches outside the panel through (the workout summary) |
+| `AchievementIcon` | `icon`, `tier` (1–5), `earned`, `size`, `celebrate`, `decorative` | Original glyph per icon key in a frame per tier (ring, double ring, hexagon, notched octagon, seal); locked: dashed and muted. Halo with glow, holographic tint with effects, one shine when `celebrate` and `animated` |
 
 Pure helpers (`model.ts`): `xpFraction`, `clampSegments`, `segmentFills`, `segmentWidth`,
 `xpValueText`, `formatDelta`, `wrapsLevel`, `RANK_SHAPES`, `rankPath`, `levelPlatePath`,
 `emblemColors` / `rankColors` (outline at least 3:1, letter at least 4.5:1 on the fill and on
-the sheen) and `overlayTimeline`. Settings › Appearance › Style shows them all in a live
+the sheen) and `overlayTimeline`; `achievementArt.ts`: `ACHIEVEMENT_GLYPHS`, `tierFrame`,
+`achievementBadgeColors` (outline and glyph at least 3:1) and `achievementBadgeSvg` (the same
+badge as SVG markup, for share cards). Settings › Appearance › Style shows them all in a live
 preview labelled "Sample values", with a "Preview level-up" button.
 
 ### Do and don't

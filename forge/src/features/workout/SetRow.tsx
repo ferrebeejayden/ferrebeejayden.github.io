@@ -150,7 +150,7 @@ export const SetRow = memo(function SetRow({ set, label, a11yName, previous, def
               // Drawn over the corner of the set number, so a record never moves the row.
               <View
                 pointerEvents="none"
-                style={{ position: 'absolute', top: -6, right: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: c.surface, borderWidth: 1, borderColor: c.gold, alignItems: 'center', justifyContent: 'center' }}
+                style={{ position: 'absolute', top: -7, right: -4, width: 16, height: 16, borderRadius: 8, backgroundColor: c.surface, borderWidth: 1, borderColor: c.gold, alignItems: 'center', justifyContent: 'center' }}
               >
                 <Icon name="trophy" size={9} color={c.gold} />
               </View>

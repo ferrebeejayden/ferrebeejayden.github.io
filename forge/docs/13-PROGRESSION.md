@@ -299,7 +299,69 @@ week, the weekly target adds 50 more, plus 10 for each earlier week in the strea
 The completion screen shows exactly this breakdown. It is worked out as the difference
 between history with and without that workout.
 
-## 11. Where it lives
+## 11. After a workout
+
+The workout is saved first; the summary then opens on the saved session and works out what
+it added after it is on screen (`features/progression/state` `getWorkoutProgress`, cached).
+Everything comes from one comparison: history with and without the workout
+(`engine.workoutComparison`; `workoutXp` is its XP part), so it is the same every time the
+summary is opened.
+
+- **What it earned** (`achievementsEarnedBetween`): achievements met with the workout and not
+  without it. Like the XP, this is marginal: if a second workout the same day would meet an
+  achievement on its own, neither workout is credited with it on its summary (it stays in the
+  collection). Achievements stored before the workout's day are never shown as new.
+- **Progression section** (`features/summary/progression.ts` `completionModel`, drawn by
+  `ProgressionSection`): XP with its breakdown by source (a negative line for a workout on a
+  planned rest day), the overall level before → after on the XP bar, the attributes it moved,
+  the exercises it moved with rank-ups first (`RankBadge` before → after, at most six listed),
+  the achievements it earned (or the next milestone), the level-ups not seen yet, and the
+  one-line disclaimer. Each part follows its switch; with every switch off there is no
+  section and the summary is as it was in 1.3.
+- **Celebration**: when there are level-ups not seen yet and level-up animations are on with
+  full motion, `LevelUpOverlay` plays once for the most significant one (overall level, then
+  an exercise rank, then an attribute: `chooseOverlay`). It floats over the summary without
+  blocking it (`blocking={false}`): scrolling and Finish and save keep working, it closes on
+  its own within 1.5 s, and a tap on it closes it. With reduced motion or animations off
+  there is no overlay; the section lists the level-ups either way. The levels are marked seen
+  as soon as they are captured, so nothing is announced twice.
+- **Sharing**: the share sheet has "Include progression" (off every time it opens): the level,
+  the XP gained and rank-ups, nothing else. An earned achievement has its own share card from
+  its detail. Neither ever includes health, body, food or photo data.
+
+## 12. Achievements screen
+
+`/progress/achievements` (from Settings → Progression and the summary): pinned (at most
+three), recently earned, the next three to aim for with their real progress ("7 of 10
+workouts", never rounded up), then the whole collection by category with the day each was
+earned and its tier. A detail sheet says what it takes, when it was earned, pins or unpins it
+and shares it. Opening the screen marks new achievements as seen. With achievements switched
+off the screen says so and links to Settings → Progression. `features/achievements` also has
+`RecentAchievements` and `NextMilestone` for Home.
+
+Badges (`ui/progression/AchievementIcon`, art in `achievementArt.ts`) are original line
+drawings, one per icon key, in a frame per tier (1 ring, 2 double ring, 3 hexagon, 4 notched
+octagon, 5 seal), so a tier never relies on colour; locked badges keep the frame, dashed and
+muted. Outlines and glyphs are at least 3:1 in every look (tested).
+
+## 13. Live records during a workout
+
+A ticked set that beats every earlier set of that exercise gets a small trophy by its number
+(`features/workout/livePr.ts`), with one extra haptic after the tick's own when haptics are on.
+It is the same detection and the same history as the records the saved workout gets
+(`db/repos/records` `priorRecordSets`), limited to the kinds that need no load context:
+heaviest weight, most reps at a weight, the estimated 1RM of loads typed as the total, most
+reps, longest time and distance. Volume records and per-side logging are only detected when
+the workout is saved. The history is read once per exercise when the app is idle, never
+during a tick. Nothing modal appears.
+
+Tested in `tests/progressionCompletion.test.ts`, `tests/achievementsUi.test.ts` and
+`tests/livePr.test.ts`. `e2e/completion-shots.cjs` drives all of this in the PWA (Chromium
+emulation, iPhone 13 and Pixel 7 sizes) and saves the screenshots in
+`docs/screenshots/phase10/completion/` and `docs/screenshots/phase10/achievements/`; its
+`perf` mode compares the time from a set's tick to the next frame between two builds.
+
+## 14. Where it lives
 
 | Piece | File |
 |---|---|
@@ -309,6 +371,9 @@ between history with and without that workout.
 | Settings (switches, breaks) | `src/core/progression/prefs.ts`, stored in `preferences.progression_json` |
 | Loading data | `src/db/repos/progression.ts` |
 | Achievements | `src/core/progression/achievements.ts`, table `achievements` (migration v10) |
+| Workout summary | `src/features/summary/progression.ts`, `ProgressionSection.tsx`, `useWorkoutProgression.ts` |
+| Achievements screen | `src/app/progress/achievements.tsx`, `src/features/achievements/` |
+| Live record marker | `src/features/workout/livePr.ts`, `useLivePrs.ts` |
 
 Every part can be switched off in Settings → Progression: levels, mastery, attributes,
 achievements and level-up animations. Switching one off hides it everywhere. Nothing is

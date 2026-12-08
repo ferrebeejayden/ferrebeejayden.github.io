@@ -55,24 +55,30 @@ export function achievementCardSvg(c: AchievementCardContent, colors: Achievemen
   out.push(`<rect width="${W}" height="${H}" fill="${colors.bg}"/>`);
   out.push(t(pad, 120, 'FORGE', 30, colors.accent, 'font-weight="800" letter-spacing="6"'));
   out.push(t(W - pad, 120, 'ACHIEVEMENT', 24, colors.textMuted, 'font-weight="700" letter-spacing="4" text-anchor="end"'));
-  // The badge on a soft panel.
-  const badge = 400;
-  const by = 190;
-  out.push(`<rect x="${pad}" y="${by - 20}" width="${inner}" height="${badge + 40}" rx="40" fill="${colors.surface}" stroke="${colors.border}" stroke-width="2"/>`);
-  out.push(achievementBadgeSvg(c.icon, c.tier, colors.badge, { x: (W - badge) / 2, y: by, size: badge }));
-  let y = by + badge + 130;
-  for (const line of wrapText(c.title, inner, 72, 2, true)) {
+  // The badge on a soft panel, then the words, as one block centred between header and footer.
+  const badge = 440;
+  const panelH = badge + 60;
+  const title = wrapText(c.title, inner, 72, 2, true);
+  const desc = wrapText(c.description, inner - 40, 34, 3);
+  const blockH = panelH + 100 + title.length * 84 + 40 + desc.length * 48 + 70;
+  const footerY = H - 64;
+  const top = 160;
+  const bottom = footerY - 70;
+  const y0 = Math.round(top + Math.max(0, (bottom - top - blockH) / 2));
+  out.push(`<rect x="${pad}" y="${y0}" width="${inner}" height="${panelH}" rx="40" fill="${colors.surface}" stroke="${colors.border}" stroke-width="2"/>`);
+  out.push(achievementBadgeSvg(c.icon, c.tier, colors.badge, { x: (W - badge) / 2, y: y0 + 30, size: badge }));
+  let y = y0 + panelH + 100;
+  for (const line of title) {
     out.push(t(W / 2, y, line, 72, colors.text, 'font-weight="800" text-anchor="middle"'));
     y += 84;
   }
-  out.push(t(W / 2, y - 18, fitText(c.tierLine, inner, 32), 32, colors.badge.stroke, 'font-weight="700" text-anchor="middle"'));
-  y += 50;
-  for (const line of wrapText(c.description, inner - 40, 34, 3)) {
+  out.push(t(W / 2, y - 24, fitText(c.tierLine, inner, 32), 32, colors.badge.stroke, 'font-weight="700" text-anchor="middle"'));
+  y += 40;
+  for (const line of desc) {
     out.push(t(W / 2, y, line, 34, colors.textMuted, 'text-anchor="middle"'));
     y += 48;
   }
-  const footerY = H - 64;
-  out.push(t(W / 2, footerY - 90, fitText(c.earnedLine, inner, 34), 34, colors.text, 'font-weight="700" text-anchor="middle"'));
+  out.push(t(W / 2, y + 22, fitText(c.earnedLine, inner, 34), 34, colors.text, 'font-weight="700" text-anchor="middle"'));
   out.push(`<line x1="${pad}" y1="${footerY - 36}" x2="${W - pad}" y2="${footerY - 36}" stroke="${colors.border}" stroke-width="2"/>`);
   out.push(t(pad, footerY, 'Earned with Forge', 26, colors.textMuted));
   out.push('</svg>');

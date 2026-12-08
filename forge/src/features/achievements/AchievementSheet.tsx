@@ -18,7 +18,7 @@ import { AchievementIcon, achievementBadgeColors } from '@/ui/progression';
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 
-import { hasProgressBar, progressShare, progressText, tierText, type BoardEntry } from './model';
+import { earnedDate, hasProgressBar, progressShare, progressText, tierText, type BoardEntry } from './model';
 import { achievementCardContent, achievementCardSvg, achievementCardText, achievementFilename } from './shareCard';
 
 const IMAGE_MESSAGE: Partial<Record<string, string>> = { downloaded: 'Image saved to your downloads', failed: 'Could not share the image. Try “Share as text”.' };
@@ -107,7 +107,7 @@ function DetailMode({ entry, onClose, pinnedCount, detailText, onShare }: { entr
           <Row gap={space.sm}>
             <Icon name="checkmark-circle" size={18} color={c.success} />
             <Text variant="bodyStrong" style={{ flex: 1 }}>
-              {progressText(entry)}
+              {earnedDate(entry.earned!.earnedOn, 'full')}
             </Text>
           </Row>
         ) : (
@@ -215,7 +215,7 @@ function ShareMode({ entry, onClose, onBack }: { entry: BoardEntry & { earned: N
       <View
         accessible
         accessibilityRole="image"
-        accessibilityLabel={`Preview of the image: ${achievementCardText(content).replace(/\n+/g, '. ')}`}
+        accessibilityLabel={`Preview of the image: ${achievementCardText(content).replace(/\.?\n+/g, '. ')}`}
         style={{ alignSelf: 'center', width: previewW, height: previewH, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: c.border }}
       >
         {Platform.OS === 'web' ? (

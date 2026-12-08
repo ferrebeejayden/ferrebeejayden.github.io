@@ -4,6 +4,9 @@
  *
  * - at most 1.5 s, then it closes on its own (`overlayTimeline`); a tap anywhere or the
  *   visible Continue button closes it at once;
+ * - `blocking={false}` (the workout summary): no modal and no backdrop; it floats over the
+ *   screen and every touch outside the panel goes through, so scrolling and Done keep working
+ *   while it shows (a tap on the panel closes it);
  * - full motion: a 220 ms entrance, one ring burst behind the emblem and (with progression
  *   effects) one scan line across the panel; reduced or no motion: it simply appears, with no
  *   movement at all;
@@ -129,75 +132,75 @@ export function LevelUpOverlay({ visible, kind = 'level', level, rank, title, su
   const emblem = kind === 'rank' && rank ? <RankBadge rank={rank} size="lg" /> : <LevelBadge level={level ?? 0} size="lg" tone={kind === 'attribute' ? 'neutral' : 'accent'} />;
   const tint = kind === 'rank' && (rank === 'S' || rank === 'A') ? c.gold : c.accent;
   const card = (
-        <Animated.View
-          accessibilityViewIsModal={blocking}
-          accessibilityLiveRegion={blocking ? 'assertive' : 'polite'}
-          aria-live={blocking ? 'assertive' : 'polite'}
-          style={[
-            { width: '100%', maxWidth: 340, transform: full ? [{ scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }] : undefined },
-            // Floating over a screen: a shadow separates it from the content underneath.
-            !blocking ? { boxShadow: dark ? '0 18px 48px rgba(0,0,0,0.55)' : '0 14px 40px rgba(10,14,24,0.22)', borderRadius: ui.cardRadius } : null,
-          ]}
-        >
-          {/* An opaque base under the panel: glass panels would otherwise show the screen behind. */}
-          <Pressable accessible={false} onPress={close} style={{ backgroundColor: c.bg, borderRadius: ui.cardRadius }}>
-            <SystemPanel tone={tint === c.gold ? 'gold' : 'accent'} padded={22} gap={14} style={{ alignItems: 'center', overflow: 'hidden' }}>
-              {ui.fx === 'animated' && full && (
-                <Animated.View
-                  pointerEvents="none"
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    height: 2,
-                    top: 0,
-                    opacity: scan.interpolate({ inputRange: [0, 0.1, 0.9, 1], outputRange: [0, 1, 1, 0] }),
-                    transform: [{ translateY: scan.interpolate({ inputRange: [0, 1], outputRange: [0, 320] }) }],
-                  }}
-                >
-                  <Gradient colors={[withAlpha(tint, 0), withAlpha(tint, 0.8), withAlpha(tint, 0)]} direction="right" style={{ flex: 1 }} />
-                </Animated.View>
-              )}
-              <View style={{ width: 120, height: 120, alignItems: 'center', justifyContent: 'center' }}>
-                {/* A ring behind the emblem: one burst outwards with full motion, a still halo otherwise. */}
-                <Animated.View
-                  pointerEvents="none"
-                  style={{
-                    position: 'absolute',
-                    width: 112,
-                    height: 112,
-                    borderRadius: 56,
-                    borderWidth: 1.5,
-                    borderColor: withAlpha(tint, 0.6),
-                    opacity: full ? burst.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 0.9, 0] }) : 0.35,
-                    transform: full ? [{ scale: burst.interpolate({ inputRange: [0, 1], outputRange: [0.62, 1.12] }) }] : undefined,
-                  }}
-                />
-                <View pointerEvents="none" style={{ position: 'absolute', width: 92, height: 92, borderRadius: 46, backgroundColor: withAlpha(tint, dark ? 0.1 : 0.08) }} />
-                {emblem}
-              </View>
-              <View style={{ alignItems: 'center', gap: 4 }}>
-                <Text variant="overline" color={tint === c.gold ? c.gold : c.accent} center>
-                  {overline}
-                </Text>
-                <Text variant="title" center numberOfLines={2}>
-                  {heading}
-                </Text>
-                {subject ? (
-                  <Text variant="body" tone="muted" center numberOfLines={2}>
-                    {subject}
-                  </Text>
-                ) : null}
-                {detail ? (
-                  <Text variant="smallStrong" color={c.accent2} center tabular>
-                    {detail}
-                  </Text>
-                ) : null}
-              </View>
-              <Button title="Continue" onPress={close} full style={{ alignSelf: 'stretch' }} hapticFeedback={false} />
-            </SystemPanel>
-          </Pressable>
-        </Animated.View>
+    <Animated.View
+      accessibilityViewIsModal={blocking}
+      accessibilityLiveRegion={blocking ? 'assertive' : 'polite'}
+      aria-live={blocking ? 'assertive' : 'polite'}
+      style={[
+        { width: '100%', maxWidth: 340, transform: full ? [{ scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }] : undefined },
+        // Floating over a screen: a shadow separates it from the content underneath.
+        !blocking ? { boxShadow: dark ? '0 18px 48px rgba(0,0,0,0.55)' : '0 14px 40px rgba(10,14,24,0.22)', borderRadius: ui.cardRadius } : null,
+      ]}
+    >
+      {/* An opaque base under the panel: glass panels would otherwise show the screen behind. */}
+      <Pressable accessible={false} onPress={close} style={{ backgroundColor: c.bg, borderRadius: ui.cardRadius }}>
+        <SystemPanel tone={tint === c.gold ? 'gold' : 'accent'} padded={22} gap={14} style={{ alignItems: 'center', overflow: 'hidden' }}>
+          {ui.fx === 'animated' && full && (
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                height: 2,
+                top: 0,
+                opacity: scan.interpolate({ inputRange: [0, 0.1, 0.9, 1], outputRange: [0, 1, 1, 0] }),
+                transform: [{ translateY: scan.interpolate({ inputRange: [0, 1], outputRange: [0, 320] }) }],
+              }}
+            >
+              <Gradient colors={[withAlpha(tint, 0), withAlpha(tint, 0.8), withAlpha(tint, 0)]} direction="right" style={{ flex: 1 }} />
+            </Animated.View>
+          )}
+          <View style={{ width: 120, height: 120, alignItems: 'center', justifyContent: 'center' }}>
+            {/* A ring behind the emblem: one burst outwards with full motion, a still halo otherwise. */}
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                width: 112,
+                height: 112,
+                borderRadius: 56,
+                borderWidth: 1.5,
+                borderColor: withAlpha(tint, 0.6),
+                opacity: full ? burst.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 0.9, 0] }) : 0.35,
+                transform: full ? [{ scale: burst.interpolate({ inputRange: [0, 1], outputRange: [0.62, 1.12] }) }] : undefined,
+              }}
+            />
+            <View pointerEvents="none" style={{ position: 'absolute', width: 92, height: 92, borderRadius: 46, backgroundColor: withAlpha(tint, dark ? 0.1 : 0.08) }} />
+            {emblem}
+          </View>
+          <View style={{ alignItems: 'center', gap: 4 }}>
+            <Text variant="overline" color={tint === c.gold ? c.gold : c.accent} center>
+              {overline}
+            </Text>
+            <Text variant="title" center numberOfLines={2}>
+              {heading}
+            </Text>
+            {subject ? (
+              <Text variant="body" tone="muted" center numberOfLines={2}>
+                {subject}
+              </Text>
+            ) : null}
+            {detail ? (
+              <Text variant="smallStrong" color={c.accent2} center tabular>
+                {detail}
+              </Text>
+            ) : null}
+          </View>
+          <Button title="Continue" onPress={close} full style={{ alignSelf: 'stretch' }} hapticFeedback={false} />
+        </SystemPanel>
+      </Pressable>
+    </Animated.View>
   );
   if (!blocking)
     return (
