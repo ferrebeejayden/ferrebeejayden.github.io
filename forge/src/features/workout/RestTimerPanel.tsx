@@ -1,8 +1,10 @@
+import { router } from 'expo-router';
 import { Pressable, View, Platform } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 
 import { formatDuration } from '@/core/dates';
 import { overtimeMs, progress, remainingMs } from '@/core/training/timer';
+import { GAMES_ROUTE, gamesEnabled, showPlayEntry } from '@/features/games/gate';
 import { useNow } from '@/hooks/useNow';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useRestTimer } from '@/state/timer';
@@ -22,7 +24,8 @@ const EFFORT: { label: string; a11y: string; value: number | 'failure' }[] = [
 
 /**
  * Compact rest timer: −30s · countdown · +30s · skip, plus one-tap effort (failure / reps in
- * reserve) and undo for the set that started it.
+ * reserve) and undo for the set that started it, and "Play" for the optional rest-time games
+ * while the rest counts down (Workout settings → Games while resting).
  */
 export function RestTimerPanel() {
   const { c } = useTheme();
@@ -45,6 +48,7 @@ export function RestTimerPanel() {
   const paused = timer.pausedRemainingMs != null;
   const display = finished ? (prefs.timer_count_up ? `+${formatDuration(Math.floor(over / 1000))}` : '0:00') : formatDuration(Math.ceil(rem / 1000));
   const selected = lastSet ? (lastSet.failure ? 'failure' : lastSet.rir != null ? Math.min(4, lastSet.rir) : null) : null;
+  const play = showPlayEntry(timer, now, gamesEnabled(prefs));
 
   return (
     <View style={{ backgroundColor: c.surface2, borderRadius: radius.lg, paddingHorizontal: space.sm, paddingVertical: space.xs, gap: space.xs }} accessibilityLiveRegion="polite">
@@ -84,10 +88,20 @@ export function RestTimerPanel() {
         </Pressable>
       </View>
       {/* Full width so "Next: <exercise> · Set 2" isn't cut off between the buttons. */}
-      <Text variant="caption" tone={finished ? 'accent' : 'muted'} numberOfLines={1} center style={{ marginTop: -2 }} accessibilityElementsHidden importantForAccessibility="no">
-        {finished ? 'Rest complete — ' : paused ? 'Paused · ' : ''}
-        {timer.reason ?? timer.label}
-      </Text>
+      {play ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: -2 }}>
+          <Text variant="caption" tone="muted" numberOfLines={1} style={{ flex: 1, paddingLeft: 2 }} accessibilityElementsHidden importantForAccessibility="no">
+            {paused ? 'Paused · ' : ''}
+            {timer.reason ?? timer.label}
+          </Text>
+          <PlayButton />
+        </View>
+      ) : (
+        <Text variant="caption" tone={finished ? 'accent' : 'muted'} numberOfLines={1} center style={{ marginTop: -2 }} accessibilityElementsHidden importantForAccessibility="no">
+          {finished ? 'Rest complete — ' : paused ? 'Paused · ' : ''}
+          {timer.reason ?? timer.label}
+        </Text>
+      )}
       <ProgressBar value={finished ? 1 : progress(timer, now)} height={3} />
       {lastSet && !lastSet.warmup && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
@@ -121,6 +135,32 @@ export function RestTimerPanel() {
         </View>
       )}
     </View>
+  );
+}
+
+/**
+ * "Play while resting": opens the games over the workout (which stays mounted, so coming back
+ * returns to the same place). A small pill, so the dock barely grows; the 44 pt target reaches
+ * into the gaps around it.
+ */
+function PlayButton() {
+  const { c } = useTheme();
+  return (
+    <Pressable
+      onPress={() => router.push(GAMES_ROUTE)}
+      accessibilityRole="button"
+      accessibilityLabel="Play while resting: open a quick game. The timer keeps running."
+      style={{ minHeight: touch.min, marginVertical: -8, justifyContent: 'center' }}
+    >
+      {({ pressed }) => (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 28, paddingHorizontal: space.sm + 2, borderRadius: radius.pill, backgroundColor: pressed ? c.surface3 : c.surface }}>
+          <Icon name="game-controller-outline" size={15} color={c.accent} />
+          <Text variant="caption" tone="accent" weight="700">
+            Play while resting
+          </Text>
+        </View>
+      )}
+    </Pressable>
   );
 }
 

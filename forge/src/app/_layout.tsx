@@ -131,6 +131,8 @@ function Navigator() {
         <Stack.Screen name="onboarding" options={{ gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="workout/index" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
         <Stack.Screen name="workout/summary" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+        {/* Rest-time games open over the workout (which stays mounted underneath); no swipe-back, Snake uses swipes. */}
+        <Stack.Screen name="workout/games" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
         <Stack.Screen name="exercises/pick" options={{ presentation: 'modal' }} />
         <Stack.Screen name="assistant" options={{ presentation: 'modal' }} />
         <Stack.Screen name="nutrition/scan" options={{ presentation: 'modal' }} />

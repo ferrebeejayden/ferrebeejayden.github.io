@@ -1,0 +1,276 @@
+{
+  "when": "2026-12-08T19:06:53.152Z",
+  "engine": "Chromium emulation",
+  "results": [
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "a set is logged and the rest timer runs",
+      "detail": "1/16 sets, 59 s left"
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "\"Play while resting\" shows on the rest timer",
+      "detail": ""
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "the games list opens over the workout",
+      "detail": ""
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "Snake moves (arrow keys)",
+      "detail": ""
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "the rest timer keeps counting while Snake runs",
+      "detail": "57 s → 54 s after ~3 s"
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "paused Snake does no work (the board stays still)",
+      "detail": ""
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "the rest timer keeps counting while the game is paused",
+      "detail": "54 s → 51 s after 3 s"
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "back on the workout: sets, ticks and typed values unchanged",
+      "detail": "1/16 sets, 1 ticked"
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "the workout keeps its scroll position",
+      "detail": "220 → 220"
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "the workout rest timer agrees with the game screen",
+      "detail": "50 s"
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "returning shows the same Snake game, paused",
+      "detail": ""
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "Resume carries on",
+      "detail": ""
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "Plate Merge slides and adds plates",
+      "detail": "11 numbers on the rack"
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "Memory match turns cards",
+      "detail": "4 face up"
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "Reaction times a tap",
+      "detail": "728 ms"
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "\"Rest over — Back to workout\" appears on the game screen",
+      "detail": ""
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "rest over does not navigate or stop the game",
+      "detail": ""
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "Back to workout returns to the same workout",
+      "detail": "1/16 sets"
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "the workout shows the rest as complete",
+      "detail": ""
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "no \"Play\" once rest is over",
+      "detail": ""
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "Workout settings has \"Games while resting\" on by default",
+      "detail": ""
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "the switch turns games off",
+      "detail": ""
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "with games off the rest timer has no \"Play\" entry",
+      "detail": ""
+    },
+    {
+      "vp": "iphone13",
+      "ok": true,
+      "what": "no console errors",
+      "detail": ""
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "a set is logged and the rest timer runs",
+      "detail": "1/16 sets, 59 s left"
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "\"Play while resting\" shows on the rest timer",
+      "detail": ""
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "the games list opens over the workout",
+      "detail": ""
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "Snake moves (arrow keys)",
+      "detail": ""
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "the rest timer keeps counting while Snake runs",
+      "detail": "57 s → 54 s after ~3 s"
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "paused Snake does no work (the board stays still)",
+      "detail": ""
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "the rest timer keeps counting while the game is paused",
+      "detail": "53 s → 50 s after 3 s"
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "back on the workout: sets, ticks and typed values unchanged",
+      "detail": "1/16 sets, 1 ticked"
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "the workout keeps its scroll position",
+      "detail": "220 → 220"
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "the workout rest timer agrees with the game screen",
+      "detail": "49 s"
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "returning shows the same Snake game, paused",
+      "detail": ""
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "Resume carries on",
+      "detail": ""
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "Plate Merge slides and adds plates",
+      "detail": "10 numbers on the rack"
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "Memory match turns cards",
+      "detail": "2 face up"
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "Reaction times a tap",
+      "detail": "450 ms"
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "\"Rest over — Back to workout\" appears on the game screen",
+      "detail": ""
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "rest over does not navigate or stop the game",
+      "detail": ""
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "Back to workout returns to the same workout",
+      "detail": "1/16 sets"
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "the workout shows the rest as complete",
+      "detail": ""
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "no \"Play\" once rest is over",
+      "detail": ""
+    },
+    {
+      "vp": "pixel7",
+      "ok": true,
+      "what": "no console errors",
+      "detail": ""
+    }
+  ]
+}

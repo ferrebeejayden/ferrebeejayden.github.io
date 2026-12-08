@@ -28,6 +28,7 @@ Each hub tab has the same structure: title, one main block, a short action bar, 
 
 Training
   /workout              active workout (modal)      /workout/summary   post-workout summary (modal)
+  /workout/games        rest-time games, pushed over the open workout (modal; docs/16-MINIGAMES.md)
   /exercises            library browser (?muscle=)  /exercises/[id]    detail, history, PRs, settings
   /exercises/edit       create/edit custom          /exercises/pick    multi-select picker (modal)
   /templates            My workouts (collections, favourites, duplicate, move, share)

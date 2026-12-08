@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 
 import { formatDuration } from '@/core/dates';
 import { fromKg, STANDARD_PLATES_KG, STANDARD_PLATES_LB, toKg, trimNumber } from '@/core/units';
-import { updatePreferences } from '@/db/repos/settings';
+import { getPreferences, updatePreferences } from '@/db/repos/settings';
 import { toneColor } from '@/features/profile/settingsGroups';
 import { InfoSection } from '@/features/settings/ui';
 import { notificationState, requestNotificationPermission, unlockRestAudio, playRestBeep, vibrate, type WebNotificationState } from '@/services/restAlert';
@@ -56,6 +56,18 @@ export default function TrainingSettings() {
           />
         </Group>
         {Platform.OS === 'web' && <WebRestAlerts />}
+      </InfoSection>
+
+      <InfoSection icon="game-controller-outline" iconColor={tone} title="Rest-time games">
+        <Group>
+          {/* Just for fun: games never give XP, levels, achievements or rewards (see docs/16-MINIGAMES.md). */}
+          <SwitchRow
+            label="Games while resting"
+            hint="Adds “Play while resting” to the rest timer: Snake, Plate Merge, Memory match and Reaction. Just for fun: no XP, levels or rewards."
+            value={p.progression.minigames}
+            onChange={(v) => updatePreferences({ progression: { ...getPreferences().progression, minigames: v } })}
+          />
+        </Group>
       </InfoSection>
 
       <InfoSection icon="barbell-outline" iconColor={tone} title="Barbell & plates" hint="Used by the plate calculator and warm-up generator.">
