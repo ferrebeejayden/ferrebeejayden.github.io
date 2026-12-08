@@ -10,7 +10,7 @@
  */
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { formatDay } from '@/core/dates';
 import { ongoingBreak } from '@/core/progression/breaks';
@@ -19,17 +19,19 @@ import { ATTRIBUTE_LABELS, ATTRIBUTES, attributeForCategory, RANKS, type Attribu
 import type { ProgressionState } from '@/core/progression/types';
 import { NextMilestoneList, RecentAchievementsList, useEarnedAchievements, useUpcomingAchievements } from '@/features/progression/AchievementBits';
 import { EMPTY_STATUS, hasProgress, masteryRankings, rankCounts, rankSummaryText, rankSummary, xpWindows, type AttributeFilter, type RankFilter, type SourceXp, type XpWindow } from '@/features/progression/model';
-import { ACHIEVEMENTS_PATH, achievementsHref, ATTRIBUTE_ICONS, attributeColor, attributeRoute, LevelDisclaimer, useRouteExists } from '@/features/progression/ui';
+import { ACHIEVEMENTS_PATH, achievementsHref, ATTRIBUTE_GAIN_NOTE, ATTRIBUTE_ICONS, attributeColor, attributeGain, attributeRoute, LevelDisclaimer, useRouteExists } from '@/features/progression/ui';
 import { useProgressionWithEvents } from '@/features/progression/useProgression';
 import { TileRow } from '@/features/settings/ui';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
+import { IconTile } from '@/ui/components';
 import { Segmented } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
 import { AttributeMeter, LevelBadge, RankBadge, SystemPanel, XpBar } from '@/ui/progression';
 import { Button, Chip, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
+import { insetFocus } from '@/ui/web';
 
 const n = (v: number) => Math.round(v).toLocaleString('en-GB');
 /** Rankings shown before "Show all". */
@@ -180,22 +182,19 @@ function SourceBars({ sources }: { sources: readonly SourceXp[] }) {
 function AttributesPanel({ state }: { state: ProgressionState }) {
   const { c } = useTheme();
   return (
-    <SystemPanel title="Attributes">
+    <SystemPanel
+      title="Attributes"
+      right={
+        <Text variant="caption" tone="muted">
+          {ATTRIBUTE_GAIN_NOTE}
+        </Text>
+      }
+    >
       <Stack gap={space.xs}>
         {ATTRIBUTES.map((key) => {
           const a = state.attributes.find((x) => x.key === key);
           if (!a || a.xp <= 0)
-            return (
-              <ListRow
-                key={key}
-                title={ATTRIBUTE_LABELS[key]}
-                subtitle="Nothing counted toward it yet"
-                icon={ATTRIBUTE_ICONS[key]}
-                iconColor={attributeColor(c, key)}
-                onPress={() => router.push(attributeRoute(key))}
-                dense
-              />
-            );
+            return <NoAttributeYet key={key} attribute={key} />;
           return (
             <AttributeMeter
               key={key}
@@ -203,7 +202,7 @@ function AttributesPanel({ state }: { state: ProgressionState }) {
               level={a.level}
               value={a.xp - a.levelXp}
               max={a.nextXp - a.levelXp}
-              delta={a.last28Xp > 0 ? `+${n(a.last28Xp)} XP in 4 wk` : null}
+              delta={attributeGain(a.last28Xp)}
               icon={ATTRIBUTE_ICONS[key]}
               color={attributeColor(c, key)}
               onPress={() => router.push(attributeRoute(key))}
@@ -215,6 +214,32 @@ function AttributesPanel({ state }: { state: ProgressionState }) {
         Tap an attribute to see what counts toward it, its history and how to raise it.
       </Text>
     </SystemPanel>
+  );
+}
+
+/** An attribute nothing has counted toward: no level or bar (it would only show zeros), just its name and what to do. */
+function NoAttributeYet({ attribute }: { attribute: Attribute }) {
+  const { c } = useTheme();
+  const label = ATTRIBUTE_LABELS[attribute];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: nothing counted toward it yet. Opens what counts.`}
+      onPress={() => router.push(attributeRoute(attribute))}
+      style={({ pressed }) => [{ minHeight: 44, paddingVertical: 4, justifyContent: 'center' }, pressed && { opacity: 0.8 }]}
+      {...insetFocus}
+    >
+      <Row gap={10}>
+        <IconTile icon={ATTRIBUTE_ICONS[attribute]} color={attributeColor(c, attribute)} size={30} iconSize={16} />
+        <Text variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
+          {label}
+        </Text>
+        <Text variant="caption" tone="muted" numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
+          Nothing counted yet
+        </Text>
+        <Icon name="chevron-forward" size={16} color={c.textFaint} />
+      </Row>
+    </Pressable>
   );
 }
 
@@ -268,10 +293,10 @@ function RankingsPanel({ state, attributesOn }: { state: ProgressionState; attri
                   key={m.exerciseId}
                   left={<RankBadge rank={m.rank} size="sm" accessibilityLabel="" />}
                   title={m.name}
-                  subtitle={`Level ${m.level} · ${m.days} ${m.days === 1 ? 'session' : 'sessions'} · ${n(m.workingSets)} working sets`}
+                  subtitle={`Level ${m.level} · ${m.days} ${m.days === 1 ? 'day' : 'days'} trained`}
                   value={`#${i + 1}`}
                   onPress={() => router.push({ pathname: '/exercises/[id]', params: { id: m.exerciseId } })}
-                  accessibilityLabel={`${i + 1}. ${m.name}, rank ${m.rank}, level ${m.level}, ${m.days} sessions`}
+                  accessibilityLabel={`${i + 1}. ${m.name}, rank ${m.rank}, level ${m.level}, ${m.days} ${m.days === 1 ? 'day' : 'days'} trained`}
                   dense
                 />
               ))}
@@ -333,7 +358,7 @@ function Explore() {
         icon="body-outline"
         color={c.category.cardio}
         title="Muscle map"
-        subtitle="Training activity: the hard sets you log per muscle. It doesn’t measure muscle growth."
+        subtitle="Hard sets per muscle: training activity, not muscle growth"
         onPress={() => router.push('/progress/muscles')}
       />
       <TileRow icon="options-outline" color={c.textMuted} title="Progression settings" subtitle="What to show, the status window and recovery breaks" onPress={() => router.push('/settings/progression')} />

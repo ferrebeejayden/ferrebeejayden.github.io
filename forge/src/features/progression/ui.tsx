@@ -5,6 +5,7 @@
 import { useSitemap, type Href, type SitemapType } from 'expo-router';
 import { useMemo } from 'react';
 
+import { parseDay, type DayKey } from '@/core/dates';
 import { LEVEL_DISCLAIMER, type Attribute } from '@/core/progression/rules';
 import { Icon, Row, Text, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -32,6 +33,16 @@ export function attributeColor(c: Palette, a: Attribute): string {
     case 'recovery':
       return c.category.recovery;
   }
+}
+
+/** Attribute meters show the XP gained in the last 4 weeks as their green delta; this heads them. */
+export const ATTRIBUTE_GAIN_NOTE = 'Gained in the last 4 weeks';
+export const attributeGain = (last28Xp: number) => (last28Xp > 0 ? `+${Math.round(last28Xp).toLocaleString('en-GB')} XP` : null);
+
+/** A week on a chart axis: "26/10" (day/month, short enough for 8 weeks across a phone). */
+export function weekLabel(day: DayKey): string {
+  const d = parseDay(day);
+  return `${d.getDate()}/${d.getMonth() + 1}`;
 }
 
 export const LEVEL_ROUTE = '/progress/level' satisfies Href;

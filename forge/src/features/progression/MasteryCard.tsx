@@ -57,11 +57,11 @@ export function MasteryCard({ exerciseId, name }: { exerciseId: string; name: st
           </Text>
         </View>
       </Row>
-      <XpBar value={card.into} max={card.span} level={card.level} size="sm" showValue accessibilityLabel={`${name} mastery to the next level`} />
+      <XpBar value={card.into} max={card.span} level={card.level} size="sm" label={`To level ${card.level + 1}`} showValue accessibilityLabel={`${name} mastery to the next level`} />
       <Row gap={space.sm} align="stretch">
-        <StatTile label="Days trained" value={n(card.sessions)} />
-        <StatTile label="Working sets" value={n(card.workingSets)} />
-        <StatTile label="Record days" value={n(card.recordDays)} />
+        <StatTile label="Days" value={n(card.sessions)} sub="trained" accessibilityLabel={`${n(card.sessions)} days trained`} />
+        <StatTile label="Sets" value={n(card.workingSets)} sub="working sets" accessibilityLabel={`${n(card.workingSets)} working sets`} />
+        <StatTile label="Records" value={n(card.recordDays)} unit={card.recordDays === 1 ? 'day' : 'days'} sub="with a PR" accessibilityLabel={`${n(card.recordDays)} ${card.recordDays === 1 ? "day" : "days"} with a personal record`} />
       </Row>
       <Ladder steps={card.ladder} />
       <Text variant="small" tone="muted">

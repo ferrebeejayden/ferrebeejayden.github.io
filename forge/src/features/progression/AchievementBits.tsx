@@ -20,7 +20,7 @@ import { Icon, ProgressBar, Row, Stack, Text, type IconName } from '@/ui/primiti
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 
-import { achievementAllowed } from './model';
+import { achievementAllowed, hasProgress } from './model';
 
 /** Ionicons for the catalogue's badge keys (a stand-in until the achievements screens' own icons). */
 export const ACHIEVEMENT_ICON: Record<AchievementIcon, IconName> = {
@@ -68,10 +68,14 @@ export interface UpcomingItem {
   progress: AchievementProgress;
 }
 
-/** The next achievements to aim for (most of the way there first), allowed by the switches. */
+/**
+ * The next achievements to aim for (most of the way there first), allowed by the switches. None
+ * before anything is logged, and no rank achievements before an exercise is trained: their
+ * progress would start at level 1 ("1 / 5") although nothing has been done.
+ */
 export function useUpcomingAchievements(state: ProgressionState | null, prefs: Switches, limit: number): UpcomingItem[] {
-  const all = useLive(() => (state ? upcomingAchievements(state, 40) : []), [state], ['achievements']);
-  return all.filter((u) => achievementAllowed(u.achievement.category, prefs)).slice(0, limit);
+  const all = useLive(() => (hasProgress(state) ? upcomingAchievements(state, 40) : []), [state], ['achievements']);
+  return all.filter((u) => achievementAllowed(u.achievement.category, prefs) && (u.achievement.category !== 'mastery' || !!state?.mastery.length)).slice(0, limit);
 }
 
 function Medal({ icon, gold, size = 32 }: { icon: AchievementIcon; gold: boolean; size?: number }) {

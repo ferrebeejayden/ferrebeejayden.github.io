@@ -30,6 +30,8 @@ export interface WidgetMeta {
   /** What each supported size shows; at least one. */
   sizes: Partial<Record<WidgetSize, string>>;
   requires?: WidgetRequirement;
+  /** The catalogue's size line, when "Expanded only" would mislead (the status window opens compact or expanded on itself). */
+  sizesNote?: string;
 }
 
 const m = (id: WidgetId, rest: Omit<WidgetMeta, 'id' | 'title'>): WidgetMeta => ({ id, title: WIDGET_LABELS[id], ...rest });
@@ -166,6 +168,7 @@ export const WIDGET_META: Record<WidgetId, WidgetMeta> = {
     tint: 'accent',
     group: 'progression',
     sizes: { full: 'The full width; compact or expanded is switched on the widget' },
+    sizesNote: 'Full width · opens compact or expanded',
   }),
   avatar: m('avatar', {
     description: 'Your custom avatar with your level',
@@ -256,6 +259,8 @@ export const spanOf = (w: Pick<WidgetConfig, 'id' | 'size'>) => (effectiveSize(w
 
 /** "Compact or expanded" / "Expanded only", for the catalogue. */
 export function sizesText(id: WidgetId): string {
+  const note = WIDGET_META[id].sizesNote;
+  if (note) return note;
   const s = supportedSizes(id);
   return s.length > 1 ? 'Compact or expanded' : `${SIZE_LABELS[s[0]]} only`;
 }

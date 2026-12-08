@@ -18,7 +18,7 @@ import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { getPreferences, updatePreferences } from '@/db/repos/settings';
 import { useEarnedAchievements, useUpcomingAchievements, NextMilestoneList, RecentAchievementsList } from '@/features/progression/AchievementBits';
 import { EMPTY_STATUS, rankHolders, statusLabel, statusModel, type StatusAttribute, type StatusModel } from '@/features/progression/model';
-import { ATTRIBUTE_ICONS, attributeColor, attributeRoute, LEVEL_ROUTE } from '@/features/progression/ui';
+import { ATTRIBUTE_GAIN_NOTE, ATTRIBUTE_ICONS, attributeColor, attributeGain, attributeRoute, LEVEL_ROUTE } from '@/features/progression/ui';
 import { useProgression } from '@/features/progression/useProgression';
 import { resolvedAvatar } from '@/features/profile/AvatarEditor';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
@@ -88,7 +88,7 @@ function Identity({ avatar, name, model }: { avatar: ReturnType<typeof resolvedA
           {name ?? 'Your status'}
         </Text>
         {sub ? (
-          <Text variant="caption" tone="muted" numberOfLines={1}>
+          <Text variant="caption" tone="muted" numberOfLines={2}>
             {sub}
           </Text>
         ) : null}
@@ -113,7 +113,7 @@ function RankLine({ model }: { model: StatusModel }) {
   );
 }
 
-/** Up to three attributes in a row of equal cells: icon, short name and level. */
+/** Up to three attributes in a row of equal cells: the short name, then the icon and level. */
 function AttributeRow({ attributes }: { attributes: readonly StatusAttribute[] }) {
   const { c, ui } = useTheme();
   if (!attributes.length) return null;
@@ -126,15 +126,15 @@ function AttributeRow({ attributes }: { attributes: readonly StatusAttribute[] }
           accessible
           accessibilityLabel={`${a.label} level ${a.level}`}
         >
-          <Row gap={4}>
-            <Icon name={ATTRIBUTE_ICONS[a.key]} size={13} color={attributeColor(c, a.key)} />
-            <Text variant="caption" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
-              {a.short}
+          <Text variant="caption" tone="muted" numberOfLines={1}>
+            {a.short}
+          </Text>
+          <Row gap={6}>
+            <Icon name={ATTRIBUTE_ICONS[a.key]} size={14} color={attributeColor(c, a.key)} />
+            <Text variant="metric" tabular style={{ fontSize: 18, lineHeight: 22 }}>
+              {a.level}
             </Text>
           </Row>
-          <Text variant="metric" tabular style={{ fontSize: 18, lineHeight: 22 }}>
-            {a.level}
-          </Text>
         </View>
       ))}
     </Row>
@@ -153,9 +153,14 @@ function StatusBody({ model, expanded, avatar, name }: { model: StatusModel; exp
         <>
           {model.attributes.length > 0 && (
             <Stack gap={2}>
-              <Text variant="overline" tone="muted">
-                Attributes
-              </Text>
+              <Row justify="space-between" gap={space.sm}>
+                <Text variant="overline" tone="muted">
+                  Attributes
+                </Text>
+                <Text variant="caption" tone="muted">
+                  {ATTRIBUTE_GAIN_NOTE}
+                </Text>
+              </Row>
               {model.attributes.map((a) => (
                 <AttributeMeter
                   key={a.key}
@@ -163,7 +168,7 @@ function StatusBody({ model, expanded, avatar, name }: { model: StatusModel; exp
                   level={a.level}
                   value={a.into}
                   max={a.span}
-                  delta={a.last28Xp > 0 ? `+${a.last28Xp.toLocaleString('en-GB')} XP in 4 wk` : null}
+                  delta={attributeGain(a.last28Xp)}
                   icon={ATTRIBUTE_ICONS[a.key]}
                   color={attributeColor(c, a.key)}
                   onPress={() => router.push(attributeRoute(a.key))}

@@ -8,14 +8,14 @@
 import { router } from 'expo-router';
 import { ActivityIndicator, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { formatDay, MONTHS_SHORT, parseDay, startOfWeek, type DayKey } from '@/core/dates';
+import { formatDay, startOfWeek, type DayKey } from '@/core/dates';
 import { ATTRIBUTE_TIPS, type Attribute } from '@/core/progression/rules';
 import { MUSCLE_GROUPS, MUSCLE_LABELS } from '@/core/types';
 import { muscleActivityOverview } from '@/db/repos/muscleActivity';
 import { AvatarFigureView } from '@/features/avatar/AvatarFigureView';
 import { NextMilestoneList, RecentAchievementsList, useEarnedAchievements, useUpcomingAchievements } from '@/features/progression/AchievementBits';
 import { attributeHistory, hasProgress, masteryRankings, muscleGroupActivity, rankSummary, setsDelta, xpBySource } from '@/features/progression/model';
-import { attributeColor, attributeRoute, LEVEL_ROUTE } from '@/features/progression/ui';
+import { attributeColor, attributeRoute, LEVEL_ROUTE, weekLabel } from '@/features/progression/ui';
 import { useProgression, useProgressionWithEvents } from '@/features/progression/useProgression';
 import { socialApi } from '@/features/social/api';
 import { challengeDates, METRIC_LABEL, useResult } from '@/features/social/ui';
@@ -39,10 +39,6 @@ interface P {
 }
 
 const n = (v: number) => Math.round(v).toLocaleString('en-GB');
-const shortDate = (k: DayKey) => {
-  const d = parseDay(k);
-  return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
-};
 const startWorkout = () => router.push('/training');
 
 // ───────────────────────── Avatar ─────────────────────────
@@ -156,7 +152,7 @@ export function AttributeWidget({ attribute, size, style }: P & { attribute: Att
         </View>
       </Row>
       <XpBar value={into} max={span} level={a.level} size="sm" color={color} label={`To level ${a.level + 1}`} showValue accessibilityLabel={`${a.label} experience`} />
-      <BarChart bars={weeks.map((w) => ({ label: shortDate(w.week), value: w.xp, color }))} height={72} formatValue={(v) => `${n(v)}`} />
+      <BarChart bars={weeks.map((w) => ({ label: weekLabel(w.week), value: w.xp, color }))} height={72} formatValue={(v) => `${n(v)}`} />
       <Text variant="caption" tone="faint">
         XP each week, last 8 weeks
       </Text>
@@ -208,7 +204,7 @@ export function ExerciseRanksWidget({ size, style }: P) {
                 <Text variant="smallStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
                   {m.name}
                 </Text>
-                <Text variant="caption" tone="muted" tabular>
+                <Text variant="caption" tone="muted" tabular numberOfLines={1} style={{ flexShrink: 0 }}>
                   Mastery {m.level}
                 </Text>
               </Row>
@@ -354,12 +350,9 @@ export function MuscleProgressWidget({ date, style }: P) {
         <Text variant="caption" tone="muted">
           Sets this week
         </Text>
-        <Row gap={space.xs}>
-          <View style={{ width: 2, height: 12, backgroundColor: c.text, opacity: 0.6 }} />
-          <Text variant="caption" tone="muted">
-            4-week average
-          </Text>
-        </Row>
+        <Text variant="caption" tone="muted">
+          vs 4-week avg
+        </Text>
       </Row>
       <Stack gap={space.sm}>
         {groups.map((g) => {
@@ -377,12 +370,18 @@ export function MuscleProgressWidget({ date, style }: P) {
                 {sets1(g.thisWeek)}
               </Text>
               <Text variant="caption" tone="muted" tabular numberOfLines={1} style={{ width: 52, textAlign: 'right' }}>
-                {d.tone === 'neutral' ? 'avg' : d.text}
+                {d.tone === 'neutral' ? 'same' : d.text}
               </Text>
             </Row>
           );
         })}
       </Stack>
+      <Row gap={space.xs}>
+        <View style={{ width: 2, height: 12, backgroundColor: c.text, opacity: 0.6 }} />
+        <Text variant="caption" tone="muted">
+          The line marks the 4-week average
+        </Text>
+      </Row>
       <Text variant="caption" tone="faint">
         {MUSCLE_WIDGET_NOTE}
       </Text>

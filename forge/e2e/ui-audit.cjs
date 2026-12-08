@@ -392,6 +392,21 @@ const ROUTES = [
     },
   },
   { id: 'coach', group: 'progress', path: '/progress/coach', shot: '18-coach' },
+
+  // Progression (1.4): the progression screen, an attribute, Home with the status window expanded
+  { id: 'progress-level', group: 'progression', path: '/progress/level' },
+  { id: 'progress-attribute', group: 'progression', path: '/progress/attribute/strength' },
+  { id: 'progress-attribute-recovery', group: 'progression', path: '/progress/attribute/recovery' },
+  {
+    id: 'home-status-expanded',
+    group: 'progression',
+    path: '/',
+    prepare: async (p) => {
+      const b = p.getByRole('button', { name: 'Show the expanded status window', exact: true });
+      if (await b.count()) await b.first().click({ timeout: 8000 });
+      await settle(p, 700);
+    },
+  },
   { id: 'report', group: 'progress', path: '/progress/report', shot: '19-report' },
 
   // Nutrition
@@ -582,6 +597,8 @@ const EMPTY_ROUTES = [
   { id: 'empty-supplements', group: 'empty', path: '/health/supplements', shot: '67-empty-supplements' },
   { id: 'empty-recovery', group: 'empty', path: '/health/recovery' },
   { id: 'empty-gyms', group: 'empty', path: '/gyms' },
+  { id: 'empty-progress-level', group: 'empty', path: '/progress/level' },
+  { id: 'empty-progress-attribute', group: 'empty', path: '/progress/attribute/strength' },
 ];
 
 // ───────────────────────── Runner ─────────────────────────

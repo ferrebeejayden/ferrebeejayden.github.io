@@ -15,7 +15,7 @@ import { ATTRIBUTE_BASIS, ATTRIBUTE_LABELS, ATTRIBUTE_TIPS, ATTRIBUTES, type Att
 import type { AttributeState } from '@/core/progression/types';
 import { NextMilestoneList, RecentAchievementsList, useEarnedAchievements, useUpcomingAchievements } from '@/features/progression/AchievementBits';
 import { ATTRIBUTE_ACHIEVEMENT_CATEGORIES, attributeHistory, attributeMilestones, historyHasData, recentAttributeGains } from '@/features/progression/model';
-import { ATTRIBUTE_ICONS, attributeColor, LEVEL_ROUTE, LevelDisclaimer } from '@/features/progression/ui';
+import { ATTRIBUTE_ICONS, attributeColor, LEVEL_ROUTE, LevelDisclaimer, weekLabel } from '@/features/progression/ui';
 import { useProgressionWithEvents } from '@/features/progression/useProgression';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
@@ -182,14 +182,14 @@ function Recent({ attribute }: { attribute: Attribute }) {
   );
 }
 
-/** Total XP over the last 26 weeks (from the first week with any) and XP a week for the last 12. */
+/** Total XP over the last 26 weeks (from the first week with any) and XP a week for the last 8. */
 function History({ a, color }: { a: AttributeState; color: string }) {
   const h = attributeHistory(a);
   if (!historyHasData(h) && a.xp <= 0) return null;
   // Start one week before the first week with XP, so the line doesn't begin with months at zero.
   const first = Math.max(0, h.findIndex((x) => x.xp > 0) - 1);
   const line = h.slice(first);
-  const bars = h.slice(-12);
+  const bars = h.slice(-8);
   return (
     <SystemPanel title="History">
       {historyHasData(h) ? (
@@ -210,7 +210,7 @@ function History({ a, color }: { a: AttributeState; color: string }) {
           <Text variant="overline" tone="muted">
             XP a week
           </Text>
-          <BarChart bars={bars.map((w) => ({ label: shortDate(w.week), value: w.xp, color }))} height={110} formatValue={(v) => n(v)} />
+          <BarChart bars={bars.map((w) => ({ label: weekLabel(w.week), value: w.xp, color }))} height={110} formatValue={(v) => n(v)} />
           <Text variant="caption" tone="muted">
             Each bar is the XP that counted toward {a.label.toLowerCase()} that week.
           </Text>
