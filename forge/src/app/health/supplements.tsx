@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 
-import { formatClock, today, WEEKDAY_SHORT, type DayKey } from '@/core/dates';
-import { scheduleLabel } from '@/core/health/habits';
+import { formatClock, today, type DayKey } from '@/core/dates';
+import { scheduleText } from '@/features/health/format';
 import { listSupplements, supplementAdherence, supplementLogs, supplementsForDay, type Supplement, type SupplementLog } from '@/db/repos/health';
 import { doseText, SupplementLogSheet, SupplementRow, SupplementSheet } from '@/features/health/SupplementParts';
 import { DayStepper, Note } from '@/features/health/ui';
@@ -93,7 +93,7 @@ export default function SupplementsScreen() {
                         <ListRow
                           key={s.id}
                           title={s.name}
-                          subtitle={`${scheduleLabel(s.days, WEEKDAY_SHORT)}${s.times.length > 1 ? ` · ${s.times.length}× a day` : ''}`}
+                          subtitle={`${scheduleText(s.days, prefs.week_start)}${s.times.length > 1 ? ` · ${s.times.length}× a day` : ''}`}
                           value={a?.pct == null ? '—' : `${Math.round(a.pct * 100)}% of doses`}
                           accessibilityLabel={`${s.name}, ${a?.pct == null ? 'no doses due yet' : `${a.taken} of ${a.due} doses taken, ${Math.round(a.pct * 100)} percent`}`}
                         />

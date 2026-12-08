@@ -1,5 +1,5 @@
 /** Display helpers for health values in the user's units. */
-import { formatDay, formatMinutes, MONTHS_SHORT, parseDay, type DayKey } from '@/core/dates';
+import { formatDay, formatMinutes, MONTHS_SHORT, parseDay, sortWeekdays, WEEKDAY_SHORT, type DayKey } from '@/core/dates';
 import { PACE_ACTIVITIES, paceBasis, paceSeconds } from '@/core/health/cardio';
 import { displayWeight, formatDistance, trimNumber, type DistanceUnit, type WeightUnit } from '@/core/units';
 
@@ -43,3 +43,17 @@ export function shortDate(key: DayKey): string {
 }
 
 export const longDate = (key: DayKey) => formatDay(key, 'long');
+
+/**
+ * A habit or supplement schedule: "Every day", "Weekdays", "Weekends", or the days in the
+ * order of the user's week ("Sun, Mon, Wed" when weeks start on Sunday). `days` are ISO
+ * weekday indexes (0 = Monday … 6 = Sunday); empty means every day.
+ */
+export function scheduleText(days: readonly number[], weekStart = 0): string {
+  const d = sortWeekdays(days, weekStart);
+  if (!d.length || d.length === 7) return 'Every day';
+  const iso = [...d].sort((a, b) => a - b).join();
+  if (iso === '0,1,2,3,4') return 'Weekdays';
+  if (iso === '5,6') return 'Weekends';
+  return d.map((i) => WEEKDAY_SHORT[i]).join(', ');
+}

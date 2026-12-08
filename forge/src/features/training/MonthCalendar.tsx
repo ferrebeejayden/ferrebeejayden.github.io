@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
-import { addDays, daysInMonth, diffDays, formatDay, MONTHS, startOfMonth, startOfWeek, today, WEEKDAY_LETTER, type DayKey } from '@/core/dates';
+import { addDays, formatDay, monthGrid, MONTHS, startOfWeek, today, WEEKDAY_LETTER, WEEKDAY_LONG, weekdayOrder, type DayKey } from '@/core/dates';
 import type { DayStatus } from '@/core/training/stats';
 import type { CalendarDay } from '@/db/repos/programs';
 import { IconButton, Row, Text } from '@/ui/primitives';
@@ -53,12 +53,12 @@ export function MonthCalendar({
   const { c } = useTheme();
   const t = today();
   const week = mode === 'week';
-  const first = startOfMonth(month);
-  const gridStart = week ? startOfWeek(weekOf ?? t, weekStart) : startOfWeek(first, weekStart);
-  const n = daysInMonth(month);
-  const cells = week ? 7 : Math.ceil((diffDays(gridStart, first) + n) / 7) * 7;
+  const grid = week ? { from: startOfWeek(weekOf ?? t, weekStart), cells: 7 } : monthGrid(month, weekStart);
+  const gridStart = grid.from;
+  const cells = grid.cells;
   const [y, m] = month.split('-').map(Number);
-  const letters = Array.from({ length: 7 }, (_, i) => WEEKDAY_LETTER[(i + weekStart) % 7]);
+  // Column headings from the first day of the user's week (Settings › Units).
+  const letters = weekdayOrder(weekStart).map((i) => ({ letter: WEEKDAY_LETTER[i], name: WEEKDAY_LONG[i] }));
 
   return (
     <View style={{ gap: space.sm }}>
@@ -76,10 +76,10 @@ export function MonthCalendar({
           {headerRight}
         </Row>
       </Row>
-      <View style={{ flexDirection: 'row' }}>
-        {letters.map((l, i) => (
-          <Text key={i} variant="caption" tone="faint" center style={{ flex: 1 }}>
-            {l}
+      <View style={{ flexDirection: 'row' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {letters.map((l) => (
+          <Text key={l.name} variant="caption" tone="muted" center style={{ flex: 1 }}>
+            {l.letter}
           </Text>
         ))}
       </View>
