@@ -7,6 +7,25 @@ import type { Release } from '@/core/app/release';
 
 export const RELEASES: readonly Release[] = [
   {
+    version: '1.3.0',
+    date: '2026-12-08',
+    title: 'Simpler on phones, your own look and corrected calorie estimates',
+    notes: [
+      'Every tab is reorganised for phones. Home shows your greeting, picture, steps, sleep, water and weight; everything else is an optional widget. Training starts with today’s workout, Nutrition with eaten vs target, Health with today’s steps, sleep, water and weight, and Profile with you, your goals and settings. Nothing was removed: features moved to the tab they belong to.',
+      'Home editing works like a phone home screen: long-press or Edit Home to add, remove, drag, resize and switch between minimal and detailed widgets, with Undo and Restore default.',
+      'Appearance: the new default is Graphite, a neutral dark look with a restrained blue accent. Choose from 11 looks or set your own accent, secondary, background and card colours, light, dark or true black, corners, borders, spacing, text size, motion, navigation and widget style, with a live preview. Colours are adjusted when needed so text stays readable. Your current theme is kept.',
+      'Corrected maintenance estimate: by default it is now resting energy (Mifflin–St Jeor) × one activity level. Forge 1.2 added walking and training on top of a lifestyle factor that already includes them, so it was too high (for example 3,061 instead of about 2,940 kcal). Lifting six days a week no longer means “very active” on its own, and you can pick your level. A detailed breakdown is still there if you choose it.',
+      'Calorie targets: maintenance, −100, −200, −300, −500, your own deficit, a small surplus or your own surplus, each with the expected weekly change.',
+      'Several goals now work together: calories follow your body-composition goals, protein follows the goal that needs most (about 1.6–2.2 g per kg when you lift), fat stays in a healthy range and carbs fill the rest without taking over.',
+      'Your saved targets don’t change. If the new estimate is noticeably different, “Review your targets” shows both side by side; nothing changes until you choose.',
+      'Profile picture: initials on a colour you pick, or a photo that stays on this device.',
+      'Sunday or Monday week start now applies to every calendar, weekday picker and weekly summary.',
+      'A clearer first-run setup: welcome, goals, look, optional picture and a short plan, finishing with Get started.',
+      'Tighter layout on phones: a slimmer tab bar, less padding, and no empty band under the navigation in the installed app. New app icon.',
+    ],
+    data: 'Adds a few optional fields for appearance, profile picture and how maintenance is estimated. Workouts, food, history, saved targets, your theme and any Home layout you changed are kept exactly as they are; a Home layout you never changed moves to the new, simpler Home.',
+  },
+  {
     version: '1.2.0',
     date: '2026-12-07',
     title: 'Redesign, training plans and a smarter setup',
