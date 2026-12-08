@@ -38,7 +38,7 @@ export const DEVICE_CHECKS: readonly DeviceCheck[] = [
     area: 'Set up',
     title: 'Onboarding',
     how: ['In the installed app, tap "Get started" and answer each step.'],
-    expect: 'Home shows your calorie target and today’s plan. Nothing is cut off or hidden behind the notch or the home bar.',
+    expect: 'Home shows your steps, sleep, water and weight, and Nutrition shows your calorie target. Nothing is cut off or hidden behind the notch or the home bar, and there is no black band under the buttons.',
   },
   {
     id: 'gym',
@@ -144,7 +144,7 @@ export const DEVICE_CHECKS: readonly DeviceCheck[] = [
     id: 'food',
     area: 'Daily logging',
     title: 'Log food',
-    how: ['Nutrition › "Log food" › search (for example "banana") and log it.', 'Try the barcode scanner on a packaged food.'],
+    how: ['Nutrition › "Search food" › search (for example "banana") and log it.', 'Try the barcode scanner on a packaged food.'],
     expect: 'Search is quick, the entry is added to the right meal, and the day total updates. The camera opens for barcodes (allow camera access when asked).',
   },
   {
@@ -158,10 +158,42 @@ export const DEVICE_CHECKS: readonly DeviceCheck[] = [
     id: 'targets',
     area: 'Daily logging',
     title: 'Adjust nutrition targets',
-    how: ['Nutrition › Targets.', 'Under "Calorie target" tap −300, then +200, then "Save targets".'],
-    expect: 'Calories and macros change together, any warning says why, and Nutrition shows the new target.',
+    how: ['Nutrition › Targets.', 'Under "Calorie target" pick "300 kcal deficit", then "Small surplus, 250 kcal", then "Save targets".'],
+    expect: 'The target, the expected weekly change and the macros change together, any warning says why, and Nutrition shows the new target.',
   },
   // ── Look and layout ──
+  {
+    id: 'edges',
+    area: 'Look and layout',
+    title: 'Edges of the installed app',
+    how: [
+      'Open Forge from the home screen icon.',
+      'Look at the bottom of Home and Training, and at the buttons of Profile › Goals › "Redo full setup" (close it with ✕ to keep everything as it is).',
+      'Scroll to the end of Training and Health.',
+    ],
+    expect: 'No black band under the tab bar or the setup buttons, the tab bar sits just above the home bar, and the last item scrolls fully clear of the tab bar.',
+  },
+  {
+    id: 'look-kept',
+    area: 'Look and layout',
+    title: 'Your look is kept',
+    how: ['Profile › Appearance: pick a look other than Graphite, change the accent and set Navigation to translucent.', 'Close Forge fully and open it again.'],
+    expect: 'The same look, accent and navigation style come back, and all text stays easy to read.',
+  },
+  {
+    id: 'home-edit',
+    area: 'Look and layout',
+    title: 'Edit Home',
+    how: ['On Home tap "Edit Home" (or press and hold a widget).', 'Add a widget, drag one to a new place and make one compact, then tap Done.', 'Close Forge fully and open it again.'],
+    expect: 'Dragging follows your finger without scrolling the page, and Home looks the same after reopening.',
+  },
+  {
+    id: 'profile-picture',
+    area: 'Look and layout',
+    title: 'Profile picture',
+    how: ['Profile › tap your picture.', 'Choose a photo from your library, then Save.', 'Close Forge fully and open it again.'],
+    expect: 'The photo shows on Home and Profile, cropped to a circle, and is still there after reopening.',
+  },
   {
     id: 'themes',
     area: 'Look and layout',

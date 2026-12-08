@@ -315,11 +315,56 @@ RESULTS_PLACEHOLDER
 
 ## 12. Screenshots
 
-SCREENSHOTS_PLACEHOLDER
+All screenshots are **Chromium emulation** at the stated CSS size (2× pixels on phones), with the
+demo data restored through Profile › Export & import, unless a folder says otherwise.
+
+| Folder | What it shows |
+|---|---|
+| [`phase9.1/compare/`](../screenshots/phase9.1/compare/) | **Before (1.2.0) and after (1.3.0) side by side**, iPhone 13 size: Home, Edit Home, Training, Nutrition, Nutrition targets, Health, Profile, Appearance, the first onboarding screen and Home in light mode |
+| [`phase9.1/before/`](../screenshots/phase9.1/before/) and [`phase9.1/after/`](../screenshots/phase9.1/after/) | The same screens as single images |
+| [`phase9.1/tabs/`](../screenshots/phase9.1/tabs/) | Training, Nutrition, Health and Profile before and after, top of the screen and full length |
+| [`phase9.1/home/`](../screenshots/phase9.1/home/) | Default Home, edit mode (remove, drag, resize), the add-widget catalogue, the Detailed layout, and Home on a tablet |
+| [`phase9.1/appearance/`](../screenshots/phase9.1/appearance/) | The look gallery, the full Appearance screen, the custom colour editor with its contrast note, layout / text / motion, navigation and widget styles, and Training in a custom compact look, Graphite, Royal Purple and Paper |
+| [`phase9.1/onboarding/`](../screenshots/phase9.1/onboarding/) | Every onboarding step, with three goals selected, the plan with details open, and light mode on an iPhone SE |
+| [`phase9.1/rollback/`](../screenshots/phase9.1/rollback/) | The rollback check in section 10 |
+| [`dark/`](../screenshots/dark/), [`light/`](../screenshots/light/), [`android/`](../screenshots/android/), [`tablet/`](../screenshots/tablet/), [`desktop/`](../screenshots/desktop/) | The full screenshot set, refreshed from the 1.3.0 build (index in [`../screenshots/README.md`](../screenshots/README.md)) |
 
 ## 13. Remaining limitations
 
-LIMITATIONS_PLACEHOLDER
+1. **No physical-device testing.** Nothing in this phase ran on a real iPhone, Android phone,
+   tablet or computer, and no WebKit/Safari engine is available here. These need checking on the
+   iPhone, in the installed Home Screen app and in Safari:
+   - the black band under the tab bar and under the onboarding buttons is gone (the fix is
+     emulated only, because headless Chromium does not reproduce iOS's standalone viewport);
+   - the bottom padding above the home indicator looks right, and nothing hides under the
+     status bar or the tab bar, in portrait and landscape;
+   - the solid tab bar, a chosen look and a custom accent survive closing and reopening the app;
+   - text fields: tapping anywhere in the box focuses it, and the keyboard does not zoom;
+   - choosing a profile picture from Photos, and that it is still there after a restart;
+   - data is still there after a few days without opening the app (Safari storage rules).
+   The in-app checklist (Profile › Check this device) lists the same checks.
+2. **Toasts during a workout** (for example "Set removed · Undo") can sit over set rows for their
+   4 seconds; the audit counts these as "toast over controls". Unchanged from 1.2.0.
+3. **Friends server default colour.** The optional Friends database schema still defaults a
+   profile colour to lime when a client sends none. The app always sends a colour (blue for new
+   profiles), so this only matters for rows written by something else. Changing it needs a
+   migration in the owner's own Supabase project, which was not run (no credentials used).
+4. **Lint is not run.** The project has no ESLint configuration (`npx expo lint` would create
+   one); typecheck and unit tests run instead.
+5. **Nutrition numbers are estimates.** Activity multipliers are conventional, not validated
+   for a given person; the detailed method's parts are population averages; the weekly check-in
+   uses rolling 7- and 14-day windows rather than the chosen week start. The nutrition document
+   lists every assumption that is Forge's own.
+6. **Progression is not built.** Levels and attributes are deliberately absent until they can be
+   based on real measurements; Home shows nothing in their place.
+7. **Native apps were not built or run.** Only the web app (PWA) is deployed. The native code
+   paths (profile picture file storage, health connections) compile and are unit-tested but were
+   not run on iOS or Android.
+8. **Notices on Home.** For existing users, "What's new", "Review your targets" and the backup
+   reminder sit above the widgets until dismissed, so Home can need a short scroll at first.
+9. **Deliberate truncation.** Long exercise lists and muscle lists in rows end with "…" on narrow
+   phones; the full text is on the detail screen and in the screen-reader label.
+10. **Scroll lengths** in section 2 use the demo data; real lengths depend on what is logged.
 
 ## 14. Deployment
 

@@ -60,7 +60,7 @@ app.
 
 - [ ] **Onboarding**
   In the installed app, tap "Get started" and answer each step.
-  *Should:* Home shows your calorie target and today’s plan. Nothing is cut off or hidden behind the notch or the home bar.
+  *Should:* Home shows your steps, sleep, water and weight, and Nutrition shows your calorie target. Nothing is cut off or hidden behind the notch or the home bar, and there is no black band under the buttons.
 
 - [ ] **Create a gym**
   1. Profile › Gyms & equipment › "Add gym".
@@ -135,7 +135,7 @@ app.
 ### Daily logging
 
 - [ ] **Log food**
-  1. Nutrition › "Log food" › search (for example "banana") and log it.
+  1. Nutrition › "Search food" › search (for example "banana") and log it.
   2. Try the barcode scanner on a packaged food.
   *Should:* Search is quick, the entry is added to the right meal, and the day total updates. The camera opens for barcodes (allow camera access when asked).
 
@@ -147,10 +147,33 @@ app.
 
 - [ ] **Adjust nutrition targets**
   1. Nutrition › Targets.
-  2. Under "Calorie target" tap −300, then +200, then "Save targets".
-  *Should:* Calories and macros change together, any warning says why, and Nutrition shows the new target.
+  2. Under "Calorie target" pick "300 kcal deficit", then "Small surplus, 250 kcal", then "Save targets".
+  *Should:* The target, the expected weekly change and the macros change together, any warning says why, and Nutrition shows the new target.
 
 ### Look and layout
+
+- [ ] **Edges of the installed app**
+  1. Open Forge from the home screen icon.
+  2. Look at the bottom of Home and Training, and at the buttons of Profile › Goals › "Redo full setup" (close it with ✕ to keep everything as it is).
+  3. Scroll to the end of Training and Health.
+  *Should:* No black band under the tab bar or the setup buttons, the tab bar sits just above the home bar, and the last item scrolls fully clear of the tab bar.
+
+- [ ] **Your look is kept**
+  1. Profile › Appearance: pick a look other than Graphite, change the accent and set Navigation to translucent.
+  2. Close Forge fully and open it again.
+  *Should:* The same look, accent and navigation style come back, and all text stays easy to read.
+
+- [ ] **Edit Home**
+  1. On Home tap "Edit Home" (or press and hold a widget).
+  2. Add a widget, drag one to a new place and make one compact, then tap Done.
+  3. Close Forge fully and open it again.
+  *Should:* Dragging follows your finger without scrolling the page, and Home looks the same after reopening.
+
+- [ ] **Profile picture**
+  1. Profile › tap your picture.
+  2. Choose a photo from your library, then Save.
+  3. Close Forge fully and open it again.
+  *Should:* The photo shows on Home and Profile, cropped to a circle, and is still there after reopening.
 
 - [ ] **Try the themes**
   1. Profile › Appearance.
