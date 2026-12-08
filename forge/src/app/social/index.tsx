@@ -264,7 +264,7 @@ function Challenges() {
             icon="podium-outline"
             color={toneColor(c, 'info')}
             title="Progression leaderboards"
-            subtitle="Training days, improvement, plan completion, mastery and workouts. Opt-in."
+            subtitle="Opt-in weekly rankings with friends"
             onPress={() => router.push('/social/leaderboard')}
           />
         </Group>

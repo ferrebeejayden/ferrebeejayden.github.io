@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Pressable, View, Platform } from 'react-native';
+import { Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 
 import { formatDuration } from '@/core/dates';
@@ -145,6 +145,8 @@ export function RestTimerPanel() {
  */
 function PlayButton() {
   const { c } = useTheme();
+  // On the narrowest phones (iPhone SE, 360 pt Androids) a shorter label leaves room for "Next: …".
+  const narrow = useWindowDimensions().width < 380;
   return (
     <Pressable
       onPress={() => router.push(GAMES_ROUTE)}
@@ -156,7 +158,7 @@ function PlayButton() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 28, paddingHorizontal: space.sm + 2, borderRadius: radius.pill, backgroundColor: pressed ? c.surface3 : c.surface }}>
           <Icon name="game-controller-outline" size={15} color={c.accent} />
           <Text variant="caption" tone="accent" weight="700">
-            Play while resting
+            {narrow ? 'Play' : 'Play while resting'}
           </Text>
         </View>
       )}
