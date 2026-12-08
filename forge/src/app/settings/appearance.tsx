@@ -1,229 +1,326 @@
-import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+/**
+ * Settings › Appearance: preset looks with live miniatures, colours (mode, accent, secondary,
+ * custom background and cards), layout, text and motion, navigation, widgets and Match device.
+ * Every change saves at once and re-themes the whole app. The rules for what each control
+ * writes are in features/settings/appearance/model.ts (unit tested).
+ */
+import { useState } from 'react';
+import { View } from 'react-native';
 
-import { updatePreferences } from '@/db/repos/settings';
+import { updatePreferences, type Preferences } from '@/db/repos/settings';
+import { ColourEditor } from '@/features/settings/appearance/ColourEditor';
+import { useScheme } from '@/features/settings/appearance/hooks';
+import { LookGallery } from '@/features/settings/appearance/LookGallery';
+import {
+  accentKeyOf,
+  accentKeyPatch,
+  applyPatch,
+  colourName,
+  colourNotes,
+  customTilePatch,
+  isDefaultLayout,
+  lookOf,
+  matchDevicePatch,
+  MODE_LABELS,
+  modeOf,
+  modePatch,
+  paletteOf,
+  presetPatch,
+  PRESET_ORDER,
+  resetAllPatch,
+  resetLayoutPatch,
+  secondaryOf,
+  shownTheme,
+  type ColourRole,
+  type LookState,
+  type Scheme,
+} from '@/features/settings/appearance/model';
+import { ChoiceRow, ContrastNote, NavBarSample, Swatch, WidgetSample } from '@/features/settings/appearance/parts';
 import { usePrefs } from '@/hooks/usePrefs';
-import { normalizeHex } from '@/ui/color';
-import { MuscleChip } from '@/ui/components';
-import { Segmented, Stepper, SwitchRow, TextField } from '@/ui/inputs';
-import { Columns, Group, Screen, Section } from '@/ui/layout';
-import { Badge, Button, Icon, ProgressBar, Row, Text } from '@/ui/primitives';
-import { useBreakpoint } from '@/ui/responsive';
+import { IconTile } from '@/ui/components';
+import { confirm, Segmented, Stepper, SwitchRow } from '@/ui/inputs';
+import { Group, ListRow, Screen, Section } from '@/ui/layout';
+import { Badge, Button, Card, Chip, ProgressBar, Row, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { ACCENTS, palette, THEME_IDS, THEMES, type AccentChoice, type AccentKey, type Palette, type ThemeId } from '@/ui/tokens';
-import { insetFocus } from '@/ui/web';
+import { ACCENTS, space, THEMES, type AccentKey, type Appearance, type ThemeId, type ThemeMode } from '@/ui/tokens';
 
-/** Quick picks for a custom accent; any colour can be typed too. */
-const CUSTOM_SUGGESTIONS = ['#3A86FF', '#00C2A8', '#FFD166', '#EF476F', '#8338EC', '#FB5607', '#06D6A0', '#E0B0FF'];
+const MODE_OPTIONS: { value: ThemeMode; label: string }[] = (['dark', 'light', 'oled'] as const).map((m) => ({ value: m, label: MODE_LABELS[m] }));
+const DARK_LOOKS = PRESET_ORDER.filter((id) => THEMES[id].mode !== 'light');
+const LIGHT_LOOKS = PRESET_ORDER.filter((id) => THEMES[id].mode === 'light');
 
-export default function Appearance() {
+export default function AppearanceScreen() {
   const p = usePrefs();
-  const { theme } = useTheme();
-  const { bp } = useBreakpoint();
-  const auto = p.theme === 'system';
-  const pickTheme = (id: ThemeId) => updatePreferences({ theme: id, accent: p.accent === 'custom' ? 'custom' : 'theme' });
+  const scheme = useScheme();
+  const [editing, setEditing] = useState<ColourRole | null>(null);
+  const state = lookOf(p);
+  const a = p.appearance;
+  const system = p.theme === 'system';
+  const mode = modeOf(state, scheme);
+  const notes = colourNotes(state, scheme);
+  const notesFor = (...roles: ColourRole[]) => notes.filter((n) => roles.includes(n.role)).map((n) => <ContrastNote key={n.role} note={n} />);
+  const save = (patch: Partial<Preferences>) => updatePreferences(patch);
+  const setA = (patch: Partial<Appearance>) => save({ appearance: { ...a, ...patch } });
+  const reset = async () => {
+    const ok = await confirm({
+      title: 'Reset appearance?',
+      message: 'Graphite with its steel-blue accent, the standard layout, 100% text and full motion. Saved custom colours are cleared.',
+      confirm: 'Reset',
+      destructive: true,
+    });
+    if (ok) save(resetAllPatch());
+  };
+
   return (
-    <Screen back title="Appearance" subtitle="Themes apply across the whole app and are saved on this device." width="default">
-      <Section title="Theme">
+    <Screen back title="Appearance" subtitle="Colours, layout and motion for the whole app, saved on this device." width="narrow">
+      <Section
+        title="Look"
+        hint={system ? 'Match device is on: a dark look sets the one used in dark mode, a light look the one used in light mode.' : 'Looks change colours only. Your layout, text and motion settings stay as they are.'}
+      >
+        <LookGallery state={state} scheme={scheme} onPreset={(id) => save(presetPatch(state, id))} onCustom={() => save(customTilePatch(state, scheme))} />
+      </Section>
+
+      <Section title="Colours">
+        {system ? (
+          <Text variant="small" tone="muted">
+            Light or dark follows your device (Match device, below).
+          </Text>
+        ) : (
+          <Segmented options={MODE_OPTIONS} value={mode} onChange={(m) => save(modePatch(state, m, scheme))} accessibilityLabel="Light, dark or true black" />
+        )}
+        <AccentRow role="accent" state={state} scheme={scheme} onCustom={() => setEditing('accent')} />
+        {notesFor('accent')}
+        <AccentRow role="secondary" state={state} scheme={scheme} onCustom={() => setEditing('secondary')} />
+        {notesFor('secondary')}
+        {system ? (
+          <Text variant="small" tone="muted">
+            Custom background and card colours are available when Match device is off.
+          </Text>
+        ) : (
+          <SurfaceRows state={state} scheme={scheme} onEdit={setEditing} />
+        )}
+        {notesFor('background', 'surface')}
+      </Section>
+
+      <Section title="Layout" action={isDefaultLayout(a) ? undefined : 'Reset'} onAction={() => save(resetLayoutPatch(state))}>
+        <SampleCard />
         <Group>
-          <SwitchRow
-            label="Match device"
-            hint="Light when your device is in light mode, Forge Original when it is dark."
-            value={auto}
-            onChange={(v) => updatePreferences({ theme: v ? 'system' : theme })}
+          <ChoiceRow
+            label="Density"
+            value={a.density}
+            onChange={(v) => setA({ density: v })}
+            options={[
+              { value: 'compact', label: 'Compact' },
+              { value: 'comfortable', label: 'Standard' },
+              { value: 'spacious', label: 'Spacious' },
+            ]}
+          />
+          <ChoiceRow
+            label="Corners"
+            value={a.radius}
+            onChange={(v) => setA({ radius: v })}
+            options={[
+              { value: 'sharp', label: 'Sharp' },
+              { value: 'subtle', label: 'Soft' },
+              { value: 'default', label: 'Medium' },
+              { value: 'round', label: 'Round' },
+            ]}
+          />
+          <ChoiceRow
+            label="Card borders"
+            value={a.borders}
+            onChange={(v) => setA({ borders: v })}
+            options={[
+              { value: 'none', label: 'None' },
+              { value: 'subtle', label: 'Subtle' },
+              { value: 'strong', label: 'Strong' },
+            ]}
           />
         </Group>
-        <Columns cols={bp === 'phone' ? 2 : 4} gap={12}>
-          {THEME_IDS.map((id) => (
-            <ThemeCard key={id} id={id} selected={!auto && theme === id} dimmed={auto} onPress={() => pickTheme(id)} accent={p.accent} custom={p.custom_accent} />
-          ))}
-        </Columns>
       </Section>
-      <AccentSection accent={p.accent} custom={p.custom_accent} themeId={theme === 'custom' ? 'graphite' : theme} />
-      <Section title="Preview">
-        <PreviewCard />
-      </Section>
-      <Section title="Accessibility">
-        <Stepper
-          showLabel
-          label="Text size"
-          hint="Scales text across the app."
-          value={Math.round(p.text_scale * 100)}
-          step={10}
-          min={80}
-          max={150}
-          format={(v) => `${v}%`}
-          onChange={(v) => updatePreferences({ text_scale: v / 100 })}
-        />
+
+      <Section title="Text & motion">
         <Group>
-          <SwitchRow label="Reduce motion" hint="Fewer animations and transitions. Also follows your device’s reduce-motion setting." value={p.appearance.motion !== 'full'} onChange={(v) => updatePreferences({ reduce_motion: v, appearance: { ...p.appearance, motion: v ? 'off' : 'full' } })} />
-          <SwitchRow label="Haptics" hint="Vibration feedback for set completion and timers." value={p.haptics} onChange={(v) => updatePreferences({ haptics: v })} />
-          <SwitchRow label="Sounds" hint="Rest timer sound when the app is open." value={p.sounds} onChange={(v) => updatePreferences({ sounds: v })} />
+          <View style={{ paddingHorizontal: space.lg, paddingVertical: space.xs }}>
+            <Stepper showLabel label="Text size" hint="Scales text across the app." value={Math.round(p.text_scale * 100)} step={10} min={80} max={150} format={(v) => `${v}%`} onChange={(v) => save({ text_scale: v / 100 })} />
+          </View>
+          <ChoiceRow
+            label="Animation"
+            hint="Your device’s reduce-motion setting is always respected too."
+            value={a.motion}
+            onChange={(v) => setA({ motion: v })}
+            options={[
+              { value: 'full', label: 'Full' },
+              { value: 'reduced', label: 'Reduced' },
+              { value: 'off', label: 'Off' },
+            ]}
+          />
+        </Group>
+        <Group>
+          <SwitchRow label="Haptics" hint="Vibration feedback for set completion and timers." value={p.haptics} onChange={(v) => save({ haptics: v })} />
+          <SwitchRow label="Sounds" hint="Rest timer sound when the app is open." value={p.sounds} onChange={(v) => save({ sounds: v })} />
         </Group>
       </Section>
+
+      <Section title="Navigation">
+        <NavBarSample />
+        <Group>
+          <ChoiceRow
+            label="Tab labels"
+            value={a.navLabels}
+            onChange={(v) => setA({ navLabels: v })}
+            options={[
+              { value: 'always', label: 'Always' },
+              { value: 'selected', label: 'Selected' },
+              { value: 'hidden', label: 'Hidden' },
+            ]}
+          />
+          <ChoiceRow
+            label="Tab bar"
+            hint="Translucent lets content show through, blurred."
+            value={a.navStyle}
+            onChange={(v) => setA({ navStyle: v })}
+            options={[
+              { value: 'solid', label: 'Solid' },
+              { value: 'translucent', label: 'Translucent' },
+            ]}
+          />
+        </Group>
+      </Section>
+
+      <Section title="Widgets" hint="Home widgets and stat tiles.">
+        <WidgetSample />
+        <Group>
+          <ChoiceRow
+            label="Style"
+            value={a.widgets}
+            onChange={(v) => setA({ widgets: v })}
+            options={[
+              { value: 'filled', label: 'Filled' },
+              { value: 'outlined', label: 'Outlined' },
+              { value: 'minimal', label: 'Minimal' },
+            ]}
+          />
+          <ChoiceRow
+            label="Icons"
+            hint="Colour tints the tile, Subtle colours only the icon, Mono is neutral."
+            value={a.icons}
+            onChange={(v) => setA({ icons: v })}
+            options={[
+              { value: 'colour', label: 'Colour' },
+              { value: 'subtle', label: 'Subtle' },
+              { value: 'mono', label: 'Mono' },
+            ]}
+          />
+        </Group>
+      </Section>
+
+      <Section title="Match device">
+        <Group>
+          <SwitchRow label="Match device" hint="Use a dark look or a light look with your device’s setting." value={system} onChange={(on) => save(matchDevicePatch(state, on, scheme))} />
+        </Group>
+        {system && (
+          <>
+            <LookChips label="In dark mode" ids={DARK_LOOKS} value={a.systemDark} onChange={(id) => setA({ systemDark: id })} />
+            <LookChips label="In light mode" ids={LIGHT_LOOKS} value={a.systemLight} onChange={(id) => setA({ systemLight: id })} />
+          </>
+        )}
+      </Section>
+
+      <Section>
+        <Button title="Reset appearance to default" variant="secondary" icon="refresh" onPress={() => void reset()} />
+      </Section>
+
+      <ColourEditor role={editing} onClose={() => setEditing(null)} />
     </Screen>
   );
 }
 
-/** Miniature of the theme: background, a card with text lines, and its accent on a button. */
-function ThemeCard({ id, selected, dimmed, onPress, accent, custom }: { id: ThemeId; selected: boolean; dimmed: boolean; onPress: () => void; accent: AccentChoice; custom: string | null }) {
+/** Accent or secondary: the nine presets fitted to the current look, and a custom colour. */
+function AccentRow({ role, state, scheme, onCustom }: { role: 'accent' | 'secondary'; state: LookState; scheme: Scheme; onCustom: () => void }) {
   const { c } = useTheme();
-  const def = THEMES[id];
-  // Picking a theme switches to its own accent (a custom colour is kept), so preview exactly that.
-  const t: Palette = palette(id, accent === 'custom' ? 'custom' : 'theme', custom);
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      aria-checked={selected}
-      accessibilityLabel={`${def.name}. ${def.description}`}
-      onPress={onPress}
-      style={({ pressed }) => ({ borderRadius: 18, borderWidth: 2, borderColor: selected ? c.accent : 'transparent', padding: 3, opacity: pressed ? 0.85 : dimmed ? 0.7 : 1 })}
-      {...insetFocus}
-    >
-      <View style={{ borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: c.border }}>
-        <View style={{ backgroundColor: t.bg, padding: 10, gap: 6, height: 96 }}>
-          <View style={{ backgroundColor: t.surface, borderRadius: 8, padding: 8, gap: 5, borderWidth: 1, borderColor: t.border }}>
-            <View style={{ width: '60%', height: 6, borderRadius: 3, backgroundColor: t.text }} />
-            <View style={{ width: '85%', height: 5, borderRadius: 3, backgroundColor: t.textMuted, opacity: 0.8 }} />
-            <Row gap={4}>
-              {(['Chest', 'Back', 'Legs'] as const).map((g) => (
-                <View key={g} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.muscle[g] }} />
-              ))}
-            </Row>
-          </View>
-          <View style={{ alignSelf: 'flex-start', backgroundColor: t.accent, borderRadius: 6, paddingHorizontal: 10, height: 14, justifyContent: 'center' }}>
-            <View style={{ width: 22, height: 4, borderRadius: 2, backgroundColor: t.onAccent }} />
-          </View>
-        </View>
-        <View style={{ backgroundColor: c.surface, paddingHorizontal: 10, paddingVertical: 8, gap: 1 }}>
-          <Row justify="space-between">
-            <Text variant="smallStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
-              {def.name}
-            </Text>
-            {selected && <Icon name="checkmark-circle" size={18} color={c.accent} />}
-          </Row>
-          <Text variant="caption" tone="muted" numberOfLines={2}>
-            {def.description}
-          </Text>
-        </View>
-      </View>
-    </Pressable>
-  );
-}
-
-function AccentSection({ accent, custom, themeId }: { accent: AccentChoice; custom: string | null; themeId: ThemeId }) {
-  const { c } = useTheme();
-  const [hex, setHex] = useState(custom ?? '');
-  useEffect(() => setHex(custom ?? ''), [custom]);
-  const valid = normalizeHex(hex);
-  const themeAccent = THEMES[themeId].accent;
-  const fitted = valid ? palette(themeId, 'custom', valid).accent : null;
-  const adjusted = valid && fitted && fitted.toLowerCase() !== valid.toLowerCase();
-  const swatch = (key: AccentKey | 'theme') => {
-    const sel = accent === key;
-    const color = key === 'theme' ? palette(themeId, 'theme').accent : palette(themeId, key).accent;
-    const name = key === 'theme' ? `Theme (${ACCENTS[themeAccent].name})` : ACCENTS[key].name;
-    return (
-      <Pressable
-        key={key}
-        onPress={() => updatePreferences({ accent: key })}
-        accessibilityRole="radio"
-        aria-checked={sel}
-        accessibilityLabel={name}
-        style={{ alignItems: 'center', gap: 6, minWidth: 56, borderRadius: 12 }}
-        {...insetFocus}
-      >
-        <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: color, alignItems: 'center', justifyContent: 'center', borderWidth: sel ? 3 : 0, borderColor: c.text }}>
-          {sel ? <Icon name="checkmark" size={20} color={palette(themeId, key).onAccent} /> : key === 'theme' ? <Icon name="color-palette-outline" size={18} color={palette(themeId, key).onAccent} /> : null}
-        </View>
-        <Text variant="caption" tone={sel ? 'default' : 'muted'} numberOfLines={1}>
-          {key === 'theme' ? 'Theme' : ACCENTS[key].name}
-        </Text>
-      </Pressable>
-    );
+  const current = role === 'accent' ? accentKeyOf(state, scheme) : secondaryOf(state, scheme);
+  const custom = !(current in ACCENTS);
+  const fitted = (key: AccentKey) => {
+    const look = paletteOf(applyPatch(state, accentKeyPatch(state, role, key, scheme)), scheme).c;
+    return role === 'accent' ? look.accent : look.accent2;
   };
+  const shownNow = role === 'accent' ? c.accent : c.accent2;
+  const title = role === 'accent' ? 'Accent' : 'Secondary';
   return (
-    <Section title="Accent colour" hint="Used for buttons, selection and progress. Colours are adjusted where needed so text stays readable.">
-      <Row gap={10} wrap accessibilityRole="radiogroup" accessibilityLabel="Accent colour">
-        {swatch('theme')}
-        {(Object.keys(ACCENTS) as AccentKey[]).map(swatch)}
+    <View style={{ gap: 4 }}>
+      <Row justify="space-between">
+        <Text variant="bodyStrong">{title}</Text>
+        <Text variant="small" tone="muted">
+          {custom ? `Custom · ${shownNow.toUpperCase()}` : ACCENTS[current as AccentKey].name}
+        </Text>
       </Row>
-      <View style={{ gap: 10, backgroundColor: c.surface, borderRadius: 22, padding: 16, borderWidth: 1, borderColor: accent === 'custom' ? c.accent : c.border }}>
-        <Row justify="space-between">
-          <Text variant="bodyStrong">Custom colour</Text>
-          {accent === 'custom' && <Badge label="In use" />}
-        </Row>
-        <Row gap={8} wrap>
-          {CUSTOM_SUGGESTIONS.map((h) => (
-            <Pressable
-              key={h}
-              accessibilityRole="button"
-              accessibilityLabel={`Use ${h}`}
-              onPress={() => {
-                setHex(h);
-                updatePreferences({ accent: 'custom', custom_accent: h });
-              }}
-              style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
-              {...insetFocus}
-            >
-              <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: h, borderWidth: custom?.toLowerCase() === h.toLowerCase() && accent === 'custom' ? 3 : 0, borderColor: c.text }} />
-            </Pressable>
-          ))}
-        </Row>
-        <Row gap={8} align="flex-end">
-          <TextField
-            label="Hex colour"
-            placeholder="#3A86FF"
-            value={hex}
-            onChangeText={setHex}
-            autoCapitalize="none"
-            autoCorrect={false}
-            maxLength={7}
-            error={hex && !valid ? 'Use a colour like #3A86FF' : undefined}
-            containerStyle={{ flex: 1 }}
-          />
-          <Button title="Apply" disabled={!valid} onPress={() => valid && updatePreferences({ accent: 'custom', custom_accent: valid })} style={{ marginBottom: hex && !valid ? 22 : 0 }} />
-        </Row>
-        {adjusted && (
-          <Row gap={8}>
-            <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: fitted! }} />
-            <Text variant="caption" tone="muted" style={{ flex: 1 }}>
-              Shown as {fitted!.toUpperCase()} in {THEMES[themeId].name} so text on and around it stays readable.
-            </Text>
-          </Row>
-        )}
-      </View>
-    </Section>
+      <Text variant="caption" tone="muted">
+        {role === 'accent' ? 'Buttons, selection and progress.' : 'Supporting highlights, such as a second chart series.'}
+      </Text>
+      <Row gap={0} wrap accessibilityRole="radiogroup" accessibilityLabel={`${title} colour`} style={{ marginHorizontal: -2 }}>
+        {(Object.keys(ACCENTS) as AccentKey[]).map((k) => (
+          <Swatch key={k} color={fitted(k)} label={ACCENTS[k].name} selected={!custom && current === k} onPress={() => updatePreferences(accentKeyPatch(state, role, k, scheme))} />
+        ))}
+        <Swatch color={custom ? shownNow : c.surface3} label={custom ? `Custom colour ${shownNow.toUpperCase()}. Edit` : 'Custom colour…'} selected={custom} icon="color-palette" onPress={onCustom} />
+      </Row>
+    </View>
   );
 }
 
-function PreviewCard() {
+/** Background and card colours: open the editor (a preset becomes a custom look on the first change). */
+function SurfaceRows({ state, scheme, onEdit }: { state: LookState; scheme: Scheme; onEdit: (role: ColourRole) => void }) {
+  const { c } = useTheme();
+  const id = shownTheme(state, scheme);
+  const custom = id === 'custom';
+  const from = custom ? null : THEMES[id].name;
+  const oled = modeOf(state, scheme) === 'oled';
+  const chip = (hex: string) => <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: hex, borderWidth: 1, borderColor: c.borderStrong }} />;
+  const sub = (hex: string) => (custom ? colourName(hex) : `From ${from} · tap to customise`);
+  return (
+    <Group>
+      {oled ? (
+        <ListRow title="Background" subtitle="Pure black in True black" left={chip(c.bg)} value="#000000" />
+      ) : (
+        <ListRow title="Background" subtitle={sub(c.bg)} left={chip(c.bg)} value={c.bg.toUpperCase()} onPress={() => onEdit('background')} />
+      )}
+      <ListRow title="Cards" subtitle={sub(c.surface)} left={chip(c.surface)} value={c.surface.toUpperCase()} onPress={() => onEdit('surface')} />
+    </Group>
+  );
+}
+
+/** A sample card that follows density, corners and borders. */
+function SampleCard() {
   const { c } = useTheme();
   return (
-    <View style={{ backgroundColor: c.surface, borderRadius: 22, padding: 16, gap: 12, borderWidth: 1, borderColor: c.border }}>
-      <Row justify="space-between">
-        <View style={{ gap: 2, flex: 1 }}>
-          <Text variant="overline" tone="accent">
-            Today
+    <Card style={{ gap: 8 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Row gap={12}>
+        <IconTile icon="barbell" color={c.muscle.Chest} size={36} iconSize={18} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text variant="bodyStrong" numberOfLines={1}>
+            Bench press
           </Text>
-          <Text variant="h2">Push A</Text>
-          <Text variant="small" tone="muted">
-            6 exercises · 16 working sets · 55 min
+          <Text variant="small" tone="muted" numberOfLines={1}>
+            4 × 8 · 80 kg
           </Text>
         </View>
         <Badge label="PR" tone="gold" />
       </Row>
-      <Row gap={6} wrap>
-        <MuscleChip group="Chest" sets={8} />
-        <MuscleChip group="Shoulders" sets={5} />
-        <MuscleChip group="Arms" sets={3} />
+      <ProgressBar value={0.62} />
+    </Card>
+  );
+}
+
+function LookChips({ label, ids, value, onChange }: { label: string; ids: readonly ThemeId[]; value: ThemeId; onChange: (id: ThemeId) => void }) {
+  return (
+    <View style={{ gap: space.sm }}>
+      <Text variant="smallStrong" tone="muted">
+        {label}
+      </Text>
+      <Row gap={space.sm} wrap accessibilityRole="radiogroup" accessibilityLabel={label}>
+        {ids.map((id) => (
+          <Chip key={id} label={THEMES[id].name} selected={value === id} icon={value === id ? 'checkmark' : undefined} onPress={() => onChange(id)} />
+        ))}
       </Row>
-      <ProgressBar value={0.6} />
-      <Row gap={8}>
-        <Button title="Start" icon="play" style={{ flex: 1 }} />
-        <Button title="Preview" variant="secondary" style={{ flex: 1 }} />
-      </Row>
-      <Segmented options={[{ value: 'a', label: 'Selected' }, { value: 'b', label: 'Option' }]} value="a" onChange={() => {}} />
     </View>
   );
 }
