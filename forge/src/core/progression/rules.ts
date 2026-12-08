@@ -100,7 +100,7 @@ export const ATTRIBUTE_BASIS: Record<Attribute, string> = {
 
 /** How to raise each attribute (shown on its detail screen). */
 export const ATTRIBUTE_TIPS: Record<Attribute, string[]> = {
-  strength: ['Log your strength workouts, warm-ups marked as warm-ups.', 'Add a little weight or a rep when last time felt manageable.', 'Repeat key lifts regularly so progress is easy to see.'],
+  strength: ['Log your strength workouts, and mark warm-up sets as warm-ups so only working sets count.', 'Add a little weight or a rep when last time felt manageable.', 'Repeat key lifts regularly so progress is easy to see.'],
   endurance: ['Log cardio of 10 minutes or more.', 'Connect a step source or log steps, and set a step goal you can reach.', 'Mix steady sessions with intervals across the week.'],
   consistency: ['Set your training days or a plan so Forge knows your weekly target.', 'Reach your weekly target; planned rest days never break a streak.', 'Add habits you want to keep and tick them off.'],
   mobility: ['Add mobility or stretching exercises to warm-ups or cool-downs.', 'Log short mobility sessions on rest days.'],

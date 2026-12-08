@@ -186,6 +186,59 @@ app.
   2. On a tablet, turn it between portrait and landscape.
   *Should:* A rail or sidebar replaces the bottom tabs, and screens use the space in columns instead of a stretched phone layout.
 
+### Progression (1.4)
+
+- [ ] **The System look**
+  1. Profile › Appearance: choose System.
+  2. Look at Home, Training and a workout, then scroll a long screen.
+  *Should:* Dark midnight panels with a blue edge and numbers in the display font. Scrolling stays smooth, and all text is easy to read.
+
+- [ ] **Status window on Home**
+  1. Look at the status window at the top of Home (if you arranged Home in 1.3, tap "Add to Home" on the notice first).
+  2. Tap the chevron to switch between compact and expanded, then tap the window.
+  *Should:* It shows your level, XP to the next level and attributes from your own history, never sample numbers. The progression screen opens, and the compact or expanded choice is kept after reopening Forge.
+
+- [ ] **Finish a workout with progression**
+  1. Log a short workout with a few working sets and tap Finish.
+  2. On the summary, scroll while any level-up card is showing, then tap "Finish and save".
+  *Should:* The summary says the workout is saved and shows XP by source. Any level-up card closes by itself within about two seconds and never stops you scrolling or finishing; with the phone's Reduce Motion on, there is no animation.
+
+- [ ] **Record marker during a workout**
+  In a workout, tick a set heavier than any you have logged for that exercise.
+  *Should:* A small trophy appears on that set straight away, with a light vibration if Haptics is on. Nothing pops up and logging the next set is not slowed down.
+
+- [ ] **Achievements**
+  1. Profile › Progression › Achievements.
+  2. Open an earned achievement, pin it, then share it.
+  *Should:* Badges are clear at this size, earned ones show their date, pinning shows it at the top, and the share image opens the phone's share sheet.
+
+- [ ] **Build an avatar**
+  1. Profile › tap your picture › Avatar.
+  2. Change the skin tone, hair, clothes and pose, then Save.
+  3. Close Forge fully and open it again.
+  *Should:* The avatar is drawn sharply on Home, Profile and the status window, the controls are easy to tap, and it is still there after reopening.
+
+- [ ] **Progress photo session**
+  1. Health › More health › Progress photos › "Start photo session".
+  2. Take a front photo with the camera, check the outline, then save.
+  3. Open "Compare photos" once there are two sessions.
+  *Should:* The camera opens and the photo is saved to the private timeline. Comparison works side by side and with the slider, and nothing is uploaded.
+
+- [ ] **Exercise guide and muscle map**
+  1. Open an exercise such as Bench Press (Barbell): watch the Demonstration, then tap "Search YouTube".
+  2. Training › Muscle map: tap a muscle on the front and on the back.
+  *Should:* The drawing animates smoothly (it stays still with Reduce Motion), YouTube opens outside Forge, and each muscle shows its weekly sets, exercises and when you last trained it.
+
+- [ ] **Games while resting**
+  1. During a workout, tick a set so the rest timer starts, then tap "Play while resting".
+  2. Play a game until rest ends, then tap "Back to workout".
+  *Should:* The rest timer stays visible while you play, rest ending is announced, and the workout is exactly as you left it.
+
+- [ ] **Turn progression off**
+  1. Profile › Progression: turn off Level and XP, Attributes, Exercise mastery and Achievements.
+  2. Look at Home and finish a short workout.
+  *Should:* Home and the workout summary look like Forge 1.3 with no empty boxes, and turning the switches back on brings everything back.
+
 ### Offline and data
 
 - [ ] **Use it without internet**

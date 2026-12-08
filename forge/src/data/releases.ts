@@ -7,6 +7,29 @@ import type { Release } from '@/core/app/release';
 
 export const RELEASES: readonly Release[] = [
   {
+    version: '1.4.0',
+    date: '2026-12-08',
+    title: 'Personal progression, the System look, avatars and exercise guides',
+    notes: [
+      'Personal progression: an overall level earned from real training: workouts, working sets, following your plan, records, beating last time, cardio, weekly targets, habits, sleep and step goals, recovery check-ins and planned rest. Your existing history counts from the start. XP is worked out from what you logged every time, so editing or deleting a workout adjusts it and nothing counts twice.',
+      'It rewards steady, sensible training: planned rest days never break a streak, and nothing rewards training every day, very low calories, extra water or training through injury. Start a recovery break when you\'re injured or ill. Levels describe your practice, not your health.',
+      'Five attributes (Strength, Endurance, Consistency, Mobility and Recovery habits), each with its level, recent gains, a history graph, how it\'s calculated and how to raise it.',
+      'Exercise mastery: every exercise you train has a mastery level and a rank from E to S, on the exercise screen and in Exercise ranks. Equipment variants such as barbell and dumbbell bench press are mastered separately. Ranks reflect practice, not strength standards.',
+      'Achievements: an original badge collection with five tiers, pinning, upcoming milestones with honest progress, and share images.',
+      'Workout summary: XP by source, level, attribute and mastery changes, achievements and the next milestone. A short level-up card appears after the workout is saved and never blocks you (no animation with reduced motion). During a workout, a small trophy marks a record set.',
+      'The System look: deep midnight panels, icy blue accents, glass surfaces, a display font for numbers and subtle effects. Choose it in setup or Appearance. Panels, glow, type and effects are now style options for every look. Your current look is kept.',
+      'Home: a status window with your avatar, level, rank and attributes, compact or expanded, on new and untouched Homes. A Home you arranged yourself is kept and offers it once. New optional widgets: avatar, each attribute, exercise ranks, achievements, next milestone, XP this week, muscle activity and weekly challenges.',
+      'Custom avatar: an original figure drawn on your device, with skin tone, face, eyes, hair and colour, facial hair, build, gym clothes, shoes, extras, pose and background. A photo, initials or nothing still work.',
+      'Progress photos: a schedule (weekly, every two weeks, monthly or custom), front, side and back with pose outlines, a private timeline, and side-by-side or slider comparison with your weight. Photos stay on your device and are never analysed.',
+      'Exercise guides: setup, steps, cues, common mistakes, muscles and alternatives for all 978 built-in exercises, animated drawings for 310 of them, a clearly labelled YouTube search, and your own video links per exercise or machine. The library filters by muscle, equipment, type, difficulty, your gym, favourites and recent.',
+      'Muscle map: front and back. Tap a muscle for weekly sets, how often you train it, exercises, records and when you last trained it. It shows training activity, not muscle growth.',
+      'Games while resting: four small offline games beside the rest timer, which stays visible. They never earn XP and can be turned off.',
+      'Friends, when your group\'s server is set up: choose what progression to share, friend profiles, compare, opt-in leaderboards (consistency, improvement, plan completion, mastery and workouts) and progress challenges. Health, nutrition, weight and photos are never shared.',
+      'Settings › Progression turns levels, attributes, mastery, achievements, level-up animations, games and progression on Friends on or off. Nutrition calculations and your calorie targets are unchanged.',
+    ],
+    data: 'Adds a table for achievements and optional fields for progression settings and video links. Workouts, food, history, calorie targets, your look and any Home layout you changed are kept exactly as they are; a Home you never changed gets the status window first.',
+  },
+  {
     version: '1.3.0',
     date: '2026-12-08',
     title: 'Simpler on phones, your own look and corrected calorie estimates',
