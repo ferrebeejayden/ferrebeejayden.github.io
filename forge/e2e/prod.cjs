@@ -352,18 +352,34 @@ async function onboard(page) {
   await page.getByLabel('Height, inches').fill(String(PERSONA.inch));
   await page.getByLabel('Current weight').fill(String(PERSONA.weightLb));
   await btn(page, 'Continue').click();
-  await vis(page.getByRole('radio', { name: /^Muscle building/ })).click();
+  // The deployed site may run the earlier setup (goal radios, activity list, "Start training")
+  // or the current one (goal tiles, work day, an appearance step, "Get started").
+  const tile = page.getByRole('checkbox', { name: /^Muscle building/ });
+  const current = await vis(tile)
+    .waitFor({ timeout: 5000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (current) await vis(tile).click();
+  else await vis(page.getByRole('radio', { name: /^Muscle building/ })).click();
   await btn(page, 'Continue').click();
   await vis(page.getByRole('tab', { name: 'Intermediate', exact: true })).click();
-  const gymBox = page.getByRole('checkbox', { name: /^Commercial gym/ });
-  if ((await gymBox.getAttribute('aria-checked')) !== 'true') await gymBox.click();
+  if (current) {
+    const gym = btn(page, 'Commercial gym');
+    if ((await gym.getAttribute('aria-pressed')) !== 'true') await gym.click();
+  } else {
+    const gymBox = page.getByRole('checkbox', { name: /^Commercial gym/ });
+    if ((await gymBox.getAttribute('aria-checked')) !== 'true') await gymBox.click();
+  }
   await btn(page, 'Continue').click();
-  await vis(page.getByRole('radio', { name: /^Lightly active/ })).click();
-  await btn(page, 'Continue').click();
-  await btn(page, 'Continue').click();
-  await btn(page, 'Continue').click();
+  if (current) await vis(page.getByRole('button', { name: /^Desk:/ })).click();
+  else await vis(page.getByRole('radio', { name: /^Lightly active/ })).click();
+  await btn(page, 'Continue').click(); // current: right now; earlier: lifestyle
+  await btn(page, 'Continue').click(); // current: food & sleep; earlier: food
+  await btn(page, 'Continue').click(); // current: appearance; earlier: sleep
   await text(page, 'Your starting plan');
-  await btn(page, 'Start training').click();
+  await btn(page, current ? 'Get started' : 'Start training').click();
   await page.waitForURL((u) => !/onboarding/.test(u.pathname), { timeout: 30_000 });
 }
 

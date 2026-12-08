@@ -6,18 +6,36 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { addDays, birthDateFromAge, today } from '@/core/dates';
+import { roundKcal } from '@/core/nutrition/energy';
+import { toCm, toKg } from '@/core/units';
 import { listMeasurements, logMeasurement } from '@/db/repos/body';
-import { getActiveGoal, getPreferences, getProfile, setGoal, updateGoal, updateProfile } from '@/db/repos/settings';
-import { currentTargetSet } from '@/features/nutrition/plan';
-import { canContinue, initialForm, targetPace, type OnboardingForm } from '@/features/onboarding/form';
-import { loadOnboardingStart, needsOnboarding, onboardingPlan, saveOnboarding } from '@/features/onboarding/save';
+import { getActiveGoal, getPreferences, getProfile, setGoal, updateGoal, updatePreferences, updateProfile } from '@/db/repos/settings';
+import { currentTargetSet, saveTargets } from '@/features/nutrition/plan';
+import {
+  canContinue,
+  initialForm,
+  ONBOARDING_STEPS,
+  OPTIONAL_STEPS,
+  sessionsNowFor,
+  STEP_FIELDS,
+  stepProgress,
+  targetPace,
+  toggleDay,
+  toggleGoal,
+  withAdjustment,
+  withGoals,
+  withOccupation,
+  withoutGoals,
+  type OnboardingForm,
+} from '@/features/onboarding/form';
+import { loadOnboardingStart, needsOnboarding, onboardingPlan, saveOnboarding, targetsWillUpdate } from '@/features/onboarding/save';
 
 import { freshDb } from './helpers/db';
 
 /** A first-run form filled in like the e2e journey (US locale, 5 ft 10 in, 185 lb). */
 function firstRun(patch: Partial<OnboardingForm> = {}): OnboardingForm {
   const f = initialForm(loadOnboardingStart(), 'en-US');
-  return { ...f, name: 'Sam', sex: 'male', age: 29, heightCm: 177.8, weightKg: 83.9, activity: 'light', experience: 'intermediate', trainingDays: [0, 2, 4], ...patch };
+  return { ...f, name: 'Sam', sex: 'male', age: 29, heightCm: 177.8, weightKg: 83.9, activity: 'light', experience: 'intermediate', trainingDays: [0, 2, 4], goalsChosen: true, ...patch };
 }
 
 describe('first run with several goals', () => {
@@ -166,13 +184,32 @@ describe('people who finished setup before multi-goal onboarding', () => {
 });
 
 describe('step checks and target pace', () => {
-  it('a target weight must be plausible; everything else on the goal step is optional', async () => {
+  it('a goal must be picked and a target weight must be plausible', async () => {
     await freshDb();
     const f = firstRun();
-    expect(canContinue('Goal', { ...f, targetWeightKg: null })).toBe(true);
-    expect(canContinue('Goal', { ...f, targetWeightKg: 5 })).toBe(false);
-    expect(canContinue('Training', { ...f, currentSessions: 20 })).toBe(false);
-    expect(canContinue('Lifestyle', { ...f, avgSteps: null })).toBe(true);
+    expect(canContinue('Goals', { ...f, goalsChosen: false })).toBe(false);
+    expect(canContinue('Goals', { ...f, targetWeightKg: null })).toBe(true);
+    expect(canContinue('Goals', { ...f, targetWeightKg: 5 })).toBe(false);
+  });
+
+  it('checks the body basics, session length, current activity and sleep times', async () => {
+    await freshDb();
+    const f = firstRun();
+    expect(canContinue('Welcome', f)).toBe(true);
+    expect(canContinue('About you', { ...f, name: '' })).toBe(true);
+    expect(canContinue('Body', f)).toBe(true);
+    expect(canContinue('Body', { ...f, sex: null })).toBe(false);
+    expect(canContinue('Body', { ...f, age: 12 })).toBe(false);
+    expect(canContinue('Body', { ...f, bodyFat: 80 })).toBe(false);
+    expect(canContinue('Training', { ...f, sessionMinutes: 5 })).toBe(false);
+    expect(canContinue('Training', { ...f, trainingDays: [] })).toBe(true);
+    expect(canContinue('Right now', { ...f, currentSessions: 20 })).toBe(false);
+    expect(canContinue('Right now', { ...f, currentSessions: 0, avgSteps: null })).toBe(true);
+    expect(canContinue('Right now', { ...f, avgSteps: 90000 })).toBe(false);
+    expect(canContinue('Food & sleep', { ...f, bedtime: '25:00' })).toBe(false);
+    expect(canContinue('Food & sleep', { ...f, bedtime: '', wake: '' })).toBe(true);
+    expect(canContinue('Appearance', f)).toBe(true);
+    expect(canContinue('Your plan', f)).toBe(true);
   });
 
   it('rates a target date by the weekly pace it needs', () => {
@@ -187,5 +224,183 @@ describe('step checks and target pace', () => {
     expect(targetPace(80, 84, addDays(from, 56), from)!.level).toBe('too_fast');
     expect(targetPace(80, 82, addDays(from, 112), from)!.level).toBe('steady'); // 0.16 % a week
     expect(targetPace(80, null, addDays(from, 56), from)).toBeNull();
+  });
+});
+
+describe('steps', () => {
+  it('Welcome, then eight steps with progress; food & sleep and appearance can be skipped', () => {
+    expect(ONBOARDING_STEPS).toEqual(['Welcome', 'About you', 'Body', 'Goals', 'Training', 'Right now', 'Food & sleep', 'Appearance', 'Your plan']);
+    expect(stepProgress(0)).toBeNull();
+    expect(stepProgress(1)).toEqual({ current: 1, total: 8 });
+    expect(stepProgress(ONBOARDING_STEPS.length - 1)).toEqual({ current: 8, total: 8 });
+    expect(OPTIONAL_STEPS).toEqual(['Food & sleep', 'Appearance']);
+    expect(STEP_FIELDS['Food & sleep']).toEqual(['diet', 'allergies', 'bedtime', 'wake']);
+  });
+});
+
+describe('goals', () => {
+  beforeEach(async () => {
+    await freshDb();
+  });
+
+  it('a first run starts with no goal; the first pick is the main goal, up to three', () => {
+    expect(initialForm(loadOnboardingStart(), 'en-US').goalsChosen).toBe(false);
+    expect(onboardingPlan(loadOnboardingStart(), { ...firstRun(), goalsChosen: false })).toBeNull();
+    let s = toggleGoal(null, 'habits').selection!;
+    expect(s).toEqual({ primary: 'habits', secondary: [] });
+    s = toggleGoal(s, 'fat_loss').selection!;
+    s = toggleGoal(s, 'muscle_building').selection!;
+    expect(s).toEqual({ primary: 'habits', secondary: ['fat_loss', 'muscle_building'] });
+    expect(toggleGoal(s, 'strength')).toEqual({ selection: s, limited: true });
+    // Removing the main goal makes the next one main; removing the last leaves none.
+    expect(toggleGoal(s, 'habits').selection).toEqual({ primary: 'fat_loss', secondary: ['muscle_building'] });
+    expect(toggleGoal(s, 'fat_loss').selection).toEqual({ primary: 'habits', secondary: ['muscle_building'] });
+    expect(toggleGoal({ primary: 'habits', secondary: [] }, 'habits').selection).toBeNull();
+  });
+
+  it('calories follow the body-composition goals; a hand-picked target stays while they imply the same', () => {
+    let f: OnboardingForm = { ...firstRun(), goalsChosen: false };
+    f = withGoals(f, { primary: 'habits', secondary: [] });
+    expect(f.goalsChosen).toBe(true);
+    expect(f.strategy).toBe('maintenance');
+    f = withGoals(f, { primary: 'habits', secondary: ['fat_loss'] });
+    expect(f.strategy).toBe('moderate_deficit');
+    f = withGoals(f, { primary: 'habits', secondary: ['fat_loss', 'muscle_building'] });
+    expect(f.strategy).toBe('recomp');
+    f = withAdjustment(f, -300);
+    expect(f.strategy).toBe('custom');
+    expect(f.customAdjust).toBe(-300);
+    // Swapping the main goal between the same three changes nothing about calories.
+    f = withGoals(f, { primary: 'fat_loss', secondary: ['habits', 'muscle_building'] });
+    expect(f.customAdjust).toBe(-300);
+    // A target weight goes when the main goal has none; clearing every goal clears it too.
+    f = withGoals({ ...f, targetWeightKg: 80 }, { primary: 'strength', secondary: [] });
+    expect(f.targetWeightKg).toBeNull();
+    expect(withoutGoals(withGoals(f, { primary: 'fat_loss', secondary: [] })).goalsChosen).toBe(false);
+  });
+
+  it('the owner example: 195 lb, 5 ft 10 in, 21, six 60-minute sessions, desk day, 6,000 steps', () => {
+    let f = firstRun({ age: 21, heightCm: toCm(70, 'in'), weightKg: toKg(195, 'lb'), activity: 'light', avgSteps: 6000, trainingDays: [0, 1, 2, 3, 4, 5], sessionMinutes: 60, currentSessions: null, goalsChosen: false });
+    // Habits first (the main goal), then fat loss and muscle building.
+    f = withGoals(f, toggleGoal(null, 'habits').selection!);
+    f = withGoals(f, toggleGoal({ primary: 'habits', secondary: [] }, 'fat_loss').selection!);
+    f = withGoals(f, toggleGoal({ primary: 'habits', secondary: ['fat_loss'] }, 'muscle_building').selection!);
+    const plan = onboardingPlan(loadOnboardingStart(), f)!;
+    expect(plan.method).toBe('standard');
+    // Moderately active (× 1.55), not "very active" for lifting alone.
+    expect(plan.estimate.standard.level).toBe('moderately');
+    expect(roundKcal(plan.maintenance)).toBe(2940);
+    expect(plan.range).toMatchObject({ low: 2640, high: 3230 });
+    expect(plan.strategy).toBe('recomp');
+    expect(plan.calories.kcal).toBe(2840);
+    // Choosing the level by hand overrides the suggestion.
+    const light = onboardingPlan(loadOnboardingStart(), { ...f, standardActivity: 'lightly' })!;
+    expect(roundKcal(light.maintenance)).toBe(2610);
+  });
+
+  it('the work day sets the older activity answer too', () => {
+    const f = withOccupation(firstRun(), 'standing');
+    expect(f.occupation).toBe('standing');
+    expect(f.activity).toBe('moderate');
+  });
+});
+
+describe('training days and week start', () => {
+  beforeEach(async () => {
+    await freshDb();
+  });
+
+  it('the week start follows the device on a first run and is saved', () => {
+    expect(initialForm(loadOnboardingStart(), 'en-US').weekStart).toBe(6);
+    expect(initialForm(loadOnboardingStart(), 'en-GB').weekStart).toBe(0);
+    saveOnboarding(loadOnboardingStart(), firstRun({ weekStart: 6 }));
+    expect(getPreferences().week_start).toBe(6);
+    // Redoing setup keeps the saved week start whatever the device says.
+    expect(initialForm(loadOnboardingStart(), 'en-GB').weekStart).toBe(6);
+  });
+
+  it('days are stored Monday-first whatever the week start; sessions now follow the plan until changed', () => {
+    expect(toggleDay([6, 0], 2)).toEqual([0, 2, 6]);
+    expect(toggleDay([0, 2, 6], 6)).toEqual([0, 2]);
+    expect(sessionsNowFor(3, 3)).toBeNull();
+    expect(sessionsNowFor(1, 3)).toBe(1);
+  });
+});
+
+describe('profile picture and appearance', () => {
+  beforeEach(async () => {
+    await freshDb();
+  });
+
+  it('skipping the picture leaves initials (null); a picture is saved normalized', () => {
+    saveOnboarding(loadOnboardingStart(), firstRun());
+    expect(getProfile().avatar).toBeNull();
+    saveOnboarding(loadOnboardingStart(), { ...initialForm(loadOnboardingStart()), avatar: { kind: 'initials', initials: 's k ', color: 'teal', photoUri: null } });
+    expect(getProfile().avatar).toEqual({ kind: 'initials', initials: 'SK', color: 'teal' });
+    // Back to the default: stored as null so the initials follow the name again.
+    saveOnboarding(loadOnboardingStart(), { ...initialForm(loadOnboardingStart()), avatar: { kind: 'initials', initials: null, color: null, photoUri: null } });
+    expect(getProfile().avatar).toBeNull();
+  });
+
+  it('a photo is saved; redoing setup without touching it keeps it', () => {
+    const photo = { kind: 'photo' as const, photoUri: 'data:image/jpeg;base64,AAAA', color: null, initials: null };
+    saveOnboarding(loadOnboardingStart(), firstRun({ avatar: photo }));
+    expect(getProfile().avatar).toEqual(photo);
+    saveOnboarding(loadOnboardingStart(), { ...initialForm(loadOnboardingStart()), name: 'Sam K' });
+    expect(getProfile().avatar).toEqual(photo);
+  });
+
+  it('saving never changes the look (the appearance step saves as it is tapped, Skip puts it back)', () => {
+    updatePreferences({ theme: 'royal', accent: 'violet' });
+    const before = getPreferences();
+    saveOnboarding(loadOnboardingStart(), firstRun());
+    const after = getPreferences();
+    expect([after.theme, after.accent, after.custom_accent, after.appearance]).toEqual([before.theme, before.accent, before.custom_accent, before.appearance]);
+  });
+});
+
+describe('redoing setup never overwrites what was not touched', () => {
+  beforeEach(async () => {
+    await freshDb();
+    saveOnboarding(loadOnboardingStart(), firstRun({ goal: 'fat_loss', strategy: 'mild_deficit', bedtime: '23:00', wake: '07:00', equipment: [], trainingDays: [0, 2, 4] }));
+  });
+
+  it('keeps nutrition targets set by hand when nothing that changes the plan changed', () => {
+    saveTargets({ kcal: 2222, protein: 180, carbs: 200, fat: 70, fiber: 30, source: 'manual', tdee_estimate: null, notes: null });
+    const start = loadOnboardingStart();
+    const f = { ...initialForm(start), name: 'Sam K', diet: ['Vegetarian'] };
+    expect(targetsWillUpdate(start, f)).toBe(false);
+    expect(saveOnboarding(start, f).targetsUpdated).toBe(false);
+    expect(currentTargetSet().all!.kcal).toBe(2222);
+    expect(currentTargetSet().all!.source).toBe('manual');
+  });
+
+  it('updates targets when an answer changes the plan, unless the person turns that off', () => {
+    saveTargets({ kcal: 2222, protein: 180, carbs: 200, fat: 70, fiber: 30, source: 'manual', tdee_estimate: null, notes: null });
+    let start = loadOnboardingStart();
+    const heavier = { ...initialForm(start), weightKg: 90 };
+    expect(targetsWillUpdate(start, { ...heavier, applyTargets: false })).toBe(false);
+    saveOnboarding(start, { ...heavier, applyTargets: false });
+    expect(currentTargetSet().all!.kcal).toBe(2222);
+    start = loadOnboardingStart();
+    const lighter = { ...initialForm(start), weightKg: 80 };
+    expect(targetsWillUpdate(start, lighter)).toBe(true);
+    const { plan } = saveOnboarding(start, lighter);
+    expect(currentTargetSet().all!.kcal).toBe(plan!.calories.kcal);
+  });
+
+  it('keeps the sleep goal, an empty equipment list and the training days', () => {
+    updatePreferences({ sleep_goal_min: 450 });
+    const start = loadOnboardingStart();
+    const f = initialForm(start);
+    expect(f.equipment).toEqual([]);
+    expect(f.bedtime).toBe('23:00');
+    saveOnboarding(start, { ...f, name: 'Sam K' });
+    expect(getPreferences().sleep_goal_min).toBe(450);
+    expect(getProfile().equipment_access).toEqual([]);
+    expect(getProfile().training_days).toEqual([0, 2, 4]);
+    // Changing the sleep times does update the goal.
+    saveOnboarding(loadOnboardingStart(), { ...initialForm(loadOnboardingStart()), bedtime: '22:00', wake: '06:30' });
+    expect(getPreferences().sleep_goal_min).toBe(510);
   });
 });

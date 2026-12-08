@@ -269,8 +269,8 @@ export function AdvancedBreakdown({ t }: { t: TdeeBreakdown }) {
   );
 }
 
-/** Work day (drives the suggestion and, in the detailed estimate, everyday movement). */
-export function WorkDayPicker({ value, onChange }: { value: OccupationType | null; onChange: (v: OccupationType) => void }) {
+/** Work day (drives the suggestion and, in the detailed estimate, everyday movement). `emptyHint` replaces the "not set" line. */
+export function WorkDayPicker({ value, onChange, emptyHint }: { value: OccupationType | null; onChange: (v: OccupationType) => void; emptyHint?: string }) {
   return (
     <Stack gap={space.xs}>
       <Text variant="smallStrong">Work or study day</Text>
@@ -280,7 +280,7 @@ export function WorkDayPicker({ value, onChange }: { value: OccupationType | nul
         ))}
       </Row>
       <Text variant="caption" tone="faint">
-        {value ? OCCUPATION_LABELS[value].hint : 'Not set: Forge reads your earlier activity answer.'}
+        {value ? OCCUPATION_LABELS[value].hint : (emptyHint ?? 'Not set: Forge reads your earlier activity answer.')}
       </Text>
     </Stack>
   );

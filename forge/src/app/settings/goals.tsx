@@ -153,7 +153,7 @@ export default function Goals() {
         </Text>
       </Section>
 
-      <Section title="Goals" hint="Up to three. Calories follow your body-composition goals; protein and carbs consider every goal.">
+      <Section title="Goals">
         <GoalPicker
           value={selection}
           onChange={(s, st) => {

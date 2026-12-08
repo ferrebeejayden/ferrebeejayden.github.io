@@ -561,31 +561,41 @@ async function onboard(page, j, p) {
   await page.getByLabel('Height, inches').fill(String(p.inch));
   await page.getByLabel('Current weight').fill(String(p.weightLb));
   await btn(page, 'Continue').click();
-  await vis(page.getByRole('radio', { name: /^Muscle building/ })).click();
-  if (p.targetLb) await page.getByLabel('Target weight (optional)').fill(String(p.targetLb));
+  // Goals: the first goal picked is the main goal.
+  await vis(page.getByRole('checkbox', { name: /^Muscle building/ })).click();
+  if (p.targetLb) {
+    await vis(btn(page, 'Target weight')).click();
+    await page.getByLabel('Target weight (optional)').fill(String(p.targetLb));
+  }
   await btn(page, 'Continue').click();
   await vis(page.getByRole('tab', { name: 'Intermediate', exact: true })).click();
-  for (const d of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) {
-    const b = btn(page, d);
+  // Day toggles are named in full ("Monday"); the week can start on Sunday.
+  const DAY = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
+  for (const [d, full] of Object.entries(DAY)) {
+    const b = btn(page, full);
     const pressed = (await b.getAttribute('aria-pressed')) === 'true';
     if (pressed !== p.days.includes(d)) await b.click();
   }
-  const gymBox = page.getByRole('checkbox', { name: /^Commercial gym/ });
-  if ((await gymBox.getAttribute('aria-checked')) !== 'true') await gymBox.click();
+  const gym = btn(page, 'Commercial gym');
+  if ((await gym.getAttribute('aria-pressed')) !== 'true') await gym.click();
   await btn(page, 'Continue').click();
-  await vis(page.getByRole('radio', { name: /^Lightly active/ })).click();
+  // Right now: a desk day; Forge suggests the activity level from it and the training done now.
+  await vis(page.getByRole('button', { name: /^Desk:/ })).click();
   if (p.steps) await page.getByLabel('Average daily steps (optional)').fill(String(p.steps));
   await btn(page, 'Continue').click();
-  await btn(page, 'Continue').click(); // food: defaults (lean bulk for muscle building)
+  // Food & sleep (optional).
   if (p.bed) {
     await page.getByLabel('Usual bedtime').fill(p.bed);
     await page.getByLabel('Usual wake time').fill(p.wake);
   }
   await btn(page, 'Continue').click();
+  // Appearance (optional): keep the default look.
+  await text(page, 'Pick a look');
+  await btn(page, 'Continue').click();
   await text(page, 'Your starting plan');
   const kcalText = await page.evaluate(() => {
     const t = document.body.innerText;
-    const m = /DAILY CALORIES\s*\n\s*([\d,]+)/i.exec(t);
+    const m = /Daily target\s+([\d,]+)\s*kcal/i.exec(t);
     return m ? m[1] : null;
   });
   const planKcal = kcalText ? Number(kcalText.replace(/,/g, '')) : null;
@@ -697,7 +707,7 @@ async function logMeal(page, meal, foods, quick = null) {
 
 async function logWeight(page, lb) {
   await tab(page, 'Home');
-  await vis(page.getByRole('button', { name: /^Body weight / })).click();
+  await vis(page.getByRole('button', { name: /^Body weight \d/ })).click();
   await page.waitForURL(/\/body\/weight/);
   // Home's weight widget has its own "Log weight" button, visible until the Weight screen has
   // finished sliding in: retry so the locator settles on the Weight screen's header button.
@@ -743,11 +753,11 @@ J[1] = async (S, j) => {
   await j.shot(page, 'welcome');
   const plan = await onboard(page, j, { ...USER, sex: 'Male', days: ['Mon', 'Wed', 'Fri'] });
   await j.shot(page, 'plan', { key: true });
-  await btn(page, 'Start training').click();
+  await btn(page, 'Get started').click();
   await page.waitForURL((u) => !/onboarding/.test(u.pathname), { timeout: 30_000 });
   await text(page, `Good morning, ${USER.name}`);
   j.ok(true, 'Home greets the user by name, in the morning of the story day', `Good morning, ${USER.name}`);
-  const weight = await vis(page.getByRole('button', { name: /^Body weight / })).getAttribute('aria-label');
+  const weight = await vis(page.getByRole('button', { name: /^Body weight \d/ })).getAttribute('aria-label');
   j.ok(/^Body weight 185 lb/.test(weight), 'starting weight is on Home, in pounds', weight);
   const cal = await calories(page);
   j.ok(cal.eaten === 0 && cal.target === plan, 'calorie target on Nutrition equals the plan shown at the end of onboarding', `${cal.target} kcal (plan ${plan})`);
@@ -1144,7 +1154,7 @@ J[10] = async (S, j) => {
   // Weight
   await logWeight(page, WEIGHTS[3]);
   await home(page);
-  const weight = await vis(page.getByRole('button', { name: /^Body weight / })).getAttribute('aria-label');
+  const weight = await vis(page.getByRole('button', { name: /^Body weight \d/ })).getAttribute('aria-label');
   j.ok(weight.includes(`${lbText(WEIGHTS[3])} lb`), 'weigh-in shown on Home', weight);
   const cal = await calories(page);
   j.ok(cal.eaten === DAY_KCAL, 'Nutrition total matches the food log', cal.label);
@@ -1254,7 +1264,7 @@ J[12] = async (S, j) => {
   await text(p2, `Good morning, ${USER.name}`, 30_000);
   j.ok(true, 'after restoring, the app opens on Home with the restored profile (onboarding skipped)');
   // Compare what the user sees.
-  const weight = await vis(p2.getByRole('button', { name: /^Body weight / })).getAttribute('aria-label');
+  const weight = await vis(p2.getByRole('button', { name: /^Body weight \d/ })).getAttribute('aria-label');
   j.ok(weight.includes(`${lbText(WEIGHTS[10])} lb`), 'weights: latest weigh-in, in pounds (unit preference restored)', weight);
   const cal2 = await calories(p2);
   j.ok(cal2.target === S.newTarget, 'settings: the check-in calorie target came back', cal2.label);
@@ -1322,7 +1332,7 @@ J[12] = async (S, j) => {
   const t = await toast(p2, /Restored \d+ items/);
   j.ok(/already up to date/.test(t), 'second restore skips what is already there', t);
   await home(p2);
-  const w2 = await vis(p2.getByRole('button', { name: /^Body weight / })).getAttribute('aria-label');
+  const w2 = await vis(p2.getByRole('button', { name: /^Body weight \d/ })).getAttribute('aria-label');
   j.ok(w2.includes('186.4 lb'), 'the weigh-in made after the backup is kept', w2);
   await tab(p2, 'Training');
   const renamed = await vis(p2.getByRole('button', { name: 'Start Push A', exact: true }))
@@ -1357,7 +1367,7 @@ J[13] = async (S, j) => {
   S.extra.push(sam.ctx);
   const sp = sam.page;
   await onboard(sp, null, { name: 'Sam', sex: 'Male', age: 29, ft: 5, inch: 9, weightLb: 170, days: ['Tue', 'Thu', 'Sat'] });
-  await btn(sp, 'Start training').click();
+  await btn(sp, 'Get started').click();
   await text(sp, /Good morning, Sam/);
   await tab(sp, 'Profile');
   await vis(sp.getByRole('button', { name: /^Friends/ })).click();
@@ -1450,7 +1460,7 @@ J[14] = async (S, j) => {
   page = off.page;
   await home(page);
   await text(page, `Good afternoon, ${USER.name}`);
-  const w = await vis(page.getByRole('button', { name: /^Body weight / })).getAttribute('aria-label');
+  const w = await vis(page.getByRole('button', { name: /^Body weight \d/ })).getAttribute('aria-label');
   j.ok(w.includes(`${lbText(WEIGHTS[10])} lb`), 'offline cold start from the installed scope: Home with all data', w);
   await tab(page, 'Training');
   await vis(btn(page, 'Workout history')).click();

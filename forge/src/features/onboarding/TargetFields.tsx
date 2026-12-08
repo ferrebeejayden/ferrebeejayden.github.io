@@ -55,8 +55,8 @@ export function TargetFields({
           <Icon name="information-circle-outline" size={18} color={c.info} style={{ marginTop: 1 }} />
           <Text variant="small" tone="muted" style={{ flex: 1 }}>
             {goal === 'muscle_building'
-              ? 'A lower target weight usually goes with fat loss or body recomposition. Your calories follow your main goal, not the target.'
-              : 'A higher target weight usually goes with muscle building. Your calories follow your main goal, not the target.'}
+              ? 'A lower target weight usually goes with fat loss or body recomposition. Your calories follow your goals, not the target.'
+              : 'A higher target weight usually goes with muscle building. Your calories follow your goals, not the target.'}
           </Text>
         </Row>
       )}

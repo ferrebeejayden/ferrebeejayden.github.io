@@ -15,7 +15,7 @@ number of weeks, on fixed weekdays or as a rotation. Internally the tables are s
 templates and programs.
 
 ```
-/onboarding                     9-step setup (units, body, goal, training, lifestyle, food, sleep, plan)
+/onboarding                     setup: welcome + 8 steps (you, body, goals, training, right now, food & sleep, look, plan)
 (tabs)
 ├── /                Home       dashboard widgets (configurable in /settings/dashboard)
 ├── /training        Training   today, quick actions, my training plan, my workouts, explore plans, calendar
