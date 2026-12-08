@@ -28,16 +28,17 @@ const FLUSH_MS = 1800; // the app debounces its IndexedDB save
 const FLOWS = [
   {
     id: 'start-planned',
-    title: "Start today's planned workout from Home; it survives a reload",
+    title: "Start today's planned workout from Training; it survives a reload",
     async run({ page, server, tap }) {
-      await go(page, server, '/');
+      // 1.3: today's workout leads the Training tab (Home shows it only as an optional widget).
+      await go(page, server, '/training');
       await tap(page.getByRole('button', { name: 'Start workout', exact: true }).first());
       await page.waitForURL(/\/workout/, { timeout: 10000 });
       await page.waitForTimeout(FLUSH_MS);
       await page.reload({ waitUntil: 'load' });
-      await go(page, server, '/');
+      await go(page, server, '/training');
       const resume = await page.getByRole('button', { name: 'Resume workout', exact: true }).isVisible();
-      return { ok: resume, detail: resume ? 'Home shows Resume workout after reload' : 'draft lost on reload' };
+      return { ok: resume, detail: resume ? 'Training shows Resume workout after reload' : 'draft lost on reload' };
     },
   },
   {
@@ -88,7 +89,7 @@ const FLOWS = [
         .first()
         .innerText();
       await page.waitForTimeout(FLUSH_MS); // go() is a full page load; let the save land first
-      await go(page, server, '/');
+      await go(page, server, '/training');
       const repeat = page.getByRole('button', { name: /^Repeat last workout/ }).first();
       const repeatVisible = await repeat.isVisible();
       const homeTaps = repeatVisible ? 1 : null;
@@ -105,8 +106,8 @@ const FLOWS = [
           .innerText()
       ).trim();
       await page.waitForTimeout(FLUSH_MS);
-      // Repeat last: one tap from Home when nothing is planned today.
-      await go(page, server, '/');
+      // Repeat last: one tap from Training when nothing is planned today.
+      await go(page, server, '/training');
       let repeated = false;
       if (!(await page.getByRole('button', { name: 'Start workout', exact: true }).isVisible())) {
         await page
@@ -122,7 +123,7 @@ const FLOWS = [
       }
       return {
         ok: repeatVisible && weekBefore === weekAfter,
-        detail: `before pause: "${weekBefore}"; ${pausedText}; Repeat on Home while paused: ${repeatVisible ? `yes (${homeTaps} tap)` : 'no'}; after resume: "${weekAfter}"${repeated ? '; repeat opened /workout' : ''}`,
+        detail: `before pause: "${weekBefore}"; ${pausedText}; Repeat on Training while paused: ${repeatVisible ? `yes (${homeTaps} tap)` : 'no'}; after resume: "${weekAfter}"${repeated ? '; repeat opened /workout' : ''}`,
       };
     },
   },

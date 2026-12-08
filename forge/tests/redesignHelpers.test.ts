@@ -172,7 +172,7 @@ describe('Profile settings groups', () => {
 
   it('keep the rows other screens and tests open', () => {
     const titles = profileGroups(state).flatMap((g) => g.rows.map((r) => r.title));
-    for (const t of ['Goals', 'Profile picture', 'Friends', 'Export & import', 'Install & offline', 'Appearance', 'Units', 'Home dashboard', 'Backup & sync']) expect(titles).toContain(t);
+    for (const t of ['Goals', 'Profile picture', 'Friends', 'Export & import', 'Install & offline', 'Appearance', 'Units', 'Home widgets', 'Backup & sync']) expect(titles).toContain(t);
     expect(profileGroups({ ...state, web: false }).flatMap((g) => g.rows.map((r) => r.title))).toContain('App & storage');
   });
 

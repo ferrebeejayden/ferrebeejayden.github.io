@@ -22,7 +22,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
 
 /** Shortcuts under the sections in the desktop sidebar. */
 export const NAV_SHORTCUTS: readonly { label: string; href: Href; icon: IconName; section: SectionKey }[] = [
-  { label: 'My workouts', href: '/training', icon: 'albums-outline', section: 'training' },
+  { label: 'My workouts', href: '/templates', icon: 'albums-outline', section: 'training' },
   { label: 'Training plans', href: '/plans', icon: 'calendar-outline', section: 'training' },
   { label: 'Workout history', href: '/history', icon: 'time-outline', section: 'training' },
   { label: 'Exercise library', href: '/exercises', icon: 'library-outline', section: 'training' },

@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '@/services/haptics';
 import { useWorkout } from '@/state/workout';
 
+import { mixColor, readableOn } from './color';
 import { Button, Icon, IconButton, Row, Text, type IconName } from './primitives';
 import { columnsFor, CONTENT_WIDTHS, useBreakpoint, type ContentWidth } from './responsive';
 import { useTheme } from './theme';
@@ -229,13 +230,19 @@ export interface ListRowProps {
 }
 
 export function ListRow({ title, subtitle, left, icon, iconColor, value, right, onPress, onLongPress, chevron = !!onPress, destructive, dense, accessibilityLabel, subtitleLines = 2 }: ListRowProps) {
-  const { c } = useTheme();
+  const { c, ui } = useTheme();
+  // The icon box follows Appearance → Icons like IconTile: tinted ("colour"), neutral box with a
+  // coloured icon ("subtle", the default) or all neutral ("mono"; destructive rows stay red).
+  const tint = iconColor ?? (destructive ? c.danger : c.accent);
+  const iconFg = ui.icons === 'mono' && !destructive ? c.textMuted : tint;
+  const iconBg = ui.icons === 'colour' ? mixColor(c.surface, tint, c.mode === 'light' ? 0.12 : 0.18) : c.surface3;
+  const iconRadius = ui.cardRadius <= 4 ? 4 : Math.round(32 * (ui.cardRadius >= 22 ? 0.36 : ui.cardRadius <= 10 ? 0.22 : 0.3));
   const content = (
     <Row gap={space.md} style={{ minHeight: dense ? 44 : 56, paddingVertical: dense ? 6 : space.sm, paddingHorizontal: space.lg }}>
       {left}
       {icon && (
-        <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: c.surface3, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={icon} size={18} color={iconColor ?? (destructive ? c.danger : c.accent)} />
+        <View style={{ width: 32, height: 32, borderRadius: iconRadius, backgroundColor: iconBg, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={icon} size={18} color={readableOn(iconFg, iconBg)} />
         </View>
       )}
       <View style={{ flex: 1, gap: 1 }}>

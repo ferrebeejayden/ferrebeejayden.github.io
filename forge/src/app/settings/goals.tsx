@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 
-import { ageFromBirthDate, birthDateFromAge, today, WEEKDAY_SHORT, type DayKey } from '@/core/dates';
+import { ageFromBirthDate, birthDateFromAge, today, WEEKDAY_SHORT, weekdayOrder, type DayKey } from '@/core/dates';
 import { OCCUPATION_ACTIVITY_LEVEL, roundKcal } from '@/core/nutrition/energy';
 import { allGoals, normalizeGoals, type GoalSelection } from '@/core/nutrition/goals';
 import { defaultStrategyForGoals, STRATEGY_LABELS, type CalorieStrategy } from '@/core/nutrition/targets';
@@ -243,8 +243,8 @@ export default function Goals() {
       <Section title="Plans">
         <Text variant="smallStrong">Training days</Text>
         <Row gap={space.xs} wrap>
-          {WEEKDAY_SHORT.map((d, i) => (
-            <Chip key={d} label={d} selected={p.training_days.includes(i)} onPress={() => toggle('training_days', i as never)} />
+          {weekdayOrder(prefs.week_start).map((i) => (
+            <Chip key={i} label={WEEKDAY_SHORT[i]} selected={p.training_days.includes(i)} onPress={() => toggle('training_days', i as never)} />
           ))}
         </Row>
         <Text variant="caption" tone="muted">

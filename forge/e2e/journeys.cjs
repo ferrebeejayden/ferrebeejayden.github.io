@@ -482,6 +482,18 @@ async function home(page) {
   await appReady(page);
   await vis(page.getByRole('button', { name: /^Water / })).waitFor({ timeout: 30_000 });
 }
+/**
+ * Today's calories on the Nutrition tab ("0 of 2,840 kcal eaten, 2,840 left" → { eaten, target }).
+ * 1.3 Home shows steps, sleep, water and weight by default; nutrition is an optional widget, so
+ * targets are read where every user sees them.
+ */
+async function calories(page) {
+  await tab(page, 'Nutrition');
+  const l = await vis(page.getByLabel(/^[\d,]+ of [\d,]+ kcal eaten/)).getAttribute('aria-label');
+  const m = /^([\d,]+) of ([\d,]+) kcal/.exec(l);
+  const n = (x) => Number(x.replace(/,/g, ''));
+  return { eaten: n(m[1]), target: n(m[2]), label: l };
+}
 async function toast(page, re, timeout = 15_000) {
   return text(page, re, timeout);
 }
@@ -685,7 +697,7 @@ async function logMeal(page, meal, foods, quick = null) {
 
 async function logWeight(page, lb) {
   await tab(page, 'Home');
-  await vis(page.getByRole('button', { name: /^Weight / })).click();
+  await vis(page.getByRole('button', { name: /^Body weight / })).click();
   await page.waitForURL(/\/body\/weight/);
   // Home's weight widget has its own "Log weight" button, visible until the Weight screen has
   // finished sliding in: retry so the locator settles on the Weight screen's header button.
@@ -735,11 +747,11 @@ J[1] = async (S, j) => {
   await page.waitForURL((u) => !/onboarding/.test(u.pathname), { timeout: 30_000 });
   await text(page, `Good morning, ${USER.name}`);
   j.ok(true, 'Home greets the user by name, in the morning of the story day', `Good morning, ${USER.name}`);
-  const nut = await vis(page.getByRole('button', { name: /^Nutrition: 0 of \d+ calories$/ })).getAttribute('aria-label');
-  const target = Number(/of (\d+)/.exec(nut)[1]);
-  j.ok(target === plan, 'calorie target on Home equals the plan shown at the end of onboarding', `${target} kcal (plan ${plan})`);
-  const weight = await vis(page.getByRole('button', { name: /^Weight / })).getAttribute('aria-label');
-  j.ok(/^Weight 185 lb/.test(weight), 'starting weight is on Home, in pounds', weight);
+  const weight = await vis(page.getByRole('button', { name: /^Body weight / })).getAttribute('aria-label');
+  j.ok(/^Body weight 185 lb/.test(weight), 'starting weight is on Home, in pounds', weight);
+  const cal = await calories(page);
+  j.ok(cal.eaten === 0 && cal.target === plan, 'calorie target on Nutrition equals the plan shown at the end of onboarding', `${cal.target} kcal (plan ${plan})`);
+  await tab(page, 'Home');
   S.plan = plan;
   await tab(page, 'Training');
   await vis(btn(page, 'Gyms & equipment')).click();
@@ -1106,7 +1118,7 @@ J[10] = async (S, j) => {
   await tab(page, 'Home');
   for (let i = 0; i < 4; i++) await vis(btn(page, 'Add 8 oz of water')).click();
   const water = await vis(page.getByRole('button', { name: /^Water / })).getAttribute('aria-label');
-  j.ok(/^Water 32 oz/.test(water), 'water: 4 × 8 oz', water);
+  j.ok(/^Water today 32 oz/.test(water), 'water: 4 × 8 oz', water);
   // Steps
   await tab(page, 'Health');
   await vis(page.getByRole('button', { name: /^Steps .*Tap to add/ })).click();
@@ -1132,10 +1144,10 @@ J[10] = async (S, j) => {
   // Weight
   await logWeight(page, WEIGHTS[3]);
   await home(page);
-  const weight = await vis(page.getByRole('button', { name: /^Weight / })).getAttribute('aria-label');
+  const weight = await vis(page.getByRole('button', { name: /^Body weight / })).getAttribute('aria-label');
   j.ok(weight.includes(`${lbText(WEIGHTS[3])} lb`), 'weigh-in shown on Home', weight);
-  const nut = await vis(page.getByRole('button', { name: /^Nutrition: / })).getAttribute('aria-label');
-  j.ok(nut.startsWith(`Nutrition: ${DAY_KCAL} of`), 'Home nutrition card matches the food log', nut);
+  const cal = await calories(page);
+  j.ok(cal.eaten === DAY_KCAL, 'Nutrition total matches the food log', cal.label);
   await waitSaved(page);
 };
 
@@ -1187,8 +1199,8 @@ J[11] = async (S, j) => {
   await vis(page.getByText(/^Applied$/)).waitFor();
   j.ok(true, 'check-in history shows the week as Applied');
   await home(page);
-  const nut = await vis(page.getByRole('button', { name: /^Nutrition: / })).getAttribute('aria-label');
-  j.ok(nut === `Nutrition: 0 of ${to} calories`, 'Home uses the new calorie target from today', nut);
+  const cal = await calories(page);
+  j.ok(cal.target === to, 'Nutrition uses the new calorie target from today', cal.label);
   S.newTarget = to;
   await waitSaved(page);
 };
@@ -1242,10 +1254,10 @@ J[12] = async (S, j) => {
   await text(p2, `Good morning, ${USER.name}`, 30_000);
   j.ok(true, 'after restoring, the app opens on Home with the restored profile (onboarding skipped)');
   // Compare what the user sees.
-  const nut = await vis(p2.getByRole('button', { name: /^Nutrition: / })).getAttribute('aria-label');
-  j.ok(nut === `Nutrition: 0 of ${S.newTarget} calories`, 'settings: the check-in calorie target came back', nut);
-  const weight = await vis(p2.getByRole('button', { name: /^Weight / })).getAttribute('aria-label');
+  const weight = await vis(p2.getByRole('button', { name: /^Body weight / })).getAttribute('aria-label');
   j.ok(weight.includes(`${lbText(WEIGHTS[10])} lb`), 'weights: latest weigh-in, in pounds (unit preference restored)', weight);
+  const cal2 = await calories(p2);
+  j.ok(cal2.target === S.newTarget, 'settings: the check-in calorie target came back', cal2.label);
   await tab(p2, 'Nutrition');
   await vis(btn(p2, 'Previous day')).click();
   await text(p2, 'Thursday, Nov 26');
@@ -1310,7 +1322,7 @@ J[12] = async (S, j) => {
   const t = await toast(p2, /Restored \d+ items/);
   j.ok(/already up to date/.test(t), 'second restore skips what is already there', t);
   await home(p2);
-  const w2 = await vis(p2.getByRole('button', { name: /^Weight / })).getAttribute('aria-label');
+  const w2 = await vis(p2.getByRole('button', { name: /^Body weight / })).getAttribute('aria-label');
   j.ok(w2.includes('186.4 lb'), 'the weigh-in made after the backup is kept', w2);
   await tab(p2, 'Training');
   const renamed = await vis(p2.getByRole('button', { name: 'Start Push A', exact: true }))
@@ -1438,7 +1450,7 @@ J[14] = async (S, j) => {
   page = off.page;
   await home(page);
   await text(page, `Good afternoon, ${USER.name}`);
-  const w = await vis(page.getByRole('button', { name: /^Weight / })).getAttribute('aria-label');
+  const w = await vis(page.getByRole('button', { name: /^Body weight / })).getAttribute('aria-label');
   j.ok(w.includes(`${lbText(WEIGHTS[10])} lb`), 'offline cold start from the installed scope: Home with all data', w);
   await tab(page, 'Training');
   await vis(btn(page, 'Workout history')).click();

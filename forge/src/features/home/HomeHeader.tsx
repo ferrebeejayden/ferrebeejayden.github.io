@@ -9,6 +9,7 @@ import { Pressable, View } from 'react-native';
 import { formatDay, type DayKey } from '@/core/dates';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { aiAvailable } from '@/services/ai/client';
+import { resolvedAvatar } from '@/features/profile/AvatarEditor';
 import { Avatar } from '@/ui/Avatar';
 import { Button, IconButton, ProgressBar, Row, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -34,7 +35,7 @@ export function HomeHeader({ date, onEdit }: { date: DayKey; onEdit: () => void 
           style={({ pressed }) => ({ width: touch.min, height: touch.min, borderRadius: touch.min / 2, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
           {...insetFocus}
         >
-          <Avatar avatar={profile.avatar} name={profile.display_name} size={AVATAR} label="" />
+          <Avatar avatar={resolvedAvatar(profile.avatar)} name={profile.display_name} size={AVATAR} label="" />
         </Pressable>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text variant="overline" tone="muted" numberOfLines={1}>
