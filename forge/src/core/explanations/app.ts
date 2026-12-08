@@ -70,6 +70,14 @@ export const APP_EXPLANATIONS = {
       'Measure at the same spot and time of day, relaxed, with the tape snug but not tight. Every 2–4 weeks is plenty.',
     ],
   },
+  offline_use: {
+    title: 'What works offline',
+    body: [
+      'Your data lives in a database on this device, so tracking works without a connection: workouts and plans, food you have logged or saved before, weight, sleep, water, habits, reports and your nutrition targets.',
+      'Some things need a connection: searching the food databases, looking up a barcode, sync to your Forge account, Friends, and the optional AI assistant.',
+      'Anything you log offline is kept on this device and syncs the next time you are online, if sync is on.',
+    ],
+  },
   report_logging: {
     title: 'How reports count',
     body: ['Averages only include days you logged. A day with nothing logged counts as not logged, not as zero, so one missed day doesn’t drag an average down.', 'Trend weight and calories burned are estimates.'],

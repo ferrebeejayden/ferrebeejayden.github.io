@@ -1,0 +1,688 @@
+[
+  {
+    "viewport": "narrow",
+    "look": "dark",
+    "step": "Welcome",
+    "screens": 1.28,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "dark",
+    "step": "About you",
+    "screens": 1.07,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "dark",
+    "step": "Body",
+    "screens": 1.3,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "dark",
+    "step": "Goals",
+    "screens": 1.33,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "dark",
+    "step": "Goals",
+    "screens": 1.82,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "dark",
+    "step": "Training",
+    "screens": 1.97,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "dark",
+    "step": "Right now",
+    "screens": 1.74,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "dark",
+    "step": "Food & sleep",
+    "screens": 1.42,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "dark",
+    "step": "Appearance",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "dark",
+    "step": "Your plan",
+    "screens": 2.73,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "light",
+    "step": "Appearance",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "light",
+    "step": "Food & sleep",
+    "screens": 1.42,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "light",
+    "step": "Right now",
+    "screens": 1.74,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "light",
+    "step": "Training",
+    "screens": 1.97,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "light",
+    "step": "Goals",
+    "screens": 1.82,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "light",
+    "step": "Body",
+    "screens": 1.3,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "light",
+    "step": "About you",
+    "screens": 1.07,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "light",
+    "step": "Welcome",
+    "screens": 1.28,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "light",
+    "step": "Your plan",
+    "screens": 2.73,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "light",
+    "step": "Settings › Goals",
+    "screens": 11.66,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "text 130%",
+    "step": "Welcome",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "text 130%",
+    "step": "About you",
+    "screens": 1.52,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "text 130%",
+    "step": "Body",
+    "screens": 1.65,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "text 130%",
+    "step": "Goals",
+    "screens": 2.44,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "text 130%",
+    "step": "Training",
+    "screens": 2.58,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "text 130%",
+    "step": "Right now",
+    "screens": 2.56,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "text 130%",
+    "step": "Food & sleep",
+    "screens": 2.05,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "text 130%",
+    "step": "Appearance",
+    "screens": 1.25,
+    "issues": []
+  },
+  {
+    "viewport": "narrow",
+    "look": "text 130%",
+    "step": "Your plan",
+    "screens": 4.34,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "dark",
+    "step": "Welcome",
+    "screens": 1.07,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "dark",
+    "step": "About you",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "dark",
+    "step": "Body",
+    "screens": 1.02,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "dark",
+    "step": "Goals",
+    "screens": 1.05,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "dark",
+    "step": "Goals",
+    "screens": 1.44,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "dark",
+    "step": "Training",
+    "screens": 1.42,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "dark",
+    "step": "Right now",
+    "screens": 1.22,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "dark",
+    "step": "Food & sleep",
+    "screens": 1.08,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "dark",
+    "step": "Appearance",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "dark",
+    "step": "Your plan",
+    "screens": 2.08,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "light",
+    "step": "Appearance",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "light",
+    "step": "Food & sleep",
+    "screens": 1.08,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "light",
+    "step": "Right now",
+    "screens": 1.22,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "light",
+    "step": "Training",
+    "screens": 1.42,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "light",
+    "step": "Goals",
+    "screens": 1.44,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "light",
+    "step": "Body",
+    "screens": 1.02,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "light",
+    "step": "About you",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "light",
+    "step": "Welcome",
+    "screens": 1.07,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "light",
+    "step": "Your plan",
+    "screens": 2.08,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "light",
+    "step": "Settings › Goals",
+    "screens": 8.81,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "text 130%",
+    "step": "Welcome",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "text 130%",
+    "step": "About you",
+    "screens": 1.18,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "text 130%",
+    "step": "Body",
+    "screens": 1.37,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "text 130%",
+    "step": "Goals",
+    "screens": 1.91,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "text 130%",
+    "step": "Training",
+    "screens": 1.92,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "text 130%",
+    "step": "Right now",
+    "screens": 1.86,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "text 130%",
+    "step": "Food & sleep",
+    "screens": 1.48,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "text 130%",
+    "step": "Appearance",
+    "screens": 1.09,
+    "issues": []
+  },
+  {
+    "viewport": "se",
+    "look": "text 130%",
+    "step": "Your plan",
+    "screens": 2.97,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "dark",
+    "step": "Welcome",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "dark",
+    "step": "About you",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "dark",
+    "step": "Body",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "dark",
+    "step": "Goals",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "dark",
+    "step": "Goals",
+    "screens": 1.12,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "dark",
+    "step": "Training",
+    "screens": 1.16,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "dark",
+    "step": "Right now",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "dark",
+    "step": "Food & sleep",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "dark",
+    "step": "Appearance",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "dark",
+    "step": "Your plan",
+    "screens": 1.69,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "light",
+    "step": "Appearance",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "light",
+    "step": "Food & sleep",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "light",
+    "step": "Right now",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "light",
+    "step": "Training",
+    "screens": 1.16,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "light",
+    "step": "Goals",
+    "screens": 1.12,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "light",
+    "step": "Body",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "light",
+    "step": "About you",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "light",
+    "step": "Welcome",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "light",
+    "step": "Your plan",
+    "screens": 1.69,
+    "issues": []
+  },
+  {
+    "viewport": "iphone13",
+    "look": "light",
+    "step": "Settings › Goals",
+    "screens": 7.08,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "dark",
+    "step": "Welcome",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "dark",
+    "step": "About you",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "dark",
+    "step": "Body",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "dark",
+    "step": "Goals",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "dark",
+    "step": "Goals",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "dark",
+    "step": "Training",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "dark",
+    "step": "Right now",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "dark",
+    "step": "Food & sleep",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "dark",
+    "step": "Appearance",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "dark",
+    "step": "Your plan",
+    "screens": 1.5,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "light",
+    "step": "Appearance",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "light",
+    "step": "Food & sleep",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "light",
+    "step": "Right now",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "light",
+    "step": "Training",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "light",
+    "step": "Goals",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "light",
+    "step": "Body",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "light",
+    "step": "About you",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "light",
+    "step": "Welcome",
+    "screens": 1,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "light",
+    "step": "Your plan",
+    "screens": 1.5,
+    "issues": []
+  },
+  {
+    "viewport": "promax",
+    "look": "light",
+    "step": "Settings › Goals",
+    "screens": 6.1,
+    "issues": []
+  }
+]
