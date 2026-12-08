@@ -22,6 +22,8 @@ export interface ShareOptions {
   bodyweight: boolean;
   notes: boolean;
   gym: boolean;
+  /** Level, XP gained and rank-ups (opt-in, off by default). */
+  progression: boolean;
 }
 
 export type ShareOptionKey = keyof ShareOptions;
@@ -37,6 +39,7 @@ export const DEFAULT_SHARE_OPTIONS: Readonly<ShareOptions> = Object.freeze({
   bodyweight: false,
   notes: false,
   gym: false,
+  progression: false,
 });
 
 /** Fields that can identify or describe the person; never on by default. */
@@ -53,6 +56,7 @@ export const SHARE_OPTION_LABELS: Record<ShareOptionKey, string> = {
   bodyweight: 'Body weight',
   notes: 'Notes',
   gym: 'Gym name',
+  progression: 'Progression',
 };
 
 export interface ShareSource {
@@ -72,6 +76,18 @@ export interface ShareSource {
   bodyweightKg: number | null;
   notes: string | null;
   gymName: string | null;
+  /**
+   * What the workout did for progression, when there is something to share and its switches are
+   * on: the overall level after it (null with levels off), XP gained (null with levels off) and
+   * rank-ups (empty with mastery off). Never health, body or food data.
+   */
+  progression?: ShareProgression | null;
+}
+
+export interface ShareProgression {
+  level: number | null;
+  xpGained: number | null;
+  rankUps: { exercise: string; from: string; to: string }[];
 }
 
 export interface ShareCardContent {
@@ -87,6 +103,19 @@ export interface ShareCardContent {
   muscleFills: Partial<Record<MuscleId, string>> | null;
   muscleGroups: string[];
   notes: string | null;
+  /** "Level 7 · +133 XP" and "Barbell Bench Press: rank D → C", only with "Include progression" on. */
+  progression: { line: string; rankUps: string[] } | null;
+}
+
+/** The progression lines for the card, or null when there is nothing to put on it. */
+export function shareProgressionLines(p: ShareProgression | null | undefined): ShareCardContent['progression'] {
+  if (!p) return null;
+  const parts: string[] = [];
+  if (p.level != null && p.level >= 1) parts.push(`Level ${p.level}`);
+  if (p.xpGained != null && p.xpGained > 0) parts.push(`+${Math.round(p.xpGained).toLocaleString('en-US')} XP`);
+  const rankUps = p.rankUps.map((r) => `${r.exercise}: rank ${r.from} → ${r.to}`);
+  if (!parts.length && !rankUps.length) return null;
+  return { line: parts.join(' · '), rankUps };
 }
 
 const two = (n: number) => String(n).padStart(2, '0');
@@ -117,6 +146,7 @@ export function shareCardContent(src: ShareSource, opts: ShareOptions = DEFAULT_
     muscleFills: opts.muscleMap && Object.keys(src.muscleFills).length ? src.muscleFills : null,
     muscleGroups: opts.muscleMap ? src.muscleGroups : [],
     notes: opts.notes && src.notes?.trim() ? src.notes.trim() : null,
+    progression: opts.progression ? shareProgressionLines(src.progression) : null,
   };
 }
 
@@ -125,6 +155,7 @@ export function shareCardText(c: ShareCardContent): string {
   const lines = [c.title];
   if (c.meta.length) lines.push(c.meta.join(' · '));
   if (c.stats.length) lines.push(c.stats.map((s) => `${s.label}: ${s.value}`).join(' · '));
+  if (c.progression) lines.push(...[c.progression.line, ...c.progression.rankUps].filter(Boolean));
   if (c.prs.length) lines.push('', 'Personal records', ...c.prs.map((p) => `• ${p}`), ...(c.prCount > c.prs.length ? [`• and ${c.prCount - c.prs.length} more`] : []));
   if (c.exercises.length) lines.push('', ...c.exercises, ...(c.moreExercises ? [`and ${c.moreExercises} more`] : []));
   if (c.muscleGroups.length) lines.push('', `Muscles: ${c.muscleGroups.join(', ')}`);
@@ -215,6 +246,21 @@ export function shareCardSvg(c: ShareCardContent, colors: ShareCardColors): stri
       out.push(t(x + 28, y + 118, fitText(s.value, tw - 56, 52, true), 52, colors.text, 'font-weight="800"'));
     });
     y += 150 + 52;
+  }
+  // Progression (opt-in): the level plate, XP gained and up to two rank-ups.
+  if (c.progression) {
+    const ranks = c.progression.rankUps.slice(0, 2);
+    const h = 96 + ranks.length * 40;
+    out.push(`<rect x="${pad}" y="${y - 20}" width="${inner}" height="${h}" rx="28" fill="${colors.surface}" stroke="${colors.accent}" stroke-opacity="0.55" stroke-width="2"/>`);
+    out.push(`<path d="M${pad + 28} ${y + 6} l14 -14 h28 l14 14 v28 l-14 14 h-28 l-14 -14 z" fill="none" stroke="${colors.accent}" stroke-width="3"/>`);
+    out.push(`<path d="M${pad + 56} ${y + 2} l12 12 h-7 v12 h-10 v-12 h-7 z" fill="${colors.accent}"/>`);
+    out.push(t(pad + 116, y + 30, fitText(c.progression.line || 'Progression', inner - 150, 36, true), 36, colors.text, 'font-weight="800"'));
+    let ry = y + 30;
+    for (const r of ranks) {
+      ry += 40;
+      out.push(t(pad + 116, ry, fitText(r, inner - 150, 28), 28, colors.textMuted));
+    }
+    y += h + 36;
   }
   const footerY = H - 64;
   const mapW = c.muscleFills ? 340 : 0;

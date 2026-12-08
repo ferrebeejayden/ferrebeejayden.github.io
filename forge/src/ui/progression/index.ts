@@ -5,6 +5,8 @@
  * panels, glow, display type, progression effects) makes them shine. See
  * docs/05-DESIGN-SYSTEM.md, "System look and progression components".
  */
+export { AchievementIcon, type AchievementIconProps } from './AchievementIcon';
+export { ACHIEVEMENT_GLYPHS, achievementBadgeSvg, achievementBadgeColors, TIER_HUES, TIER_SHAPES, tierFrame, type BadgeColors } from './achievementArt';
 export { LevelBadge, RankBadge, type LevelBadgeProps, type RankBadgeProps } from './Badges';
 export { LevelUpOverlay, type LevelUpOverlayProps } from './LevelUpOverlay';
 export { AttributeMeter, ProgressRing, StatTile, type AttributeMeterProps, type ProgressRingProps, type StatTileProps } from './Meters';

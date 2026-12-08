@@ -38,6 +38,11 @@ export interface SetRowProps {
   splitSides: boolean;
   /** The set the lifter is on now (highlighted). */
   current: boolean;
+  /**
+   * The record this completed set holds so far in the workout ("Weight PR"), from the live
+   * record marker (features/workout/livePr); a small trophy by the set number. Empty: none.
+   */
+  pr?: string;
   onChange: (patch: Partial<DraftSet>) => void;
   onComplete: () => void;
   onLabelPress: () => void;
@@ -76,7 +81,7 @@ export function setTypeColor(t: SetType, c: Palette): string | null {
   }
 }
 
-export const SetRow = memo(function SetRow({ set, label, a11yName, previous, defaults, metric, loadType, unit, distUnit, showRir, splitSides, current, onChange, onComplete, onLabelPress }: SetRowProps) {
+export const SetRow = memo(function SetRow({ set, label, a11yName, previous, defaults, metric, loadType, unit, distUnit, showRir, splitSides, current, pr, onChange, onComplete, onLabelPress }: SetRowProps) {
   const { c } = useTheme();
   const fields = fieldsFor(metric, loadType !== 'none');
   const done = set.completed;
@@ -131,7 +136,7 @@ export const SetRow = memo(function SetRow({ set, label, a11yName, previous, def
       <Pressable
         onPress={onLabelPress}
         accessibilityRole="button"
-        accessibilityLabel={`${a11yName}${done ? ', done' : current ? ', current set' : ''}. Set type, effort and options`}
+        accessibilityLabel={`${a11yName}${done ? ', done' : current ? ', current set' : ''}${done && pr ? `, ${pr}` : ''}. Set type, effort and options`}
         hitSlop={6}
         style={{ width: COL.set, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center' }}
       >
@@ -141,6 +146,15 @@ export const SetRow = memo(function SetRow({ set, label, a11yName, previous, def
             <Text variant="smallStrong" style={{ color: typeColor ?? c.text }} tabular>
               {label}
             </Text>
+            {done && pr ? (
+              // Drawn over the corner of the set number, so a record never moves the row.
+              <View
+                pointerEvents="none"
+                style={{ position: 'absolute', top: -6, right: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: c.surface, borderWidth: 1, borderColor: c.gold, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Icon name="trophy" size={9} color={c.gold} />
+              </View>
+            ) : null}
           </View>
           {done && set.rir != null && set.setType !== 'failure' ? (
             <Text variant="caption" tone="muted" style={{ fontSize: 10, lineHeight: 12 }} tabular>

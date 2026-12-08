@@ -48,11 +48,18 @@ export interface LevelUpOverlayProps {
   duration?: number;
   /** A success haptic when it appears (default on; off anyway when haptics are off in Settings). */
   haptics?: boolean;
+  /**
+   * Default true: a modal over the app (a tap anywhere closes it). False: it floats over the
+   * screen it is placed in (render it as the last child of a full-screen view) and lets every
+   * touch outside the panel through, so the screen keeps scrolling and its buttons keep working
+   * while it shows. The workout summary uses this.
+   */
+  blocking?: boolean;
 }
 
 const TITLES = { level: 'Level up', rank: 'New rank', attribute: 'Attribute level up' } as const;
 
-export function LevelUpOverlay({ visible, kind = 'level', level, rank, title, subject, detail, onDismiss, duration, haptics = true }: LevelUpOverlayProps) {
+export function LevelUpOverlay({ visible, kind = 'level', level, rank, title, subject, detail, onDismiss, duration, haptics = true, blocking = true }: LevelUpOverlayProps) {
   const { c, ui, motion, dark } = useTheme();
   const t = overlayTimeline(motion, duration);
   const full = motion === 'full';
@@ -121,16 +128,16 @@ export function LevelUpOverlay({ visible, kind = 'level', level, rank, title, su
   if (!visible) return null;
   const emblem = kind === 'rank' && rank ? <RankBadge rank={rank} size="lg" /> : <LevelBadge level={level ?? 0} size="lg" tone={kind === 'attribute' ? 'neutral' : 'accent'} />;
   const tint = kind === 'rank' && (rank === 'S' || rank === 'A') ? c.gold : c.accent;
-  return (
-    <Modal visible transparent animationType="none" onRequestClose={close} statusBarTranslucent>
-      <Animated.View style={{ flex: 1, backgroundColor: dark ? 'rgba(2,4,10,0.72)' : 'rgba(10,12,16,0.4)', alignItems: 'center', justifyContent: 'center', padding: 24, opacity: enter }}>
-        {/* A tap anywhere closes it (the Continue button is the accessible way). */}
-        <Pressable accessible={false} onPress={close} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
+  const card = (
         <Animated.View
-          accessibilityViewIsModal
-          accessibilityLiveRegion="assertive"
-          aria-live="assertive"
-          style={{ width: '100%', maxWidth: 340, transform: full ? [{ scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }] : undefined }}
+          accessibilityViewIsModal={blocking}
+          accessibilityLiveRegion={blocking ? 'assertive' : 'polite'}
+          aria-live={blocking ? 'assertive' : 'polite'}
+          style={[
+            { width: '100%', maxWidth: 340, transform: full ? [{ scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }] : undefined },
+            // Floating over a screen: a shadow separates it from the content underneath.
+            !blocking ? { boxShadow: dark ? '0 18px 48px rgba(0,0,0,0.55)' : '0 14px 40px rgba(10,14,24,0.22)', borderRadius: ui.cardRadius } : null,
+          ]}
         >
           {/* An opaque base under the panel: glass panels would otherwise show the screen behind. */}
           <Pressable accessible={false} onPress={close} style={{ backgroundColor: c.bg, borderRadius: ui.cardRadius }}>
@@ -191,6 +198,20 @@ export function LevelUpOverlay({ visible, kind = 'level', level, rank, title, su
             </SystemPanel>
           </Pressable>
         </Animated.View>
+  );
+  if (!blocking)
+    return (
+      // Touches outside the panel reach the screen underneath (box-none): it never holds anything up.
+      <Animated.View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: 24, opacity: enter }}>
+        {card}
+      </Animated.View>
+    );
+  return (
+    <Modal visible transparent animationType="none" onRequestClose={close} statusBarTranslucent>
+      <Animated.View style={{ flex: 1, backgroundColor: dark ? 'rgba(2,4,10,0.72)' : 'rgba(10,12,16,0.4)', alignItems: 'center', justifyContent: 'center', padding: 24, opacity: enter }}>
+        {/* A tap anywhere closes it (the Continue button is the accessible way). */}
+        <Pressable accessible={false} onPress={close} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
+        {card}
       </Animated.View>
     </Modal>
   );

@@ -816,7 +816,21 @@ export function withoutSession(data: ProgressionData, sessionId: string): Progre
  * a source can be negative; the total is exactly the difference in overall XP.
  */
 export function workoutXp(data: ProgressionData, sessionId: string, after: ProgressionState = computeProgression(data)): WorkoutXp {
+  return xpBetween(computeProgression(withoutSession(data, sessionId)), after, sessionId);
+}
+
+/**
+ * Both sides of one workout's with-vs-without comparison and the XP difference, for screens that
+ * also compare other things between the two states (the achievements a workout earned, see
+ * achievements.ts achievementsEarnedBetween). `xp` equals workoutXp(data, sessionId, after).
+ */
+export function workoutComparison(data: ProgressionData, sessionId: string, after: ProgressionState = computeProgression(data)): { before: ProgressionState; after: ProgressionState; xp: WorkoutXp } {
   const before = computeProgression(withoutSession(data, sessionId));
+  return { before, after, xp: xpBetween(before, after, sessionId) };
+}
+
+/** The difference between a state without a workout (`before`) and with it (`after`). */
+export function xpBetween(before: ProgressionState, after: ProgressionState, sessionId: string): WorkoutXp {
   const bySource: Partial<Record<XpSource, number>> = {};
   for (const s of XP_SOURCES) {
     const d = after.bySource[s] - before.bySource[s];

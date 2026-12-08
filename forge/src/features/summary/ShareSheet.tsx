@@ -15,7 +15,7 @@ import { Button, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 
-import { DEFAULT_SHARE_OPTIONS, PRIVATE_SHARE_FIELDS, SHARE_CARD_SIZE, SHARE_OPTION_LABELS, shareCardContent, shareCardSvg, shareCardText, type ShareOptionKey, type ShareOptions, type ShareSource } from './shareCard';
+import { DEFAULT_SHARE_OPTIONS, PRIVATE_SHARE_FIELDS, SHARE_CARD_SIZE, SHARE_OPTION_LABELS, shareCardContent, shareCardSvg, shareCardText, shareProgressionLines, type ShareOptionKey, type ShareOptions, type ShareSource } from './shareCard';
 import { nativePngFromSvgRef, shareFilename, shareImage, svgToPngFile, type PreparedImage } from './shareImage';
 
 const PUBLIC_FIELDS: ShareOptionKey[] = ['date', 'duration', 'volume', 'prs', 'exercises', 'muscleMap'];
@@ -107,6 +107,7 @@ export function ShareSheet({ visible, onClose, source, fullLogText }: { visible:
   const previewW = 240;
   const previewH = Math.round((previewW * SHARE_CARD_SIZE.height) / SHARE_CARD_SIZE.width);
   const privateOn = PRIVATE_SHARE_FIELDS.filter((k) => opts[k]);
+  const progression = shareProgressionLines(source.progression);
 
   return (
     <Sheet
@@ -144,6 +145,16 @@ export function ShareSheet({ visible, onClose, source, fullLogText }: { visible:
             <SwitchRow key={k} label={SHARE_OPTION_LABELS[k]} value={opts[k]} onChange={toggle(k)} />
           ))}
         </Stack>
+        {progression && (
+          <Stack gap={0}>
+            <SwitchRow
+              label="Include progression"
+              hint={`Off each time you share. Adds ${[progression.line, progression.rankUps.length ? (progression.rankUps.length === 1 ? 'a rank-up' : `${progression.rankUps.length} rank-ups`) : ''].filter(Boolean).join(' and ')}.`}
+              value={opts.progression}
+              onChange={toggle('progression')}
+            />
+          </Stack>
+        )}
         <Stack gap={2}>
           <Text variant="smallStrong" tone="muted">
             Private details

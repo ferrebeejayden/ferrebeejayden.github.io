@@ -9,7 +9,8 @@
  * workout all go through that, so no repository has to call it.
  */
 import { today as todayKey, type DayKey } from '@/core/dates';
-import { computeProgression, workoutXp } from '@/core/progression/engine';
+import { achievementsEarnedBetween, type EarnedAchievement } from '@/core/progression/achievements';
+import { computeProgression, workoutComparison, workoutXp } from '@/core/progression/engine';
 import type { ProgressionData, ProgressionState, WorkoutXp } from '@/core/progression/types';
 import { subscribe, tableVersion } from '@/db/bus';
 import { db, hasDb, type Db } from '@/db/driver';
@@ -25,6 +26,7 @@ const DATA_TABLES = PROGRESSION_TABLES.filter((t) => !SETTINGS_TABLES.includes(t
 let settingsCache: { db: Db; version: string; settings: ProgressionSettings; key: string } | null = null;
 let cache: { db: Db; key: string; data: ProgressionData; state: ProgressionState } | null = null;
 let eventsCache: { db: Db; key: string; state: ProgressionState } | null = null;
+let workoutCache: { db: Db; key: string; sessionId: string; result: WorkoutProgress } | null = null;
 
 const versions = (tables: readonly string[]) => tables.map(tableVersion).join('.');
 
@@ -71,11 +73,38 @@ export function getWorkoutXp(sessionId: string, day: DayKey = todayKey()): Worko
   return c ? workoutXp(c.data, sessionId, c.state) : null;
 }
 
+/** One workout's effect on progression: both states, the XP difference and the achievements it earned. */
+export interface WorkoutProgress {
+  /** Progression without the workout. */
+  before: ProgressionState;
+  /** Progression with it (today's state). */
+  after: ProgressionState;
+  xp: WorkoutXp;
+  /** Achievements met with the workout and not without it, oldest first. */
+  earned: EarnedAchievement[];
+}
+
+/**
+ * What one saved workout did (with vs without it) on `day` (default today), for the workout
+ * summary. Cached for the current data, so re-renders don't recompute it. Null before the
+ * database is open.
+ */
+export function getWorkoutProgress(sessionId: string, day: DayKey = todayKey()): WorkoutProgress | null {
+  const c = current(day);
+  if (!c) return null;
+  if (workoutCache?.db === c.db && workoutCache.key === c.key && workoutCache.sessionId === sessionId) return workoutCache.result;
+  const { before, after, xp } = workoutComparison(c.data, sessionId, c.state);
+  const result: WorkoutProgress = { before, after, xp, earned: achievementsEarnedBetween(before, after) };
+  workoutCache = { db: c.db, key: c.key, sessionId, result };
+  return result;
+}
+
 /** Drops the cache (tests). */
 export function resetProgressionCache(): void {
   cache = null;
   eventsCache = null;
   settingsCache = null;
+  workoutCache = null;
 }
 
 /**
