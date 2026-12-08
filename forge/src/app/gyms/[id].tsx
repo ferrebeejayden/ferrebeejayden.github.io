@@ -1,15 +1,18 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
+import { validateVideoUrl } from '@/core/videoLinks';
+
 import { EQUIPMENT_LABELS, type EquipmentType } from '@/core/types';
 import { fromKg, toKg, trimNumber } from '@/core/units';
-import { deleteEquipment, deleteGym, getGym, listEquipment, listSettingsForGym, saveEquipment, saveGym, settingLabel, type Equipment } from '@/db/repos/gyms';
+import { deleteEquipment, deleteGym, getGym, listEquipment, listSettingsForGym, saveEquipment, saveGym, setEquipmentVideoUrl, settingLabel, type Equipment } from '@/db/repos/gyms';
+import { VideoLinkCard } from '@/features/exercises/ExerciseVideos';
 import { updatePreferences } from '@/db/repos/settings';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { toneColor } from '@/features/profile/settingsGroups';
 import { InfoSection } from '@/features/settings/ui';
-import { confirm, NumberField, Sheet, TextField } from '@/ui/inputs';
+import { confirm, NumberField, Sheet, TextField, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
 import { Button, Chip, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -18,7 +21,7 @@ import { space } from '@/ui/tokens';
 const KINDS: EquipmentType[] = ['machine_plate', 'machine_selectorized', 'hammer_strength', 'mts', 'cable', 'smith_machine', 'barbell', 'dumbbell', 'other'];
 
 export default function GymDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, machine } = useLocalSearchParams<{ id: string; machine?: string }>();
   const { c } = useTheme();
   const tone = toneColor(c, 'mobility');
   const prefs = usePrefs();
@@ -27,7 +30,32 @@ export default function GymDetail() {
   const equipment = useLive(() => listEquipment(id), [id], ['equipment']);
   const settings = useLive(() => listSettingsForGym(id), [id], ['equipment_settings']);
   const [edit, setEdit] = useState<Partial<Equipment> | null>(null);
+  const [videoError, setVideoError] = useState<string | null>(null);
   const [name, setName] = useState(gym?.name ?? '');
+  // Opened from an exercise's machine video ("Edit"): open that machine's sheet once.
+  const [opened, setOpened] = useState<string | null>(null);
+  if (machine && opened !== machine) {
+    const m = equipment.find((e) => e.id === machine);
+    if (m) {
+      setOpened(machine);
+      setEdit(m);
+    }
+  }
+  const openEdit = (e: Partial<Equipment> | null) => {
+    setVideoError(null);
+    setEdit(e);
+  };
+  const save = () => {
+    if (!edit) return;
+    const url = edit.video_url?.trim() ? validateVideoUrl(edit.video_url) : null;
+    if (url && !url.ok) return setVideoError(url.error);
+    try {
+      saveEquipment({ ...edit, name: edit.name ?? '', video_url: url ? url.url : null });
+      setEdit(null);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Couldn’t save the machine.');
+    }
+  };
   if (!gym)
     return (
       <Screen back title="Gym">
@@ -40,7 +68,7 @@ export default function GymDetail() {
       <TextField label="Name" value={name} onChangeText={setName} onBlur={() => name.trim() && name !== gym.name && saveGym({ id, name, notes: gym.notes, is_default: !!gym.is_default })} />
       {prefs.active_gym_id !== id && <Button title="Make active gym" variant="tonal" onPress={() => updatePreferences({ active_gym_id: id })} />}
 
-      <InfoSection title="Equipment" icon="construct-outline" iconColor={tone} action="Add" onAction={() => setEdit({ gym_id: id, name: '', kind: 'machine_plate' })}>
+      <InfoSection title="Equipment" icon="construct-outline" iconColor={tone} action="Add" onAction={() => openEdit({ gym_id: id, name: '', kind: 'machine_plate' })}>
         {equipment.length ? (
           <Group>
             {equipment.map((e) => (
@@ -52,10 +80,11 @@ export default function GymDetail() {
                   e.brand,
                   e.increment_kg ? `+${trimNumber(fromKg(e.increment_kg, u), 2)} ${u} steps` : null,
                   e.base_weight_kg ? `${trimNumber(fromKg(e.base_weight_kg, u), 1)} ${u} sled/arm` : null,
+                  e.video_url ? 'Video link' : null,
                 ]
                   .filter(Boolean)
                   .join(' · ')}
-                onPress={() => setEdit(e)}
+                onPress={() => openEdit(e)}
               />
             ))}
           </Group>
@@ -133,9 +162,39 @@ export default function GymDetail() {
               />
             </Row>
             <TextField label="Notes" value={edit.notes ?? ''} onChangeText={(v) => setEdit({ ...edit, notes: v || null })} multiline />
+            <TextField
+              label="Video link"
+              value={edit.video_url ?? ''}
+              onChangeText={(v) => {
+                setEdit({ ...edit, video_url: v || null });
+                if (videoError) setVideoError(null);
+              }}
+              placeholder="https://www.youtube.com/watch?v=…"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              inputMode="url"
+              error={videoError}
+              hint="Optional: a video of this machine (how to set it up, for example). https links only."
+            />
+            {(() => {
+              const saved = equipment.find((e) => e.id === edit.id)?.video_url;
+              return saved && saved === edit.video_url ? (
+                <VideoLinkCard
+                  url={saved}
+                  title={`${edit.name ?? 'Machine'} (machine video)`}
+                  heading={`Video for ${edit.name || 'this machine'}`}
+                  onRemove={() => {
+                    setEquipmentVideoUrl(edit.id!, null);
+                    setEdit({ ...edit, video_url: null });
+                    toast('Video link removed');
+                  }}
+                />
+              ) : null;
+            })()}
             <Row gap={space.sm}>
               {edit.id && <Button title="Delete" variant="danger" onPress={() => (deleteEquipment(edit.id!), setEdit(null))} />}
-              <Button title="Save" disabled={!edit.name?.trim()} onPress={() => (saveEquipment({ ...edit, name: edit.name ?? '' }), setEdit(null))} style={{ flex: 1 }} />
+              <Button title="Save" disabled={!edit.name?.trim()} onPress={save} style={{ flex: 1 }} />
             </Row>
           </Stack>
         )}

@@ -51,6 +51,8 @@ export interface MuscleMapColors {
   body?: string;
   /** "Front" / "Back" caption colour. */
   label?: string;
+  /** Outline drawn round the `selected` muscle (default: the label colour). */
+  selection?: string;
 }
 
 export interface MuscleMapProps {
@@ -70,6 +72,8 @@ export interface MuscleMapProps {
   accessibilityLabel?: string;
   /** "Front" / "Back" captions under the figures. Default: true for 'both', false otherwise. */
   showLabels?: boolean;
+  /** A muscle drawn with a thick outline on top (a shape cue as well as colour). */
+  selected?: MuscleId | null;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -199,6 +203,8 @@ const Figure = memo(function Figure({
   showLabel,
   label,
   onPressMuscle,
+  selected,
+  selectionColor,
 }: {
   side: MuscleMapSide;
   offsetX: number;
@@ -210,8 +216,11 @@ const Figure = memo(function Figure({
   showLabel: boolean;
   label: MuscleLabelMetrics;
   onPressMuscle?: (m: MuscleId) => void;
+  selected?: MuscleId | null;
+  selectionColor: string;
 }) {
   const fig = FIGURES[side];
+  const sel = selected ? fig.groups.find((g) => g.muscle === selected) : undefined;
   return (
     <G transform={offsetX ? `translate(${offsetX} 0)` : undefined}>
       <Silhouette paths={fig.outline} fill={bodyFill} stroke={outline} />
@@ -225,6 +234,11 @@ const Figure = memo(function Figure({
           <MuscleGroup key={g.muscle} muscle={g.muscle} paths={g.paths} fill={fills[g.muscle]} onPress={onPressMuscle} />
         ))}
       </G>
+      {sel && (
+        <G fill={fills[sel.muscle]} stroke={selectionColor} strokeWidth={STYLE.muscleStrokeWidth * 3} strokeLinejoin="round" onPress={onPressMuscle ? () => onPressMuscle(sel.muscle) : undefined}>
+          <PathList paths={sel.paths} />
+        </G>
+      )}
       {showLabel && (
         <SvgText x={FIGURE_WIDTH / 2} y={label.baseline} fill={labelColor} fontFamily={labelFont} fontSize={label.fontSize} fontWeight="600" letterSpacing={0.6} textAnchor="middle">
           {fig.label}
@@ -234,7 +248,7 @@ const Figure = memo(function Figure({
   );
 });
 
-export function MuscleMap({ intensities, primary, secondary, fills: explicitFills, view = 'both', width, colors, onPressMuscle, accessibilityLabel, showLabels, style }: MuscleMapProps): JSX.Element {
+export function MuscleMap({ intensities, primary, secondary, fills: explicitFills, view = 'both', width, colors, onPressMuscle, accessibilityLabel, showLabels, style, selected }: MuscleMapProps): JSX.Element {
   const labels = showLabels ?? view === 'both';
   const sides = sidesOf(view);
   const vbW = FIGURE_WIDTH * sides.length;
@@ -267,6 +281,8 @@ export function MuscleMap({ intensities, primary, secondary, fills: explicitFill
           showLabel={labels}
           label={label}
           onPressMuscle={onPressMuscle}
+          selected={selected}
+          selectionColor={colors.selection ?? labelColor}
         />
       ))}
     </Svg>

@@ -300,6 +300,33 @@ export function muscleVolume(f: AnalyticsFilters): Map<MuscleId, MuscleVolume> {
   return new Map(rows.map((r) => [r.muscle, { muscle: r.muscle, direct: r.direct ?? 0, secondary: r.secondary ?? 0 }]));
 }
 
+export interface MuscleDayRow {
+  muscle: MuscleId;
+  day: DayKey;
+  exerciseId: string;
+  role: 'primary' | 'secondary';
+  /** Hard sets of that exercise on that day (½ for one-sided sets). */
+  sets: number;
+  /** Latest session start of those sets (epoch ms). */
+  lastAt: number;
+}
+
+/**
+ * Hard sets per muscle, day and exercise, primary and secondary kept apart (the muscle map's
+ * raw data). Same set rules as `muscleVolume`; summed per exercise and day first, then fanned
+ * out to that exercise's muscles. `muscles` limits the fan-out (one muscle's detail).
+ */
+export function muscleSetsByDay(f: AnalyticsFilters, muscles?: readonly MuscleId[]): MuscleDayRow[] {
+  const s = setRowsSql(f, { lean: true });
+  const only = muscles?.length ? `AND m.muscle IN (${muscles.map(() => '?').join(',')})` : '';
+  return db().all<MuscleDayRow>(
+    `${s.sql}, per_ex AS (SELECT exercise_id, date, SUM(setw) AS h, MAX(started_at) AS last FROM sv WHERE hard = 1 GROUP BY exercise_id, date)
+     SELECT m.muscle, t.date AS day, t.exercise_id AS exerciseId, CASE WHEN m.role = 'primary' THEN 'primary' ELSE 'secondary' END AS role, t.h AS sets, t.last AS lastAt
+     FROM per_ex t JOIN exercise_muscles m ON m.exercise_id = t.exercise_id ${only}`,
+    [...s.params, ...((muscles ?? []) as Param[])],
+  );
+}
+
 /** Weight given to secondary sets in "effective" weekly sets (shown to the user with the number). */
 export const SECONDARY_SET_WEIGHT = 0.5;
 export const effectiveSets = (m: Pick<MuscleVolume, 'direct' | 'secondary'> | undefined) => (m ? m.direct + SECONDARY_SET_WEIGHT * m.secondary : 0);

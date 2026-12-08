@@ -146,6 +146,8 @@ export function contentSecurityPolicy(base, { supabaseUrl } = {}) {
     "worker-src 'self' blob:",
     "manifest-src 'self'",
     "media-src 'self' blob:",
+    // Video players the person loads with an explicit tap (YouTube's privacy-enhanced host and Vimeo).
+    "frame-src https://www.youtube-nocookie.com https://player.vimeo.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'none'",

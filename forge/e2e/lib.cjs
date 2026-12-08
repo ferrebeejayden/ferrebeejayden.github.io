@@ -150,7 +150,9 @@ async function go(page, server, route) {
  */
 async function seed(page, server, opts = {}) {
   // opts.empty: a fresh profile (onboarded, nothing logged) for empty states.
+  // opts.extend(backup): adds or changes rows before the restore (screenshot scripts).
   const backup = makeBackup(opts);
+  if (opts.extend) opts.extend(backup);
   await go(page, server, 'settings/data');
   const chooser = page.waitForEvent('filechooser', { timeout: 15000 });
   await page.getByText('Restore a Forge backup', { exact: true }).click();

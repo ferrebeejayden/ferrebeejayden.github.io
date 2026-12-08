@@ -42,6 +42,7 @@ function Library() {
           onPress={() => router.push('/history')}
         />
         <TileRow dense icon="trophy-outline" color={c.gold} title="Personal records" subtitle="Best weights, reps and volume" onPress={() => router.push('/progress/records')} />
+        <TileRow dense icon="body-outline" color={c.category.cardio} title="Muscle map" subtitle="Sets and records per muscle" onPress={() => router.push('/progress/muscles')} />
         <TileRow dense icon="stats-chart-outline" color={c.category.hypertrophy} title="Progress" subtitle="Strength, volume and recovery" onPress={() => router.push('/progress')} />
         <TileRow dense icon="business-outline" color={c.category.strength} title="Gyms & equipment" subtitle="Machine settings, plates and bars" onPress={() => router.push('/gyms')} />
       </Group>

@@ -6,8 +6,8 @@ import { dayKey, formatDay } from '@/core/dates';
 import { PR_LABELS, type PrKind } from '@/core/training/prs';
 import { EQUIPMENT_LABELS, LOAD_TYPE_LABELS } from '@/core/types';
 import { fromKg, trimNumber } from '@/core/units';
-import { alternativesFor, archiveExercise, deleteCustomExercise, duplicateExercise, exerciseUsage, getEffectiveExercise, isFavorite, toggleFavorite } from '@/db/repos/exercises';
-import { listSettingsForExercise } from '@/db/repos/gyms';
+import { alternativesFor, archiveExercise, deleteCustomExercise, duplicateExercise, exerciseUsage, getEffectiveExercise, isFavorite, setExerciseVideoUrl, toggleFavorite } from '@/db/repos/exercises';
+import { listSettingsForExercise, machineVideosForExercise } from '@/db/repos/gyms';
 import { bestRecords, exerciseHistory, exerciseProgress, previousPerformance } from '@/db/repos/sessions';
 import { AboutTab, ExerciseHero } from '@/features/exercises/ExerciseAbout';
 import { exerciseShareText } from '@/features/exercises/share';
@@ -81,6 +81,7 @@ export default function ExerciseDetail() {
   const records = useLive(() => bestRecords(id), [id], ['personal_records']);
   const settings = useLive(() => listSettingsForExercise(id), [id], ['equipment_settings']);
   const last = useLive(() => previousPerformance(id), [id], ['sets']);
+  const machineVideos = useLive(() => machineVideosForExercise(id), [id], ['equipment', 'equipment_settings', 'exercise_logs']);
   const alts = useMemo(() => (ex ? alternativesFor(id, 6) : []), [ex, id]);
 
   if (!ex)
@@ -138,6 +139,15 @@ export default function ExerciseDetail() {
           settings={settings}
           alts={alts}
           unit={u}
+          machineVideos={machineVideos}
+          onSaveVideo={(url) => {
+            try {
+              setExerciseVideoUrl(id, url);
+              toast(url ? 'Video link saved' : 'Video link removed');
+            } catch (e) {
+              toast(e instanceof Error ? e.message : 'Couldn’t save that link.');
+            }
+          }}
           manage={
             <Section title="Manage">
               <Group>

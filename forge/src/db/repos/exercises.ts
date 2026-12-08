@@ -12,6 +12,7 @@ import {
   type MuscleId,
   type TrackingMetric,
 } from '@/core/types';
+import { validateVideoUrl } from '@/core/videoLinks';
 import { builtinMeta, hiddenDuplicatesOf } from '@/data/exercises/library';
 import { POPULAR_EXERCISE_IDS } from '@/data/exercises/popular';
 
@@ -180,6 +181,22 @@ export function getExercisePrefs(id: string): ExercisePrefs | null {
 export function setExercisePrefs(id: string, patch: Partial<ExercisePrefs>): void {
   const existing = getExercisePrefs(id);
   upsert('exercise_prefs', { id, ...(existing ?? {}), ...patch } as never);
+}
+
+/**
+ * Saves the user's own video link for an exercise (built-in or custom), or removes it with
+ * null / an empty string. The link is checked first (https only, `VIDEO_URL_MAX` characters);
+ * an invalid link throws with a message that can be shown as is. Returns the saved link.
+ */
+export function setExerciseVideoUrl(id: string, url: string | null): string | null {
+  if (url == null || !url.trim()) {
+    if (getExercisePrefs(id)?.video_url) setExercisePrefs(id, { video_url: null });
+    return null;
+  }
+  const check = validateVideoUrl(url);
+  if (!check.ok) throw new Error(check.error);
+  setExercisePrefs(id, { video_url: check.url });
+  return check.url;
 }
 
 /** Exercise merged with the user's overrides. */

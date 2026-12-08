@@ -99,19 +99,29 @@ export function MuscleRoleList({ primary, secondary, style }: { primary: readonl
           Primary · main movers
         </Text>
         <Row gap={space.xs} wrap>
-          {primary.length ? primary.map((m) => item(m, 'primary')) : <Text variant="small">—</Text>}
+          {primary.length ? (
+            primary.map((m) => item(m, 'primary'))
+          ) : (
+            <Text variant="small" tone="muted">
+              None listed
+            </Text>
+          )}
         </Row>
       </Stack>
-      {secondary.length > 0 && (
-        <Stack gap={6}>
-          <Text variant="overline" tone="muted">
-            Secondary · assisting
-          </Text>
-          <Row gap={space.xs} wrap>
-            {secondary.map((m) => item(m, 'secondary'))}
-          </Row>
-        </Stack>
-      )}
+      <Stack gap={6}>
+        <Text variant="overline" tone="muted">
+          Secondary · assisting
+        </Text>
+        <Row gap={space.xs} wrap>
+          {secondary.length ? (
+            secondary.map((m) => item(m, 'secondary'))
+          ) : (
+            <Text variant="small" tone="muted">
+              None listed
+            </Text>
+          )}
+        </Row>
+      </Stack>
     </Stack>
   );
 }

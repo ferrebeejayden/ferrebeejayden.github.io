@@ -1,17 +1,18 @@
 /**
- * The exercise detail's hero and "About" tab: a muscle map in group colours (primary solid,
- * secondary light), what it trains, how to do it, cues, common mistakes, saved machine
- * settings and alternatives. Two columns on tablets and desktop.
+ * The exercise detail's hero and "About" tab: a demonstration (animated drawing or pictogram),
+ * a muscle map in group colours (primary solid, secondary light), equipment and setup, the
+ * steps, cues, common mistakes, videos, saved machine settings and alternatives. Two columns
+ * on tablets and desktop.
  */
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 
 import { dayKey, formatDay } from '@/core/dates';
 import { EQUIPMENT_LABELS, LOAD_TYPE_LABELS, MUSCLE_LABELS, type LoadType, type MuscleId } from '@/core/types';
 import type { WeightUnit } from '@/core/units';
 import type { Exercise, ExercisePrefs } from '@/db/repos/exercises';
-import { settingLabel, type EquipmentSettings } from '@/db/repos/gyms';
+import { settingLabel, type EquipmentSettings, type MachineVideo } from '@/db/repos/gyms';
 import type { PreviousPerformance } from '@/db/repos/sessions';
 import { GROUP_OF } from '@/features/summary/muscles';
 import { compactSets } from '@/features/summary/setsText';
@@ -24,7 +25,10 @@ import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { radius, space, type MuscleGroupKey } from '@/ui/tokens';
 
+import { splitInstructions } from './education';
+import { ExerciseVideos } from './ExerciseVideos';
 import { EquipmentGlyph, ExerciseThumb, MuscleRoleList } from './ExerciseVisuals';
+import { MovementDemo } from './MovementDemo';
 import { PATTERN_LABELS } from './pictograms';
 
 type Ex = Exercise & { prefs: ExercisePrefs | null };
@@ -107,12 +111,32 @@ function MuscleCard({ ex }: { ex: Ex }) {
   );
 }
 
-function Steps({ steps }: { steps: string[] }) {
+function SetupCard({ ex, setup }: { ex: Ex; setup: string[] }) {
   const { c } = useTheme();
   return (
     <Card style={{ gap: space.md }}>
-      <Text variant="h3">How to do it</Text>
-      {steps.map((s, i) => (
+      <Text variant="h3">Equipment and setup</Text>
+      <Row gap={space.md}>
+        <View style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+          <EquipmentGlyph equipment={ex.equipment} size={22} color={c.text} />
+        </View>
+        <Stack gap={0} style={{ flex: 1 }}>
+          <Text variant="overline" tone="muted">
+            Equipment
+          </Text>
+          <Text variant="bodyStrong">{EQUIPMENT_LABELS[ex.equipment]}</Text>
+        </Stack>
+      </Row>
+      {setup.length > 0 && <NumberedList items={setup} />}
+    </Card>
+  );
+}
+
+function NumberedList({ items }: { items: string[] }) {
+  const { c } = useTheme();
+  return (
+    <Stack gap={space.md}>
+      {items.map((s, i) => (
         <Row key={i} gap={space.md} align="flex-start">
           <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: c.accentDim, alignItems: 'center', justifyContent: 'center' }}>
             <Text variant="caption" weight="800" color={c.accent}>
@@ -124,6 +148,24 @@ function Steps({ steps }: { steps: string[] }) {
           </Text>
         </Row>
       ))}
+    </Stack>
+  );
+}
+
+function Steps({ steps, note }: { steps: string[]; note: string | null }) {
+  const { c } = useTheme();
+  return (
+    <Card style={{ gap: space.md }}>
+      <Text variant="h3">How to do it</Text>
+      <NumberedList items={steps} />
+      {note && (
+        <Row gap={space.sm} align="flex-start" style={{ padding: space.md, borderRadius: radius.md, backgroundColor: c.surface2 }}>
+          <Icon name="information-circle-outline" size={18} color={c.info} />
+          <Text variant="small" style={{ flex: 1 }}>
+            {note}
+          </Text>
+        </Row>
+      )}
     </Card>
   );
 }
@@ -218,6 +260,8 @@ export function AboutTab({
   alts,
   unit,
   manage,
+  machineVideos,
+  onSaveVideo,
 }: {
   ex: Ex;
   last: PreviousPerformance | null;
@@ -225,13 +269,23 @@ export function AboutTab({
   alts: Exercise[];
   unit: WeightUnit;
   manage: ReactNode;
+  /** Machines this exercise is done on that have a video link. */
+  machineVideos: MachineVideo[];
+  /** Saves (or with null, removes) the person's own video link for this exercise. */
+  onSaveVideo: (url: string | null) => void;
 }) {
   const { c } = useTheme();
   const { wide } = useBreakpoint();
+  const { width } = useWindowDimensions();
+  const { setup, steps, note } = splitInstructions(ex);
+  const demo = <MovementDemo ex={ex} width={wide ? 296 : Math.min(300, width - 4 * space.md)} />;
   const howTo = (
     <>
       {last && <LastTime last={last} unit={unit} loadType={ex.prefs?.load_type ?? ex.loadType} />}
-      {ex.instructions.length > 0 && <Steps steps={ex.instructions} />}
+      {!wide && demo}
+      {!wide && <MuscleCard ex={ex} />}
+      <SetupCard ex={ex} setup={setup} />
+      {steps.length > 0 && <Steps steps={steps} note={note} />}
       {ex.cues.length > 0 && <TipList title="Coaching cues" items={ex.cues} icon="checkmark-circle-outline" color={c.success} />}
       {ex.mistakes.length > 0 && <TipList title="Common mistakes" items={ex.mistakes} icon="alert-circle-outline" color={c.warning} />}
       {!ex.instructions.length && !ex.cues.length && !ex.mistakes.length && (
@@ -241,6 +295,7 @@ export function AboutTab({
           </Text>
         </Card>
       )}
+      <ExerciseVideos ex={ex} userUrl={ex.prefs?.video_url ?? null} machines={machineVideos} onSave={onSaveVideo} />
       {settings.length > 0 && (
         <Section title="Saved machine settings">
           <Group>
@@ -264,6 +319,7 @@ export function AboutTab({
   );
   const side = (
     <>
+      {demo}
       <MuscleCard ex={ex} />
       {alts.length > 0 && <Alternatives alts={alts} />}
     </>
@@ -282,7 +338,6 @@ export function AboutTab({
     );
   return (
     <Stack gap={space.md}>
-      <MuscleCard ex={ex} />
       {howTo}
       {alts.length > 0 && <Alternatives alts={alts} />}
       {manage}

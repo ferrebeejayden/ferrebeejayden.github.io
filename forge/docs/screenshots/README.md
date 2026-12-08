@@ -5,6 +5,7 @@
 - `dark/` and `light/`: iPhone 13 / 14 size, 390 × 844 CSS px at 2× (780 × 1688 JPEG), dark and light mode (`prefers-color-scheme`).
 - `android/`: the tightest layouts at 360 × 800 CSS px at 2× (small Android phones), `-dark` and `-light`.
 - `tablet/` and `desktop/`: 820 × 1180 and 1280 × 800 CSS px at 1×, dark and light. These use the tablet rail and the desktop sidebar, with layouts built for the wider screen rather than a stretched phone layout.
+- `phase10/education/` and `phase10/muscles/`: exercise demonstrations, setup and steps, video links, the library filters and the muscle map, at 390 × 844 (`-iphone13`) and 412 × 915 (`-pixel7`) CSS px at 2×, dark mode. Taken by `e2e/education-shots.cjs`. The two video links in them are placeholders (a YouTube address with a dummy id, and an example.com page); see [`../14-EXERCISE-EDUCATION.md`](../14-EXERCISE-EDUCATION.md).
 - `phase9.1/`: before (1.2.0) and after (1.3.0) side by side, plus the Home editor, Appearance, onboarding, tab lengths and the rollback check (see [`../qa/phase9.1.md`](../qa/phase9.1.md), section 12).
 - `phase9/`: before (1.1.0) and after (1.2.0) side by side, dark mode.
 - iPhone 13 shots emulate the status bar and home indicator as 47 / 34 px safe-area insets (the bands themselves are not drawn); the 360 × 800 shots have none, as in Android Chrome.

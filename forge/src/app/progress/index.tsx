@@ -173,6 +173,7 @@ export default function Progress() {
     <Group key="explore">
       <TileRow icon="bulb-outline" color={c.info} title="Coach" subtitle="Suggestions from your own logs" onPress={() => router.push('/progress/coach')} />
       <TileRow icon="trophy-outline" color={c.gold} title="Personal records" subtitle={nFilters ? 'Uses these filters' : 'Your best lifts and sets'} onPress={() => router.push('/progress/records')} />
+      <TileRow icon="body-outline" color={c.category.cardio} title="Muscle map" subtitle="Sets, frequency and records per muscle" onPress={() => router.push('/progress/muscles')} />
       <TileRow icon="document-text-outline" color={c.accent} title="Weekly & monthly reports" subtitle="Training, food, body and sleep" onPress={() => router.push('/progress/report')} />
       <TileRow icon="time-outline" color={c.category.strength} title="Workout history" subtitle="Every workout you have finished" onPress={() => router.push('/history')} />
     </Group>
@@ -278,6 +279,8 @@ export default function Progress() {
       title="Muscle heat map"
       icon="flame-outline"
       iconColor={c.category.cardio}
+      action="Details"
+      onAction={() => router.push('/progress/muscles')}
       hint={`Brighter = more sets (${muscleWindow === 'week' ? 'last 7 days' : 'average per week'}; full colour at ${GUIDE[1]}). Tap a muscle to browse exercises.`}
     >
       <View style={{ alignItems: 'center' }} onLayout={(e) => setMapWidth(e.nativeEvent.layout.width)}>

@@ -2,8 +2,8 @@ import { router } from 'expo-router';
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, TextInput, View } from 'react-native';
 
-import { EQUIPMENT, EQUIPMENT_LABELS, MUSCLE_GROUPS, MUSCLE_LABELS, type EquipmentType, type MuscleId } from '@/core/types';
-import { alternativesFor, exerciseIndex, searchExercises, toggleFavorite, type ExerciseFilter, type ExerciseIndexItem } from '@/db/repos/exercises';
+import { EQUIPMENT, EQUIPMENT_LABELS, EXERCISE_CATEGORIES, MUSCLE_GROUPS, MUSCLE_LABELS, type MuscleId } from '@/core/types';
+import { alternativesFor, exerciseIndex, searchExercises, toggleFavorite, type ExerciseIndexItem } from '@/db/repos/exercises';
 import { listGyms } from '@/db/repos/gyms';
 import { useLive } from '@/hooks/useLive';
 import { haptic } from '@/services/haptics';
@@ -15,6 +15,7 @@ import { useTheme } from '@/ui/theme';
 import { radius, space, touch } from '@/ui/tokens';
 
 import { EquipmentGlyph, ExerciseThumb } from './ExerciseVisuals';
+import { activeFilterCount, applyScope, CATEGORY_LABELS, EMPTY_FILTERS, filtersForMuscle, groupOf, LEVEL_LABELS, LEVELS, MUSCLE_SECTIONS, sheetChips, SORT_LABELS, toExerciseFilter, toggle, type BrowserFilters, type BrowserSort, type Scope } from './filters';
 import { gymEquipment } from './gymEquipment';
 import { exercisePhotos } from './photos';
 
@@ -37,7 +38,6 @@ export interface ExerciseBrowserProps {
 
 const GROUPS = Object.keys(MUSCLE_GROUPS) as (keyof typeof MUSCLE_GROUPS)[];
 
-type Scope = 'all' | 'favorites' | 'recent' | 'frequent' | 'custom' | 'gym';
 const SCOPES: { value: Scope; label: string; icon: React.ComponentProps<typeof Chip>['icon'] }[] = [
   { value: 'all', label: 'All', icon: undefined },
   { value: 'favorites', label: 'Favourites', icon: 'star-outline' },
@@ -53,15 +53,11 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
   const { c } = useTheme();
   const { wide } = useBreakpoint();
   const [query, setQuery] = useState('');
-  const [group, setGroup] = useState<keyof typeof MUSCLE_GROUPS | null>(() =>
-    initialMuscle ? ((Object.keys(MUSCLE_GROUPS) as (keyof typeof MUSCLE_GROUPS)[]).find((g) => (MUSCLE_GROUPS[g] as readonly MuscleId[]).includes(initialMuscle)) ?? null) : null,
-  );
-  const [muscle, setMuscle] = useState<MuscleId | null>(initialMuscle ?? null);
-  const [equipment, setEquipment] = useState<EquipmentType[]>([]);
-  const [scope, setScope] = useState<Scope>('all');
-  const [sort, setSort] = useState<NonNullable<ExerciseFilter['sort']>>('relevance');
+  // Every filter in one value (see filters.ts); the search text is separate.
+  const [f, setF] = useState<BrowserFilters>(() => filtersForMuscle(initialMuscle));
+  const { group, scope, showArchived } = f;
+  const set = (patch: Partial<BrowserFilters>) => setF((x) => ({ ...x, ...patch }));
   const [filters, setFilters] = useState(false);
-  const [showArchived, setShowArchived] = useState(false);
   const [gymId, setGymId] = useState<string | null>(null);
   const list = useRef<FlatList<ExerciseIndexItem | null>>(null);
   // The text field updates immediately; ranking runs on the deferred value so typing never waits for the list.
@@ -73,29 +69,13 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
   const gym = gyms.find((g) => g.id === gymId) ?? gyms[0] ?? null;
   const gymKit = useLive(() => (scope === 'gym' && gym ? gymEquipment(gym.id) : null), [scope, gym?.id], ['equipment', 'exercise_logs']);
 
-  const results = useMemo(() => {
-    const scoped = scope === 'gym' && gymKit ? (equipment.length ? equipment.filter((e) => gymKit.includes(e)) : gymKit) : equipment;
-    const r = searchExercises(
-      {
-        query: search,
-        muscles: muscle ? [muscle] : group ? [...MUSCLE_GROUPS[group]] : undefined,
-        equipment: scoped.length ? scoped : scope === 'gym' && gymKit ? ['bodyweight'] : undefined,
-        favoritesOnly: scope === 'favorites',
-        customOnly: scope === 'custom',
-        includeArchived: showArchived,
-        sort: search ? 'relevance' : scope === 'recent' ? 'recent' : scope === 'frequent' ? 'frequent' : sort === 'relevance' ? 'frequent' : sort,
-      },
-      index,
-    );
-    if (scope === 'recent') return r.filter((i) => i.lastUsed);
-    if (scope === 'frequent') return r.filter((i) => i.uses > 0);
-    return r;
-  }, [index, search, group, muscle, equipment, scope, sort, showArchived, gymKit]);
+  const results = useMemo(() => applyScope(searchExercises(toExerciseFilter(f, search, gymKit), index), f.scope), [index, search, f, gymKit]);
+  const active = activeFilterCount(f);
 
   // New results start at the top instead of wherever the previous list was scrolled to.
   useEffect(() => {
     list.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [search, group, muscle, equipment, scope, sort, showArchived]);
+  }, [search, f]);
   const alternatives = useMemo(() => (replacing && !search ? alternativesFor(replacing, 8).map((e) => e.id) : []), [replacing, search]);
   const altItems = useMemo(() => {
     const m = new Map(index.map((i) => [i.id, i]));
@@ -103,16 +83,16 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
   }, [alternatives, index]);
   const recent = useMemo(
     () =>
-      !search && !group && !muscle && !equipment.length && scope === 'all' && !showArchived
+      !search && !active
         ? index
             .filter((i) => i.lastUsed && !i.archived)
             .sort((a, b) => (b.lastUsed ?? 0) - (a.lastUsed ?? 0))
             .slice(0, 10)
         : [],
-    [index, search, group, muscle, equipment, scope, showArchived],
+    [index, search, active],
   );
 
-  const activeFilters = equipment.length + (sort !== 'relevance' ? 1 : 0) + (showArchived ? 1 : 0);
+  const chips = sheetChips(f);
   const cols = wide ? 2 : 1;
 
   const press = (id: string) => (selectable ? onToggle?.(id) : onOpen?.(id));
@@ -124,7 +104,7 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
     <ExerciseRow item={item} media={photos.get(item.id)} sel={selected.includes(item.id)} selectable={selectable} multi={multi} card={cols > 1} onPress={press} onLongPress={longPress} />
   );
 
-  const filtered = !!(search || group || equipment.length || scope !== 'all' || showArchived);
+  const filtered = !!(search || active);
   const head = (
     <Stack gap={space.sm} style={{ paddingBottom: space.sm }}>
       {header}
@@ -156,32 +136,40 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
         <Pressable
           onPress={() => setFilters(true)}
           accessibilityRole="button"
-          accessibilityLabel={`Filters${activeFilters ? `, ${activeFilters} active` : ''}`}
-          style={{ minWidth: 44, height: 44, paddingHorizontal: activeFilters ? space.sm : 0, flexDirection: 'row', gap: 4, borderRadius: radius.lg, backgroundColor: activeFilters ? c.accentDim : c.surface2, alignItems: 'center', justifyContent: 'center' }}
+          accessibilityLabel={`Filters${active ? `, ${active} active` : ''}`}
+          style={{ minWidth: 44, height: 44, paddingHorizontal: active ? space.sm : 0, flexDirection: 'row', gap: 4, borderRadius: radius.lg, backgroundColor: active ? c.accentDim : c.surface2, alignItems: 'center', justifyContent: 'center' }}
         >
-          <Icon name="options-outline" size={20} color={activeFilters ? c.accent : c.text} />
-          {activeFilters > 0 && (
+          <Icon name="options-outline" size={20} color={active ? c.accent : c.text} />
+          {active > 0 && (
             <Text variant="caption" weight="700" color={c.accent}>
-              {activeFilters}
+              {active}
             </Text>
           )}
         </Pressable>
       </Row>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs, paddingVertical: 2 }} keyboardShouldPersistTaps="handled">
         {SCOPES.map((s) => (
-          <Chip key={s.value} label={s.value === 'gym' && gym && scope === 'gym' ? gym.name : s.label} icon={s.icon} selected={scope === s.value} onPress={() => setScope(s.value)} style={CHIP} />
+          <Chip key={s.value} label={s.value === 'gym' && gym && scope === 'gym' ? gym.name : s.label} icon={s.icon} selected={scope === s.value} onPress={() => set({ scope: s.value })} style={CHIP} />
         ))}
       </ScrollView>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs, paddingVertical: 2 }} keyboardShouldPersistTaps="handled">
         {[null, ...GROUPS].map((g) => (
-          <GroupChip key={g ?? 'all'} group={g} selected={group === g && !muscle} onPress={() => (setGroup(g), setMuscle(null))} />
+          <GroupChip key={g ?? 'all'} group={g} selected={group === g && (g ? !f.muscles.some((m) => groupOf(m) === g) : !f.muscles.length)} onPress={() => set({ group: g, muscles: [] })} />
         ))}
       </ScrollView>
       {group && (
-        <Row gap={space.xs} wrap>
+        <Row gap={space.sm} wrap>
           {MUSCLE_GROUPS[group].map((m) => (
-            <Chip key={m} label={MUSCLE_LABELS[m]} selected={muscle === m} onPress={() => setMuscle(muscle === m ? null : m)} style={CHIP} />
+            <Chip key={m} label={MUSCLE_LABELS[m]} selected={f.muscles.includes(m)} onPress={() => set({ muscles: toggle(f.muscles, m) })} />
           ))}
+        </Row>
+      )}
+      {chips.length > 0 && (
+        <Row gap={space.sm} wrap accessibilityLabel="Active filters">
+          {chips.map((ch) => (
+            <Chip key={ch.key} label={ch.label} icon="close" selected accessibilityLabel={`Remove filter: ${ch.label}`} onPress={() => setF(ch.remove)} />
+          ))}
+          <Button title="Clear all" size="sm" variant="ghost" accessibilityLabel="Clear all filters" onPress={() => setF(EMPTY_FILTERS)} />
         </Row>
       )}
       {scope === 'gym' && (
@@ -255,42 +243,91 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
         windowSize={11}
         contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: footerPad, gap: cols > 1 ? space.sm : 0 }}
       />
-      <Sheet visible={filters} onClose={() => setFilters(false)} title="Filter exercises">
-        <Stack gap={space.md}>
-          <Stack gap={space.xs}>
-            <Text variant="smallStrong">Sort</Text>
-            <Segmented
-              options={[
-                { value: 'relevance', label: 'Most used' },
-                { value: 'recent', label: 'Recent' },
-                { value: 'name', label: 'A–Z' },
-              ]}
-              value={sort}
-              onChange={setSort}
-            />
-          </Stack>
-          {gyms.length > 1 && (
-            <Stack gap={space.xs}>
-              <Text variant="smallStrong">Gym for “My gym”</Text>
-              <OptionList options={gyms.map((g) => ({ value: g.id, label: g.name, icon: 'location-outline' as const }))} value={gym?.id ?? ''} onChange={(v) => (setGymId(v), setScope('gym'))} />
-            </Stack>
-          )}
-          <Stack gap={space.xs}>
-            <Text variant="smallStrong">Equipment</Text>
-            <Row gap={space.xs} wrap>
-              {EQUIPMENT.map((e) => (
-                <Chip key={e} label={EQUIPMENT_LABELS[e]} selected={equipment.includes(e)} onPress={() => setEquipment(equipment.includes(e) ? equipment.filter((x) => x !== e) : [...equipment, e])} style={CHIP} />
+      <Sheet
+        visible={filters}
+        onClose={() => setFilters(false)}
+        title={active ? `Filter exercises · ${active} active` : 'Filter exercises'}
+        footer={
+          <Row gap={space.sm}>
+            <Button title="Reset" variant="secondary" accessibilityLabel="Reset all filters (your search, favourites and gyms are kept)" onPress={() => setF(EMPTY_FILTERS)} style={{ flex: 1 }} />
+            <Button title={`Show ${results.length} ${results.length === 1 ? 'result' : 'results'}`} onPress={() => setFilters(false)} style={{ flex: 1 }} />
+          </Row>
+        }
+      >
+        <Stack gap={space.lg}>
+          <FilterSection title="Sort">
+            <Segmented options={(['relevance', 'recent', 'name'] as BrowserSort[]).map((v) => ({ value: v, label: SORT_LABELS[v] }))} value={f.sort} onChange={(v) => set({ sort: v })} />
+          </FilterSection>
+          <FilterSection title="Show">
+            <Row gap={space.sm} wrap>
+              {SCOPES.filter((x) => x.value !== 'all').map((x) => (
+                <Chip key={x.value} label={x.label} icon={x.icon} selected={scope === x.value} onPress={() => set({ scope: scope === x.value ? 'all' : x.value })} />
               ))}
             </Row>
-          </Stack>
-          <SwitchRow label="Show archived exercises" hint="Archived custom exercises stay in your history but are hidden here." value={showArchived} onChange={setShowArchived} icon="archive-outline" />
-          <Row gap={space.sm}>
-            <Button title="Reset" variant="secondary" onPress={() => (setEquipment([]), setScope('all'), setSort('relevance'), setShowArchived(false))} style={{ flex: 1 }} />
-            <Button title="Done" onPress={() => setFilters(false)} style={{ flex: 1 }} />
-          </Row>
+            {gyms.length > 1 && scope === 'gym' && (
+              <OptionList options={gyms.map((g) => ({ value: g.id, label: g.name, icon: 'location-outline' as const }))} value={gym?.id ?? ''} onChange={(v) => setGymId(v)} />
+            )}
+            {scope === 'gym' && (
+              <Text variant="caption" tone="muted">
+                {gym ? `Only exercises you can do with the equipment at ${gym.name}.` : 'Add a gym and its equipment first (Training, Gyms).'}
+              </Text>
+            )}
+          </FilterSection>
+          <FilterSection title="Exercise type">
+            <Row gap={space.sm} wrap>
+              {EXERCISE_CATEGORIES.map((cat) => (
+                <Chip key={cat} label={CATEGORY_LABELS[cat]} selected={f.categories.includes(cat)} onPress={() => set({ categories: toggle(f.categories, cat) })} />
+              ))}
+            </Row>
+          </FilterSection>
+          <FilterSection title="Difficulty">
+            <Row gap={space.sm} wrap>
+              {LEVELS.map((l) => (
+                <Chip key={l} label={LEVEL_LABELS[l]} selected={f.levels.includes(l)} onPress={() => set({ levels: toggle(f.levels, l) })} />
+              ))}
+            </Row>
+          </FilterSection>
+          <FilterSection title="Equipment">
+            <Row gap={space.sm} wrap>
+              {EQUIPMENT.map((e) => (
+                <Chip key={e} label={EQUIPMENT_LABELS[e]} selected={f.equipment.includes(e)} onPress={() => set({ equipment: toggle(f.equipment, e) })} />
+              ))}
+            </Row>
+          </FilterSection>
+          <FilterSection title="Muscles" hint="Shows exercises that train any picked muscle, as a main or assisting muscle.">
+            {MUSCLE_SECTIONS.map((sec) => (
+              <Stack key={sec.title} gap={6}>
+                <Text variant="overline" tone="muted">
+                  {sec.title}
+                </Text>
+                <Row gap={space.sm} wrap>
+                  {sec.muscles.map((m) => (
+                    <Chip key={m} label={MUSCLE_LABELS[m]} selected={f.muscles.includes(m)} onPress={() => set({ muscles: toggle(f.muscles, m) })} />
+                  ))}
+                </Row>
+              </Stack>
+            ))}
+          </FilterSection>
+          <SwitchRow label="Show archived exercises" hint="Archived custom exercises stay in your history but are hidden here." value={showArchived} onChange={(v) => set({ showArchived: v })} icon="archive-outline" />
         </Stack>
       </Sheet>
     </>
+  );
+}
+
+function FilterSection({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <Stack gap={space.xs}>
+      <Text variant="smallStrong" accessibilityRole="header">
+        {title}
+      </Text>
+      {hint ? (
+        <Text variant="caption" tone="muted">
+          {hint}
+        </Text>
+      ) : null}
+      {children}
+    </Stack>
   );
 }
 
