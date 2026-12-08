@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { Linking } from 'react-native';
 
+import { roundKcal, STANDARD_ACTIVITY_LABELS } from '@/core/nutrition/energy';
 import { formatKcal } from '@/core/nutrition/servings';
 import { addMealSlot, moveMealSlot, removeMealSlot, renameMealSlot, type MealSlot } from '@/db/repos/nutrition';
 import { ActionRow, Notice } from '@/features/nutrition/components';
 import { useMealSlots, useOnlineSearch, useTargetSet } from '@/features/nutrition/hooks';
 import { searchServerConfigured, setFdcKey } from '@/features/nutrition/lookup';
 import { nutritionNav } from '@/features/nutrition/nav';
+import { currentPlan } from '@/features/nutrition/plan';
+import { ReviewTargetsCard, useTargetsReview } from '@/features/nutrition/targetsUi';
+import { useLive } from '@/hooks/useLive';
 import { haptic } from '@/services/haptics';
 import { confirm, Sheet, TextField, toast } from '@/ui/inputs';
 import { Group, ListRow, Screen, Section } from '@/ui/layout';
@@ -53,6 +57,8 @@ export default function NutritionSettingsScreen() {
   const slots = useMealSlots();
   const targets = useTargetSet();
   const fdc = useOnlineSearch();
+  const review = useTargetsReview();
+  const plan = useLive(() => currentPlan(), [], ['profile', 'goals', 'body_measurements']);
   const [editing, setEditing] = useState<{ slot: MealSlot | null; isNew: boolean } | null>(null);
   const [keyText, setKeyText] = useState('');
   const [savingKey, setSavingKey] = useState(false);
@@ -74,6 +80,7 @@ export default function NutritionSettingsScreen() {
   return (
     <Screen back title="Nutrition settings">
       <Section title="Targets">
+        {review && <ReviewTargetsCard review={review} />}
         <Group>
           <ListRow
             icon="flag-outline"
@@ -81,7 +88,17 @@ export default function NutritionSettingsScreen() {
             subtitle={targets.all ? `${formatKcal(targets.all.kcal)} kcal · P ${targets.all.protein} · C ${targets.all.carbs} · F ${targets.all.fat} g${targets.split ? ' · training/rest split' : ''}` : 'Not set yet'}
             onPress={nutritionNav.targets}
           />
-          <ListRow icon="pulse-outline" title="Weekly check-in" subtitle="Adaptive adjustments from your progress" onPress={nutritionNav.checkin} />
+          <ListRow
+            icon="calculator-outline"
+            title="Maintenance estimate"
+            subtitle={
+              plan
+                ? `${plan.method === 'standard' ? `Standard · ${STANDARD_ACTIVITY_LABELS[plan.estimate.standard.level].label.toLowerCase()}${plan.estimate.standard.levelSource === 'manual' ? ' (your choice)' : ' (suggested)'}` : 'Detailed breakdown'} · ≈ ${formatKcal(roundKcal(plan.estimate.tdee))} kcal`
+                : 'Add your sex, age, height and a weigh-in'
+            }
+            onPress={nutritionNav.targets}
+          />
+          <ListRow icon="pulse-outline" title="Weekly check-in" subtitle="Suggests changes from your logged intake and weight trend" onPress={nutritionNav.checkin} />
           <ListRow icon="stats-chart-outline" title="Insights" onPress={nutritionNav.insights} />
         </Group>
       </Section>

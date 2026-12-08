@@ -1,6 +1,8 @@
 import { useState } from 'react';
 
 import { addDays, formatDay } from '@/core/dates';
+import { confidenceLevel } from '@/core/nutrition/adaptive';
+import { roundKcal } from '@/core/nutrition/energy';
 import { formatKcal } from '@/core/nutrition/servings';
 import { displayWeight, fromKg } from '@/core/units';
 import { COMPLETE_DAYS_TABLE, listCheckins, type Checkin } from '@/db/repos/nutrition';
@@ -10,6 +12,7 @@ import { nutritionNav } from '@/features/nutrition/nav';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { haptic } from '@/services/haptics';
+import { InfoButton } from '@/ui/components';
 import { toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
 import { Badge, Button, Card, Row, Stack, Text } from '@/ui/primitives';
@@ -33,8 +36,27 @@ function Stats({ p, unit }: { p: CheckinPreview; unit: 'kg' | 'lb' }) {
         value={e.trendStart != null && e.trendEnd != null ? `${displayWeight(e.trendStart, unit, 1)} → ${displayWeight(e.trendEnd, unit, 1)} ${unit}` : '—'}
       />
       {e.kgPerWeek != null && <KeyValue label="Rate" value={`${e.kgPerWeek >= 0 ? '+' : '−'}${Math.abs(fromKg(e.kgPerWeek, unit)).toFixed(2)} ${unit}/week`} />}
-      <KeyValue label="Estimated expenditure" hint={`Confidence ${Math.round(e.confidence * 100)}%`} value={`${formatKcal(p.result.newTdee)} kcal`} />
+      <KeyValue
+        label="Maintenance estimate"
+        hint={`Confidence ${Math.round((p.result.confidenceUsed ?? e.confidence) * 100)}% (${p.confidenceLevel})`}
+        value={`${formatKcal(roundKcal(p.result.newTdee))} kcal`}
+      />
+      <Row gap={4} justify="flex-end">
+        <Text variant="caption" tone="faint">
+          What confidence means
+        </Text>
+        <InfoButton topic="checkin_confidence" size={15} />
+      </Row>
     </Card>
+  );
+}
+
+/** Shown under the buttons: a check-in never changes targets on its own. */
+function NothingChanges() {
+  return (
+    <Text variant="caption" tone="faint">
+      Nothing changes until you apply it. Changes are capped at 150 kcal a week.
+    </Text>
   );
 }
 
@@ -107,7 +129,11 @@ export default function CheckinScreen() {
             <KeyValue label="Average logged intake" hint={`${pending.loggedDays} days counted`} value={pending.avgIntake != null ? `${formatKcal(pending.avgIntake)} kcal` : '—'} />
             <KeyValue label="Trend weight" value={pending.trendStartKg != null && pending.trendEndKg != null ? `${displayWeight(pending.trendStartKg, u, 1)} → ${displayWeight(pending.trendEndKg, u, 1)} ${u}` : '—'} />
             {pending.estTdee != null && (
-              <KeyValue label="Estimated expenditure" hint={pending.confidence != null ? `Confidence ${Math.round(pending.confidence * 100)}%` : undefined} value={`${formatKcal(pending.estTdee)} kcal`} />
+              <KeyValue
+                label="Maintenance estimate"
+                hint={pending.confidence != null ? `Confidence ${Math.round(pending.confidence * 100)}% (${confidenceLevel(pending.confidence)})` : undefined}
+                value={`${formatKcal(roundKcal(pending.estTdee))} kcal`}
+              />
             )}
           </Card>
           <Section title="Why">
@@ -123,6 +149,7 @@ export default function CheckinScreen() {
             <Button title="Keep current" variant="secondary" style={{ flex: 1 }} onPress={() => decide(false)} />
             <Button title="Apply" style={{ flex: 1 }} onPress={() => decide(true)} disabled={pending.recommendedKcal == null} />
           </Row>
+          <NothingChanges />
         </Stack>
       ) : !preview.ok ? (
         <Card>
@@ -133,6 +160,9 @@ export default function CheckinScreen() {
           <Text variant="h3">{`${formatDay(preview.preview.from)} – ${formatDay(preview.preview.to)}`}</Text>
           <Recommendation from={preview.preview.currentKcal} to={preview.preview.result.recommendedKcal} />
           <Stats p={preview.preview} unit={u} />
+          {!preview.preview.sufficiency.sufficient && preview.preview.sufficiency.missing.length > 0 && (
+            <Notice tone="info">{`Not enough data to update maintenance yet: ${preview.preview.sufficiency.missing.join(' and ')} needed. Your estimate stays at ${formatKcal(roundKcal(preview.preview.priorTdee))} kcal.`}</Notice>
+          )}
           <Section title="Why">
             <Stack gap={space.xs}>
               {preview.preview.result.explanation.map((l) => (
@@ -160,6 +190,7 @@ export default function CheckinScreen() {
             <Button title="Keep current" variant="secondary" style={{ flex: 1 }} onPress={() => decide(false)} />
             <Button title={preview.preview.result.change === 0 ? 'Confirm' : 'Apply'} style={{ flex: 1 }} onPress={() => decide(true)} />
           </Row>
+          <NothingChanges />
         </Stack>
       ) : (
         <Card>
@@ -184,7 +215,7 @@ export default function CheckinScreen() {
                 title={`${formatDay(h.weekStart)} – ${formatDay(h.weekEnd)}`}
                 subtitle={
                   h.previousKcal != null && h.recommendedKcal != null
-                    ? `${formatKcal(h.previousKcal)} → ${formatKcal(h.recommendedKcal)} kcal${h.estTdee != null ? ` · est. TDEE ${formatKcal(h.estTdee)}` : ''}`
+                    ? `${formatKcal(h.previousKcal)} → ${formatKcal(h.recommendedKcal)} kcal${h.estTdee != null ? ` · maintenance ≈ ${formatKcal(roundKcal(h.estTdee))}` : ''}`
                     : undefined
                 }
                 right={<Badge label={STATUS[h.status].label} tone={STATUS[h.status].tone} />}

@@ -63,6 +63,7 @@ export interface QuickAdjustment {
   kcal: number | null;
 }
 
+/** The older quick-adjustment row (kept for the onboarding editor until it moves to TARGET_OPTIONS). */
 export const QUICK_ADJUSTMENTS: readonly QuickAdjustment[] = [
   { id: 'maintenance', label: 'Maintenance', kcal: 0 },
   { id: 'minus100', label: '−100', kcal: -100 },
@@ -74,6 +75,65 @@ export const QUICK_ADJUSTMENTS: readonly QuickAdjustment[] = [
   { id: 'plus300', label: '+300', kcal: 300 },
   { id: 'custom', label: 'Custom', kcal: null },
 ];
+
+export type TargetOptionId = 'maintenance' | 'minus100' | 'minus200' | 'minus300' | 'minus500' | 'custom_deficit' | 'small_surplus' | 'custom_surplus';
+
+export interface TargetOption {
+  id: TargetOptionId;
+  /** Chip label. */
+  label: string;
+  /** Spoken / longer label. */
+  title: string;
+  /** kcal/day; null for the custom options. */
+  kcal: number | null;
+  kind: 'maintenance' | 'deficit' | 'surplus';
+}
+
+/** A small surplus for lean gain: ≈0.25 % of body weight a week at 90 kg (Iraki et al. 2019: 0.25–0.5 %). */
+export const SMALL_SURPLUS = 250;
+
+/** Calorie target options: maintenance, four deficits, a custom deficit, a small surplus and a custom surplus. */
+export const TARGET_OPTIONS: readonly TargetOption[] = [
+  { id: 'maintenance', label: 'Maintenance', title: 'Eat at maintenance', kcal: 0, kind: 'maintenance' },
+  { id: 'minus100', label: '−100', title: '100 kcal deficit', kcal: -100, kind: 'deficit' },
+  { id: 'minus200', label: '−200', title: '200 kcal deficit', kcal: -200, kind: 'deficit' },
+  { id: 'minus300', label: '−300', title: '300 kcal deficit', kcal: -300, kind: 'deficit' },
+  { id: 'minus500', label: '−500', title: '500 kcal deficit', kcal: -500, kind: 'deficit' },
+  { id: 'custom_deficit', label: 'Custom deficit', title: 'Custom deficit', kcal: null, kind: 'deficit' },
+  { id: 'small_surplus', label: `+${SMALL_SURPLUS}`, title: `Small surplus, ${SMALL_SURPLUS} kcal`, kcal: SMALL_SURPLUS, kind: 'surplus' },
+  { id: 'custom_surplus', label: 'Custom surplus', title: 'Custom surplus', kcal: null, kind: 'surplus' },
+];
+
+/** The option that describes an adjustment (a preset when it matches exactly, else the custom one of its sign). */
+export function targetOptionFor(adjustment: number): TargetOptionId {
+  const preset = TARGET_OPTIONS.find((o) => o.kcal != null && o.kcal === adjustment);
+  if (preset) return preset.id;
+  return adjustment < 0 ? 'custom_deficit' : adjustment > 0 ? 'custom_surplus' : 'maintenance';
+}
+
+const KG_PER_LB_EXACT = 0.45359237;
+
+/**
+ * Expected weekly change in words, rounded to 0.1 in both units, preferred unit first:
+ * "about 0.3 kg (0.6 lb) a week". Under 0.05 kg a week reads "about stable".
+ */
+export function rateText(kgPerWeek: number, unit: 'kg' | 'lb' = 'kg'): string {
+  const kg = Math.abs(kgPerWeek);
+  if (!(kg >= 0.05)) return 'about stable';
+  const lb = kg / KG_PER_LB_EXACT;
+  const one = (v: number) => Math.max(0.1, Math.round(v * 10) / 10).toFixed(1);
+  return unit === 'lb' ? `about ${one(lb)} lb (${one(kg)} kg) a week` : `about ${one(kg)} kg (${one(lb)} lb) a week`;
+}
+
+/** "Lose about 0.3 kg (0.6 lb) a week" / "Gain …" / "About stable". */
+export function rateLabel(kgPerWeek: number, unit: 'kg' | 'lb' = 'kg'): string {
+  const t = rateText(kgPerWeek, unit);
+  if (t === 'about stable') return 'About stable';
+  return `${kgPerWeek < 0 ? 'Lose' : 'Gain'} ${t}`;
+}
+
+/** Signed adjustment for display: "−100 kcal", "+250 kcal", "±0 kcal". */
+export const adjustmentText = (adjustment: number): string => `${adjustment > 0 ? '+' : adjustment < 0 ? '−' : '±'}${Math.abs(Math.round(adjustment)).toLocaleString('en-US')} kcal`;
 
 export interface EnergyContext {
   maintenance: number;
@@ -101,6 +161,7 @@ export interface TargetIssue {
     | 'fat_very_low'
     | 'carbs_low'
     | 'fiber_low'
+    | 'fiber_high'
     | 'macro_mismatch';
   level: IssueLevel;
   message: string;
@@ -312,15 +373,23 @@ export function rebalanceMacros(m: MacroSet, key: MacroKey, value: number, opts:
   return { kcal, protein: p, carbs: c, fat: f, fiber, moved: [...moved], limited };
 }
 
-/** Macro checks: protein and fat minimums, very low carbs or fiber, and totals that don't add up. */
-export function macroIssues(m: MacroSet, weightKg: number | null, goal?: FitnessGoal | null): TargetIssue[] {
+/**
+ * Macro checks: protein and fat minimums, very low carbs or fiber, and totals that don't add up.
+ * `opts.resistanceTraining` flags protein under 1.6 g/kg for anyone who lifts, whatever the goal;
+ * `opts.refKg` is the reference weight protein was based on (adjusted weight at BMI 30+).
+ */
+export function macroIssues(m: MacroSet, weightKg: number | null, goal?: FitnessGoal | null, opts: { resistanceTraining?: boolean; refKg?: number | null } = {}): TargetIssue[] {
   const out: TargetIssue[] = [];
-  if (weightKg && weightKg > 0 && m.protein > 0) {
-    const perKg = m.protein / weightKg;
-    if (perKg < 0.8) out.push({ code: 'protein_low', level: 'unsuitable', message: `Protein is ${perKg.toFixed(1)} g per kg, below 0.8 g per kg, the minimum for adults.` });
-    else if (goal && LIFTING_GOALS.includes(goal) && perKg < 1.6)
+  const perKgBase = opts.refKg && opts.refKg > 0 ? opts.refKg : weightKg;
+  if (perKgBase && perKgBase > 0 && weightKg && m.protein > 0) {
+    const perKg = m.protein / perKgBase;
+    const actual = m.protein / weightKg;
+    const lifts = opts.resistanceTraining ?? (goal ? LIFTING_GOALS.includes(goal) : false);
+    if (actual < 0.8) out.push({ code: 'protein_low', level: 'unsuitable', message: `Protein is ${actual.toFixed(1)} g per kg, below 0.8 g per kg, the minimum for adults.` });
+    else if (lifts && perKg < 1.6 - 1e-9)
       out.push({ code: 'protein_below_goal', level: 'caution', message: `Protein is ${perKg.toFixed(1)} g per kg. About 1.6–2.2 g per kg supports muscle when you train.` });
   }
+  if (m.fiber > 0 && m.fiber > m.carbs) out.push({ code: 'fiber_high', level: 'caution', message: 'Fiber is part of carbohydrate, so it can’t be more than your carbs.' });
   if (m.kcal > 0) {
     const fatPct = (m.fat * 9) / m.kcal;
     if (fatPct < 0.15 || (weightKg && m.fat < weightKg * 0.5))
@@ -333,6 +402,29 @@ export function macroIssues(m: MacroSet, weightKg: number | null, goal?: Fitness
       out.push({ code: 'macro_mismatch', level: 'caution', message: `Protein, carbs and fat add up to ${n0(sum)} kcal, not ${n0(m.kcal)} kcal.` });
   }
   return out;
+}
+
+// ───────────────────────── Review saved targets ─────────────────────────
+
+export interface TargetComparison {
+  /** The difference is big enough to tell the person (≥ 100 kcal and ≥ 4 %, or protein ≥ 15 g and ≥ 10 %). */
+  noticeable: boolean;
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+}
+
+/**
+ * How a newly calculated target differs from a saved one. Used only to OFFER a review: saved
+ * targets are never rewritten without the person confirming.
+ */
+export function compareTargets(saved: MacroSet, next: MacroSet): TargetComparison {
+  const d = { kcal: next.kcal - saved.kcal, protein: next.protein - saved.protein, carbs: next.carbs - saved.carbs, fat: next.fat - saved.fat, fiber: next.fiber - saved.fiber };
+  const kcalBig = Math.abs(d.kcal) >= 100 && Math.abs(d.kcal) >= saved.kcal * 0.04;
+  const proteinBig = Math.abs(d.protein) >= 15 && Math.abs(d.protein) >= saved.protein * 0.1;
+  return { noticeable: kcalBig || proteinBig, ...d };
 }
 
 /** Share of calories from each macro (whole percentages). */

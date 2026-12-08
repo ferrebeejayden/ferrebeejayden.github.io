@@ -2,16 +2,16 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 
 import { ageFromBirthDate, birthDateFromAge, today, WEEKDAY_SHORT, type DayKey } from '@/core/dates';
-import { ACTIVITY_LABELS } from '@/core/nutrition/energy';
-import { normalizeGoals, type GoalSelection } from '@/core/nutrition/goals';
-import { maintenanceRange } from '@/core/nutrition/targetEditor';
-import { defaultStrategyForGoal, STRATEGY_LABELS, type CalorieStrategy } from '@/core/nutrition/targets';
-import { ACTIVITY_LEVELS, type ActivityLevel, type Experience, type Sex } from '@/core/types';
+import { OCCUPATION_ACTIVITY_LEVEL, roundKcal } from '@/core/nutrition/energy';
+import { allGoals, normalizeGoals, type GoalSelection } from '@/core/nutrition/goals';
+import { defaultStrategyForGoals, STRATEGY_LABELS, type CalorieStrategy } from '@/core/nutrition/targets';
+import type { Experience, Sex } from '@/core/types';
 import { CM_PER_IN } from '@/core/units';
 import { latestBodyFat, latestWeightKg } from '@/db/repos/body';
 import { getActiveGoal, getProfile, setGoal, updateGoal, updatePreferences, updateProfile, type Profile } from '@/db/repos/settings';
-import { MacroTile, WhatIfList } from '@/features/nutrition/editor';
-import { applyPlan, computePlan, planWhatIfs } from '@/features/nutrition/plan';
+import { WhatIfList } from '@/features/nutrition/editor';
+import { applyPlan, computePlan, explainComputedPlan, planWhatIfs } from '@/features/nutrition/plan';
+import { ActivityLevelPicker, GoalNutritionNote, IntensityPicker, MethodPicker, TargetSummary, WorkDayPicker } from '@/features/nutrition/targetsUi';
 import { WEIGHT_TARGET_GOALS } from '@/features/onboarding/form';
 import { GoalPicker } from '@/features/onboarding/GoalPicker';
 import { TargetFields } from '@/features/onboarding/TargetFields';
@@ -22,11 +22,9 @@ import { HeroCard, InfoButton } from '@/ui/components';
 import { confirm, NumberField, OptionList, Segmented, Stepper, TextField, toast } from '@/ui/inputs';
 import { Group, ListRow, Screen, Section } from '@/ui/layout';
 import { Button, Chip, Row, Stack, Text } from '@/ui/primitives';
-import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 export default function Goals() {
-  const { c } = useTheme();
   const prefs = usePrefs();
   const u = prefs.unit_weight;
   const imperial = prefs.unit_length === 'in';
@@ -34,7 +32,7 @@ export default function Goals() {
   const [p, setP] = useState<Profile>(saved);
   const initialGoal = useMemo(() => getActiveGoal(), []);
   const initialType = initialGoal?.type ?? 'general_health';
-  const initialStrategy = initialGoal?.calorie_strategy ?? defaultStrategyForGoal(initialType);
+  const initialStrategy = initialGoal?.calorie_strategy ?? defaultStrategyForGoals([initialType, ...saved.secondary_goals]).strategy;
   const [selection, setSelection] = useState<GoalSelection>(() => normalizeGoals(initialType, saved.secondary_goals));
   const goal = selection.primary;
   const [strategy, setStrategy] = useState<CalorieStrategy>(initialStrategy);
@@ -62,10 +60,13 @@ export default function Goals() {
     birth_date: age ? (p.birth_date && ageFromBirthDate(p.birth_date) === age ? p.birth_date : birthDateFromAge(age)) : p.birth_date,
     secondary_goals: selection.secondary,
   };
-  const plan = weightKg
-    ? computePlan({ profile: draft, weightKg, bodyFatPct: bodyFat, goal, strategy, customAdjust: strategy === 'custom' ? adjust : null, maintenanceOverride: initialGoal?.maintenance_override_kcal })
+  const planInput = weightKg
+    ? { profile: draft, weightKg, bodyFatPct: bodyFat, goal, strategy, customAdjust: strategy === 'custom' ? adjust : null, maintenanceOverride: initialGoal?.maintenance_override_kcal }
     : null;
-  const whatIfs = weightKg ? planWhatIfs(draft, weightKg, bodyFat, stepGoal) : [];
+  const plan = planInput ? computePlan(planInput) : null;
+  const sections = planInput && plan ? explainComputedPlan(planInput, plan, u === 'lb' ? 'lb' : 'kg') : [];
+  // Shown rounded to 10 kcal; a what-if never changes targets.
+  const whatIfs = (weightKg ? planWhatIfs(draft, weightKg, bodyFat, stepGoal) : []).map((w) => ({ ...w, tdee: roundKcal(w.tdee), delta: roundKcal(w.delta) }));
   const sessionsNow = p.current_sessions_per_week ?? p.training_days.length;
 
   const goalFields = {
@@ -152,13 +153,17 @@ export default function Goals() {
         </Text>
       </Section>
 
-      <Section title="Goals" hint="Up to three. Your main goal sets calories and protein; the others shape training and health features.">
+      <Section title="Goals" hint="Up to three. Calories follow your body-composition goals; protein and carbs consider every goal.">
         <GoalPicker
           value={selection}
           onChange={(s, st) => {
             setSelection(s);
             if (st) setStrategy(st);
-            else if (s.primary !== goal) setStrategy(defaultStrategyForGoal(s.primary));
+            else {
+              // Follow the goals only when they now imply a different approach (a hand-picked one stays).
+              const next = defaultStrategyForGoals(allGoals(s)).strategy;
+              if (next !== defaultStrategyForGoals(allGoals(selection)).strategy) setStrategy(next);
+            }
           }}
           afterPrimary={
             weightGoal ? (
@@ -188,16 +193,16 @@ export default function Goals() {
           {STRATEGY_LABELS[strategy].hint}
         </Text>
         {strategy === 'custom' && <NumberField label="Adjustment from maintenance (kcal/day, − for deficit)" value={adjust} onChangeValue={setAdjust} decimals={0} />}
+        {plan && <GoalNutritionNote plan={plan} />}
         <Group>
-          <ListRow icon="options-outline" title="Nutrition targets" subtitle="Maintenance range, your own maintenance, quick adjustments and macros" onPress={() => router.push('/nutrition/targets')} />
+          <ListRow icon="options-outline" title="Nutrition targets" subtitle="Maintenance, calorie target and macros" onPress={() => router.push('/nutrition/targets')} />
         </Group>
       </Section>
 
       <Section title="Right now" hint="Maintenance is estimated from what you do now, never from plans you haven’t started.">
-        <OptionList
-          options={ACTIVITY_LEVELS.map((a) => ({ value: a, label: ACTIVITY_LABELS[a].label, hint: ACTIVITY_LABELS[a].hint }))}
-          value={p.activity_level}
-          onChange={(v) => set('activity_level', v as ActivityLevel)}
+        <WorkDayPicker
+          value={p.occupation}
+          onChange={(o) => setP((x) => ({ ...x, occupation: o, activity_level: OCCUPATION_ACTIVITY_LEVEL[o] }))}
         />
         <NumberField
           label="Average daily steps (optional)"
@@ -226,6 +231,13 @@ export default function Goals() {
             ))}
           </Row>
         </Stack>
+        <IntensityPicker value={p.training_intensity ?? 'moderate'} onChange={(v) => set('training_intensity', v)} />
+        {plan && (
+          <Stack gap={space.md}>
+            <MethodPicker value={plan.method} onChange={(m) => set('tdee_method', m)} />
+            {plan.method === 'standard' && <ActivityLevelPicker estimate={plan.estimate.standard} onChange={(l) => set('standard_activity', l)} />}
+          </Stack>
+        )}
       </Section>
 
       <Section title="Plans">
@@ -292,36 +304,19 @@ export default function Goals() {
         )}
       </Section>
 
-      {plan ? (
+      {plan && weightKg ? (
         <HeroCard>
-          <Stack gap={space.xs}>
-            <Text variant="overline" tone="muted">
-              Estimated targets with these settings
-            </Text>
-            <Text variant="h1" tabular>
-              {`${plan.calories.kcal.toLocaleString('en-US')} kcal`}
-            </Text>
-            <Text variant="small" tone="muted" tabular>
-              {plan.maintenanceSource === 'custom'
-                ? `Your maintenance ${plan.maintenance.toLocaleString('en-US')} kcal`
-                : (() => {
-                    const r = maintenanceRange(plan.maintenance);
-                    return `Maintenance ≈ ${Math.round(plan.maintenance).toLocaleString('en-US')} kcal (likely ${r.low.toLocaleString('en-US')}–${r.high.toLocaleString('en-US')})`;
-                  })()}
-            </Text>
-          </Stack>
-          <Row gap={space.md} wrap>
-            <MacroTile label="Protein" grams={plan.macros.protein} color={c.protein} />
-            <MacroTile label="Carbs" grams={plan.macros.carbs} color={c.carbs} />
-            <MacroTile label="Fat" grams={plan.macros.fat} color={c.fat} />
-          </Row>
+          <Text variant="overline" tone="muted">
+            Estimated targets with these settings
+          </Text>
+          <TargetSummary plan={plan} weightKg={weightKg} unit={u} sections={sections} />
           {plan.calories.warnings.map((w) => (
             <Text key={w} variant="caption" tone="warning">
               {w}
             </Text>
           ))}
           <Text variant="caption" tone="faint">
-            Estimates from standard equations. “Update targets” saves and applies them to Nutrition; adaptive check-ins refine them from your real intake and weight trend.
+            Estimates from standard equations. “Update targets” saves and applies them to Nutrition; “Save” keeps your current targets. Weekly check-ins can refine them from your real intake and weight trend.
           </Text>
         </HeroCard>
       ) : (
