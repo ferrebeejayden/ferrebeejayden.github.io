@@ -5,46 +5,50 @@ export const CORE_EXPLANATIONS = {
   calories: {
     title: 'Calorie target',
     body: [
-      'Your daily calorie target is your estimated maintenance plus or minus the adjustment for your primary goal.',
-      'Maintenance is an estimate, not a measurement, so Forge shows it as a range. After two to three weeks of logging food and weighing in, the adaptive estimate replaces the formula with what your own trend shows.',
-      'You can override maintenance, choose a different deficit or surplus, or set calories directly in the target editor.',
+      'Your daily calorie target is your estimated maintenance plus or minus an adjustment from your body-composition goal (fat loss, muscle building, recomposition or maintenance).',
+      'Maintenance is an estimate, not a measurement, so Forge shows it as a range and rounds to 10 kcal. After two to three weeks of logging food and weighing in, the weekly check-in can suggest a better number from your own trend; nothing changes until you apply it.',
+      'You can set your own maintenance, choose a different deficit or surplus, or edit calories and macros directly.',
     ],
     tip: 'Judge a target by your weekly average weight over two to three weeks, not by single days.',
   },
   maintenance: {
     title: 'Maintenance estimate',
     body: [
-      'Maintenance is the energy you burn on an average day: resting metabolism (BMR), everyday movement, walking, the training you do now, and digestion.',
-      'Forge uses the Mifflin–St Jeor equation for BMR (or Katch–McArdle when you enter body fat), then adds everyday movement, every step you walk, your current training sessions and digestion (about 10% of what you eat) as separate parts, so the same activity is never counted twice.',
-      'Formulas are typically within about 10% for most people, which is why Forge shows a range and refines it from your logged intake and weight trend.',
+      'Maintenance is the energy you burn on an average day. Forge starts from resting energy (Mifflin–St Jeor, or Katch–McArdle when you enter body fat) and multiplies it by an activity level: 1.2 sedentary up to 1.9 extremely active.',
+      'The multiplier covers the whole day, including walking, training and digestion, so nothing is added on top. These multipliers are conventional approximations, not measured values; Forge suggests a level from your work day, steps and current training, and you can pick another.',
+      'Resting-energy equations are within ±10% for about 4 in 5 adults, and individual error can be larger, which is why Forge shows a range and lets your check-ins refine it.',
     ],
   },
   deficit: {
     title: 'Deficits and surpluses',
     body: [
-      'Roughly 7,700 kcal of stored energy corresponds to 1 kg of body weight (about 3,500 kcal per lb), so a 500 kcal daily deficit trends toward about 0.45 kg (1 lb) a week.',
-      'Slower changes are easier to sustain and protect muscle and training performance. Forge warns when an adjustment would put intake below a safe floor or ask for a rate of loss above about 1% of body weight a week.',
-      'For muscle gain, small surpluses (+150 to +300 kcal) limit fat gain; larger ones mostly add fat.',
+      'Forge estimates the weekly change with about 7,700 kcal per kg (3,500 kcal per lb): a 300 kcal daily deficit is about 0.3 kg (0.6 lb) a week at first.',
+      'That rule is a short-term approximation. Over months it overstates the change, because expenditure falls as weight falls; the weekly check-in follows what really happens.',
+      'Slower changes are easier to sustain and protect muscle and performance. For muscle gain, small surpluses (about +150 to +300 kcal) limit fat gain.',
     ],
   },
   macros: {
     title: 'Macronutrient targets',
     body: [
-      'Protein is set from body weight and goal, fat has a healthy minimum, and carbohydrate fills the remaining calories, so the macros always add up to your calorie target.',
-      'Protein: 4 kcal per gram. Carbohydrate: 4 kcal per gram. Fat: 9 kcal per gram.',
-      'Change any macro in the target editor; Forge rebalances the others so the total stays consistent.',
+      'Protein is set from the highest need of all your goals, fat is kept between 20% and 35% of calories, and carbohydrate fills the rest within a range that suits your training. Fiber is 14 g per 1,000 kcal.',
+      'Calories always equal 4 × protein + 4 × carbs + 9 × fat. Fiber is counted inside carbs, so it adds nothing extra.',
+      'Change any macro yourself; Forge rebalances the others so the total stays consistent.',
     ],
   },
   protein: {
     title: 'Protein',
     body: [
-      'Protein supports building and keeping muscle. Most evidence supports about 1.6–2.2 g per kg of body weight a day for people who lift, with the higher end useful during a deficit.',
-      'Spreading it over three to five meals is practical, but the daily total matters most.',
+      'Protein supports building and keeping muscle. For people who lift, Forge uses 1.6 g per kg for strength, performance and health goals, 1.8 for muscle building and 2.0 for fat loss or recomposition (and in any lifting deficit). Gains level off around 1.6 g per kg on average, with 2.2 as an upper estimate.',
+      'Every goal counts: the highest need wins, so a habits or health goal never lowers protein for a lifter.',
+      'With a BMI of 30 or more, protein uses an adjusted body weight (ideal weight + 25% of the difference) so it is not inflated by body fat. With a known body-fat %, lean mass is used when it is lower.',
     ],
   },
   fiber: {
     title: 'Fiber',
-    body: ['Fiber supports digestion and fullness. A common guideline is about 14 g per 1,000 kcal eaten, from vegetables, fruit, legumes and whole grains.'],
+    body: [
+      'Fiber supports digestion and fullness. Forge suggests 14 g per 1,000 kcal, the basis of the US Adequate Intake (38 g for men and 25 g for women aged 19–50).',
+      'Forge counts fiber inside carbohydrate, as US labels and USDA data do, so the fiber target adds no calories of its own. European labels list carbohydrate without fiber, so foods from those labels may show slightly fewer carbs.',
+    ],
   },
   weight_trend: {
     title: 'Weight trend',
@@ -57,22 +61,24 @@ export const CORE_EXPLANATIONS = {
   adaptive: {
     title: 'Adaptive maintenance',
     body: [
-      'Once you have logged food and weight for long enough, Forge estimates maintenance from what actually happened: average intake minus the energy implied by your weight trend.',
-      'It changes gradually and ignores days without logging, so one missed day or a salty meal will not move your targets.',
+      'Once you have at least 7 fully logged days and 3 weigh-ins, the weekly check-in estimates maintenance from what actually happened: average intake minus the energy implied by your smoothed weight trend.',
+      'The estimate moves gradually: by up to 60% of the gap, scaled by confidence, and a result far from your current number counts half. Targets change by at most 150 kcal a week, and only when you apply the check-in.',
     ],
   },
   steps: {
-    title: 'Steps in the estimate',
+    title: 'Steps',
     body: [
-      'Walking is counted from your current daily steps: roughly 0.35 kcal per 1,000 steps per kg of body weight (about 30 kcal per 1,000 steps at 88 kg). The everyday-movement part of the estimate leaves walking out, so every step counts exactly once.',
-      'Current steps describe what you do now; a step goal is a plan. Use the what-if view to see how a higher step count would change maintenance without changing your targets.',
+      'With the standard method, steps help choose your activity level: 7,500 a day or more counts as somewhat active and 12,500 or more as highly active.',
+      'In the detailed breakdown, walking is counted from your current daily steps: about 0.35 kcal per 1,000 steps per kg (ACSM walking equation, assuming 0.7 m steps). Everyday movement leaves walking out, so every step counts once.',
+      'A step goal is a plan: the what-if shows its effect without changing your targets.',
     ],
   },
   training_energy: {
     title: 'Training in the estimate',
     body: [
-      'Resistance training burns less than people expect, typically about 3–6 kcal per minute of session time (around 3.5 MET), because much of a session is rest between sets.',
-      'Forge counts your current sessions per week, not the plan you are building, so a new plan does not inflate your calories before you are actually doing it.',
+      'Lifting burns less than people expect: much of a session is rest between sets. Forge weights training time by effort (light 0.5, moderate 0.7, hard 1.0) when it suggests your activity level, so six sessions a week alone do not make a day very active.',
+      'In the detailed breakdown, a typical session counts at 3.5 MET (6.0 for hard sessions) from the Compendium of Physical Activities, minus the resting energy already counted.',
+      'Forge counts the sessions you train now, not the plan you are building.',
     ],
   },
   exercise_selection: {
