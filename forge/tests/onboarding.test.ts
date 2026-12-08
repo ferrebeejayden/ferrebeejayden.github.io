@@ -68,12 +68,13 @@ describe('first run with several goals', () => {
     expect(plan!.tdee.sessionsPerWeek).toBe(1);
   });
 
-  it('only the primary goal sets calories and protein', () => {
+  it('every selected goal shapes protein and carbs; calories follow the chosen approach', () => {
     const start = loadOnboardingStart();
     const a = onboardingPlan(start, firstRun({ goal: 'muscle_building', secondaryGoals: [] }))!;
     const b = onboardingPlan(start, firstRun({ goal: 'muscle_building', secondaryGoals: ['endurance', 'fat_loss'] }))!;
     expect(b.calories.kcal).toBe(a.calories.kcal);
-    expect(b.macros).toEqual(a.macros);
+    expect(b.macros.protein).toBeGreaterThanOrEqual(a.macros.protein);
+    expect(b.macros.basis?.carbRange.basis).toBe('endurance');
     const c = onboardingPlan(start, firstRun({ goal: 'fat_loss', secondaryGoals: ['muscle_building'], strategy: 'moderate_deficit' }))!;
     expect(c.calories.kcal).toBeLessThan(a.calories.kcal);
   });

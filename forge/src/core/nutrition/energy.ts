@@ -1,47 +1,210 @@
-import type { ActivityLevel, Sex } from '../types';
+import type { ActivityLevel, OccupationType, Sex, StandardActivity, TdeeMethod, TrainingIntensity } from '../types';
 
 /**
- * Energy expenditure estimates. These are population equations — starting points only.
- * The adaptive engine (adaptive.ts) replaces them with the user's measured energy balance.
+ * Energy expenditure estimates. These are population equations — starting points only. The
+ * adaptive engine (adaptive.ts) replaces them with the person's measured energy balance.
  *
- * Maintenance (TDEE) is built from five separate parts, each counted once
- * (docs/nutrition-calculations.md has the audit and a worked example):
+ * Two methods (docs/nutrition-calculations.md has formulas, references and a worked example):
  *
- *   resting (BMR) + daily life (non-walking movement) + walking (every step)
- *   + training (current sessions, net of rest) + digestion (≈10 % of intake)
+ * - **Standard** (default): resting energy (Mifflin–St Jeor, or Katch–McArdle with body fat) ×
+ *   a conventional activity multiplier (1.2 / 1.375 / 1.55 / 1.725 / 1.9). The multiplier is the
+ *   whole day: walking, training and digestion are inside it and are never added on top. These
+ *   multipliers are conventional approximations, not validated values.
+ * - **Advanced** (optional): five separate parts with no overlap — resting energy, non-exercise
+ *   activity excluding walking, walking from steps, net exercise and the thermic effect of food.
+ *   Each assumption is referenced or labelled as Forge's assumption.
+ *
+ * Every calculation uses exact metric values (kg, cm); rounding happens only for display.
  */
 
-/** Mifflin-St Jeor (1990) resting energy, kcal/day. */
+// ───────────────────────── Resting energy ─────────────────────────
+
+/** Mifflin–St Jeor (1990) resting energy, kcal/day. */
 export function mifflinStJeor(sex: Sex, weightKg: number, heightCm: number, age: number): number {
   return 10 * weightKg + 6.25 * heightCm - 5 * age + (sex === 'male' ? 5 : -161);
 }
 
-/** Katch-McArdle, kcal/day, from lean body mass. Used when body fat % is known. */
+/** Katch–McArdle, kcal/day, from lean body mass. Used when body fat % is known. */
 export function katchMcArdle(weightKg: number, bodyFatPct: number): number {
   const lbm = weightKg * (1 - bodyFatPct / 100);
   return 370 + 21.6 * lbm;
 }
 
-export function bmr(p: { sex: Sex; weightKg: number; heightCm: number; age: number; bodyFatPct?: number | null }): { kcal: number; method: 'mifflin_st_jeor' | 'katch_mcardle' } {
+export type BmrMethod = 'mifflin_st_jeor' | 'katch_mcardle';
+
+export function bmr(p: { sex: Sex; weightKg: number; heightCm: number; age: number; bodyFatPct?: number | null }): { kcal: number; method: BmrMethod } {
   if (p.bodyFatPct != null && p.bodyFatPct > 3 && p.bodyFatPct < 60) {
     return { kcal: katchMcArdle(p.weightKg, p.bodyFatPct), method: 'katch_mcardle' };
   }
   return { kcal: mifflinStJeor(p.sex, p.weightKg, p.heightCm, p.age), method: 'mifflin_st_jeor' };
 }
 
+/** Display rounding for energy: nearest 10 kcal (estimates are never precise to the unit). */
+export const roundKcal = (v: number, step = 10): number => (Number.isFinite(v) ? Math.round(v / step) * step : 0);
+
+// ───────────────────────── Standard method ─────────────────────────
+
 /**
- * Daily-life multipliers: BMR plus everyday movement that is NOT walking, deliberate exercise
- * or digestion (sitting, standing, self-care, chores, occupational work). Walking comes from
- * steps, training from sessions and digestion from TEF_FRACTION, so nothing is counted twice.
- * 1.2 is a desk-based day (≈0.2 × BMR of sitting, standing and chores above lying at rest).
+ * Conventional activity multipliers ("Harris–Benedict activity coefficients"). Widely used but
+ * not validated against measured expenditure; the total already includes walking, exercise
+ * and digestion, so nothing is added on top.
+ */
+export const STANDARD_MULTIPLIER: Record<StandardActivity, number> = { sedentary: 1.2, lightly: 1.375, moderately: 1.55, very: 1.725, extremely: 1.9 };
+
+export const STANDARD_ACTIVITY_ORDER: readonly StandardActivity[] = ['sedentary', 'lightly', 'moderately', 'very', 'extremely'];
+
+export const STANDARD_ACTIVITY_LABELS: Record<StandardActivity, { label: string; hint: string }> = {
+  sedentary: { label: 'Sedentary', hint: 'Desk day, few steps, little or no exercise' },
+  lightly: { label: 'Lightly active', hint: 'Some exercise, or an active job or many steps' },
+  moderately: { label: 'Moderately active', hint: 'Regular training most of the week' },
+  very: { label: 'Very active', hint: 'Lots of hard training plus an active day' },
+  extremely: { label: 'Extremely active', hint: 'Very hard daily training and physical work' },
+};
+
+/** Weight of an hour of training by effort, as "hard-equivalent" hours. */
+export const INTENSITY_WEIGHT: Record<TrainingIntensity, number> = { light: 0.5, moderate: 0.7, hard: 1.0 };
+
+export const INTENSITY_LABELS: Record<TrainingIntensity, { label: string; hint: string }> = {
+  light: { label: 'Light', hint: 'Easy sets, long rests, technique work' },
+  moderate: { label: 'Moderate', hint: 'Most sets a few reps short of failure' },
+  hard: { label: 'Hard', hint: 'Heavy, near-failure sets, short rests' },
+};
+
+export const OCCUPATION_POINTS: Record<OccupationType, number> = { desk: 0, standing: 1, physical: 2, heavy: 3 };
+
+export const OCCUPATION_LABELS: Record<OccupationType, { label: string; hint: string }> = {
+  desk: { label: 'Desk', hint: 'Mostly seated: office, study, driving' },
+  standing: { label: 'Standing', hint: 'On your feet most of the day: retail, teaching, nursing' },
+  physical: { label: 'Physical', hint: 'Walking and lifting: warehouse, trades, hospitality' },
+  heavy: { label: 'Heavy', hint: 'Hard manual work most of the day: construction, farming' },
+};
+
+/** Work day implied by the older activity level, for profiles without an occupation. */
+export const ACTIVITY_LEVEL_OCCUPATION: Record<ActivityLevel, OccupationType> = { sedentary: 'desk', light: 'desk', moderate: 'standing', active: 'physical', very_active: 'heavy' };
+
+/** Activity level (used by the advanced method) that matches a work day. */
+export const OCCUPATION_ACTIVITY_LEVEL: Record<OccupationType, ActivityLevel> = { desk: 'sedentary', standing: 'moderate', physical: 'active', heavy: 'very_active' };
+
+/** Step bands from Tudor-Locke & Bassett (2004): 7,500 "somewhat active", 12,500 "highly active". */
+export const STEP_BANDS = { somewhat: 7500, high: 12500 } as const;
+
+/** Points for hard-equivalent training hours a week: <1 → 0, 1–3 → 1, 3–6 → 2, 6–9 → 3, 9+ → 4. */
+export function exercisePoints(hardHours: number): number {
+  const h = Number.isFinite(hardHours) ? hardHours : 0;
+  return h < 1 ? 0 : h < 3 ? 1 : h < 6 ? 2 : h < 9 ? 3 : 4;
+}
+
+/** Points for current daily steps: under 7,500 → 0, 7,500–12,499 → 1, 12,500+ → 2. */
+export function stepPoints(steps: number | null | undefined): number {
+  if (steps == null || !Number.isFinite(steps)) return 0;
+  return steps >= STEP_BANDS.high ? 2 : steps >= STEP_BANDS.somewhat ? 1 : 0;
+}
+
+export interface ActivityInput {
+  /** Sessions a week the person trains NOW (a plan they haven't started is a what-if). */
+  sessionsPerWeek: number;
+  sessionMinutes: number;
+  /** Typical effort; null = moderate. */
+  intensity?: TrainingIntensity | null;
+  /** Kind of work day; null = from `activityLevel`, else desk. */
+  occupation?: OccupationType | null;
+  /** Older non-training activity level (fallback for the work day). */
+  activityLevel?: ActivityLevel | null;
+  /** CURRENT average daily steps (never a step goal); null = unknown. */
+  avgSteps?: number | null;
+}
+
+export interface ActivitySuggestion {
+  level: StandardActivity;
+  /** 0 (sedentary) … 4 (extremely active). */
+  index: number;
+  multiplier: number;
+  /** Training hours a week weighted by effort (light 0.5, moderate 0.7, hard 1.0). */
+  hardHours: number;
+  exercisePoints: number;
+  occupation: OccupationType;
+  /** The work day came from the older activity level or a default, not the person's answer. */
+  occupationAssumed: boolean;
+  occupationPoints: number;
+  stepsKnown: boolean;
+  stepPoints: number;
+  /** max(work, steps): a physical job and many steps are mostly the same movement. */
+  lifePoints: number;
+  intensity: TrainingIntensity;
+  /** Plain-language reasons, one per input, then the result. */
+  reasons: string[];
+}
+
+const fmt = (v: number) => Math.round(v).toLocaleString('en-US');
+const fmt1 = (v: number) => (Math.round(v * 10) / 10).toLocaleString('en-US');
+
+/**
+ * Suggests a standard activity level from current training (frequency × duration × effort),
+ * the work day and current steps:
+ *
+ *   hard-equivalent hours H = sessions × minutes ÷ 60 × effort weight
+ *   exercise points        = 0 (H < 1) · 1 (< 3) · 2 (< 6) · 3 (< 9) · 4
+ *   daily-life points      = max(work: desk 0 · standing 1 · physical 2 · heavy 3,
+ *                                steps: < 7,500 → 0 · < 12,500 → 1 · else 2)
+ *   level                  = min(4, exercise + daily life)
+ *
+ * Six lifting sessions alone never make someone "very active": lifting time is weighted by
+ * effort, and most of a session is rest between sets. Planned training is never used here.
+ */
+export function suggestActivity(i: ActivityInput): ActivitySuggestion {
+  const intensity = i.intensity ?? 'moderate';
+  const sessions = Math.max(0, Number.isFinite(i.sessionsPerWeek) ? i.sessionsPerWeek : 0);
+  const minutes = Math.max(0, Number.isFinite(i.sessionMinutes) ? i.sessionMinutes : 0);
+  const hardHours = ((sessions * minutes) / 60) * INTENSITY_WEIGHT[intensity];
+  const ex = exercisePoints(hardHours);
+  const occupationAssumed = i.occupation == null;
+  const occupation = i.occupation ?? (i.activityLevel ? ACTIVITY_LEVEL_OCCUPATION[i.activityLevel] : 'desk');
+  const occ = OCCUPATION_POINTS[occupation];
+  const stepsKnown = i.avgSteps != null && Number.isFinite(i.avgSteps);
+  const st = stepPoints(i.avgSteps);
+  const life = Math.max(occ, st);
+  const index = Math.min(4, ex + life);
+  const level = STANDARD_ACTIVITY_ORDER[index];
+  const reasons: string[] = [];
+  reasons.push(
+    sessions > 0
+      ? `Training: ${fmt1(sessions)} × ${fmt(minutes)} min at ${INTENSITY_LABELS[intensity].label.toLowerCase()} effort ≈ ${fmt1(hardHours)} hard-equivalent hours a week → ${ex} point${ex === 1 ? '' : 's'}.`
+      : 'Training: none at the moment → 0 points.',
+  );
+  reasons.push(`Work: ${OCCUPATION_LABELS[occupation].label.toLowerCase()}${occupationAssumed ? (i.activityLevel ? ' (from your activity level)' : ' (assumed)') : ''} → ${occ} point${occ === 1 ? '' : 's'}.`);
+  reasons.push(
+    stepsKnown
+      ? `Steps: ${fmt(i.avgSteps as number)} a day → ${st} point${st === 1 ? '' : 's'} (7,500+ is 1, 12,500+ is 2).`
+      : 'Steps: not known, counted as under 7,500 → 0 points.',
+  );
+  reasons.push(`Daily life counts the higher of work and steps (${life}), plus training (${ex}): ${STANDARD_ACTIVITY_LABELS[level].label.toLowerCase()}, × ${STANDARD_MULTIPLIER[level]}.`);
+  if (sessions >= 5 && index < 3) reasons.push('Frequent lifting alone doesn’t make a day very active: much of a session is rest between sets, so time is weighted by effort.');
+  return { level, index, multiplier: STANDARD_MULTIPLIER[level], hardHours, exercisePoints: ex, occupation, occupationAssumed, occupationPoints: occ, stepsKnown, stepPoints: st, lifePoints: life, intensity, reasons };
+}
+
+// ───────────────────────── Advanced method ─────────────────────────
+
+/**
+ * Non-exercise activity EXCLUDING walking, as 1 + a fraction of resting energy: sitting,
+ * standing, chores, self-care and the physical part of work. Walking comes from steps,
+ * exercise from sessions and digestion from TEF_FRACTION, so nothing overlaps.
+ *
+ * Calibration: FAO/WHO/UNU (2004) office-worker day, PAL 36.7 ÷ 24 = 1.53, includes 1 h of
+ * walking (PAR 3.2) and digestion. Removing both: 1.53 − 1 − (3.2 − 1) ÷ 24 − 0.10 × 1.53
+ * ≈ 0.28 × resting energy → the desk (`sedentary`) value. The other levels are Forge's
+ * assumptions, chosen so a day with typical steps and no exercise lands inside the matching
+ * FAO/WHO/UNU PAL band (sedentary/light 1.40–1.69, active 1.70–1.99, vigorous 2.00–2.40).
  */
 export const LIFESTYLE_FACTOR: Record<ActivityLevel, number> = {
-  sedentary: 1.2,
-  light: 1.25,
-  moderate: 1.3,
-  active: 1.4,
-  very_active: 1.5,
+  sedentary: 1.28,
+  light: 1.35,
+  moderate: 1.45,
+  active: 1.6,
+  very_active: 1.8,
 };
+
+/** Which lifestyle factors are derived from a reference (the rest are labelled assumptions). */
+export const LIFESTYLE_FACTOR_DERIVED: Record<ActivityLevel, boolean> = { sedentary: true, light: false, moderate: false, active: false, very_active: false };
 
 export const ACTIVITY_LABELS: Record<ActivityLevel, { label: string; hint: string }> = {
   sedentary: { label: 'Sedentary', hint: 'Desk job, mostly seated' },
@@ -52,37 +215,38 @@ export const ACTIVITY_LABELS: Record<ActivityLevel, { label: string; hint: strin
 };
 
 /**
- * Thermic effect of food: digesting and storing food costs about 10 % of what is eaten. At
- * maintenance intake equals expenditure, so TDEE = (everything else) ÷ (1 − 0.10).
+ * Thermic effect of food: digesting and storing food costs about 10 % of intake (mixed diet:
+ * 5–15 % of daily expenditure, Westerterp 2004). At maintenance intake equals expenditure, so
+ * TDEE = (everything else) ÷ (1 − 0.10). Only used when building TDEE from parts.
  */
 export const TEF_FRACTION = 0.1;
 
 /**
- * Net walking energy above rest, kcal per step per kg bodyweight (ACSM walking equation:
- * 0.1 ml O₂/kg/m ≈ 0.5 kcal/kg/km, at ≈0.7 m per step). Every step counts: the daily-life
- * factor excludes walking.
+ * Net walking energy above rest, kcal per step per kg (ACSM walking equation: 0.1 ml O₂/kg/m
+ * ≈ 0.5 kcal/kg/km). The 0.7 m step length is Forge's assumption (a typical adult step).
  */
 export const KCAL_PER_STEP_PER_KG = 0.00035;
-
-/**
- * Formula version 1 (before the Phase 9 audit) treated the first 3,500 steps as part of a 1.2
- * multiplier that also had to hold digestion, which under-counted maintenance. Kept only so the
- * audit document and its test can show the old numbers.
- */
-export const V1_BASELINE_STEPS = 3500;
+export const STEP_LENGTH_M = 0.7;
 
 /** Walking energy for an average daily step count (kcal above resting). */
 export function stepEnergy(avgSteps: number, weightKg: number): number {
   return Math.max(0, avgSteps) * KCAL_PER_STEP_PER_KG * weightKg;
 }
 
-/** Net kcal for an activity at a MET value: (MET − 1) × 3.5 ml/kg/min × kg / 200. */
+/** Net kcal for an activity at a MET value: (MET − 1) × 3.5 ml/kg/min × kg ÷ 200 per minute. */
 export function netMetKcal(met: number, weightKg: number, minutes: number): number {
   return (Math.max(0, met - 1) * 3.5 * weightKg * minutes) / 200;
 }
 
-/** Resistance training averaged across a session including rest periods ≈ 3.5 MET. */
+/** Resistance training, multiple exercises, 8–15 reps (Compendium code 02054): 3.5 MET. */
 export const RESISTANCE_TRAINING_MET = 3.5;
+
+/**
+ * Session MET by effort (Compendium of Physical Activities 2011/2024): light and moderate use
+ * the general code 02054 (3.5 MET; Forge doesn't go below the lowest lifting code), hard uses
+ * 02050 "power lifting or body building, vigorous effort" (6.0 MET).
+ */
+export const RESISTANCE_MET_BY_INTENSITY: Record<TrainingIntensity, number> = { light: 3.5, moderate: 3.5, hard: 6.0 };
 
 export const CARDIO_METS: Record<string, number> = {
   walking: 3.5,
@@ -103,12 +267,12 @@ export const CARDIO_METS: Record<string, number> = {
 };
 
 /** Net energy of one resistance-training session (above resting). */
-export function sessionEnergy(minutesPerSession: number, weightKg: number): number {
-  return netMetKcal(RESISTANCE_TRAINING_MET, weightKg, minutesPerSession);
+export function sessionEnergy(minutesPerSession: number, weightKg: number, intensity: TrainingIntensity = 'moderate'): number {
+  return netMetKcal(RESISTANCE_MET_BY_INTENSITY[intensity], weightKg, minutesPerSession);
 }
 
-export function trainingEnergyPerDay(sessionsPerWeek: number, minutesPerSession: number, weightKg: number): number {
-  return (Math.max(0, sessionsPerWeek) * sessionEnergy(minutesPerSession, weightKg)) / 7;
+export function trainingEnergyPerDay(sessionsPerWeek: number, minutesPerSession: number, weightKg: number, intensity: TrainingIntensity = 'moderate'): number {
+  return (Math.max(0, sessionsPerWeek) * sessionEnergy(minutesPerSession, weightKg, intensity)) / 7;
 }
 
 export interface TdeeInput {
@@ -117,22 +281,25 @@ export interface TdeeInput {
   heightCm: number;
   age: number;
   bodyFatPct?: number | null;
+  /** Non-training activity level (the advanced method's everyday movement). */
   activity: ActivityLevel;
   /** CURRENT average daily steps (never a step goal); null → typical for the activity level. */
   avgSteps?: number | null;
   /** Sessions a week the person trains NOW (a plan they haven't started is a what-if). */
   trainingDaysPerWeek: number;
   sessionMinutes: number;
+  /** Typical effort (null = moderate). */
+  intensity?: TrainingIntensity | null;
 }
 
 export interface TdeeBreakdown {
   bmr: number;
-  bmrMethod: 'mifflin_st_jeor' | 'katch_mcardle';
-  /** Non-walking daily movement above BMR. */
+  bmrMethod: BmrMethod;
+  /** Non-walking daily movement above resting. */
   lifestyle: number;
   /** Walking, from every step. */
   steps: number;
-  /** Resistance training averaged over the week. */
+  /** Resistance training averaged over the week (net of resting). */
   training: number;
   /** Digestion (thermic effect of food). */
   tef: number;
@@ -141,35 +308,123 @@ export interface TdeeBreakdown {
   stepsUsed: number;
   stepsAssumed: boolean;
   sessionsPerWeek: number;
+  intensity?: TrainingIntensity;
+  /** Everyday-movement level the estimate used. */
+  activity?: ActivityLevel;
 }
 
-/** Steps assumed when the user doesn't know their daily average. */
+/** Steps assumed when the person doesn't know their daily average. */
 export const TYPICAL_STEPS: Record<ActivityLevel, number> = { sedentary: 4000, light: 6000, moderate: 8000, active: 10000, very_active: 12000 };
 
+/** The advanced (component) estimate: five parts, each counted once. */
 export function estimateTdee(i: TdeeInput): TdeeBreakdown {
   const b = bmr(i);
   const lifestyle = b.kcal * (LIFESTYLE_FACTOR[i.activity] - 1);
-  // If the user doesn't know their steps, infer a typical count from lifestyle level.
   const stepsUsed = i.avgSteps != null && Number.isFinite(i.avgSteps) ? Math.max(0, i.avgSteps) : TYPICAL_STEPS[i.activity];
   const s = stepEnergy(stepsUsed, i.weightKg);
   const sessions = Math.max(0, i.trainingDaysPerWeek);
-  const t = trainingEnergyPerDay(sessions, i.sessionMinutes, i.weightKg);
+  const intensity = i.intensity ?? 'moderate';
+  const t = trainingEnergyPerDay(sessions, i.sessionMinutes, i.weightKg, intensity);
   const beforeDigestion = b.kcal + lifestyle + s + t;
   const tdee = beforeDigestion / (1 - TEF_FRACTION);
-  return { bmr: b.kcal, bmrMethod: b.method, lifestyle, steps: s, training: t, tef: tdee - beforeDigestion, tdee, stepsUsed, stepsAssumed: i.avgSteps == null, sessionsPerWeek: sessions };
+  return { bmr: b.kcal, bmrMethod: b.method, lifestyle, steps: s, training: t, tef: tdee - beforeDigestion, tdee, stepsUsed, stepsAssumed: i.avgSteps == null, sessionsPerWeek: sessions, intensity, activity: i.activity };
 }
+
+// ───────────────────────── Earlier formulas (regression only) ─────────────────────────
+
+/** Formula version 1 (before the Phase 9 audit) used 1.2 that also had to hold digestion and 3,500 steps. */
+export const V1_BASELINE_STEPS = 3500;
+/** Daily-life factors used by versions 1 and 2 (Forge 1.0–1.2). */
+export const V1_LIFESTYLE_FACTOR: Record<ActivityLevel, number> = { sedentary: 1.2, light: 1.25, moderate: 1.3, active: 1.4, very_active: 1.5 };
 
 /** The pre-audit formula (version 1), for the audit document and its regression test only. */
 export function estimateTdeeV1(i: TdeeInput): { bmr: number; lifestyle: number; steps: number; training: number; tdee: number } {
   const b = bmr(i).kcal;
-  const lifestyle = b * (LIFESTYLE_FACTOR[i.activity] - 1);
+  const lifestyle = b * (V1_LIFESTYLE_FACTOR[i.activity] - 1);
   const steps = Math.max(0, (i.avgSteps ?? TYPICAL_STEPS[i.activity]) - V1_BASELINE_STEPS) * KCAL_PER_STEP_PER_KG * i.weightKg;
   const training = trainingEnergyPerDay(i.trainingDaysPerWeek, i.sessionMinutes, i.weightKg);
   return { bmr: b, lifestyle, steps, training, tdee: b + lifestyle + steps + training };
 }
 
+/** The Forge 1.2 formula (version 2): same parts as today with uncalibrated daily-life factors. Regression only. */
+export function estimateTdeeV2(i: TdeeInput): TdeeBreakdown {
+  const b = bmr(i);
+  const lifestyle = b.kcal * (V1_LIFESTYLE_FACTOR[i.activity] - 1);
+  const stepsUsed = i.avgSteps != null && Number.isFinite(i.avgSteps) ? Math.max(0, i.avgSteps) : TYPICAL_STEPS[i.activity];
+  const s = stepEnergy(stepsUsed, i.weightKg);
+  const sessions = Math.max(0, i.trainingDaysPerWeek);
+  const t = trainingEnergyPerDay(sessions, i.sessionMinutes, i.weightKg);
+  const before = b.kcal + lifestyle + s + t;
+  const tdee = before / (1 - TEF_FRACTION);
+  return { bmr: b.kcal, bmrMethod: b.method, lifestyle, steps: s, training: t, tef: tdee - before, tdee, stepsUsed, stepsAssumed: i.avgSteps == null, sessionsPerWeek: sessions };
+}
+
+// ───────────────────────── Both methods ─────────────────────────
+
+export interface StandardEstimate {
+  bmr: number;
+  bmrMethod: BmrMethod;
+  level: StandardActivity;
+  multiplier: number;
+  /** `manual`: the person chose the level; `suggested`: Forge's suggestion. */
+  levelSource: 'suggested' | 'manual';
+  suggestion: ActivitySuggestion;
+  tdee: number;
+}
+
+export interface MaintenanceInput extends TdeeInput {
+  /** null/undefined = standard. */
+  method?: TdeeMethod | null;
+  /** Manual activity level for the standard method (null = suggestion). */
+  standardActivity?: StandardActivity | null;
+  occupation?: OccupationType | null;
+}
+
+export interface MaintenanceEstimate {
+  method: TdeeMethod;
+  /** Maintenance from the chosen method (exact; round for display). */
+  tdee: number;
+  bmr: number;
+  bmrMethod: BmrMethod;
+  /** Maintenance ÷ resting energy. */
+  pal: number;
+  /** Always computed, so either method can be compared with the other. */
+  standard: StandardEstimate;
+  advanced: TdeeBreakdown;
+}
+
+const activityInputOf = (i: MaintenanceInput): ActivityInput => ({
+  sessionsPerWeek: i.trainingDaysPerWeek,
+  sessionMinutes: i.sessionMinutes,
+  intensity: i.intensity,
+  occupation: i.occupation,
+  activityLevel: i.activity,
+  avgSteps: i.avgSteps,
+});
+
+/** Standard estimate: resting energy × the multiplier (suggested, or the person's own choice). */
+export function estimateStandard(i: MaintenanceInput): StandardEstimate {
+  const b = bmr(i);
+  const suggestion = suggestActivity(activityInputOf(i));
+  const level = i.standardActivity ?? suggestion.level;
+  const multiplier = STANDARD_MULTIPLIER[level];
+  return { bmr: b.kcal, bmrMethod: b.method, level, multiplier, levelSource: i.standardActivity ? 'manual' : 'suggested', suggestion, tdee: b.kcal * multiplier };
+}
+
+/** Maintenance by the chosen method, with the other method alongside for comparison. */
+export function estimateMaintenance(i: MaintenanceInput): MaintenanceEstimate {
+  const standard = estimateStandard(i);
+  // The work day, when answered, sets everyday movement too, so both methods read the same answer.
+  const advanced = estimateTdee(i.occupation ? { ...i, activity: OCCUPATION_ACTIVITY_LEVEL[i.occupation] } : i);
+  const method: TdeeMethod = i.method === 'advanced' ? 'advanced' : 'standard';
+  const tdee = method === 'advanced' ? advanced.tdee : standard.tdee;
+  return { method, tdee, bmr: standard.bmr, bmrMethod: standard.bmrMethod, pal: standard.bmr > 0 ? tdee / standard.bmr : 0, standard, advanced };
+}
+
+// ───────────────────────── What-if ─────────────────────────
+
 /** A change to try in a what-if (current activity stays as it is). */
-export type WhatIfChange = Partial<Pick<TdeeInput, 'avgSteps' | 'trainingDaysPerWeek' | 'sessionMinutes' | 'activity'>>;
+export type WhatIfChange = Partial<Pick<MaintenanceInput, 'avgSteps' | 'trainingDaysPerWeek' | 'sessionMinutes' | 'activity' | 'intensity' | 'occupation'>>;
 
 export interface WhatIfResult {
   base: TdeeBreakdown;
@@ -178,13 +433,26 @@ export interface WhatIfResult {
   delta: number;
 }
 
-/**
- * "What if I walked 8,000 steps / trained 4×?" — maintenance with one change, next to the
- * current estimate. Pure: neither the input nor any target is changed.
- */
+/** Advanced-method what-if ("what if I walked 8,000 steps?"). Pure: nothing is changed. */
 export function whatIf(input: Readonly<TdeeInput>, change: Readonly<WhatIfChange>): WhatIfResult {
   const base = estimateTdee(input);
   const scenario = estimateTdee({ ...input, ...change });
+  return { base, scenario, delta: scenario.tdee - base.tdee };
+}
+
+export interface MaintenanceWhatIf {
+  base: MaintenanceEstimate;
+  scenario: MaintenanceEstimate;
+  delta: number;
+}
+
+/**
+ * What-if for either method. With the standard method a manual activity level stays as chosen;
+ * a suggested level is re-suggested for the scenario. Never used for targets.
+ */
+export function whatIfMaintenance(input: Readonly<MaintenanceInput>, change: Readonly<WhatIfChange>): MaintenanceWhatIf {
+  const base = estimateMaintenance(input);
+  const scenario = estimateMaintenance({ ...input, ...change });
   return { base, scenario, delta: scenario.tdee - base.tdee };
 }
 

@@ -1,16 +1,21 @@
 /**
- * Several goals at once: one primary goal plus up to two more.
+ * Several goals at once: one primary goal plus up to two more, in priority order.
  *
- * - The PRIMARY goal sets the nutrition strategy: deficit, surplus or maintenance, and protein.
- * - SECONDARY goals shape training suggestions (style, rep ranges, cardio, mobility) and which
- *   health features are emphasised. They never change calories on their own.
+ * - CALORIES come from the body-composition goals (fat loss, muscle building, recomposition,
+ *   maintenance), wherever they are in the list: fat loss with muscle building is a
+ *   recomposition-style small deficit; otherwise the highest-ranked body goal decides; with
+ *   none, maintenance. Health and performance goals never set the calorie direction.
+ * - PROTEIN covers every selected goal: the highest need wins, so a health or habit goal never
+ *   lowers protein for someone who lifts. CARBS follow the most demanding training goal.
+ * - All goals shape training suggestions (style, rep ranges, cardio, mobility) and which health
+ *   features are emphasised.
  * - Some combinations pull in opposite directions. Those are detected here and explained in
- *   plain language, with the trade-off and an optional one-tap resolution.
+ *   plain language, with the trade-off and an optional one-tap resolution. Nothing is blocked.
  *
- * Pure: no database or UI access, so every rule is unit-tested (tests/goals.test.ts).
+ * Pure: no database or UI access, so every rule is unit-tested (tests/goals.test.ts, tests/multiGoal.test.ts).
  */
 import { FITNESS_GOAL_LABELS, MAX_GOALS, WEIGHT_GOALS, type Experience, type FitnessGoal, type TrainingPrefs, type TrainingStyle } from '../types';
-import { defaultStrategyForGoal, PROTEIN_G_PER_KG, STRATEGY_LABELS, type CalorieStrategy } from './targets';
+import { CARB_G_PER_KG, defaultStrategyForGoal, defaultStrategyForGoals, proteinForGoals, STRATEGY_ADJUST, STRATEGY_LABELS, type CalorieStrategy } from './targets';
 
 export interface GoalSelection {
   primary: FitnessGoal;
@@ -141,9 +146,9 @@ export function detectGoalConflicts(s: GoalSelection): GoalConflict[] {
         kind: overlap ? 'overlap' : 'tradeoff',
         title: overlap ? `${FITNESS_GOAL_LABELS[a]} and ${label(b)} overlap` : `Only one goal can set your calories`,
         message: overlap
-          ? `Body recomposition already combines fat loss and muscle building at about the same weight. Your primary goal (${label(s.primary)}) decides the calorie target; the other mostly shapes training.`
-          : `${FITNESS_GOAL_LABELS[a]} and ${label(b)} need different calorie targets. Forge uses your primary goal (${label(s.primary)}) for calories and protein.`,
-        advice: [`Calories follow ${label(s.primary)}: ${STRATEGY_LABELS[defaultStrategyForGoal(s.primary)].label.toLowerCase()}.`],
+          ? `Body recomposition already combines fat loss and muscle building at about the same weight. Your higher-ranked goal (${label(a)}) decides the calorie target; protein covers both.`
+          : `${FITNESS_GOAL_LABELS[a]} and ${label(b)} need different calorie targets. Forge uses your higher-ranked body-composition goal (${label(a)}) for calories; protein covers both.`,
+        advice: [`Calories follow ${label(a)}: ${STRATEGY_LABELS[defaultStrategyForGoal(a)].label.toLowerCase()}. Reorder your goals to change this.`],
       });
     }
   }
@@ -216,36 +221,78 @@ export function detectGoalConflicts(s: GoalSelection): GoalConflict[] {
 
 export interface NutritionStrategy {
   strategy: CalorieStrategy;
+  /** Highest protein need of all selected goals (g/kg of reference weight). */
   proteinGPerKg: number;
-  /** The goal that decided it (always the primary). */
+  /** The goal that set the calorie direction (the primary goal when no body goal is selected). */
   drivenBy: FitnessGoal;
+  /** Every body-composition goal behind the calorie direction (empty when none is selected). */
+  calorieGoals: FitnessGoal[];
+  /** The goal whose need set protein. */
+  proteinGoal: FitnessGoal;
+  /** Carbohydrate range: lifting 3–5 g/kg, endurance or athletic 5–7 g/kg. */
+  carbs: 'training' | 'endurance';
   summary: string;
 }
 
-/** Calories and protein from the PRIMARY goal (secondary goals never change them). */
-export function nutritionStrategyFor(s: GoalSelection): NutritionStrategy {
-  const strategy = defaultStrategyForGoal(s.primary);
-  const proteinGPerKg = PROTEIN_G_PER_KG[s.primary];
-  const what: Record<CalorieStrategy, string> = {
-    maintenance: 'eat at maintenance',
-    mild_deficit: 'a mild deficit',
-    moderate_deficit: 'a moderate deficit',
-    lean_bulk: 'a small surplus',
-    recomp: 'slightly below maintenance',
-    custom: 'your own adjustment',
-  };
-  return { strategy, proteinGPerKg, drivenBy: s.primary, summary: `${FITNESS_GOAL_LABELS[s.primary]}: ${what[strategy]} with ${proteinGPerKg} g of protein per kg.` };
+export interface NutritionContext {
+  /** Resistance trains now or plans to (default true). */
+  resistanceTraining?: boolean;
+}
+
+const ADJUST_TEXT: Record<CalorieStrategy, string> = {
+  maintenance: 'eat at maintenance',
+  mild_deficit: 'a mild deficit',
+  moderate_deficit: 'a moderate deficit',
+  lean_bulk: 'a small surplus',
+  recomp: 'a small deficit (recomposition)',
+  custom: 'your own adjustment',
+};
+
+/**
+ * Calories, protein and carbs from ALL selected goals: calories from the body-composition
+ * goals, protein from the highest need (a lifter in a deficit gets at least 2.0 g/kg), carbs
+ * from the most demanding training goal.
+ */
+export function nutritionStrategyFor(s: GoalSelection, ctx: NutritionContext = {}): NutritionStrategy {
+  const goals = allGoals(s);
+  const dir = defaultStrategyForGoals(goals);
+  const strategy = dir.strategy;
+  const deficit = strategy !== 'custom' && STRATEGY_ADJUST[strategy] < 0;
+  const protein = proteinForGoals(goals, ctx.resistanceTraining ?? true, deficit);
+  const carbs = goals.some((g) => g === 'endurance' || g === 'athletic') ? 'endurance' : 'training';
+  const drivenBy = dir.drivenBy[0] ?? s.primary;
+  const calorieWho = dir.drivenBy.length ? dir.drivenBy.map((g) => FITNESS_GOAL_LABELS[g].toLowerCase()).join(' + ') : 'no body-composition goal';
+  const summary = `Calories (${calorieWho}): ${ADJUST_TEXT[strategy]}. Protein ${protein.perKg} g per kg (${label(protein.goal)}). Carbs ${CARB_G_PER_KG[carbs][0]}–${CARB_G_PER_KG[carbs][1]} g per kg.`;
+  return { strategy, proteinGPerKg: protein.perKg, drivenBy, calorieGoals: dir.drivenBy, proteinGoal: protein.goal, carbs, summary };
+}
+
+/**
+ * Plain-language lines on how the selected goals combine for nutrition (shown next to the
+ * targets): who sets calories and protein, and what the other goals do instead.
+ */
+export function goalNutritionLines(s: GoalSelection, ctx: NutritionContext = {}): string[] {
+  const n = nutritionStrategyFor(s, ctx);
+  const lines: string[] = [];
+  if (n.calorieGoals.length === 2) lines.push('Calories: fat loss and muscle building together make a recomposition-style plan, a small deficit. Both progress, each more slowly than on its own.');
+  else if (n.calorieGoals.length === 1) lines.push(`Calories follow ${label(n.calorieGoals[0])}: ${ADJUST_TEXT[n.strategy]}.`);
+  else lines.push('No body-composition goal is selected, so calories stay at maintenance.');
+  lines.push(`Protein: ${n.proteinGPerKg} g per kg, the highest need of your goals (${label(n.proteinGoal)}).`);
+  if (n.carbs === 'endurance') lines.push(`Carbs: ${CARB_G_PER_KG.endurance[0]}–${CARB_G_PER_KG.endurance[1]} g per kg to fuel endurance training.`);
+  const others = allGoals(s).filter((g) => !WEIGHT_GOALS.includes(g) && g !== n.proteinGoal && g !== 'endurance' && g !== 'athletic');
+  if (others.length)
+    lines.push(`${others.map((g) => FITNESS_GOAL_LABELS[g]).join(' and ')} ${others.length === 1 ? 'shapes' : 'shape'} training and health features; ${others.length === 1 ? 'it doesn’t' : 'they don’t'} lower calories or protein.`);
+  return lines;
 }
 
 /** One line per goal: how it shapes Forge (shown on the plan step and in Settings › Goals). */
 export const GOAL_EFFECTS: Record<FitnessGoal, { nutrition?: string; training: string; health?: string }> = {
-  fat_loss: { nutrition: 'Calorie deficit with high protein to keep muscle.', training: 'Keeps strength work heavy so muscle is kept while you lose fat.', health: 'Weight trend and weekly check-ins on Home.' },
-  muscle_building: { nutrition: 'A small surplus with plenty of protein.', training: 'Hypertrophy-focused volume: 10–20 hard sets a muscle a week, 6–15 reps.' },
-  recomposition: { nutrition: 'Slightly below maintenance with high protein.', training: 'Progressive overload on compound lifts with moderate volume.', health: 'Measurements and strength alongside the scale.' },
+  fat_loss: { nutrition: 'Sets a calorie deficit; protein 2.0 g per kg to keep muscle.', training: 'Keeps strength work heavy so muscle is kept while you lose fat.', health: 'Weight trend and weekly check-ins on Home.' },
+  muscle_building: { nutrition: 'A small surplus (a small deficit with fat loss); protein 1.8–2.0 g per kg.', training: 'Hypertrophy-focused volume: 10–20 hard sets a muscle a week, 6–15 reps.' },
+  recomposition: { nutrition: 'Slightly below maintenance with protein 2.0 g per kg.', training: 'Progressive overload on compound lifts with moderate volume.', health: 'Measurements and strength alongside the scale.' },
   maintenance: { nutrition: 'Calories at maintenance.', training: 'Balanced training to keep strength and fitness.' },
-  strength: { training: 'Heavier, lower-rep work (3–6 reps) on the main lifts, longer rests.' },
-  athletic: { training: 'Power, speed and conditioning alongside strength work.' },
-  endurance: { training: 'Leaves room for endurance sessions and keeps leg volume manageable.', health: 'Cardio and resting heart rate trends.' },
+  strength: { nutrition: 'Protein at least 1.6 g per kg; carbs 3–5 g per kg for training.', training: 'Heavier, lower-rep work (3–6 reps) on the main lifts, longer rests.' },
+  athletic: { nutrition: 'More carbohydrate (5–7 g per kg) to fuel training.', training: 'Power, speed and conditioning alongside strength work.' },
+  endurance: { nutrition: 'More carbohydrate (5–7 g per kg) to fuel training.', training: 'Leaves room for endurance sessions and keeps leg volume manageable.', health: 'Cardio and resting heart rate trends.' },
   cardio_fitness: { training: 'Suggests 2–3 cardio sessions a week, mostly easy, one harder.', health: 'Cardio minutes and resting heart rate trends.' },
   general_health: { training: 'Full-body sessions with a mix of strength and cardio.', health: 'Sleep, steps and daily habits on Home.' },
   mobility: { training: 'Adds short mobility and full range-of-motion work.', health: 'A mobility habit you can tick off.' },
@@ -261,11 +308,11 @@ export interface GoalInfluence {
   health?: string;
 }
 
-/** What each selected goal changes. Only the primary goal carries a nutrition line. */
+/** What each selected goal changes. Every goal that affects nutrition carries a nutrition line, whatever its rank. */
 export function goalInfluences(s: GoalSelection): GoalInfluence[] {
   return allGoals(s).map((goal, i) => {
     const e = GOAL_EFFECTS[goal];
-    return { goal, role: i === 0 ? 'primary' : 'secondary', nutrition: i === 0 ? e.nutrition : undefined, training: e.training, health: e.health };
+    return { goal, role: i === 0 ? 'primary' : 'secondary', nutrition: e.nutrition, training: e.training, health: e.health };
   });
 }
 

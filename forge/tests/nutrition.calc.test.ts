@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays } from '@/core/dates';
 import { dayTypeLabel, resolveDayType } from '@/core/nutrition/dayType';
 import { estimateExpenditure, trendWeight, weeklyCheckin } from '@/core/nutrition/adaptive';
-import { bmr, estimateTdee, katchMcArdle, mifflinStJeor, netMetKcal, stepEnergy } from '@/core/nutrition/energy';
+import { bmr, estimateMaintenance, estimateTdee, katchMcArdle, mifflinStJeor, netMetKcal, stepEnergy } from '@/core/nutrition/energy';
 import { explainGoal, explainPlan, explanationText } from '@/core/nutrition/explain';
 import { calorieFloor, calorieTarget, macroKcal, macroTargets, maxDeficitFor, trainingRestSplit } from '@/core/nutrition/targets';
 
@@ -36,23 +36,35 @@ describe('resting energy (hand-computed)', () => {
 });
 
 describe('maintenance estimate (hand-computed)', () => {
-  it('male, lightly active, steps inferred, 4 × 60 min lifting', () => {
+  it('standard: resting × multiplier, nothing added on top', () => {
+    // 4 × 60 min moderate: 4 h × 0.7 = 2.8 hard-equivalent h → 1 point; desk, steps unknown → 0 → lightly active
+    const e = estimateMaintenance({ sex: 'male', weightKg: 80, heightCm: 180, age: 30, activity: 'light', avgSteps: null, trainingDaysPerWeek: 4, sessionMinutes: 60 });
+    expect(e.method).toBe('standard');
+    expect(e.standard.level).toBe('lightly');
+    expect(e.tdee).toBeCloseTo(1780 * 1.375, 6); // 2,447.5
+    expect(e.pal).toBeCloseTo(1.375, 9);
+  });
+  it('advanced: male, lightly active, steps inferred, 4 × 60 min lifting', () => {
     const t = estimateTdee({ sex: 'male', weightKg: 80, heightCm: 180, age: 30, activity: 'light', avgSteps: null, trainingDaysPerWeek: 4, sessionMinutes: 60 });
     expect(t.bmr).toBeCloseTo(1780, 6);
-    expect(t.lifestyle).toBeCloseTo(1780 * 0.25, 6); // 445
+    expect(t.lifestyle).toBeCloseTo(1780 * 0.35, 6); // 623 (lightly active: Forge's assumption)
     expect(t.steps).toBeCloseTo(6000 * 0.00035 * 80, 6); // 168 (every step; 6,000 typical for "light")
     // (3.5 − 1) MET × 3.5 ml/kg/min × 80 kg × 60 min ÷ 200 = 210 kcal/session; × 4 ÷ 7 = 120
     expect(t.training).toBeCloseTo((4 * 210) / 7, 6);
-    // Digestion ≈ 10 % of intake at maintenance: (1,780 + 445 + 168 + 120) ÷ 0.9 = 2,792.2
-    expect(t.tdee).toBeCloseTo((1780 + 445 + 168 + 120) / 0.9, 6);
-    expect(t.tef).toBeCloseTo(t.tdee * 0.1, 6); // 279.2
+    // Digestion ≈ 10 % of intake at maintenance: (1,780 + 623 + 168 + 120) ÷ 0.9 = 2,990
+    expect(t.tdee).toBeCloseTo((1780 + 623 + 168 + 120) / 0.9, 6);
+    expect(t.tef).toBeCloseTo(t.tdee * 0.1, 6); // 299
   });
-  it('female, sedentary job, 10,000 steps, 3 × 45 min', () => {
+  it('advanced: female, sedentary job, 10,000 steps, 3 × 45 min', () => {
     const t = estimateTdee({ sex: 'female', weightKg: 60, heightCm: 165, age: 30, activity: 'sedentary', avgSteps: 10000, trainingDaysPerWeek: 3, sessionMinutes: 45 });
-    expect(t.lifestyle).toBeCloseTo(1320.25 * 0.2, 6); // 264.05
+    expect(t.lifestyle).toBeCloseTo(1320.25 * 0.28, 6); // 369.67
     expect(t.steps).toBeCloseTo(10000 * 0.00035 * 60, 6); // 210
     expect(t.training).toBeCloseTo((3 * ((2.5 * 3.5 * 60 * 45) / 200)) / 7, 6); // 50.625
-    expect(t.tdee).toBeCloseTo((1320.25 + 264.05 + 210 + 50.625) / 0.9, 6); // 2,049.9
+    expect(t.tdee).toBeCloseTo((1320.25 + 369.67 + 210 + 50.625) / 0.9, 6); // 2,167.3
+  });
+  it('hard sessions use the vigorous weight-lifting MET (6.0, net 5.0)', () => {
+    const t = estimateTdee({ sex: 'male', weightKg: 80, heightCm: 180, age: 30, activity: 'sedentary', avgSteps: 4000, trainingDaysPerWeek: 4, sessionMinutes: 60, intensity: 'hard' });
+    expect(t.training).toBeCloseTo((4 * ((5 * 3.5 * 80 * 60) / 200)) / 7, 6); // 240
   });
   it('every step counts once; net MET energy excludes rest', () => {
     expect(stepEnergy(3000, 80)).toBeCloseTo(84, 6);
@@ -98,13 +110,14 @@ describe('calorie targets and safety limits (hand-computed)', () => {
 describe('macro split (hand-computed)', () => {
   it.each([
     // kcal, kg, cm, bf, goal → protein, fat, carbs, fiber, reference
-    // 2.0 × 80 = 160 g; fat max(0.8 × 80 = 64, 20 % = 48.9) = 64; carbs (2,200 − 640 − 576) ÷ 4 = 246
-    [2200, 80, 180, null, 'fat_loss', 160, 64, 246, 31, 'body_weight'],
-    // BMI 42 → reference 25 × 1.75² = 76.56 kg: protein 153, fat 61, carbs (2,200 − 612 − 549) ÷ 4 = 259.75
-    [2200, 130, 175, null, 'fat_loss', 153, 61, 260, 31, 'bmi_25'],
-    // 30 % fat: lean 70 kg ÷ 0.85 = 82.35 kg: protein 1.8 × 82.35 = 148, fat 0.8 × 82.35 = 66, carbs 353.5
-    [2600, 100, 180, 30, 'muscle_building', 148, 66, 354, 36, 'lean_mass'],
-    // carbs would be −4 g: fat trimmed 64 → max(0.5 × 80 = 40, 64 − ⌈54 × 4 ÷ 9⌉ = 40) = 40 → carbs 50
+    // 2.0 × 80 = 160 g; fat 25 % = 2,200 × 0.25 ÷ 9 = 61.1; carbs (2,200 − 640 − 549) ÷ 4 = 252.75 (3.2 g/kg, inside 3–5)
+    [2200, 80, 180, null, 'fat_loss', 160, 61, 253, 31, 'body_weight'],
+    // BMI 42 → adjusted weight 76.56 + 0.25 × (130 − 76.56) = 89.92 kg: protein 2.0 × 89.92 = 180;
+    // carbs at 25 % fat would be 233 g (< 3 g/kg × 89.92 = 270) → fat lowered to 20 % (48.9 g) → carbs (2,200 − 720 − 440) ÷ 4 = 260
+    [2200, 130, 175, null, 'fat_loss', 180, 49, 260, 31, 'adjusted_weight'],
+    // 30 % fat: lean 70 kg ÷ 0.85 = 82.35 kg: protein 1.8 × 82.35 = 148; fat 25 % = 72.2; carbs (2,600 − 592 − 650) ÷ 4 = 339.5
+    [2600, 100, 180, 30, 'muscle_building', 148, 72, 340, 36, 'lean_mass'],
+    // fat floor max(20 % = 26.7, 0.5 × 80 = 40) = 40 → carbs (1,200 − 640 − 360) ÷ 4 = 50 (below range, noted)
     [1200, 80, 180, null, 'fat_loss', 160, 40, 50, 17, 'body_weight'],
   ] as const)('%d kcal, %d kg, %d cm, bf %s, %s', (kcal, kg, cm, bf, goal, protein, fat, carbs, fiber, ref) => {
     const m = macroTargets({ kcal, weightKg: kg, heightCm: cm, goal, bodyFatPct: bf });
@@ -289,25 +302,46 @@ describe('weekly check-in decision (hand-computed)', () => {
 });
 
 describe('plain-language explanations carry the real numbers', () => {
-  it('onboarding-style plan (male 80 kg, 180 cm, 30 y, light, 4 × 60 min, lean bulk)', () => {
+  it('standard plan (male 80 kg, 180 cm, 30 y, 4 × 60 min, lean bulk): rounded, nothing added on top', () => {
+    const input = { sex: 'male' as const, weightKg: 80, heightCm: 180, age: 30, activity: 'light' as const, avgSteps: null, trainingDaysPerWeek: 4, sessionMinutes: 60 };
+    const estimate = estimateMaintenance(input);
+    const calories = calorieTarget({ tdee: estimate.tdee, bmr: estimate.bmr, sex: 'male', weightKg: 80, strategy: 'lean_bulk' });
+    const macros = macroTargets({ kcal: calories.kcal, weightKg: 80, heightCm: 180, goal: 'muscle_building', adjustment: calories.kcal - estimate.tdee });
+    const text = explanationText(explainPlan({ ...input, goal: 'muscle_building', strategy: 'lean_bulk', estimate, tdee: estimate.advanced, calories, macros }));
+    for (const s of [
+      'Resting energy (Mifflin–St Jeor): 10 × 80 kg + 6.25 × 180 cm − 5 × 30 + 5 ≈ 1,780 kcal.',
+      'Activity: lightly active, × 1.375 (Forge’s suggestion). Maintenance ≈ 2,450 kcal a day.',
+      '4 × 60 min at moderate effort ≈ 2.8 hard-equivalent hours a week → 1 point.',
+      'walking, training and digestion are not added on top',
+      'conventional approximations, not measured values',
+      'Likely between 2,200 and 2,690 kcal',
+      'Lean bulk: +250 kcal a day.',
+      'Target: maintenance + 250 ≈ 2,700 kcal.',
+      'gain about 0.2 kg (0.5 lb) a week',
+      'overstates the change',
+      '1.8 g per kg × 80 kg (your body weight) ≈ 144 g',
+      'Fat: 25% of calories ≈ 75 g',
+      '≈ 362 g (4.5 g per kg; the range for you is 3–5 g per kg for lifting)',
+      '14 g per 1,000 kcal ≈ 38 g. Fiber is part of carbohydrate, so it adds no calories',
+    ])
+      expect(text).toContain(s);
+    expect(text).not.toContain('Digestion');
+  });
+  it('advanced plan: five parts, each counted once, rounded to 10 kcal', () => {
     const input = { sex: 'male' as const, weightKg: 80, heightCm: 180, age: 30, activity: 'light' as const, avgSteps: null, trainingDaysPerWeek: 4, sessionMinutes: 60 };
     const tdee = estimateTdee(input);
     const calories = calorieTarget({ tdee: tdee.tdee, bmr: tdee.bmr, sex: 'male', weightKg: 80, strategy: 'lean_bulk' });
     const macros = macroTargets({ kcal: calories.kcal, weightKg: 80, heightCm: 180, goal: 'muscle_building' });
-    const text = explanationText(explainPlan({ ...input, goal: 'muscle_building', strategy: 'lean_bulk', tdee, calories, macros }));
+    const text = explanationText(explainPlan({ ...input, goal: 'muscle_building', strategy: 'lean_bulk', method: 'advanced', tdee, calories, macros }));
     for (const s of [
-      '10 × 80 kg + 6.25 × 180 cm − 5 × 30 years + 5 = 1,780 kcal',
-      '1,780 × 0.25 = +445 kcal',
-      'Walking: 6,000 a typical daily steps × 0.00035 kcal × 80 kg = +168 kcal',
-      '= +120 kcal a day',
-      'Digestion: about 10% of what you eat at maintenance — 2,513 ÷ 0.9 − 2,513 = +279 kcal',
-      '1,780 + 445 + 168 + 120 + 279 = 2,792 kcal a day, likely between 2,510 and 3,070 kcal',
-      'Lean bulk: +250 kcal a day',
-      '2,792 + 250 = 3,042, rounded to 3,040 kcal',
-      '1.8 g per kg × 80 kg (your body weight) = 144 g',
-      'at least 20% of calories = 3,040 × 0.2 ÷ 9 = 68 g',
-      '(3,040 − 144 × 4 − 68 × 9) ÷ 4 = 463 g',
-      '14 g per 1,000 kcal = 43 g',
+      'Everyday movement, not walking (lightly active): 0.35 × resting ≈ +620 kcal. Forge’s assumption',
+      'Walking: 6,000 typical daily steps × 0.00035 kcal per kg ≈ +170 kcal (ACSM walking equation, 0.7 m steps assumed)',
+      'at 3.5 MET (net 2.5, Compendium of Physical Activities), averaged over the week ≈ +120 kcal a day',
+      'Digestion: about 10% of what you eat ≈ +300 kcal.',
+      'Maintenance ≈ 2,990 kcal a day (1.68 × resting)',
+      'Target: maintenance + 250 ≈ 3,240 kcal.',
+      // Carbs capped at 5 g/kg (400 g); the rest goes to fat (≤ 35 %).
+      'Carbs above that range were moved to fat',
     ])
       expect(text).toContain(s);
   });

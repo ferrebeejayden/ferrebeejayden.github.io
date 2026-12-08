@@ -99,10 +99,37 @@ export interface ExpenditureEstimate {
   trendResponse?: number | null;
   /** Energy stored (+) or released (−) per day, kcal. */
   storedKcalPerDay?: number | null;
+  /** Enough logged days and weigh-ins for the check-in to use this estimate at all. */
+  sufficient?: boolean;
+  /** What is missing for a usable estimate (plain language), empty when sufficient. */
+  missing?: string[];
 }
 
 /** Smoothing used by the check-in's trend (per day). */
 export const CHECKIN_ALPHA = 0.1;
+
+/** A check-in only uses logged intake with at least this many counted days… */
+export const MIN_LOGGED_DAYS = 7;
+/** …and this many weigh-ins in the window. */
+export const MIN_WEIGH_INS = 3;
+/** An observation further than this from the current estimate is treated with extra caution. */
+export const IMPLAUSIBLE_FRACTION = 0.25;
+
+export type ConfidenceLevel = 'none' | 'low' | 'moderate' | 'high';
+
+/** Words for a confidence value: under 0.4 low, under 0.7 moderate, else high (0 = none). */
+export function confidenceLevel(confidence: number): ConfidenceLevel {
+  if (!(confidence > 0)) return 'none';
+  return confidence < 0.4 ? 'low' : confidence < 0.7 ? 'moderate' : 'high';
+}
+
+/** Whether an estimate has enough data to be used, and what is missing. */
+export function dataSufficiency(e: Pick<ExpenditureEstimate, 'loggedDays' | 'weighIns' | 'tdee'>): { sufficient: boolean; missing: string[] } {
+  const missing: string[] = [];
+  if (e.loggedDays < MIN_LOGGED_DAYS) missing.push(`${MIN_LOGGED_DAYS - e.loggedDays} more fully logged day${MIN_LOGGED_DAYS - e.loggedDays === 1 ? '' : 's'}`);
+  if (e.weighIns < MIN_WEIGH_INS) missing.push(`${MIN_WEIGH_INS - e.weighIns} more weigh-in${MIN_WEIGH_INS - e.weighIns === 1 ? '' : 's'}`);
+  return { sufficient: missing.length === 0 && e.tdee != null, missing };
+}
 
 function trendAt(pts: readonly TrendPoint[], d: DayKey): number | null {
   let best: TrendPoint | null = null;
@@ -134,7 +161,19 @@ export function estimateExpenditure(opts: { from: DayKey; to: DayKey; intake: In
   const usable = opts.weighIns.filter((w) => w.date <= opts.to && Number.isFinite(w.kg) && w.kg > 0);
   const inWindow = usable.filter((w) => w.date >= opts.from);
   const avgIntake = valid.length ? avg(valid.map((d) => d.kcal)) : null;
-  const empty: ExpenditureEstimate = { tdee: null, avgIntake, loggedDays: valid.length, weighIns: inWindow.length, trendStart: null, trendEnd: null, kgPerWeek: null, confidence: 0, days };
+  const empty: ExpenditureEstimate = {
+    tdee: null,
+    avgIntake,
+    loggedDays: valid.length,
+    weighIns: inWindow.length,
+    trendStart: null,
+    trendEnd: null,
+    kgPerWeek: null,
+    confidence: 0,
+    days,
+    sufficient: false,
+    missing: dataSufficiency({ loggedDays: valid.length, weighIns: inWindow.length, tdee: 1 }).missing,
+  };
 
   // History before the window settles the start value.
   const trend = trendWeight(usable, alpha, opts.to, { gapAware: true });
@@ -167,7 +206,10 @@ export function estimateExpenditure(opts: { from: DayKey; to: DayKey; intake: In
   const tdee = avgIntake - stored;
   const enough = valid.length >= 5 && inWindow.length >= 3;
   const confidence = Math.min(1, (valid.length / days) * 0.5 + Math.min(1, inWindow.length / (days * 0.5)) * 0.3 + Math.min(1, days / 21) * 0.2) * (enough ? 1 : 0.3) * (0.5 + 0.5 * response);
+  const suff = dataSufficiency({ loggedDays: valid.length, weighIns: inWindow.length, tdee });
   return {
+    sufficient: suff.sufficient,
+    missing: suff.missing,
     tdee,
     avgIntake,
     loggedDays: valid.length,
@@ -218,6 +260,15 @@ export interface CheckinResult {
   /** Goal target before the weekly cap. */
   idealKcal?: number;
   warnings?: string[];
+  /** Confidence actually used for the blend (0 when the data wasn't enough, halved for an implausible estimate). */
+  confidenceUsed?: number;
+  confidenceLevel?: ConfidenceLevel;
+  /** The logged data was used to move maintenance (false: not enough data yet). */
+  usedObservation?: boolean;
+  /** The observation was far (> 25 %) from the current estimate, often missed logging. */
+  implausible?: boolean;
+  /** The check-in never changes targets by itself: a person must apply it. */
+  requiresConfirmation?: true;
 }
 
 const fmt = (v: number) => Math.round(v).toLocaleString('en-US');
@@ -226,7 +277,11 @@ const signedWeight = (kg: number, u: WeightUnit) => `${kg >= 0 ? '+' : '−'}${M
 export function weeklyCheckin(i: CheckinInput): CheckinResult {
   const maxChange = i.maxWeeklyChange ?? 150;
   const e = i.estimate;
-  const newTdee = blendTdee(i.priorTdee, e.tdee, e.confidence);
+  // Only enough logged days and weigh-ins move maintenance; a far-off result moves it half as much.
+  const suff = dataSufficiency(e);
+  const implausible = suff.sufficient && e.tdee != null && Math.abs(e.tdee - i.priorTdee) > i.priorTdee * IMPLAUSIBLE_FRACTION;
+  const used = suff.sufficient ? (implausible ? e.confidence * 0.5 : e.confidence) : 0;
+  const newTdee = blendTdee(i.priorTdee, suff.sufficient ? e.tdee : null, used);
   const goal = i.targetFor ? i.targetFor(newTdee) : null;
   const adjustment = goal ? goal.adjustment : i.goalAdjustment;
   const rawIdeal = goal ? goal.kcal : newTdee + i.goalAdjustment;
@@ -255,11 +310,17 @@ export function weeklyCheckin(i: CheckinInput): CheckinResult {
       `${loss ? 'Losing' : 'Gaining'} that much is about ${fmt(Math.abs(e.storedKcalPerDay))} kcal a day (${u === 'lb' ? 'about 3,500 kcal per lb' : '7,700 kcal per kg'}), so expenditure ≈ ${fmt(e.avgIntake)} ${loss ? '+' : '−'} ${fmt(Math.abs(e.storedKcalPerDay))} = ${fmt(e.tdee)} kcal/day.`,
     );
   } else if (e.tdee != null) ex.push(`That implies expenditure of about ${fmt(e.tdee)} kcal/day.`);
-  if (e.tdee != null) {
-    const k = Math.round(0.6 * Math.max(0, Math.min(1, e.confidence)) * 100);
-    ex.push(`Confidence ${Math.round(e.confidence * 100)}%, so your maintenance estimate moves ${k}% of the way from ${fmt(i.priorTdee)} toward ${fmt(e.tdee)}: now ${fmt(newTdee)} kcal.`);
-  } else ex.push(`Confidence ${Math.round(e.confidence * 100)}%, so your maintenance estimate stays at ${fmt(i.priorTdee)} kcal.`);
-  if (e.confidence < 0.4) ex.push('Not enough complete logging or weigh-ins this period, so the estimate barely moved. Log consistently and weigh in 3+ times a week for better accuracy.');
+  if (e.tdee != null && suff.sufficient) {
+    const k = Math.round(0.6 * Math.max(0, Math.min(1, used)) * 100);
+    if (implausible)
+      ex.push(
+        `That is more than 25% away from your current estimate (${fmt(i.priorTdee)} kcal). This often means some food wasn’t logged, so Forge counts it at half weight until more weeks agree.`,
+      );
+    ex.push(`Confidence ${Math.round(used * 100)}% (${confidenceLevel(used)}), so your maintenance estimate moves ${k}% of the way from ${fmt(i.priorTdee)} toward ${fmt(e.tdee)}: now ${fmt(newTdee)} kcal.`);
+  } else if (!suff.sufficient && suff.missing.length) {
+    ex.push(`Not enough data yet (Forge needs ${MIN_LOGGED_DAYS} fully logged days and ${MIN_WEIGH_INS} weigh-ins; ${suff.missing.join(' and ')} to go), so your maintenance estimate stays at ${fmt(i.priorTdee)} kcal.`);
+  } else ex.push(`Confidence ${Math.round(used * 100)}%, so your maintenance estimate stays at ${fmt(i.priorTdee)} kcal.`);
+  if (suff.sufficient && used < 0.4) ex.push('Not enough complete logging or weigh-ins this period, so the estimate barely moved. Log consistently and weigh in 3+ times a week for better accuracy.');
   const goalName = i.goalLabel ? `${i.goalLabel}: ` : 'Your goal: ';
   const atFloor = rawIdeal < i.floorKcal;
   ex.push(
@@ -268,9 +329,22 @@ export function weeklyCheckin(i: CheckinInput): CheckinResult {
   if (change === 0) ex.push(Math.abs(ideal - i.currentTargetKcal) < 30 ? 'That’s within 30 kcal of your current target, so nothing changes this week.' : 'No change to your target this week.');
   else
     ex.push(
-      `Recommended ${change > 0 ? 'increase' : 'decrease'} of ${Math.abs(change)} kcal${capped ? ` (capped at ${maxChange} kcal per week to avoid drastic swings)` : ''}: ${fmt(i.currentTargetKcal)} → ${fmt(recommendedKcal)} kcal.`,
+      `Recommended ${change > 0 ? 'increase' : 'decrease'} of ${Math.abs(change)} kcal${capped ? ` (capped at ${maxChange} kcal per week to avoid drastic swings)` : ''}: ${fmt(i.currentTargetKcal)} → ${fmt(recommendedKcal)} kcal. Nothing changes until you apply it.`,
     );
-  return { newTdee, recommendedKcal, change: recommendedKcal - i.currentTargetKcal, capped, explanation: ex, idealKcal: ideal, warnings: goal?.warnings ?? [] };
+  return {
+    newTdee,
+    recommendedKcal,
+    change: recommendedKcal - i.currentTargetKcal,
+    capped,
+    explanation: ex,
+    idealKcal: ideal,
+    warnings: goal?.warnings ?? [],
+    confidenceUsed: used,
+    confidenceLevel: confidenceLevel(used),
+    usedObservation: suff.sufficient && used > 0,
+    implausible,
+    requiresConfirmation: true,
+  };
 }
 
 /**

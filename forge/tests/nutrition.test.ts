@@ -16,8 +16,8 @@ describe('BMR', () => {
   });
   it('TDEE sums components without double counting', () => {
     const t = estimateTdee({ sex: 'male', weightKg: 80, heightCm: 180, age: 30, activity: 'sedentary', avgSteps: 3500, trainingDaysPerWeek: 0, sessionMinutes: 60 });
-    // Resting × 1.2 (daily life), every step once, digestion as 10 % of the total.
-    expect(t.tdee).toBeCloseTo((1780 * 1.2 + 3500 * 0.00035 * 80) / 0.9, 6);
+    // Resting × 1.28 (everyday movement, FAO/WHO/UNU desk day without walking), every step once, digestion as 10 % of the total.
+    expect(t.tdee).toBeCloseTo((1780 * 1.28 + 3500 * 0.00035 * 80) / 0.9, 6);
     expect(t.bmr + t.lifestyle + t.steps + t.training + t.tef).toBeCloseTo(t.tdee, 6);
     const t2 = estimateTdee({ sex: 'male', weightKg: 80, heightCm: 180, age: 30, activity: 'sedentary', avgSteps: 10000, trainingDaysPerWeek: 4, sessionMinutes: 60 });
     expect(t2.steps).toBeGreaterThan(150);
@@ -56,7 +56,8 @@ describe('macros', () => {
   it('uses reference weight at high BMI', () => {
     const m = macroTargets({ kcal: 2200, weightKg: 130, heightCm: 175, goal: 'fat_loss' });
     expect(m.protein).toBeLessThan(2 * 130);
-    expect(m.notes.length).toBe(1);
+    expect(m.basis?.refReason).toBe('adjusted_weight');
+    expect(m.notes.some((n) => n.includes('adjusted body weight'))).toBe(true);
   });
   it('training/rest split preserves weekly average', () => {
     const m = macroTargets({ kcal: 2400, weightKg: 80, heightCm: 180, goal: 'muscle_building' });

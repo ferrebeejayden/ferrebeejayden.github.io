@@ -65,10 +65,10 @@ describe('conflicts', () => {
     expect(ids(sel('muscle_building', 'cardio_fitness'))).toContain('cardio_fitness+muscle_building');
     expect(ids(sel('strength', 'endurance'))).toContain('endurance+strength');
   });
-  it('two weight goals: only the primary sets calories (overlap when one is recomposition)', () => {
+  it('two weight goals: the higher-ranked one sets calories (overlap when one is recomposition)', () => {
     const t = detectGoalConflicts(sel('maintenance', 'fat_loss'))[0];
     expect(t.kind).toBe('tradeoff');
-    expect(t.message).toMatch(/primary goal \(weight maintenance\)/);
+    expect(t.message).toMatch(/higher-ranked body-composition goal \(weight maintenance\)/);
     const o = detectGoalConflicts(sel('recomposition', 'fat_loss'))[0];
     expect(o.kind).toBe('overlap');
   });
@@ -84,16 +84,26 @@ describe('conflicts', () => {
 });
 
 describe('what each goal decides', () => {
-  it('the primary goal alone sets calories and protein', () => {
-    expect(nutritionStrategyFor(sel('fat_loss', 'muscle_building'))).toMatchObject({ strategy: 'moderate_deficit', proteinGPerKg: 2, drivenBy: 'fat_loss' });
-    expect(nutritionStrategyFor(sel('strength', 'fat_loss'))).toMatchObject({ strategy: 'maintenance', drivenBy: 'strength' });
+  it('calories come from the body-composition goals, protein from the highest need of all goals', () => {
+    // Fat loss + muscle building → recomposition-style small deficit, whichever is ranked first.
+    expect(nutritionStrategyFor(sel('fat_loss', 'muscle_building'))).toMatchObject({ strategy: 'recomp', proteinGPerKg: 2, calorieGoals: ['fat_loss', 'muscle_building'] });
+    expect(nutritionStrategyFor(sel('strength', 'fat_loss'))).toMatchObject({ strategy: 'moderate_deficit', drivenBy: 'fat_loss', proteinGPerKg: 2, proteinGoal: 'fat_loss' });
     expect(nutritionStrategyFor(sel('muscle_building'))).toMatchObject({ strategy: 'lean_bulk', proteinGPerKg: 1.8 });
+    // A habits goal ranked first never takes nutrition away from a lifter.
+    expect(nutritionStrategyFor(sel('habits', 'fat_loss', 'muscle_building'))).toMatchObject({ strategy: 'recomp', proteinGPerKg: 2, proteinGoal: 'fat_loss' });
+    // No body-composition goal: maintenance, lifting protein.
+    expect(nutritionStrategyFor(sel('general_health'))).toMatchObject({ strategy: 'maintenance', proteinGPerKg: 1.6 });
+    expect(nutritionStrategyFor(sel('general_health'), { resistanceTraining: false })).toMatchObject({ proteinGPerKg: 1.2 });
+    expect(nutritionStrategyFor(sel('muscle_building', 'endurance')).carbs).toBe('endurance');
   });
-  it('secondary goals shape training and health, never nutrition', () => {
+  it('every goal that has a nutrition effect says so; training and health goals shape training', () => {
     const inf = goalInfluences(sel('fat_loss', 'cardio_fitness', 'mobility'));
     expect(inf.map((i) => i.role)).toEqual(['primary', 'secondary', 'secondary']);
     expect(inf[0].nutrition).toBeTruthy();
     expect(inf.slice(1).every((i) => i.nutrition === undefined && i.training.length > 0)).toBe(true);
+    const two = goalInfluences(sel('habits', 'fat_loss', 'muscle_building'));
+    expect(two[1].nutrition).toBeTruthy();
+    expect(two[2].nutrition).toBeTruthy();
   });
   it('suggested training preferences follow the goals and experience', () => {
     expect(suggestedTrainingPrefs(sel('strength'), 'intermediate')).toEqual({ style: 'strength', workingSets: 3, repRange: [3, 6] });
