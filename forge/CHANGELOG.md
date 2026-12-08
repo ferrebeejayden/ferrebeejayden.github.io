@@ -38,8 +38,9 @@ Simpler on phones, your own look and corrected calorie estimates.
 - Sunday or Monday week start now applies to every calendar, weekday picker and weekly summary.
 - A clearer first-run setup: welcome, goals, look, optional picture and a short plan, finishing
   with Get started.
-- Tighter layout on phones: a slimmer tab bar, less padding, and no empty band under the
-  navigation in the installed app. New app icon.
+- Tighter layout on phones: a slimmer tab bar and less padding. A fix for the empty band under
+  the navigation in the installed iPhone app (checked in emulation; still to be confirmed on the
+  phone). New app icon.
 
 Data: adds a few optional fields for appearance, profile picture and how maintenance is
 estimated (migration 9). Workouts, food, history, saved targets, your theme and any Home layout

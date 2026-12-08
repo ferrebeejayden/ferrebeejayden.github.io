@@ -5,6 +5,7 @@
 - `dark/` and `light/`: iPhone 13 / 14 size, 390 × 844 CSS px at 2× (780 × 1688 JPEG), dark and light mode (`prefers-color-scheme`).
 - `android/`: the tightest layouts at 360 × 800 CSS px at 2× (small Android phones), `-dark` and `-light`.
 - `tablet/` and `desktop/`: 820 × 1180 and 1280 × 800 CSS px at 1×, dark and light. These use the tablet rail and the desktop sidebar, with layouts built for the wider screen rather than a stretched phone layout.
+- `phase9.1/`: before (1.2.0) and after (1.3.0) side by side, plus the Home editor, Appearance, onboarding, tab lengths and the rollback check (see [`../qa/phase9.1.md`](../qa/phase9.1.md), section 12).
 - `phase9/`: before (1.1.0) and after (1.2.0) side by side, dark mode.
 - iPhone 13 shots emulate the status bar and home indicator as 47 / 34 px safe-area insets (the bands themselves are not drawn); the 360 × 800 shots have none, as in Android Chrome.
 
@@ -16,15 +17,15 @@ EXPO_PUBLIC_SOCIAL_STUB=1 node scripts/build-pwa.mjs --base /forge --out dist
 NODE_PATH=$(npm root -g) node e2e/ui-audit.cjs dist /tmp/forge-shots --base /forge/ --viewports iphone13,small --dpr 2 --jpeg 80 --shots docs/screenshots --shots-only
 ```
 
-Build `20261207.214452-902e710` (1.2.0). The workout summary rows were retaken from the same build after a test-order fix in the audit script.
+Build `20261208.163454-73f4eb3` (1.3.0). New installs start on the Graphite look; the demo backup keeps Match device, so light mode uses Light.
 
 ## iPhone 13 (390 × 844)
 
 | #   | Screen              | Shows                                                                  | Dark                                    | Light                                     |
 | --- | ------------------- | ---------------------------------------------------------------------- | --------------------------------------- | ----------------------------------------- |
-| 01 | Home | Next workout with Start, Preview and Change; nutrition, recovery and widgets | [dark](dark/01-home.jpg) | [light](light/01-home.jpg) |
-| 01a | Customize Home | Reorder, hide, compact or expanded widgets; restore defaults | [dark](dark/01a-home-customize.jpg) | [light](light/01a-home-customize.jpg) |
-| 02 | Training | Today's workout, quick actions, plan week, My workouts | [dark](dark/02-training.jpg) | [light](light/02-training.jpg) |
+| 01 | Home | Picture, greeting, Edit Home; steps, sleep, water (with a + button) and weight | [dark](dark/01-home.jpg) | [light](light/01-home.jpg) |
+| 01a | Home widgets | Add, remove, move and resize widgets, Layouts, Restore default | [dark](dark/01a-home-customize.jpg) | [light](light/01a-home-customize.jpg) |
+| 02 | Training | Today's workout; Freestyle, Build a workout, Build a plan; This week; My workouts; Library | [dark](dark/02-training.jpg) | [light](light/02-training.jpg) |
 | 03 | Active workout | Set rows, the planned sets ("Plan"), coach hint, current-set dock | [dark](dark/03-workout.jpg) | [light](light/03-workout.jpg) |
 | 04  | Rest timer          | Rest panel with undo, ±30 s, skip and one-tap RIR                      | [dark](dark/04-workout-rest-timer.jpg)  | [light](light/04-workout-rest-timer.jpg)  |
 | 05  | Set options         | Set type, RIR, notes and per-side logging sheet                        | [dark](dark/05-workout-set-options.jpg) | [light](light/05-workout-set-options.jpg) |
@@ -46,7 +47,7 @@ Build `20261207.214452-902e710` (1.2.0). The workout summary rows were retaken f
 | 17  | Progress filter     | Filter sheet                                                           | [dark](dark/17-progress-filter.jpg)     | [light](light/17-progress-filter.jpg)     |
 | 18  | Coach               | Training suggestions                                                   | [dark](dark/18-coach.jpg)               | [light](light/18-coach.jpg)               |
 | 19  | Reports             | Weekly report                                                          | [dark](dark/19-report.jpg)              | [light](light/19-report.jpg)              |
-| 20  | Nutrition           | Day ring, macros and meals                                             | [dark](dark/20-nutrition-day.jpg)       | [light](light/20-nutrition-day.jpg)       |
+| 20 | Nutrition | Eaten vs target and macros, check-in prompt, action bar, one Food diary | [dark](dark/20-nutrition-day.jpg) | [light](light/20-nutrition-day.jpg) |
 | 21  | Food search         | Search results with serving and macros                                 | [dark](dark/21-food-search.jpg)         | [light](light/21-food-search.jpg)         |
 | 22  | Food detail         | Serving chips and nutrients                                            | [dark](dark/22-food-detail.jpg)         | [light](light/22-food-detail.jpg)         |
 | 23  | Barcode             | Camera permission prompt and typed barcode (no camera in emulation)    | [dark](dark/23-barcode.jpg)             | [light](light/23-barcode.jpg)             |
@@ -56,8 +57,8 @@ Build `20261207.214452-902e710` (1.2.0). The workout summary rows were retaken f
 | 27  | Grocery list        | From the meal plan                                                     | [dark](dark/27-grocery.jpg)             | [light](light/27-grocery.jpg)             |
 | 28  | Nutrition insights  | Trends and averages                                                    | [dark](dark/28-nutrition-insights.jpg)  | [light](light/28-nutrition-insights.jpg)  |
 | 29  | Weekly check-in     | Intake vs weight trend                                                 | [dark](dark/29-weekly-checkin.jpg)      | [light](light/29-weekly-checkin.jpg)      |
-| 29a | Nutrition targets | Maintenance range, quick adjustments, macros, safety notes | [dark](dark/29a-nutrition-targets.jpg) | [light](light/29a-nutrition-targets.jpg) |
-| 30  | Health              | Readiness and daily metrics                                            | [dark](dark/30-health.jpg)              | [light](light/30-health.jpg)              |
+| 29a | Nutrition targets | Maintenance range and method, target options with weekly change, macros, safety notes | [dark](dark/29a-nutrition-targets.jpg) | [light](light/29a-nutrition-targets.jpg) |
+| 30 | Health | Today list (readiness, steps, sleep, water, weight), habits, supplements, More health | [dark](dark/30-health.jpg) | [light](light/30-health.jpg) |
 | 31  | Body weight         | Trend chart and weigh-ins                                              | [dark](dark/31-weight.jpg)              | [light](light/31-weight.jpg)              |
 | 32  | Measurements        | Body measurements                                                      | [dark](dark/32-measurements.jpg)        | [light](light/32-measurements.jpg)        |
 | 33  | Progress photos     | Photo list                                                             | [dark](dark/33-photos.jpg)              | [light](light/33-photos.jpg)              |
@@ -76,13 +77,13 @@ Build `20261207.214452-902e710` (1.2.0). The workout summary rows were retaken f
 | 43b | Friends settings    | Privacy and sharing                                                    | [dark](dark/43b-friends-settings.jpg)   | [light](light/43b-friends-settings.jpg)   |
 | 44  | Assistant           | Unavailable state without the AI server                                | [dark](dark/44-assistant.jpg)           | [light](light/44-assistant.jpg)           |
 | 45  | Gym                 | Gym equipment and machines                                             | [dark](dark/45-gym-equipment.jpg)       | [light](light/45-gym-equipment.jpg)       |
-| 50  | Profile             | Profile tab                                                            | [dark](dark/50-profile.jpg)             | [light](light/50-profile.jpg)             |
+| 50 | Profile | Picture, name, logged stats; You, Preferences, Data & privacy, Help & about | [dark](dark/50-profile.jpg) | [light](light/50-profile.jpg) |
 | 51 | Goals | Up to three goals with one primary, target weight, date and pace | [dark](dark/51-settings-goals.jpg) | [light](light/51-settings-goals.jpg) |
 | 51a | Training preferences | Style, experience, sets, reps, days, equipment, priorities | [dark](dark/51a-settings-training-prefs.jpg) | [light](light/51a-settings-training-prefs.jpg) |
-| 52 | Appearance | Eight themes, custom accent, text size | [dark](dark/52-settings-appearance.jpg) | [light](light/52-settings-appearance.jpg) |
+| 52 | Appearance | Eleven looks as live previews, Custom, mode, layout, text, motion, navigation, widgets | [dark](dark/52-settings-appearance.jpg) | [light](light/52-settings-appearance.jpg) |
 | 53  | Training settings   | Units, rest timer, progression                                         | [dark](dark/53-settings-training.jpg)   | [light](light/53-settings-training.jpg)   |
 | 54  | Install & offline   | PWA install and offline status                                         | [dark](dark/54-install-offline.jpg)     | [light](light/54-install-offline.jpg)     |
-| 59  | Onboarding          | First run                                                              | [dark](dark/59-onboarding.jpg)          | [light](light/59-onboarding.jpg)          |
+| 59 | Onboarding | Welcome: logo, feature rows, privacy line, Get started | [dark](dark/59-onboarding.jpg) | [light](light/59-onboarding.jpg) |
 | 60  | Home (empty)        | Fresh profile                                                          | [dark](dark/60-empty-home.jpg)          | [light](light/60-empty-home.jpg)          |
 | 61 | Training (empty) | Fresh profile: start options, quick actions, training plan prompt | [dark](dark/61-empty-training.jpg) | [light](light/61-empty-training.jpg) |
 | 62  | Nutrition (empty)   | Fresh profile                                                          | [dark](dark/62-empty-nutrition.jpg)     | [light](light/62-empty-nutrition.jpg)     |
@@ -132,6 +133,23 @@ Chromium emulation at 1×, not physical devices.
 | Profile | Goals, settings and tools | [dark](tablet/dark/profile.jpg) · [light](tablet/light/profile.jpg) | [dark](desktop/dark/profile.jpg) · [light](desktop/light/profile.jpg) |
 | Appearance | Themes and custom accent | [dark](tablet/dark/settings-appearance.jpg) · [light](tablet/light/settings-appearance.jpg) | [dark](desktop/dark/settings-appearance.jpg) · [light](desktop/light/settings-appearance.jpg) |
 | Customize Home | Reorder, hide and size widgets | [dark](tablet/dark/settings-dashboard.jpg) · [light](tablet/light/settings-dashboard.jpg) | [dark](desktop/dark/settings-dashboard.jpg) · [light](desktop/light/settings-dashboard.jpg) |
+
+## Before and after: 1.2.0 → 1.3.0
+
+Each image shows 1.2.0 on the left and 1.3.0 on the right at iPhone 13 size (Chromium emulation). Single images are in `phase9.1/before/` and `phase9.1/after/`.
+
+| Screen | Before and after |
+| --- | --- |
+| Home | [compare](phase9.1/compare/01-home.jpg) |
+| Home widgets | [compare](phase9.1/compare/01a-home-customize.jpg) |
+| Training | [compare](phase9.1/compare/02-training.jpg) |
+| Nutrition | [compare](phase9.1/compare/20-nutrition-day.jpg) |
+| Nutrition targets | [compare](phase9.1/compare/29a-nutrition-targets.jpg) |
+| Health | [compare](phase9.1/compare/30-health.jpg) |
+| Profile | [compare](phase9.1/compare/50-profile.jpg) |
+| Appearance | [compare](phase9.1/compare/52-settings-appearance.jpg) |
+| Onboarding, first screen | [compare](phase9.1/compare/59-onboarding.jpg) |
+| Home, light mode | [compare](phase9.1/compare/01-home-light.jpg) |
 
 ## Before and after: 1.1.0 → 1.2.0
 

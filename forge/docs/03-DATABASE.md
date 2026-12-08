@@ -94,6 +94,23 @@ added at the end (only Goal progress visible). Workout history tables are not to
 `tests/personalization.test.ts` upgrades a v7 database to v8 and checks the round trips;
 `tests/migrationsAdditive.test.ts` checks that no migration renames or drops anything.
 
+Version 9 (appearance, profile picture and maintenance method, 1.3.0) adds nullable columns
+only, so 1.2 opens a database that has been through v9 and ignores them:
+
+| Table | New columns | Used for |
+|---|---|---|
+| `preferences` | `appearance_json` | The look: preset or custom colours, corners, borders, density, text size, motion, navigation, widget and icon style |
+| `profile` | `avatar_json` | Profile picture: initials and colour, or a photo (a data URL on the web, a file in the app folder on phones) |
+| `profile` | `tdee_method`, `standard_activity`, `training_intensity` | Standard (multiplier) or detailed maintenance method, the chosen activity level, and training effort |
+
+The same step keeps existing settings looking as they did (`src/db/legacy.ts`): Light, True
+Black and Match device keep their lime accent, Match device keeps Forge Original for dark, and
+a Home layout identical to a past default moves to the 1.3 default (any other layout is kept).
+`updated_at` is not touched, so a newer copy elsewhere still wins a sync. Saved nutrition
+targets are never changed; the app compares them with the new calculation and asks. Restoring
+a 1.2 backup applies the same rules. `tests/appearance.test.ts` upgrades a real v8 database to
+v9; `tests/safeMigrate.test.ts` covers opening data saved by a newer version.
+
 ## Backup, export and sync
 
 - **JSON backup** (`db/repos/backup.ts`): every portable table, including soft-deleted rows

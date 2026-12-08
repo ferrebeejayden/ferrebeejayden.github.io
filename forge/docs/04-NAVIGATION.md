@@ -17,16 +17,20 @@ templates and programs.
 ```
 /onboarding                     setup: welcome + 8 steps (you, body, goals, training, right now, food & sleep, look, plan)
 (tabs)
-├── /                Home       dashboard widgets (configurable in /settings/dashboard)
-├── /training        Training   today, quick actions, my training plan, my workouts, explore plans, calendar
-├── /nutrition       Nutrition  day view: ring, macros, meals, quick actions
-├── /health          Health     readiness, steps, sleep, water, weight, habits
-└── /profile         Profile    stats and all settings
+├── /                Home       greeting, picture; steps, sleep, water, weight; optional widgets (Edit Home in place)
+├── /training        Training   today's workout; action bar; This week; My workouts; Library rows
+├── /nutrition       Nutrition  eaten vs target and macros; action bar; Food diary; Plan & cook
+├── /health          Health     Today (readiness, steps, sleep, water, weight); habits; supplements; More health
+└── /profile         Profile    picture, name, logged stats; You, Preferences, Data & privacy, Help & about
+
+Each hub tab has the same structure: title, one main block, a short action bar, then lists
+(docs/qa/phase9.1.md, section 3, lists what moved where in 1.3.0).
 
 Training
   /workout              active workout (modal)      /workout/summary   post-workout summary (modal)
   /exercises            library browser (?muscle=)  /exercises/[id]    detail, history, PRs, settings
   /exercises/edit       create/edit custom          /exercises/pick    multi-select picker (modal)
+  /templates            My workouts (collections, favourites, duplicate, move, share)
   /templates/[id]       workout builder (id "new")  /history, /history/[id]  workout history
   /plans                explore training plans (?category=push-pull-legs, upper-lower, full-body, home-dumbbell, …)
   /plans/[id]           premade plan preview, customise, save
@@ -52,8 +56,8 @@ Health and body
 
 Assistant and settings
   /assistant (modal; ?text, task=log from the workout quick-log bar)
-  /settings/goals  /settings/training-prefs  /settings/units  /settings/appearance  /settings/training
-  /settings/notifications  /settings/dashboard  /settings/ai  /settings/sync
+  /settings/goals  /settings/training-prefs  /settings/units  /settings/appearance  /settings/avatar  /settings/training
+  /settings/notifications  /settings/dashboard (Home widgets)  /settings/ai  /settings/sync
   /settings/data  /settings/about
 ```
 

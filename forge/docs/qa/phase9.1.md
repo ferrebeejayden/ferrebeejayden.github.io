@@ -4,11 +4,11 @@ What changed in Forge 1.3.0 after the owner tested 1.2.0 on their iPhone, how it
 and what is still open.
 
 **How to read the test results.** Every browser result here comes from **Chromium with device
-emulation** (Playwright profiles for iPhone SE, iPhone 13, a 430 px iPhone Pro Max size, a
-360 px Android phone, Pixel 7, an 820 × 1180 tablet and a 1280 × 800 desktop window) on Linux,
+emulation** (Playwright profiles for a 320 px narrow phone, iPhone SE, iPhone 13, a 430 px iPhone
+Pro Max size, a 360 px Android phone, Pixel 7, an 820 × 1180 tablet and a 1280 × 800 desktop window) on Linux,
 including an emulated "installed app" (standalone) display mode and emulated safe-area insets.
 That is not Safari or WebKit, and **nothing in this phase was run on a physical iPhone, Android
-phone, tablet or computer**. The checks that need a real phone are listed in section 11 and in
+phone, tablet or computer**. The checks that need a real phone are listed in section 13 and in
 the app (Profile › Check this device).
 
 Contents:
@@ -311,7 +311,39 @@ Welcome, then eight steps with "Step x of 8", a segmented progress bar and Back 
 
 ## 11. Test results
 
-RESULTS_PLACEHOLDER
+Everything below ran on Linux in this environment. **Browser results are Chromium with device
+emulation, not physical devices and not Safari.** Builds are named by commit: `01b2722` is the
+1.3.0 candidate, `73f4eb3` the same plus the text-field tap-area fix (the build that ships,
+apart from documentation and the device checklist).
+
+| Suite | What it covers | Result |
+|---|---|---|
+| Typecheck (`tsc --noEmit`) | Whole app | Clean |
+| Unit tests (Vitest) | 98 files, including the new `tdeeRegression`, `multiGoal`, `appearanceEditor`, `appearance` (v8 → v9 upgrade, 1.2 backups), `weekStart`, `avatar`, `onboarding`, `homeDashboard` suites | **1,627 passed**, 3 skipped (need a live Supabase or a Linux-only path) |
+| Lint | – | Not run: no ESLint configuration (section 13) |
+| Phone UI audit (`e2e/ui-audit.cjs`), build `73f4eb3` | 98 screens (every tab, workout, builder, plans, nutrition, health, settings, sheets and toasts) on iPhone SE (375 × 667), a 360 × 800 Android phone and iPhone 13 (390 × 844), dark | 294 screen checks: horizontal overflow 0, touch targets under 44 pt 0, text below AA contrast 0, controls in the safe-area bands 0, missing ARIA state 0, input keyboard issues 0, console errors 0; 20 toast-over-controls (section 13) and 113 truncations, all reviewed one-line summaries (exercise and muscle lists) |
+| Phone UI audit, build `01b2722` | iPhone SE (375 × 667) and iPhone 13 (390 × 844), dark and light | 392 screen checks: overflow 0, small targets 0, contrast 0, safe-area 0, console errors 0; 25 toast-over-controls (section 13) and 118 reviewed truncations |
+| Wide UI audit, tablet and desktop, build `73f4eb3` | AUDIT_WIDE_SCOPE | AUDIT_WIDE_RESULT |
+| End-to-end journeys (`e2e/journeys.cjs`), build `73f4eb3` | 14 journeys × iPhone 13 and Pixel 7 profiles: onboarding, gym and machine, build a workout, warm-up and working sets, browser killed mid-workout, finish, repeat days later, previous performance, progression, meals / water / steps / sleep / weight, weekly check-in, export and restore, share with a friend, install and offline | **28 of 28 passed**, no console errors |
+| Short flows (`e2e/flows.cjs`), builds `01b2722` and `73f4eb3` | Start a planned or saved workout, log water, pause / repeat / resume a plan, shift with undo, redo setup keeps answers, history search and share, editing a workout keeps history, reload right after a write | **9 of 9 passed** on both |
+| PWA and durability (`e2e/pwa.spec.cjs`), two builds of `01b2722` | Install and manifest, service worker scope, offline cold start, offline workout and food, reload / tab close / renderer crash right after a write, full browser restart offline, update prompt with a running workout, two tabs, deep links, large database (1,500 workouts, 30,000 food entries) | **63 of 63 passed**; update downloads in the background without reloading, the running workout and food log survive it |
+| Rollback, 1.2.0 ↔ 1.3.0 (section 10) | Same database opened by 1.2.0, 1.3.0, 1.2.0, 1.3.0 | Data and later writes kept in every direction |
+| Onboarding layout (`e2e/onboarding-shots.cjs`) | Every step at 320, 375, 390 and 430 pt wide, dark and light, 130 % text | 98 checks, 0 issues; Goals fits one iPhone 13 screen (1.12 screens with three goals and the trade-off line open) |
+| Tab lengths (section 2) | Same script on 1.2.0 and 1.3.0 | Training −45 %, Nutrition −16 %, Health −50 %, Profile −32 %, Home fits one screen |
+
+**Brief checklist.**
+
+| Asked for | Checked by |
+|---|---|
+| Widget add, remove, rearrange, resize, compact / expanded, restore, persistence | `tests/homeDashboard.test.ts`, the Home screenshots, journey 1 (Home after setup) |
+| Theme persistence and existing themes kept | `tests/appearance.test.ts` (v8 → v9, 1.2 backups and sync rows), rollback check, production check after the update (section 14) |
+| Contrast | Every preset × accent × secondary and custom colours in tests; 0 AA failures in the audits |
+| Navigation and safe areas | Audits (controls in the safe-area bands: 0), tab lengths, journeys |
+| Week start | `tests/weekStart.test.ts` (calendar, This week, pickers, plan rows, notifications, onboarding) |
+| Maintenance (standard and detailed), unit conversions, protein, macro totals | `tests/tdeeRegression.test.ts` (195 lb and 5 ft 10 in convert exactly; 1.2.0 reproduced; standard, levels, detailed method, target options and rates), `tests/multiGoal.test.ts` (five combinations, 4P + 4C + 9F within 5 kcal) |
+| Saved targets not changed | `tests/tdeeRegression.test.ts` (reading the plan never writes; review offers old vs new; dismiss keeps; accept saves a new row and keeps history; hand-set targets never reviewed) |
+| Data preserved | Migration and backup tests, rollback check, PWA durability, production upgrade check |
+| Offline | PWA suite and journey 14 (offline cold start, offline logging) |
 
 ## 12. Screenshots
 

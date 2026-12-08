@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-07T21:16:25.387Z",
-  "build": "20261207.210636-78f7527",
+  "generatedAt": "2026-12-08T16:36:16.079Z",
+  "build": "20261208.163537-73f4eb3",
   "environment": "Chromium mobile emulation (Playwright, headless Chromium) on Linux: viewport, touch, user agent and safe-area insets of the named phones. NOT physical devices and NOT Safari/WebKit.",
   "playwright": "1.63.0",
   "story": "Mon 2026-11-16 → Fri 2026-11-27, America/New_York, clock moved with Playwright clock API",
@@ -18,10 +18,10 @@
       "seconds": 6,
       "asserted": [
         "a fresh browser profile opens on onboarding",
-        "plan step shows daily calories: 3130 kcal",
+        "plan step shows daily calories: 3060 kcal",
         "Home greets the user by name, in the morning of the story day: Good morning, Jordan",
-        "calorie target on Home equals the plan shown at the end of onboarding: 3130 kcal (plan 3130)",
-        "starting weight is on Home, in pounds: Weight 185 lb, Manual · Trend 185 lb (est.)",
+        "starting weight is on Home, in pounds: Body weight 185 lb. Trend 185 lb (est.)",
+        "calorie target on Nutrition equals the plan shown at the end of onboarding: 3060 kcal (plan 3060)",
         "choosing \"Commercial gym\" created a default gym (\"My Gym\")"
       ],
       "error": null,
@@ -76,7 +76,7 @@
       "device": "iphone",
       "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
       "result": "pass",
-      "seconds": 5,
+      "seconds": 4,
       "asserted": [
         "workout starts at the active gym with 12 planned sets: 00:00 · 0/12 sets; Workout details, gym and notes. Gym: Iron Works",
         "three warm-up sets ramp up to the 135 lb working weight and log their suggested values: 45×10, 70×10, 95×5",
@@ -98,7 +98,7 @@
       "device": "iphone",
       "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
       "result": "pass",
-      "seconds": 9,
+      "seconds": 8,
       "asserted": [
         "rest timer running after the last ticked set: Rest  02:00. Next: Chest Press (Machine) · Set 2. Pause timer",
         "A reload: workout restored, header shows 7/15 sets",
@@ -113,8 +113,8 @@
         "B tab closed and reopened: Chest Press (Machine) Set 1 still ticked",
         "B tab closed and reopened: Chest Press (Machine) Set 2 still ticked",
         "B tab closed and reopened: values typed into unticked Chest Press (Machine) Set 3 came back: 130 lb × 12, unticked",
-        "B tab closed and reopened: rest timer kept running from its end time: 118 s left, expected ≈118 s",
-        "browser process killed with SIGKILL less than 1 s after the last keystroke: 11 ms, 1 process group(s)",
+        "B tab closed and reopened: rest timer kept running from its end time: 119 s left, expected ≈118 s",
+        "browser process killed with SIGKILL less than 1 s after the last keystroke: 17 ms, 1 process group(s)",
         "C browser killed: workout restored, header shows 9/15 sets",
         "C browser killed: Bench Press (Barbell) Warm-up 1 still ticked",
         "C browser killed: Bench Press (Barbell) Set 3 still ticked",
@@ -159,13 +159,13 @@
       "device": "iphone",
       "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
       "result": "pass",
-      "seconds": 3,
+      "seconds": 4,
       "asserted": [
         "finishing with one typed-but-unticked set offers \"Log 1 and finish\"",
         "summary volume = Σ weight × reps of working sets (dumbbells counted ×2): 12,945 lb, expected 12,945",
         "summary counts 12 working sets (warm-ups excluded): 12",
         "duration matches the ~40 minutes that passed on the story clock: 38 min",
-        "Share as text copies a plain-text summary (no account needed): Push / Monday, Nov 16 / Duration: 38:14 · Volume (lb): 12,945 · Working sets: 12",
+        "Share as text copies a plain-text summary (no account needed): Push / Monday, Nov 16 / Duration: 38:13 · Volume (lb): 12,945 · Working sets: 12",
         "private details (gym) are left out of the shared summary by default: Iron Works",
         "Workout history lists the finished Push workout",
         "no in-progress workout is left behind"
@@ -224,7 +224,7 @@
       "device": "iphone",
       "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
       "result": "pass",
-      "seconds": 5,
+      "seconds": 4,
       "asserted": [
         "chest press: every set hit the top of 8–12 reps, so it suggests one machine step up (130 → 140 lb, +7.7%): 140 lb × 8 · All working sets hit 12 reps. Consider adding one increment and working back up from 8.",
         "bench: 8, 8, 7 reps (range 5–8) — no weight increase yet: 135 lb × 8 · 8 reps is inside your 5–8 range — keep the weight and attempt one more rep.",
@@ -244,15 +244,15 @@
       "device": "iphone",
       "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
       "result": "pass",
-      "seconds": 14,
+      "seconds": 15,
       "asserted": [
         "day total = Σ(grams × kcal/100 g) of 9 foods + 300 kcal quick add: 2447 kcal, expected 2447",
         "day marked as fully logged",
-        "water: 4 × 8 oz: Water 32 oz, Manual · Goal 100 oz",
-        "steps for today: Steps 9,450, Manual · Goal 10,000",
-        "sleep 10:45 PM → 6:30 AM = 7 h 45 min: Sleep 7h 45m, Manual · Goal 7h 30m",
-        "weigh-in shown on Home: Weight 185.4 lb, Manual · Trend 185 lb (est.)",
-        "Home nutrition card matches the food log: Nutrition: 2447 of 3130 calories"
+        "water: 4 × 8 oz: Water today 32 oz, goal 100 oz",
+        "steps for today: Steps today 9,450, goal 10,000",
+        "sleep 10:45 PM → 6:30 AM = 7 h 45 min: Sleep last night 7h 45m, goal 7h 30m",
+        "weigh-in shown on Home: Body weight 185.4 lb. Trend 185 lb (est.)",
+        "Nutrition total matches the food log: 2,447 of 3,060 kcal eaten, 613 left"
       ],
       "error": null,
       "notes": [],
@@ -267,22 +267,22 @@
       "device": "iphone",
       "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
       "result": "pass",
-      "seconds": 15,
+      "seconds": 14,
       "asserted": [
         "Nov 20–26: meals copied from the previous day, days marked complete, daily weigh-ins: 185.4, 185.2, 185.6, 185.8, 185.6, 186, 186.2, 186 lb",
         "check-in covers the first logged day through yesterday: Thu, Nov 19 – Thu, Nov 26",
         "average logged intake equals the logged days: 2,447 kcal",
         "8 complete days counted: 8 of 8 days counted",
         "trend weight rises over the week, shown in lb: 185.1 → 185.5 lb",
-        "recommendation starts from the current target and changes it by at most 150 kcal/day: 3,130 → 2,980 kcal",
+        "recommendation starts from the current target and changes it by at most 150 kcal/day: 3,060 → 2,910 kcal",
         "the explanation gives weight changes in lb, like the rest of the screen: Trend weight changed +0.76 lb a week",
         "Apply → \"New targets applied\"",
         "check-in history shows the week as Applied",
-        "Home uses the new calorie target from today: Nutrition: 0 of 2980 calories"
+        "Nutrition uses the new calorie target from today: 0 of 2,910 kcal eaten, 2,910 left"
       ],
       "error": null,
       "notes": [
-        "Check-in explanation: • Average logged intake: 2,447 kcal over 8 of 8 days (days you didn’t log are left out, not counted as zero). • Trend weight changed +0.76 lb a week (8 weigh-ins). The smoothed trend itself moved +0.37 lb; it lags behind real change, so Forge corrects for that. • Gaining that much is about 380 kcal a day (about 3,500 kcal per lb), so expenditure ≈ 2,447 − 380 = 2,067 kcal/day. • Confidence 65%, so your maintenance estimate moves 39% of the way from 2,882 toward 2,067: now 2,562 kcal. • Lean bulk: +248 kcal vs maintenance → 2,810 kcal. • Recommended decrease of 150 kcal (capped at 150 kcal per week to avoid drastic swings): 3,130 → 2,980 kcal. Goal 192 lb Estimated from your current trend Sun, Jan 10 – Sat, Feb 27"
+        "Check-in explanation: • Average logged intake: 2,447 kcal over 8 of 8 days (days you didn’t log are left out, not counted as zero). • Trend weight changed +0.76 lb a week (8 weigh-ins). The smoothed trend itself moved +0.37 lb; it lags behind real change, so Forge corrects for that. • Gaining that much is about 380 kcal a day (about 3,500 kcal per lb), so expenditure ≈ 2,447 − 380 = 2,067 kcal/day. • That is more than 25% away from your current estimate (2,807 kcal). This often means some food wasn’t logged, so Forge counts it at half weight until more weeks agree. • Confidence 33% (low), so your maintenance estimate moves 20% of the way from 2,807 toward 2,067: now about 2,660 kcal. • Not enough complete logging or weigh-ins this period, so the estimate barely moved. Log consistently and weigh in 3+ times a week for better accuracy. • Lean bulk: +250 kcal vs maintenance → 2,910 kcal. • Recommended decrease of 150 kcal: 3,060 → 2,910 kcal. Nothing changes until you apply it. Goal 192 lb Estimated from your current trend Sun, Jan 10 – Sat, Feb 27"
       ],
       "screenshot": "iphone/11-checkin.png",
       "screenshots": [
@@ -295,15 +295,15 @@
       "device": "iphone",
       "deviceLabel": "iPhone 13 — Chromium mobile emulation (not Safari, not a physical device)",
       "result": "pass",
-      "seconds": 14,
+      "seconds": 13,
       "asserted": [
         "Full backup downloads a JSON file with everything: forge-backup-2026-11-27.json: 2 workouts, 80 food entries, 9 weigh-ins",
         "first-run screen offers \"Restore from a backup\" (no need to set up a profile that the backup would then not replace)",
         "restore sheet summarises the backup before anything changes: 2 workouts · 80 food entries · 9 weigh-ins (169 items in total)",
         "nothing on the fresh device is newer than the backup, so nothing will be skipped",
         "after restoring, the app opens on Home with the restored profile (onboarding skipped)",
-        "settings: the check-in calorie target came back: Nutrition: 0 of 2980 calories",
-        "weights: latest weigh-in, in pounds (unit preference restored): Weight 186 lb, Manual · Trend 185.5 lb (est.)",
+        "weights: latest weigh-in, in pounds (unit preference restored): Body weight 186 lb. Trend 185.5 lb (est.)",
+        "settings: the check-in calorie target came back: 0 of 2,910 kcal eaten, 2,910 left",
         "foods: yesterday's food log restored: 2447 kcal",
         "workouts: both Push workouts are in the history: 2",
         "sets: Monday's workout shows its bench and chest-press sets, the machine setup used and the same volume",
@@ -311,7 +311,7 @@
         "machine and its saved setup restored",
         "restoring the older backup again asks first and names what on this device is newer and will be kept: 17 items on this device are newer than the backup and will be kept, not replaced: templates.",
         "second restore skips what is already there: Restored 0 items · 169 already up to date",
-        "the weigh-in made after the backup is kept: Weight 186.4 lb, Manual · Trend 185.5 lb (est.)",
+        "the weigh-in made after the backup is kept: Body weight 186.4 lb. Trend 185.5 lb (est.)",
         "the template renamed after the backup keeps its newer name (not overwritten by the backup)"
       ],
       "error": null,
@@ -331,7 +331,7 @@
       "result": "pass",
       "seconds": 14,
       "asserted": [
-        "Jordan creates a Friends profile and an invite code: YMPFATR3HAGC",
+        "Jordan creates a Friends profile and an invite code: HQ49VQS4WRGP",
         "Sam opens the invite code and accepts: \"You and Jordan are now friends\"",
         "Jordan: Workout options → Share with friends → Sam → \"Shared\"",
         "Sam's Friends feed lists it under \"Shared with you\": Push — Workout from Jordan · Today",
@@ -361,7 +361,7 @@
         "Chromium reports no installability errors: []",
         "service worker controls the page, scope /forge/: {\"controlled\":true,\"scope\":\"/forge/\"}",
         "iPhone user agent: in-app guide explains Share → Add to Home Screen",
-        "offline cold start from the installed scope: Home with all data: Weight 186 lb, Manual · Trend 185.5 lb (est.)",
+        "offline cold start from the installed scope: Home with all data: Body weight 186 lb. Trend 185.5 lb (est.)",
         "offline: workout history available: 2 workouts",
         "opened as an installed app (standalone display mode emulated), the screen says \"Installed app\""
       ],
@@ -381,13 +381,13 @@
       "device": "pixel",
       "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
       "result": "pass",
-      "seconds": 5,
+      "seconds": 6,
       "asserted": [
         "a fresh browser profile opens on onboarding",
-        "plan step shows daily calories: 3130 kcal",
+        "plan step shows daily calories: 3060 kcal",
         "Home greets the user by name, in the morning of the story day: Good morning, Jordan",
-        "calorie target on Home equals the plan shown at the end of onboarding: 3130 kcal (plan 3130)",
-        "starting weight is on Home, in pounds: Weight 185 lb, Manual · Trend 185 lb (est.)",
+        "starting weight is on Home, in pounds: Body weight 185 lb. Trend 185 lb (est.)",
+        "calorie target on Nutrition equals the plan shown at the end of onboarding: 3060 kcal (plan 3060)",
         "choosing \"Commercial gym\" created a default gym (\"My Gym\")"
       ],
       "error": null,
@@ -442,14 +442,14 @@
       "device": "pixel",
       "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
       "result": "pass",
-      "seconds": 5,
+      "seconds": 4,
       "asserted": [
         "workout starts at the active gym with 12 planned sets: 00:00 · 0/12 sets; Workout details, gym and notes. Gym: Iron Works",
         "three warm-up sets ramp up to the 135 lb working weight and log their suggested values: 45×10, 70×10, 95×5",
         "bench working sets logged: 135×8, 135×8, 135×7",
         "machine chosen for the chest press: Matrix Chest Press",
         "machine setup shown on the exercise: Setup: Seat 4 · Backrest 3. Edit",
-        "header counts warm-ups and working sets: 00:03 · 7/15 sets"
+        "header counts warm-ups and working sets: 00:02 · 7/15 sets"
       ],
       "error": null,
       "notes": [],
@@ -472,7 +472,7 @@
         "A reload: Bench Press (Barbell) Set 3 still ticked",
         "A reload: Chest Press (Machine) Set 1 still ticked",
         "A reload: values typed into unticked Chest Press (Machine) Set 2 came back: 130 lb × 12, unticked",
-        "A reload: rest timer kept running from its end time: 120 s left, expected ≈119 s",
+        "A reload: rest timer kept running from its end time: 120 s left, expected ≈120 s",
         "B tab closed and reopened: workout restored, header shows 8/15 sets",
         "B tab closed and reopened: Bench Press (Barbell) Warm-up 1 still ticked",
         "B tab closed and reopened: Bench Press (Barbell) Set 3 still ticked",
@@ -488,7 +488,7 @@
         "C browser killed: Chest Press (Machine) Set 2 still ticked",
         "C browser killed: Chest Press (Machine) Set 3 still ticked",
         "C browser killed: values typed into unticked Seated Shoulder Press (Dumbbell) Set 1 came back: 50 lb × 10, unticked",
-        "C browser killed: rest timer kept running from its end time: 118 s left, expected ≈118 s",
+        "C browser killed: rest timer kept running from its end time: 119 s left, expected ≈119 s",
         "D browser closed: workout restored, header shows 10/15 sets",
         "D browser closed: Bench Press (Barbell) Warm-up 1 still ticked",
         "D browser closed: Bench Press (Barbell) Set 3 still ticked",
@@ -497,7 +497,7 @@
         "D browser closed: Chest Press (Machine) Set 3 still ticked",
         "D browser closed: Seated Shoulder Press (Dumbbell) Set 1 still ticked",
         "D browser closed: values typed into unticked Seated Shoulder Press (Dumbbell) Set 2 came back: 50 lb × 9, unticked",
-        "D browser closed: rest timer kept running from its end time: 149 s left, expected ≈149 s",
+        "D browser closed: rest timer kept running from its end time: 149 s left, expected ≈148 s",
         "E offline reload: workout restored, header shows 11/15 sets",
         "E offline reload: Bench Press (Barbell) Warm-up 1 still ticked",
         "E offline reload: Bench Press (Barbell) Set 3 still ticked",
@@ -525,7 +525,7 @@
       "device": "pixel",
       "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
       "result": "pass",
-      "seconds": 3,
+      "seconds": 4,
       "asserted": [
         "finishing with one typed-but-unticked set offers \"Log 1 and finish\"",
         "summary volume = Σ weight × reps of working sets (dumbbells counted ×2): 12,945 lb, expected 12,945",
@@ -614,11 +614,11 @@
       "asserted": [
         "day total = Σ(grams × kcal/100 g) of 9 foods + 300 kcal quick add: 2447 kcal, expected 2447",
         "day marked as fully logged",
-        "water: 4 × 8 oz: Water 32 oz, Manual · Goal 100 oz",
-        "steps for today: Steps 9,450, Manual · Goal 10,000",
-        "sleep 10:45 PM → 6:30 AM = 7 h 45 min: Sleep 7h 45m, Manual · Goal 7h 30m",
-        "weigh-in shown on Home: Weight 185.4 lb, Manual · Trend 185 lb (est.)",
-        "Home nutrition card matches the food log: Nutrition: 2447 of 3130 calories"
+        "water: 4 × 8 oz: Water today 32 oz, goal 100 oz",
+        "steps for today: Steps today 9,450, goal 10,000",
+        "sleep 10:45 PM → 6:30 AM = 7 h 45 min: Sleep last night 7h 45m, goal 7h 30m",
+        "weigh-in shown on Home: Body weight 185.4 lb. Trend 185 lb (est.)",
+        "Nutrition total matches the food log: 2,447 of 3,060 kcal eaten, 613 left"
       ],
       "error": null,
       "notes": [],
@@ -640,15 +640,15 @@
         "average logged intake equals the logged days: 2,447 kcal",
         "8 complete days counted: 8 of 8 days counted",
         "trend weight rises over the week, shown in lb: 185.1 → 185.5 lb",
-        "recommendation starts from the current target and changes it by at most 150 kcal/day: 3,130 → 2,980 kcal",
+        "recommendation starts from the current target and changes it by at most 150 kcal/day: 3,060 → 2,910 kcal",
         "the explanation gives weight changes in lb, like the rest of the screen: Trend weight changed +0.76 lb a week",
         "Apply → \"New targets applied\"",
         "check-in history shows the week as Applied",
-        "Home uses the new calorie target from today: Nutrition: 0 of 2980 calories"
+        "Nutrition uses the new calorie target from today: 0 of 2,910 kcal eaten, 2,910 left"
       ],
       "error": null,
       "notes": [
-        "Check-in explanation: • Average logged intake: 2,447 kcal over 8 of 8 days (days you didn’t log are left out, not counted as zero). • Trend weight changed +0.76 lb a week (8 weigh-ins). The smoothed trend itself moved +0.37 lb; it lags behind real change, so Forge corrects for that. • Gaining that much is about 380 kcal a day (about 3,500 kcal per lb), so expenditure ≈ 2,447 − 380 = 2,067 kcal/day. • Confidence 65%, so your maintenance estimate moves 39% of the way from 2,882 toward 2,067: now 2,562 kcal. • Lean bulk: +248 kcal vs maintenance → 2,810 kcal. • Recommended decrease of 150 kcal (capped at 150 kcal per week to avoid drastic swings): 3,130 → 2,980 kcal. Goal 192 lb Estimated from your current trend Sun, Jan 10 – Sat, Feb 27"
+        "Check-in explanation: • Average logged intake: 2,447 kcal over 8 of 8 days (days you didn’t log are left out, not counted as zero). • Trend weight changed +0.76 lb a week (8 weigh-ins). The smoothed trend itself moved +0.37 lb; it lags behind real change, so Forge corrects for that. • Gaining that much is about 380 kcal a day (about 3,500 kcal per lb), so expenditure ≈ 2,447 − 380 = 2,067 kcal/day. • That is more than 25% away from your current estimate (2,807 kcal). This often means some food wasn’t logged, so Forge counts it at half weight until more weeks agree. • Confidence 33% (low), so your maintenance estimate moves 20% of the way from 2,807 toward 2,067: now about 2,660 kcal. • Not enough complete logging or weigh-ins this period, so the estimate barely moved. Log consistently and weigh in 3+ times a week for better accuracy. • Lean bulk: +250 kcal vs maintenance → 2,910 kcal. • Recommended decrease of 150 kcal: 3,060 → 2,910 kcal. Nothing changes until you apply it. Goal 192 lb Estimated from your current trend Sun, Jan 10 – Sat, Feb 27"
       ],
       "screenshot": "pixel/11-checkin.png",
       "screenshots": [
@@ -661,15 +661,15 @@
       "device": "pixel",
       "deviceLabel": "Pixel 7 — Chromium mobile emulation (not a physical device)",
       "result": "pass",
-      "seconds": 13,
+      "seconds": 14,
       "asserted": [
         "Full backup downloads a JSON file with everything: forge-backup-2026-11-27.json: 2 workouts, 80 food entries, 9 weigh-ins",
         "first-run screen offers \"Restore from a backup\" (no need to set up a profile that the backup would then not replace)",
         "restore sheet summarises the backup before anything changes: 2 workouts · 80 food entries · 9 weigh-ins (169 items in total)",
         "nothing on the fresh device is newer than the backup, so nothing will be skipped",
         "after restoring, the app opens on Home with the restored profile (onboarding skipped)",
-        "settings: the check-in calorie target came back: Nutrition: 0 of 2980 calories",
-        "weights: latest weigh-in, in pounds (unit preference restored): Weight 186 lb, Manual · Trend 185.5 lb (est.)",
+        "weights: latest weigh-in, in pounds (unit preference restored): Body weight 186 lb. Trend 185.5 lb (est.)",
+        "settings: the check-in calorie target came back: 0 of 2,910 kcal eaten, 2,910 left",
         "foods: yesterday's food log restored: 2447 kcal",
         "workouts: both Push workouts are in the history: 2",
         "sets: Monday's workout shows its bench and chest-press sets, the machine setup used and the same volume",
@@ -677,7 +677,7 @@
         "machine and its saved setup restored",
         "restoring the older backup again asks first and names what on this device is newer and will be kept: 17 items on this device are newer than the backup and will be kept, not replaced: templates.",
         "second restore skips what is already there: Restored 0 items · 169 already up to date",
-        "the weigh-in made after the backup is kept: Weight 186.4 lb, Manual · Trend 185.5 lb (est.)",
+        "the weigh-in made after the backup is kept: Body weight 186.4 lb. Trend 185.5 lb (est.)",
         "the template renamed after the backup keeps its newer name (not overwritten by the backup)"
       ],
       "error": null,
@@ -697,7 +697,7 @@
       "result": "pass",
       "seconds": 14,
       "asserted": [
-        "Jordan creates a Friends profile and an invite code: 4WZNFJSY34Z4",
+        "Jordan creates a Friends profile and an invite code: C8DZB37Y8FJS",
         "Sam opens the invite code and accepts: \"You and Jordan are now friends\"",
         "Jordan: Workout options → Share with friends → Sam → \"Shared\"",
         "Sam's Friends feed lists it under \"Shared with you\": Push — Workout from Jordan · Today",
@@ -727,7 +727,7 @@
         "Chromium reports no installability errors: []",
         "service worker controls the page, scope /forge/: {\"controlled\":true,\"scope\":\"/forge/\"}",
         "Android user agent: in-app guide offers Install app / Add to Home screen",
-        "offline cold start from the installed scope: Home with all data: Weight 186 lb, Manual · Trend 185.5 lb (est.)",
+        "offline cold start from the installed scope: Home with all data: Body weight 186 lb. Trend 185.5 lb (est.)",
         "offline: workout history available: 2 workouts",
         "opened as an installed app (standalone display mode emulated), the screen says \"Installed app\""
       ],
