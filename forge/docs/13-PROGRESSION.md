@@ -381,6 +381,12 @@ emulation, iPhone 13 and Pixel 7 sizes) and saves the screenshots in
 | Mastery card | `src/features/progression/MasteryCard.tsx`, on each exercise's screen |
 | Home status window and widgets | `src/features/home/widgets/StatusWidget.tsx`, `ProgressionWidgets.tsx` |
 
+The state is computed once per data change and shared by every screen. On Home, the first
+computation after start-up waits until Home has drawn, so a long history never delays it. The
+status window shows a plain placeholder for that moment, and progression widgets show their
+frame. A screen hidden behind another one, such as Home behind the workout screen, keeps what it
+showed and recomputes when it is shown again.
+
 Every part can be switched off in Settings → Progression: levels, mastery, attributes,
 achievements and level-up animations. Switching one off hides it everywhere. Nothing is
 deleted, and it comes back as it was when switched on again.

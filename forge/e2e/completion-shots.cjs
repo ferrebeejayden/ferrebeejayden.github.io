@@ -25,9 +25,10 @@
  * Every page is checked for console errors.
  *
  * perf: the time from pressing a set's tick to the next frame with the set shown as done, on a
- * three-year history (Pixel 7 profile, CPU throttled), for two builds side by side: logging must
- * not get slower. Also the long tasks in the 3 s after the workout screen opens (when the live
- * record marker reads its history).
+ * three-year history (Pixel 7 profile, CPU throttled), for two or more builds side by side:
+ * logging must not get slower. Also the long tasks in the 1.5 s after each tick (whatever
+ * re-renders behind the workout: the app opens on Home first, as in use), and in the 3 s after
+ * the workout screen opens (when the live record marker reads its history).
  */
 'use strict';
 
@@ -376,8 +377,12 @@ async function perfRun(browser, b, cpu) {
   const ctx = await newContext(browser, 'pixel7');
   const { page, errors } = await newPage(ctx, 'pixel7');
   await seed(page, b.server, { weeks: 156, seed: 7 });
-  await go(page, b.server, 'training');
+  // As in use: the app opens on Home, which stays mounted behind Training and the workout.
+  await go(page, b.server, '');
   await settle(page, 1500);
+  await page.getByRole('tab', { name: 'Training' }).click();
+  await page.getByRole('button', { name: 'Start workout', exact: true }).first().waitFor({ timeout: 30000 });
+  await settle(page, 1000);
   const cdp = await ctx.newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
   await page.evaluate(() => {

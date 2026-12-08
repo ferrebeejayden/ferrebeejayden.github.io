@@ -136,6 +136,15 @@ function markReady() {
   for (const l of [...readyListeners]) l();
 }
 
+/** Runs `fn` once progression has been computed once (now, if it has). */
+function whenReady(fn: () => void) {
+  if (ready) return fn();
+  const off = subscribeProgressionReady(() => {
+    off();
+    fn();
+  });
+}
+
 /** After the next paint (rAF, then a task), where there is one; otherwise in a task. */
 function afterPaint(fn: () => void): ReturnType<typeof setTimeout> | null {
   if (typeof requestAnimationFrame === 'function') {
@@ -195,19 +204,26 @@ function schedule() {
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;
+    // Never before the first computation: the catch-up would do it itself, in the middle of
+    // start-up (on a cold start Home is often not drawn 400 ms after the database opens).
+    if (!ready) return whenReady(schedule);
     try {
       syncProgression();
     } catch {
       // Best effort: the database may have closed (another tab took over); the next write retries.
     }
-    markReady();
   }, 400);
 }
 
-/** Called once after the database opens: a catch-up now (deferred) and after relevant writes. */
+/**
+ * Called once after the database opens: a catch-up once progression has been computed (on Home,
+ * just after its first paint) and after relevant writes. When nothing on screen computes it
+ * (the app opened elsewhere, or progression is off on Home), it is computed after 3 s.
+ */
 export function startProgression(): void {
   if (started) return;
   started = true;
   subscribe(PROGRESSION_TABLES, schedule);
   schedule();
+  setTimeout(warmProgression, 3000);
 }
