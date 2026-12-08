@@ -23,8 +23,9 @@ document and that file agree.
    - eating less or a larger calorie deficit;
    - drinking more water;
    - weighing in, or any change in body weight or measurements;
-   - training on a planned rest day (a workout on one earns no XP and doesn't count toward
-     the weekly target; light mobility work and a walk under 20 minutes are fine, see §3);
+   - skipping planned rest: there is no bonus for training on a rest day (a workout on one
+     counts like any other, because schedules move, but it gives up that day's rest-day XP),
+     and a 7th training day in a week earns no training-day or set XP;
    - training while on a recovery break (workouts logged during a break count as usual, see
      §7, but a break never adds anything: it only pauses the streak).
    Nutrition, water and body data are not inputs at all.
@@ -128,9 +129,9 @@ short:
 - **Planned rest days** are your rest weekdays from Settings (the rest days chosen in setup,
   or else the days that aren't training days), except a day with a session from your plan.
   Rest-day XP is added once the day is over. Light mobility work and cardio under 20 minutes
-  don't cancel it. Any other workout does: that workout earns no XP of any kind (training
-  day, sets, records, beat last time, cardio or mastery) and doesn't count toward the weekly
-  target, though it is still a workout in your history and the "last time" for the next one.
+  are active recovery: the day stays a rest day and keeps its rest-day XP (the mobility sets
+  still earn their set XP). Any other workout on a rest day counts like any other workout,
+  toward the weekly target too (schedules move), but that day earns no rest-day XP.
   A third rest day in a week still counts toward rest-day achievements but earns no XP.
 - **Weekly target and streak bonus** are added on the day the target is reached, and a
   streak milestone on that day too.

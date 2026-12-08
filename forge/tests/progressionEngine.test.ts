@@ -462,27 +462,24 @@ describe('planned rest days', () => {
     expect(P(day(9), { restWeekdays: [3], sessions: [train(day(0))] }).bySource.rest_day).toBe(10);
   });
 
-  it('training on a planned rest day earns nothing and does not count toward the weekly target', () => {
-    // Tuesday training, Wednesday a planned rest day with a workout on it.
+  it('a workout on a planned rest day counts like any other and only gives up the rest-day XP', () => {
+    // Tuesday training, Wednesday a planned rest day with a workout on it (schedules move).
     const wed = S(day(2), [{ id: 'squat', sets: 5, score: 120 }], { id: 'wed' });
     const s = P(day(3), { restWeekdays: [2], weeklyTarget: 2, sessions: [train(day(1)), wed], records: [{ sessionId: 'wed', exerciseId: 'squat', kind: 'e1rm' }] });
     const tue = P(day(3), { restWeekdays: [2], weeklyTarget: 2, sessions: [train(day(1))] });
-    // Only Tuesday counts, and the workout also uses up the rest day (10 XP).
     expect(tue.bySource.rest_day).toBe(10);
-    expect(s.overall.xp).toBe(tue.overall.xp - 10);
-    expect(s.bySource).toMatchObject({ rest_day: 0, training_day: 40, weekly_target: 0, record: 0 });
-    expect(s.streak.thisWeek).toBe(1);
-    // It is still a workout, and still "last time" for the next session.
+    expect(s.bySource).toMatchObject({ rest_day: 0, training_day: 80, weekly_target: 50, record: 10 });
+    expect(s.streak.thisWeek).toBe(2);
     expect(s.counts).toMatchObject({ workouts: 2, trainingDays: 2, records: 1 });
-    expect(s.mastery[0]).toMatchObject({ days: 2, workingSets: 8, xp: 8 + 6 });
-    const next = P(day(4), {
-      restWeekdays: [2],
-      sessions: [S(day(1), [{ id: 'squat', sets: 3, score: 100 }]), S(day(2), [{ id: 'squat', sets: 3, score: 120 }]), S(day(3), [{ id: 'squat', sets: 3, score: 110 }])],
-    });
-    expect(next.bySource.improvement).toBe(0);
-    // 20 minutes of cardio is training too; a walk under 20 minutes isn't.
-    expect(P(day(3), { restWeekdays: [2], cardio: [cardio('c', day(2), 30)] }).overall.xp).toBe(0);
+    // 20 minutes of cardio is a training day too; a walk under 20 minutes keeps the rest day.
+    expect(P(day(3), { restWeekdays: [2], cardio: [cardio('c', day(2), 30)] }).bySource).toMatchObject({ training_day: 40, cardio: 30, rest_day: 0 });
     expect(P(day(3), { restWeekdays: [2], cardio: [cardio('c', day(2), 15)] }).bySource.cardio).toBe(15);
+  });
+
+  it('training every day still earns nothing on the 7th day of a week', () => {
+    const sessions = [0, 1, 2, 3, 4, 5, 6].map((d) => train(day(d)));
+    const s = P(day(7), { restWeekdays: [2, 5], weeklyTarget: 4, sessions });
+    expect(s.bySource.training_day).toBe(40 * 6);
   });
 
   it('light mobility work or a short walk does not cancel a rest day', () => {

@@ -402,18 +402,22 @@ export function computeProgression(data: ProgressionData, opts: ComputeOptions =
   // Planned rest days: a rest weekday from Settings with no session from the plan that day.
   const restWeekdays = new Set((data.restWeekdays ?? []).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6));
   const isRestDay = (day: number) => restWeekdays.has(isoWeekday(day)) && !days.get(day)?.planned;
-  // Training on one: working sets other than mobility, or 20 minutes of cardio. It earns no XP.
-  const trainedOnRestDay = (d: DayAgg | undefined) => !!d && isRestDay(d.day) && (d.otherSets > 0 || d.cardioSec >= minCardioSec);
   const trainingDays: number[] = [];
   const trainingSet = new Set<number>();
-  /** Training days that count toward the week (not on a planned rest day). */
+  /**
+   * Training days that count toward the week. A workout on a planned rest day counts like any
+   * other (schedules move); it only gives up that day's rest-day XP. The 6-days-a-week limit is
+   * what stops training every day from paying more.
+   */
   const countedDays: number[] = [];
   const weekTraining = new Map<number, number[]>();
   for (const d of dayList) {
     if (!isTraining(d)) continue;
+    // Light mobility work and short cardio on a planned rest day are active recovery: the day
+    // stays a rest day (and keeps its rest-day XP) instead of becoming a training day.
+    if (isRestDay(d.day) && d.otherSets === 0 && d.cardioSec < minCardioSec) continue;
     trainingDays.push(d.day);
     trainingSet.add(d.day);
-    if (isRestDay(d.day)) continue;
     countedDays.push(d.day);
     const w = weekOf(d.day, weekStart);
     const list = weekTraining.get(w);
@@ -434,13 +438,10 @@ export function computeProgression(data: ProgressionData, opts: ComputeOptions =
   const cardioMinByDay: [number, number][] = [];
   const mobilityDays: number[] = [];
   for (const d of dayList) {
-    const counted = trainingSet.has(d.day) && !isRestDay(d.day);
+    const counted = trainingSet.has(d.day);
     const seventh = counted && rankInWeek(d.day) > XP.maxTrainingDaysPerWeek;
-    // Training on a planned rest day earns nothing (docs §1): no training-day, set, record,
-    // beat-last-time, cardio or mastery XP. It still counts as a workout and as last time.
-    const unrewarded = trainedOnRestDay(d);
     if (counted && !seventh) add(d.day, 'training_day', XP.trainingDay.xp, 'consistency', d.workouts.length ? { sessionId: d.workouts[0] } : undefined);
-    if (!seventh && !unrewarded && d.sets.length) {
+    if (!seventh && d.sets.length) {
       const sets = [...d.sets].sort((a, b) => a.at - b.at || a.seq - b.seq);
       const per = new Map<string, Ev>();
       const n = Math.min(sets.length, tierXp.length);
@@ -469,19 +470,19 @@ export function computeProgression(data: ProgressionData, opts: ComputeOptions =
       const isImprovement = beat && !hasRecord;
       if (hasRecord) {
         recordDays.push({ day: d.day, firstAt: e.firstAt, firstSeq: e.firstSeq, exerciseId: e.exerciseId });
-        if (!unrewarded && recorded++ < XP.record.maxExercisesPerDay) add(d.day, 'record', XP.record.xp, recordAttribute(e), { sessionId: e.recordSession ?? undefined, exerciseId: e.exerciseId });
-      } else if (isImprovement && !unrewarded && improved++ < XP.improvement.maxExercisesPerDay) add(d.day, 'improvement', XP.improvement.xp, e.attr, { exerciseId: e.exerciseId });
+        if (recorded++ < XP.record.maxExercisesPerDay) add(d.day, 'record', XP.record.xp, recordAttribute(e), { sessionId: e.recordSession ?? undefined, exerciseId: e.exerciseId });
+      } else if (isImprovement && improved++ < XP.improvement.maxExercisesPerDay) add(d.day, 'improvement', XP.improvement.xp, e.attr, { exerciseId: e.exerciseId });
       let m = mastery.get(e.exerciseId);
       if (!m) mastery.set(e.exerciseId, (m = { days: [], name: e.name, category: e.category }));
       m.name = e.name;
       m.category = e.category;
-      const xp = unrewarded ? 0 : MASTERY.session + MASTERY.perSet * Math.min(e.sets, MASTERY.maxSets) + (hasRecord ? MASTERY.record : isImprovement ? MASTERY.improvement : 0);
+      const xp = MASTERY.session + MASTERY.perSet * Math.min(e.sets, MASTERY.maxSets) + (hasRecord ? MASTERY.record : isImprovement ? MASTERY.improvement : 0);
       m.days.push({ day: d.day, xp, sets: e.sets, record: hasRecord });
     }
     const cardioMin = Math.floor(d.cardioSec / 60);
     if (cardioMin > 0) {
       cardioMinByDay.push([d.day, cardioMin]);
-      if (!unrewarded) add(d.day, 'cardio', Math.min(XP.cardio.maxPerDay, cardioMin * XP.cardio.xpPerMin), 'endurance');
+      add(d.day, 'cardio', Math.min(XP.cardio.maxPerDay, cardioMin * XP.cardio.xpPerMin), 'endurance');
     }
     if (d.mobilitySets > 0) mobilityDays.push(d.day);
   }
