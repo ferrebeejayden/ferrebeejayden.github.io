@@ -30,6 +30,19 @@ export function reorderVisible(list: readonly WidgetConfig[], from: number, to: 
   return [...vis, ...hiddenWidgets(list)];
 }
 
+/**
+ * Moves a widget among `shown`, the visible widgets Home draws (fewer than the visible ones while
+ * some are switched off in Settings → Progression): the one at `from` goes to the place of the
+ * one at `to`. Widgets that aren't shown keep their places, so they come back where they were.
+ */
+export function reorderShown(list: readonly WidgetConfig[], shown: readonly WidgetId[], from: number, to: number): WidgetConfig[] {
+  if (from < 0 || from >= shown.length || !shown.length) return normalize(list);
+  const vis = visibleWidgets(list);
+  const a = vis.findIndex((w) => w.id === shown[from]);
+  const b = vis.findIndex((w) => w.id === shown[Math.max(0, Math.min(shown.length - 1, to))]);
+  return a < 0 || b < 0 ? normalize(list) : reorderVisible(list, a, b);
+}
+
 /** Moves a visible widget one place earlier (-1) or later (+1). */
 export function moveWidget(list: readonly WidgetConfig[], id: WidgetId, delta: -1 | 1): WidgetConfig[] {
   const i = visibleWidgets(list).findIndex((w) => w.id === id);
@@ -51,6 +64,13 @@ export function addWidget(list: readonly WidgetConfig[], id: WidgetId, size?: Wi
 }
 
 export const removeWidget = (list: readonly WidgetConfig[], id: WidgetId) => setVisible(list, id, false);
+
+/** Adds a widget at the top of Home (the status window, from its notice). */
+export function addWidgetFirst(list: readonly WidgetConfig[], id: WidgetId): WidgetConfig[] {
+  const shown = addWidget(list, id);
+  const i = visibleWidgets(shown).findIndex((w) => w.id === id);
+  return i < 0 ? shown : reorderVisible(shown, i, 0);
+}
 
 export function setSize(list: readonly WidgetConfig[], id: WidgetId, size: WidgetSize): WidgetConfig[] {
   return normalize(list.map((w) => (w.id === id ? { ...w, size } : w)));
@@ -91,7 +111,7 @@ export const LAYOUTS: Record<LayoutKey, readonly Pick<WidgetConfig, 'id' | 'size
 };
 
 export const LAYOUT_INFO: Record<LayoutKey, { title: string; description: string }> = {
-  minimal: { title: 'Minimal', description: 'The default Home: steps, sleep, water and weight.' },
+  minimal: { title: 'Minimal', description: 'The default Home: your status window, then steps, sleep, water and weight.' },
   detailed: { title: 'Detailed', description: 'Today’s workout, calories and macros, the day’s numbers, readiness, weekly training, weight trend, goal and upcoming workouts.' },
 };
 

@@ -39,6 +39,22 @@ const V11_LAYOUT: WidgetConfig[] = [
 
 const NEW_IN_12: WidgetId[] = ['goal_progress', 'plan_progress', 'supplements', 'yesterday', 'steps', 'water', 'sleep', 'body_weight'];
 const NEW_IN_13: WidgetId[] = ['cardio', 'friends'];
+/** 1.4: the status window (first in the default order) and the progression widgets (after Friends). */
+const NEW_IN_14: WidgetId[] = [
+  'status',
+  'avatar',
+  'attr_strength',
+  'attr_endurance',
+  'attr_consistency',
+  'attr_mobility',
+  'attr_recovery',
+  'exercise_ranks',
+  'achievements',
+  'next_milestone',
+  'xp_progress',
+  'muscle_progress',
+  'challenges',
+];
 const ids = (l: readonly { id: WidgetId }[]) => l.map((w) => w.id);
 
 describe('dashboard layout merge (upgrades)', () => {
@@ -46,13 +62,17 @@ describe('dashboard layout merge (upgrades)', () => {
     const merged = mergeDashboard(V11_LAYOUT);
     expect(merged.slice(0, V11_LAYOUT.length)).toEqual(V11_LAYOUT);
     const appended = merged.slice(V11_LAYOUT.length);
-    expect(ids(appended)).toEqual(ids(DEFAULT_DASHBOARD).filter((id) => NEW_IN_12.includes(id) || NEW_IN_13.includes(id)));
-    // Widgets added in 1.3 come last and hidden.
-    expect(ids(appended).slice(-NEW_IN_13.length)).toEqual(NEW_IN_13);
+    expect(ids(appended)).toEqual(ids(DEFAULT_DASHBOARD).filter((id) => NEW_IN_12.includes(id) || NEW_IN_13.includes(id) || NEW_IN_14.includes(id)));
+    // The status window keeps its default place (first of the appended ones); the 1.4 progression
+    // widgets come last, after the 1.3 ones.
+    const after13 = NEW_IN_14.slice(1);
+    expect(ids(appended)[0]).toBe('status');
+    expect(ids(appended).slice(-after13.length)).toEqual(after13);
+    expect(ids(appended).slice(-(after13.length + NEW_IN_13.length), -after13.length)).toEqual(NEW_IN_13);
     // Appended widgets take their default size; only Goal progress (shown by 1.2 when appended) is visible.
     for (const w of appended) expect(w.size).toBe(DEFAULT_DASHBOARD.find((d) => d.id === w.id)!.size);
-    // An upgraded Home gains at most one visible widget, even though 1.3 shows steps, sleep,
-    // water and weight to new users.
+    // An upgraded Home gains at most one visible widget, even though 1.4 shows the status window,
+    // steps, sleep, water and weight to new users (the status window is offered by a notice).
     expect(appended.filter((w) => w.visible).map((w) => w.id)).toEqual(['goal_progress']);
   });
 
@@ -195,7 +215,15 @@ describe('week overview', () => {
     expect(w.planned).toBe(0);
     expect(w.target).toBe(3);
     expect(weekHeadline(w)).toBe('1 of 3 workouts · weekly goal');
-    expect(weekHeadline(weekOverview(free.map((d) => ({ ...d, status: 'none' })), T, 0))).toBe('No workouts yet this week');
+    expect(
+      weekHeadline(
+        weekOverview(
+          free.map((d) => ({ ...d, status: 'none' })),
+          T,
+          0,
+        ),
+      ),
+    ).toBe('No workouts yet this week');
   });
 });
 

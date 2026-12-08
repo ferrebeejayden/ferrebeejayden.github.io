@@ -17,18 +17,7 @@ import { applyRows } from '@/db/repos/backup';
 import { DEFAULT_DASHBOARD, ensureSingletons, getPreferences, getProfile, updatePreferences, updateProfile } from '@/db/repos/settings';
 import { createSqlJsDb } from '@/db/sqljs';
 import { contrastRatio } from '@/ui/color';
-import {
-  ACCENTS,
-  customSurfaces,
-  DEFAULT_APPEARANCE,
-  palette,
-  parseAppearance,
-  resolvePalette,
-  THEME_IDS,
-  uiMetrics,
-  type AccentKey,
-  type ThemeMode,
-} from '@/ui/tokens';
+import { ACCENTS, customSurfaces, DEFAULT_APPEARANCE, palette, parseAppearance, resolvePalette, THEME_IDS, uiMetrics, type AccentKey, type ThemeMode } from '@/ui/tokens';
 
 import { freshDb } from './helpers/db';
 
@@ -137,9 +126,7 @@ describe('custom colours stay readable', () => {
 describe('preset themes', () => {
   it('every preset × accent × secondary keeps text and accents at AA', () => {
     const problems: string[] = [];
-    for (const id of THEME_IDS)
-      for (const acc of [...ACCENT_KEYS, 'theme' as const])
-        for (const sec of [null, ...ACCENT_KEYS]) problems.push(...textProblems(`${id}/${acc}/${sec}`, palette(id, acc, null, sec)));
+    for (const id of THEME_IDS) for (const acc of [...ACCENT_KEYS, 'theme' as const]) for (const sec of [null, ...ACCENT_KEYS]) problems.push(...textProblems(`${id}/${acc}/${sec}`, palette(id, acc, null, sec)));
     expect(problems).toEqual([]);
   });
 
@@ -172,12 +159,12 @@ describe('new installs', () => {
     await freshDb();
   });
 
-  it('start on Graphite with the theme accent, the default appearance and the short Home', () => {
+  it('start on Graphite with the theme accent, the default appearance and the short Home (status window first)', () => {
     const p = getPreferences();
     expect(p.theme).toBe('graphite');
     expect(p.accent).toBe('theme');
     expect(p.appearance).toEqual(DEFAULT_APPEARANCE);
-    expect(p.dashboard.filter((w) => w.visible).map((w) => w.id)).toEqual(['steps', 'sleep', 'water', 'body_weight']);
+    expect(p.dashboard.filter((w) => w.visible).map((w) => w.id)).toEqual(['status', 'steps', 'sleep', 'water', 'body_weight']);
     const pr = getProfile();
     expect(pr.tdee_method).toBeNull();
     expect(pr.avatar).toBeNull();
@@ -215,7 +202,12 @@ async function v8Db(row: Record<string, string | number | null>) {
     db.exec(`PRAGMA user_version = ${m.version}`);
   }
   const cols = { id: 'me', updated_at: 1000, ...row };
-  db.run(`INSERT INTO preferences (${Object.keys(cols).join(',')}) VALUES (${Object.keys(cols).map(() => '?').join(',')})`, Object.values(cols));
+  db.run(
+    `INSERT INTO preferences (${Object.keys(cols).join(',')}) VALUES (${Object.keys(cols)
+      .map(() => '?')
+      .join(',')})`,
+    Object.values(cols),
+  );
   db.run('INSERT INTO profile (id, updated_at) VALUES (?, ?)', ['me', 1000]);
   setDb(db);
   migrate(db);
@@ -223,28 +215,30 @@ async function v8Db(row: Record<string, string | number | null>) {
   return db;
 }
 
-const V12_DEFAULT = JSON.stringify([
-  ['today_workout', true, 'full'],
-  ['nutrition', true, 'full'],
-  ['quick_stats', true, 'full'],
-  ['readiness', true, 'compact'],
-  ['consistency', true, 'compact'],
-  ['weight_trend', true, 'full'],
-  ['goal_progress', true, 'compact'],
-  ['upcoming', true, 'full'],
-  ['habits', true, 'full'],
-  ['prs', true, 'compact'],
-  ['week_summary', true, 'compact'],
-  ['coach', true, 'full'],
-  ['plan_progress', false, 'full'],
-  ['supplements', false, 'full'],
-  ['yesterday', false, 'compact'],
-  ['steps', false, 'compact'],
-  ['water', false, 'compact'],
-  ['sleep', false, 'compact'],
-  ['body_weight', false, 'compact'],
-  ['insight', false, 'full'],
-].map(([id, visible, size]) => ({ id, visible, size })));
+const V12_DEFAULT = JSON.stringify(
+  [
+    ['today_workout', true, 'full'],
+    ['nutrition', true, 'full'],
+    ['quick_stats', true, 'full'],
+    ['readiness', true, 'compact'],
+    ['consistency', true, 'compact'],
+    ['weight_trend', true, 'full'],
+    ['goal_progress', true, 'compact'],
+    ['upcoming', true, 'full'],
+    ['habits', true, 'full'],
+    ['prs', true, 'compact'],
+    ['week_summary', true, 'compact'],
+    ['coach', true, 'full'],
+    ['plan_progress', false, 'full'],
+    ['supplements', false, 'full'],
+    ['yesterday', false, 'compact'],
+    ['steps', false, 'compact'],
+    ['water', false, 'compact'],
+    ['sleep', false, 'compact'],
+    ['body_weight', false, 'compact'],
+    ['insight', false, 'full'],
+  ].map(([id, visible, size]) => ({ id, visible, size })),
+);
 
 describe('upgrading from 1.2 (migration v9)', () => {
   it('Light with the theme accent keeps lime', async () => {
@@ -275,9 +269,13 @@ describe('upgrading from 1.2 (migration v9)', () => {
     expect(resolvePalette({ pref: 'system', accent: p.accent, appearance: p.appearance, systemScheme: 'dark' }).id).toBe('original');
   });
 
-  it('moves an untouched default Home to the 1.3 default and keeps a customised one', async () => {
+  it('moves an untouched default Home to the current default (v9 to the 1.3 one, then v10 to 1.4) and keeps a customised one', async () => {
     await v8Db({ theme: 'dark', accent: 'lime', dashboard_json: V12_DEFAULT });
-    expect(getPreferences().dashboard.filter((w) => w.visible).map((w) => w.id)).toEqual(['steps', 'sleep', 'water', 'body_weight']);
+    expect(
+      getPreferences()
+        .dashboard.filter((w) => w.visible)
+        .map((w) => w.id),
+    ).toEqual(['status', 'steps', 'sleep', 'water', 'body_weight']);
     const custom = JSON.parse(V12_DEFAULT);
     custom[0].visible = false;
     await v8Db({ theme: 'dark', accent: 'lime', dashboard_json: JSON.stringify(custom) });

@@ -1,9 +1,11 @@
 /**
  * Sheets used while editing Home: the widget catalogue (grouped by Training, Nutrition, Health,
- * Progress and Social, one line each), the ready-made layouts, and one widget's options
- * (size, move earlier or later, remove).
+ * Progress, Progression and Social, one line each), the ready-made layouts, and one widget's
+ * options (size, move earlier or later, remove). Progression widgets whose switch is off in
+ * Settings → Progression are left out of the catalogue, and it says why (catalogNote).
  */
-import { useEffect, useState } from 'react';
+import { router } from 'expo-router';
+import { Fragment, useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import type { WidgetConfig, WidgetId, WidgetSize } from '@/db/repos/settings';
@@ -18,6 +20,7 @@ import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 import { LAYOUT_INFO, matchesLayout, visibleWidgets, type LayoutKey } from './layout';
+import { catalogNote } from './progressionWidgets';
 import { tintColor } from './WidgetCard';
 import { canResize, catalogGroups, effectiveSize, SIZE_LABELS, sizesText, supportedSizes, WIDGET_META, type WidgetRequirement } from './widgetMeta';
 
@@ -44,46 +47,83 @@ export function useWidgetAvailability(active: boolean): Record<WidgetRequirement
 
 export function WidgetCatalog({ visible, onClose, list, onAdd }: { visible: boolean; onClose: () => void; list: readonly WidgetConfig[]; onAdd: (id: WidgetId) => void }) {
   const { c } = useTheme();
+  const prefs = usePrefs();
   const available = useWidgetAvailability(visible);
-  const groups = catalogGroups(list, available);
+  const groups = catalogGroups(list, available, prefs.progression);
+  const note = catalogNote(prefs.progression);
+  // The note goes under the Progression heading; with every progression widget hidden there is no
+  // such group, so it gets its own heading where the group would be (before Social).
+  const standalone = !!note && !groups.some((g) => g.group === 'progression');
+  const socialAt = groups.findIndex((g) => g.group === 'social');
+  const noteBody = note ? (
+    <>
+      <Text variant="small" tone="muted">
+        {note}
+      </Text>
+      <Button
+        title="Progression settings"
+        icon="options-outline"
+        size="sm"
+        variant="tonal"
+        style={{ alignSelf: 'flex-start' }}
+        onPress={() => {
+          onClose();
+          router.push('/settings/progression');
+        }}
+      />
+    </>
+  ) : null;
+  const noteSection = (
+    <Stack gap={space.xs}>
+      <Text variant="overline" tone="muted" accessibilityRole="header">
+        Progression
+      </Text>
+      {noteBody}
+    </Stack>
+  );
   return (
     <Sheet visible={visible} onClose={onClose} title="Add widgets" footer={<Button title="Done" onPress={onClose} full />}>
       <Text variant="small" tone="muted">
         Widgets are added at the end of Home. Move, resize or remove them at any time.
       </Text>
-      {groups.map(({ group, label, entries }) => (
-        <Stack key={group} gap={space.xs}>
-          <Text variant="overline" tone="muted" accessibilityRole="header">
-            {label}
-          </Text>
-          <Group>
-            {entries.map(({ meta, onHome }) => (
-              <Row key={meta.id} gap={space.md} style={{ minHeight: 64, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
-                <IconTile icon={meta.icon} color={tintColor(c, meta.tint)} size={32} iconSize={16} />
-                <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-                  <Text variant="bodyStrong">{meta.title}</Text>
-                  <Text variant="caption" tone="muted">
-                    {meta.description}
-                  </Text>
-                  <Text variant="caption" tone="faint">
-                    {sizesText(meta.id)}
-                  </Text>
-                </View>
-                {onHome ? (
-                  <Row gap={4} accessible accessibilityLabel={`${meta.title} is on Home`}>
-                    <Icon name="checkmark-circle" size={18} color={c.success} />
+      {groups.map(({ group, label, entries }, gi) => (
+        <Fragment key={group}>
+          {standalone && gi === socialAt && noteSection}
+          <Stack gap={space.xs}>
+            <Text variant="overline" tone="muted" accessibilityRole="header">
+              {label}
+            </Text>
+            <Group>
+              {entries.map(({ meta, onHome }) => (
+                <Row key={meta.id} gap={space.md} style={{ minHeight: 64, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
+                  <IconTile icon={meta.icon} color={tintColor(c, meta.tint)} size={32} iconSize={16} />
+                  <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                    <Text variant="bodyStrong">{meta.title}</Text>
                     <Text variant="caption" tone="muted">
-                      On Home
+                      {meta.description}
                     </Text>
-                  </Row>
-                ) : (
-                  <Button title="Add" icon="add" size="sm" variant="tonal" accessibilityLabel={`Add ${meta.title} to Home`} onPress={() => onAdd(meta.id)} />
-                )}
-              </Row>
-            ))}
-          </Group>
-        </Stack>
+                    <Text variant="caption" tone="faint">
+                      {sizesText(meta.id)}
+                    </Text>
+                  </View>
+                  {onHome ? (
+                    <Row gap={4} accessible accessibilityLabel={`${meta.title} is on Home`}>
+                      <Icon name="checkmark-circle" size={18} color={c.success} />
+                      <Text variant="caption" tone="muted">
+                        On Home
+                      </Text>
+                    </Row>
+                  ) : (
+                    <Button title="Add" icon="add" size="sm" variant="tonal" accessibilityLabel={`Add ${meta.title} to Home`} onPress={() => onAdd(meta.id)} />
+                  )}
+                </Row>
+              ))}
+            </Group>
+            {group === 'progression' && noteBody}
+          </Stack>
+        </Fragment>
       ))}
+      {standalone && socialAt < 0 && noteSection}
     </Sheet>
   );
 }
@@ -157,12 +197,7 @@ export function WidgetOptionsSheet({
               Size
             </Text>
             {canResize(w.id) ? (
-              <Segmented
-                accessibilityLabel={`${meta.title} size`}
-                options={supportedSizes(w.id).map((s) => ({ value: s, label: SIZE_LABELS[s] }))}
-                value={effectiveSize(w)}
-                onChange={(s) => onSize(w.id, s)}
-              />
+              <Segmented accessibilityLabel={`${meta.title} size`} options={supportedSizes(w.id).map((s) => ({ value: s, label: SIZE_LABELS[s] }))} value={effectiveSize(w)} onChange={(s) => onSize(w.id, s)} />
             ) : (
               <Text variant="small">{SIZE_LABELS[effectiveSize(w)]} only</Text>
             )}

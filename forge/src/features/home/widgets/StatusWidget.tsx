@@ -1,0 +1,233 @@
+/**
+ * The status window: Home's personal progression panel (Forge 1.4, first on the default Home).
+ *
+ *   Compact (default): avatar (when "Show my avatar" is on and the profile has one), name,
+ *   level badge, the highest exercise rank and how many exercises hold it, the XP bar to the
+ *   next level and a small row of the top attributes.
+ *   Expanded: adds every attribute's meter, recent achievements and the next milestone.
+ *
+ * The chevron switches between the two and saves it (Settings → Progression → Status window
+ * shows the same choice). Tapping the panel opens the progression screen. Every part follows its
+ * switch; with nothing logged it says "Log a workout to start your level" and shows no numbers.
+ * Progression comes from the shared cache (useProgression), never recomputed per widget.
+ */
+import { router } from 'expo-router';
+import { useContext } from 'react';
+import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+
+import { getPreferences, updatePreferences } from '@/db/repos/settings';
+import { useEarnedAchievements, useUpcomingAchievements, NextMilestoneList, RecentAchievementsList } from '@/features/progression/AchievementBits';
+import { EMPTY_STATUS, rankHolders, statusLabel, statusModel, type StatusAttribute, type StatusModel } from '@/features/progression/model';
+import { ATTRIBUTE_GAIN_NOTE, ATTRIBUTE_ICONS, attributeColor, attributeGain, attributeRoute, LEVEL_ROUTE } from '@/features/progression/ui';
+import { useProgression } from '@/features/progression/useProgression';
+import { resolvedAvatar } from '@/features/profile/AvatarEditor';
+import { usePrefs, useProfile } from '@/hooks/usePrefs';
+import { Avatar } from '@/ui/Avatar';
+import { AttributeMeter, LevelBadge, RankBadge, SystemPanel, XpBar } from '@/ui/progression';
+import { Button, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
+import { space } from '@/ui/tokens';
+import { insetFocus } from '@/ui/web';
+
+import { WidgetPressContext } from '../WidgetCard';
+
+/** Saves the compact/expanded choice (read fresh, so it never undoes another progression setting). */
+export function setStatusStyle(style: 'compact' | 'expanded') {
+  updatePreferences({ progression: { ...getPreferences().progression, statusStyle: style } });
+}
+
+export function StatusWidget({ style }: { style?: StyleProp<ViewStyle> }) {
+  const { c } = useTheme();
+  const prefs = usePrefs();
+  const p = prefs.progression;
+  const profile = useProfile();
+  const state = useProgression();
+  const model = statusModel(state, p);
+  const expanded = p.statusStyle === 'expanded';
+  const { onLongPress } = useContext(WidgetPressContext);
+  const name = profile.display_name?.trim() || null;
+  const avatar = p.showAvatar && profile.avatar && profile.avatar.kind !== 'none' ? resolvedAvatar(profile.avatar) : null;
+
+  const toggle = (
+    <View style={{ marginVertical: -12, marginRight: -10 }}>
+      <IconButton
+        name={expanded ? 'chevron-up' : 'chevron-down'}
+        size={18}
+        color={c.textMuted}
+        label={expanded ? 'Show the compact status window' : 'Show the expanded status window'}
+        onPress={() => setStatusStyle(expanded ? 'compact' : 'expanded')}
+      />
+    </View>
+  );
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={statusLabel(model, name)}
+      onPress={() => router.push(LEVEL_ROUTE)}
+      onLongPress={onLongPress}
+      delayLongPress={450}
+      style={({ pressed }) => [{ flex: 1 }, style, pressed && { opacity: 0.9 }]}
+      {...insetFocus}
+    >
+      <SystemPanel title="Status" right={model.empty ? undefined : toggle} style={{ flex: 1 }}>
+        {model.empty ? <EmptyStatus avatar={avatar} name={name} /> : <StatusBody model={model} expanded={expanded} avatar={avatar} name={name} />}
+      </SystemPanel>
+    </Pressable>
+  );
+}
+
+function Identity({ avatar, name, model }: { avatar: ReturnType<typeof resolvedAvatar>; name: string | null; model: StatusModel }) {
+  const streak = model.streak;
+  const sub = streak ? (streak.onBreak ? 'On a recovery break' : streak.weeks > 0 ? `${streak.weeks}-week streak · ${streak.thisWeek} of ${streak.target} days this week` : `${streak.thisWeek} of ${streak.target} training days this week`) : null;
+  return (
+    <Row gap={space.md}>
+      {avatar && <Avatar avatar={avatar} name={name} size={52} label="" hideWhenNone />}
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text variant="h2" numberOfLines={1}>
+          {name ?? 'Your status'}
+        </Text>
+        {sub ? (
+          <Text variant="caption" tone="muted" numberOfLines={2}>
+            {sub}
+          </Text>
+        ) : null}
+      </View>
+      {model.level && <LevelBadge level={model.level.level} size="md" />}
+    </Row>
+  );
+}
+
+function RankLine({ model }: { model: StatusModel }) {
+  if (!model.rank) return null;
+  return (
+    <Row gap={space.sm}>
+      <RankBadge rank={model.rank.rank} size="sm" accessibilityLabel="" />
+      <Text variant="small" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+        <Text variant="smallStrong">Highest rank {model.rank.rank}</Text>
+        <Text variant="small" tone="muted">
+          {` · ${rankHolders(model.rank)}`}
+        </Text>
+      </Text>
+    </Row>
+  );
+}
+
+/** Up to three attributes in a row of equal cells: the short name, then the icon and level. */
+function AttributeRow({ attributes }: { attributes: readonly StatusAttribute[] }) {
+  const { c, ui } = useTheme();
+  if (!attributes.length) return null;
+  return (
+    <Row gap={space.sm} align="stretch">
+      {attributes.slice(0, 3).map((a) => (
+        <View
+          key={a.key}
+          style={{ flex: 1, minWidth: 0, paddingVertical: 6, paddingHorizontal: 8, borderRadius: ui.controlRadius, borderWidth: 1, borderColor: c.border, gap: 2 }}
+          accessible
+          accessibilityLabel={`${a.label} level ${a.level}`}
+        >
+          <Text variant="caption" tone="muted" numberOfLines={1}>
+            {a.short}
+          </Text>
+          <Row gap={6}>
+            <Icon name={ATTRIBUTE_ICONS[a.key]} size={14} color={attributeColor(c, a.key)} />
+            <Text variant="metric" tabular style={{ fontSize: 18, lineHeight: 22 }}>
+              {a.level}
+            </Text>
+          </Row>
+        </View>
+      ))}
+    </Row>
+  );
+}
+
+function StatusBody({ model, expanded, avatar, name }: { model: StatusModel; expanded: boolean; avatar: ReturnType<typeof resolvedAvatar>; name: string | null }) {
+  const { c } = useTheme();
+  const p = usePrefs().progression;
+  return (
+    <Stack gap={space.md}>
+      <Identity avatar={avatar} name={name} model={model} />
+      {model.level && <XpBar value={model.level.into} max={model.level.span} level={model.level.level} segments={10} label={`To level ${model.level.level + 1}`} showValue accessibilityLabel="Experience to the next level" />}
+      <RankLine model={model} />
+      {expanded ? (
+        <>
+          {model.attributes.length > 0 && (
+            <Stack gap={2}>
+              <Row justify="space-between" gap={space.sm}>
+                <Text variant="overline" tone="muted">
+                  Attributes
+                </Text>
+                <Text variant="caption" tone="muted">
+                  {ATTRIBUTE_GAIN_NOTE}
+                </Text>
+              </Row>
+              {model.attributes.map((a) => (
+                <AttributeMeter
+                  key={a.key}
+                  label={a.label}
+                  level={a.level}
+                  value={a.into}
+                  max={a.span}
+                  delta={attributeGain(a.last28Xp)}
+                  icon={ATTRIBUTE_ICONS[a.key]}
+                  color={attributeColor(c, a.key)}
+                  onPress={() => router.push(attributeRoute(a.key))}
+                />
+              ))}
+            </Stack>
+          )}
+          {p.achievements && <StatusAchievements />}
+        </>
+      ) : (
+        <AttributeRow attributes={model.attributes} />
+      )}
+    </Stack>
+  );
+}
+
+/** Expanded only: the two latest achievements and the closest next one. */
+function StatusAchievements() {
+  const p = usePrefs().progression;
+  const state = useProgression();
+  const recent = useEarnedAchievements(p, 2);
+  const next = useUpcomingAchievements(state, p, 1);
+  if (!recent.length && !next.length) return null;
+  return (
+    <Stack gap={space.md}>
+      {recent.length > 0 && (
+        <Stack gap={space.xs}>
+          <Text variant="overline" tone="muted">
+            Recent achievements
+          </Text>
+          <RecentAchievementsList items={recent} dense />
+        </Stack>
+      )}
+      {next.length > 0 && (
+        <Stack gap={space.xs}>
+          <Text variant="overline" tone="muted">
+            Next milestone
+          </Text>
+          <NextMilestoneList items={next} dense />
+        </Stack>
+      )}
+    </Stack>
+  );
+}
+
+/** Nothing logged yet: what will appear, and the one thing that starts it. No numbers. */
+function EmptyStatus({ avatar, name }: { avatar: ReturnType<typeof resolvedAvatar>; name: string | null }) {
+  return (
+    <Stack gap={space.md}>
+      <Row gap={space.md}>
+        {avatar && <Avatar avatar={avatar} name={name} size={52} label="" hideWhenNone />}
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text variant="h3">{EMPTY_STATUS.title}</Text>
+          <Text variant="small" tone="muted">
+            {EMPTY_STATUS.message}
+          </Text>
+        </View>
+      </Row>
+      <Button title="Start a workout" icon="barbell-outline" size="sm" variant="tonal" onPress={() => router.push('/training')} style={{ alignSelf: 'flex-start' }} />
+    </Stack>
+  );
+}

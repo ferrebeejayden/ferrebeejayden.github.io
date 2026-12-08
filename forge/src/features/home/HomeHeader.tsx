@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
 import { formatDay, type DayKey } from '@/core/dates';
+import { LEVEL_ROUTE } from '@/features/progression/ui';
 import { useProgression } from '@/features/progression/useProgression';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { aiAvailable } from '@/services/ai/client';
@@ -59,19 +60,22 @@ export function HomeHeader({ date, onEdit }: { date: DayKey; onEdit: () => void 
 /**
  * Level and attributes, once something has been logged that earns XP (never a placeholder).
  * Hidden when levels are turned off, and when Home shows the status widget, which has them.
+ * Opens the progression screen.
  */
 export function ProgressionSlot() {
   const { c, ui } = useTheme();
   const prefs = usePrefs();
   const state = useProgression();
-  const statusShown = prefs.dashboard.some((w) => (w.id as string) === 'status' && w.visible);
+  const statusShown = prefs.dashboard.some((w) => w.id === 'status' && w.visible);
   const s = statusShown ? null : progressionSummary(state, prefs.progression);
   if (!s) return null;
   return (
-    <View
-      accessible
-      accessibilityLabel={`${progressionLine(s)}. ${s.basis}`}
-      style={{ gap: 6, padding: space.md, borderRadius: ui.cardRadius, backgroundColor: c.surface, borderWidth: ui.borderWidth, borderColor: c[ui.borderTone] }}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${progressionLine(s)}. ${s.basis}. Opens your progression.`}
+      onPress={() => router.push(LEVEL_ROUTE)}
+      style={({ pressed }) => [{ gap: 6, padding: space.md, borderRadius: ui.cardRadius, backgroundColor: c.surface, borderWidth: ui.borderWidth, borderColor: c[ui.borderTone] }, pressed && { opacity: 0.85 }]}
+      {...insetFocus}
     >
       <Row justify="space-between" gap={space.sm}>
         <Text variant="smallStrong">Level {s.level}</Text>
@@ -86,7 +90,7 @@ export function ProgressionSlot() {
       <Text variant="caption" tone="faint">
         {s.basis}
       </Text>
-    </View>
+    </Pressable>
   );
 }
 

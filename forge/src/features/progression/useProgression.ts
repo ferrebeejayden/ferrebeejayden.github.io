@@ -5,7 +5,7 @@ import { PROGRESSION_TABLES } from '@/db/repos/progression';
 import { useTables } from '@/hooks/useLive';
 import { useToday } from '@/hooks/useToday';
 
-import { getProgression } from './state';
+import { getProgression, getProgressionWithEvents } from './state';
 
 /**
  * Progression for today, recomputed when a table it reads changes and at midnight. Writes to
@@ -20,4 +20,18 @@ export function useProgression(): ProgressionState | null {
   const version = useTables(PROGRESSION_TABLES);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => getProgression(day), [day, version]);
+}
+
+/**
+ * Progression for today with every XP event (`state.events`), for the screens and widgets that
+ * count XP by week or source (the progression screen, attribute screens, XP this week). Cached
+ * in state.ts like useProgression (computed once per data change and shared by every caller),
+ * so mount it only where events are shown.
+ */
+export function useProgressionWithEvents(): ProgressionState | null {
+  'use no memo';
+  const day = useToday();
+  const version = useTables(PROGRESSION_TABLES);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => getProgressionWithEvents(day), [day, version]);
 }

@@ -6,12 +6,24 @@ import type { DayKey } from '@/core/dates';
 import type { WidgetConfig, WidgetId } from '@/db/repos/settings';
 import { TodayWorkoutCard } from '@/features/training/TodayWorkoutCard';
 
+import { attributeOfWidget } from './progressionWidgets';
 import { WidgetCard, WidgetEmpty } from './WidgetCard';
 import { effectiveSize } from './widgetMeta';
 import { BodyWeightWidget, HabitsWidget, QuickStatsWidget, ReadinessWidget, SleepWidget, StepsWidget, SupplementsWidget, WaterWidget } from './widgets/HealthWidgets';
 import { NutritionWidget } from './widgets/NutritionWidget';
+import {
+  AchievementsWidget,
+  AttributeWidget,
+  AvatarWidget,
+  ChallengesWidget,
+  ExerciseRanksWidget,
+  MuscleProgressWidget,
+  NextMilestoneWidget,
+  XpProgressWidget,
+} from './widgets/ProgressionWidgets';
 import { AssistantWidget, CoachWidget, GoalProgressWidget, WeekSummaryWidget, WeightTrendWidget, YesterdayWidget } from './widgets/ProgressWidgets';
 import { FriendsWidget } from './widgets/SocialWidget';
+import { StatusWidget } from './widgets/StatusWidget';
 import { CardioWidget, PlanProgressWidget, PrsWidget, TodayWorkoutTile, UpcomingWidget, WeekWidget } from './widgets/TrainingWidgets';
 
 export interface WidgetContext {
@@ -73,6 +85,28 @@ export function renderWidget(w: Pick<WidgetConfig, 'id' | 'size'>, ctx: WidgetCo
       return <AssistantWidget style={style} />;
     case 'friends':
       return <FriendsWidget style={style} />;
+    case 'status':
+      return <StatusWidget style={style} />;
+    case 'avatar':
+      return <AvatarWidget {...p} />;
+    case 'attr_strength':
+    case 'attr_endurance':
+    case 'attr_consistency':
+    case 'attr_mobility':
+    case 'attr_recovery':
+      return <AttributeWidget attribute={attributeOfWidget(w.id)!} {...p} />;
+    case 'exercise_ranks':
+      return <ExerciseRanksWidget {...p} />;
+    case 'achievements':
+      return <AchievementsWidget {...p} />;
+    case 'next_milestone':
+      return <NextMilestoneWidget {...p} />;
+    case 'xp_progress':
+      return <XpProgressWidget {...p} />;
+    case 'muscle_progress':
+      return <MuscleProgressWidget {...p} />;
+    case 'challenges':
+      return <ChallengesWidget {...p} />;
     default:
       return null;
   }

@@ -374,7 +374,37 @@ emulation, iPhone 13 and Pixel 7 sizes) and saves the screenshots in
 | Workout summary | `src/features/summary/progression.ts`, `ProgressionSection.tsx`, `useWorkoutProgression.ts` |
 | Achievements screen | `src/app/progress/achievements.tsx`, `src/features/achievements/` |
 | Live record marker | `src/features/workout/livePr.ts`, `useLivePrs.ts` |
+| Cached state for screens | `src/features/progression/useProgression.ts`, `state.ts` |
+| Screen models (pure) | `src/features/progression/model.ts`, `src/features/home/progressionWidgets.ts` |
+| Progression screen | `src/app/progress/level.tsx` (`/progress/level`) |
+| Attribute screen | `src/app/progress/attribute/[key].tsx` |
+| Mastery card | `src/features/progression/MasteryCard.tsx`, on each exercise's screen |
+| Home status window and widgets | `src/features/home/widgets/StatusWidget.tsx`, `ProgressionWidgets.tsx` |
 
 Every part can be switched off in Settings → Progression: levels, mastery, attributes,
 achievements and level-up animations. Switching one off hides it everywhere. Nothing is
 deleted, and it comes back as it was when switched on again.
+
+### Where it shows (1.4)
+
+- **Home.** A new install's Home starts with the status window, then steps, sleep, water
+  and weight. It opens compact: level, XP to the next level, the top exercise rank and the
+  three highest attributes. The chevron expands it in place to show every attribute, with the
+  XP it gained in the last 4 weeks, recent achievements and the next milestone. Tapping it
+  opens the progression screen. A Home someone arranged in 1.3 doesn't get the status window
+  by itself. It is added hidden, and one notice offers "Add to Home" or "Not now". The
+  answer is kept, so the notice doesn't come back. Edit Home → Progression has the status
+  window plus the avatar, one widget per attribute, exercise ranks, achievements, next
+  milestone, XP this week, muscle activity and weekly challenges.
+- **Progression screen.** It shows the overall level and XP by source (this week, the last 4
+  weeks, all time), and each attribute with its 4-week gain. Exercise ranks are listed
+  highest mastery level first, with filters by rank and by attribute. Achievements, the muscle map and how levels
+  work follow.
+- **Attribute screen.** It shows what counts toward the attribute, its recent XP by day,
+  total XP over time and XP a week, how to raise it, and milestones.
+- **Exercise screen.** The mastery card shows the rank, level, XP to the next level, days
+  trained, working sets, days with a record and the rank ladder.
+
+With nothing logged, all of these say "Log a workout to start your level" and show no
+numbers. With all four switches off, the status window and the progression widgets are
+hidden, and Edit Home says why.

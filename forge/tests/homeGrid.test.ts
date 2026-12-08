@@ -33,18 +33,16 @@ const ids = (l: readonly { id: WidgetId }[]) => l.map((w) => w.id);
 const item = (id: WidgetId, span: number): GridItem => ({ id, span });
 
 describe('default Home', () => {
-  it('shows steps, sleep, water and weight as four compact tiles (a 2 × 2 grid on phones)', () => {
+  it('shows the status window across the top, then steps, sleep, water and weight as four compact tiles (a 2 × 2 grid on phones)', () => {
     const vis = visibleWidgets(DEFAULT_DASHBOARD);
-    expect(ids(vis)).toEqual(['steps', 'sleep', 'water', 'body_weight']);
-    expect(vis.every((w) => effectiveSize(w) === 'compact')).toBe(true);
+    expect(ids(vis)).toEqual(['status', 'steps', 'sleep', 'water', 'body_weight']);
+    expect(effectiveSize(vis[0])).toBe('full');
+    expect(vis.slice(1).every((w) => effectiveSize(w) === 'compact')).toBe(true);
     const rows = packRows(
       vis.map((w) => ({ id: w.id, span: spanOf(w) })),
       gridColumns(358),
     );
-    expect(rows.map((r) => r.map((x) => x.id))).toEqual([
-      ['steps', 'sleep'],
-      ['water', 'body_weight'],
-    ]);
+    expect(rows.map((r) => r.map((x) => x.id))).toEqual([['status'], ['steps', 'sleep'], ['water', 'body_weight']]);
   });
 });
 
@@ -71,12 +69,7 @@ describe('grid geometry', () => {
 
   it('places full rows on the columns and stretches a row that is not full', () => {
     // 358 wide, 12 gap, 2 columns: 173 each.
-    const cells = gridCells(
-      [[item('steps', 1), item('sleep', 1)], [item('nutrition', 2)], [item('water', 1)]],
-      2,
-      358,
-      12,
-    );
+    const cells = gridCells([[item('steps', 1), item('sleep', 1)], [item('nutrition', 2)], [item('water', 1)]], 2, 358, 12);
     expect(cells).toEqual([
       { id: 'steps', row: 0, x: 0, width: 173 },
       { id: 'sleep', row: 0, x: 185, width: 173 },
@@ -184,7 +177,7 @@ describe('layouts and sizes', () => {
     // An unsupported size is ignored.
     expect(addWidget(restoreDefaults(), 'quick_stats', 'compact').find((w) => w.id === 'quick_stats')?.size).toBe('full');
     const removed = removeWidget(l, 'today_workout');
-    expect(ids(visibleWidgets(removed))).toEqual(['steps', 'sleep', 'water', 'body_weight']);
+    expect(ids(visibleWidgets(removed))).toEqual(['status', 'steps', 'sleep', 'water', 'body_weight']);
   });
 
   it('every widget has metadata with at least one size and a description for each', () => {
@@ -200,12 +193,17 @@ describe('layouts and sizes', () => {
 });
 
 describe('widget catalogue', () => {
-  it('groups widgets as Training, Nutrition, Health, Progress, Social and marks those on Home', () => {
+  it('groups widgets as Training, Nutrition, Health, Progress, Progression, Social and marks those on Home', () => {
     const groups = catalogGroups(DEFAULT_DASHBOARD, { friends: true, assistant: true });
-    expect(groups.map((g) => g.label)).toEqual(['Training', 'Nutrition', 'Health', 'Progress', 'Social']);
+    expect(groups.map((g) => g.label)).toEqual(['Training', 'Nutrition', 'Health', 'Progress', 'Progression', 'Social']);
     const all = groups.flatMap((g) => g.entries);
     expect(all).toHaveLength(DEFAULT_DASHBOARD.length);
-    expect(all.filter((e) => e.onHome).map((e) => e.meta.id)).toEqual(['steps', 'sleep', 'water', 'body_weight']);
+    expect(
+      all
+        .filter((e) => e.onHome)
+        .map((e) => e.meta.id)
+        .sort(),
+    ).toEqual(['body_weight', 'sleep', 'status', 'steps', 'water']);
   });
 
   it('hides Friends unless friends are set up, and the assistant unless it is available', () => {
