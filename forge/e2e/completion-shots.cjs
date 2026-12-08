@@ -391,14 +391,19 @@ async function perfRun(browser, b, cpu) {
   await page.waitForTimeout(Math.max(0, 3000 - (Date.now() - t0)));
   const long = await page.evaluate(() => window.__long);
   const ticks = [];
+  // Main-thread work in the 1.5 s after each tick (whatever re-renders behind the workout).
+  const after = [];
   for (let i = 0; i < 8; i++) {
     const box = page.getByRole('checkbox', { name: /^Complete / }).first();
     if (!(await box.count())) break;
+    const n = await page.evaluate(() => window.__long.length);
     ticks.push(await timedTick(page, box));
+    await page.waitForTimeout(1500);
+    after.push(await page.evaluate((k) => window.__long.slice(k).reduce((a, x) => a + x, 0), n));
   }
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await ctx.close();
-  return { ticks, long, errors: realErrors(errors) };
+  return { ticks, after, long, errors: realErrors(errors) };
 }
 
 async function perf() {
@@ -409,28 +414,29 @@ async function perf() {
   const browser = await chromium.launch();
   let port = PORT + 10;
   for (const b of list) b.server = await serve(b.dir, { port: port++, base: '/forge/' });
-  const data = Object.fromEntries(list.map((b) => [b.name, { ticks: [], long: [], errors: [] }]));
+  const data = Object.fromEntries(list.map((b) => [b.name, { ticks: [], after: [], long: [], errors: [] }]));
   try {
     for (let r = 0; r < runs; r++)
       for (const b of list) {
         const res = await perfRun(browser, b, cpu);
         data[b.name].ticks.push(...res.ticks);
+        data[b.name].after.push(...res.after);
         data[b.name].long.push(res.long);
         data[b.name].errors.push(...res.errors);
-        console.log(`${b.name} run ${r + 1}: ticks ${res.ticks.map((t) => Math.round(t)).join(', ')} ms; long tasks after opening ${res.long.length} (${Math.round(res.long.reduce((a, x) => a + x, 0))} ms)`);
+        console.log(`${b.name} run ${r + 1}: ticks ${res.ticks.map((t) => Math.round(t)).join(', ')} ms; long-task ms after each ${res.after.map((t) => Math.round(t)).join(', ')}; long tasks after opening ${res.long.length} (${Math.round(res.long.reduce((a, x) => a + x, 0))} ms)`);
       }
   } finally {
     await browser.close();
     for (const b of list) await b.server.close();
   }
   console.log(`\nPixel 7 profile, CPU ${cpu}× slower, three-year history, ${runs} runs each (Chromium emulation, not a phone):`);
-  console.log('| build | tick → done frame, median [min–max] | long tasks in the 3 s after opening, median count / total ms |');
-  console.log('|---|---|---|');
+  console.log('| build | tick → done frame, median [min–max] | long-task ms in the 1.5 s after a tick, median [max] | long tasks in the 3 s after opening, median count / total ms |');
+  console.log('|---|---|---|---|');
   for (const b of list) {
     const d = data[b.name];
     const counts = d.long.map((l) => l.length);
     const totals = d.long.map((l) => l.reduce((a, x) => a + x, 0));
-    console.log(`| ${b.name} | ${Math.round(median(d.ticks))} ms [${Math.round(Math.min(...d.ticks))}–${Math.round(Math.max(...d.ticks))}] (${d.ticks.length} ticks) | ${median(counts)} / ${Math.round(median(totals))} ms |`);
+    console.log(`| ${b.name} | ${Math.round(median(d.ticks))} ms [${Math.round(Math.min(...d.ticks))}–${Math.round(Math.max(...d.ticks))}] (${d.ticks.length} ticks) | ${Math.round(median(d.after))} ms [${Math.round(Math.max(...d.after))}] | ${median(counts)} / ${Math.round(median(totals))} ms |`);
     if (d.errors.length) console.log(`  console errors in ${b.name}: ${d.errors.slice(0, 3).join(' | ')}`);
   }
 }

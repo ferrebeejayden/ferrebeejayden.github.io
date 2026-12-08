@@ -1,25 +1,53 @@
-import { useMemo } from 'react';
+import { useIsFocused } from 'expo-router';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
+import type { DayKey } from '@/core/dates';
 import type { ProgressionState } from '@/core/progression/types';
 import { PROGRESSION_TABLES } from '@/db/repos/progression';
 import { useTables } from '@/hooks/useLive';
 import { useToday } from '@/hooks/useToday';
 
-import { getProgression, getProgressionWithEvents } from './state';
+import { getProgression, getProgressionWithEvents, lastProgression, lastProgressionWithEvents, progressionReady, subscribeProgressionReady, warmProgression } from './state';
+
+/**
+ * Whether progression has been computed once since start-up. While it hasn't, the progression
+ * hooks return null and the first computation is scheduled for just after the next paint, so
+ * a long history never holds back the first frame of Home. Widgets use this to show a
+ * placeholder rather than an empty state.
+ */
+export function useProgressionReady(): boolean {
+  const ready = useSyncExternalStore(subscribeProgressionReady, progressionReady, () => true);
+  useEffect(() => {
+    if (!ready) warmProgression();
+  }, [ready]);
+  return ready;
+}
+
+/**
+ * The shared rules of both hooks: nothing before the first computation; on a screen that is
+ * hidden (Home behind the workout screen, for one), the last computed state, so ticking sets
+ * doesn't recompute progression for a screen no one sees; recomputed when it is shown again.
+ */
+function useLiveProgression(get: (day: DayKey) => ProgressionState | null, last: () => ProgressionState | null): ProgressionState | null {
+  'use no memo';
+  const day = useToday();
+  const version = useTables(PROGRESSION_TABLES);
+  const focused = useIsFocused();
+  const ready = useProgressionReady();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (!ready ? null : focused ? get(day) : last()), [day, version, focused, ready]);
+}
 
 /**
  * Progression for today, recomputed when a table it reads changes and at midnight. Writes to
  * anything else (food, water, notes) don't touch it, and a settings write that changes nothing
  * progression uses returns the same object, so memoised consumers don't re-render. Returns the
  * state whatever the progression settings say: consumers decide what to show or hide. Null
- * before the database is open.
+ * before the database is open and until the first computation (useProgressionReady).
  */
 export function useProgression(): ProgressionState | null {
   'use no memo';
-  const day = useToday();
-  const version = useTables(PROGRESSION_TABLES);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => getProgression(day), [day, version]);
+  return useLiveProgression(getProgression, lastProgression);
 }
 
 /**
@@ -30,8 +58,5 @@ export function useProgression(): ProgressionState | null {
  */
 export function useProgressionWithEvents(): ProgressionState | null {
   'use no memo';
-  const day = useToday();
-  const version = useTables(PROGRESSION_TABLES);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => getProgressionWithEvents(day), [day, version]);
+  return useLiveProgression(getProgressionWithEvents, lastProgressionWithEvents);
 }

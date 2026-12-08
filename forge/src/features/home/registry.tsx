@@ -1,9 +1,10 @@
 /** Which component draws each Home widget at each size, with a per-widget error boundary. */
 import { Component, type ReactNode } from 'react';
-import type { StyleProp, ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { DayKey } from '@/core/dates';
 import type { WidgetConfig, WidgetId } from '@/db/repos/settings';
+import { useProgressionReady } from '@/features/progression/useProgression';
 import { TodayWorkoutCard } from '@/features/training/TodayWorkoutCard';
 
 import { attributeOfWidget } from './progressionWidgets';
@@ -88,21 +89,45 @@ export function renderWidget(w: Pick<WidgetConfig, 'id' | 'size'>, ctx: WidgetCo
     case 'status':
       return <StatusWidget style={style} />;
     case 'avatar':
-      return <AvatarWidget {...p} />;
+      return (
+        <AfterProgression id={w.id} {...p}>
+          <AvatarWidget {...p} />
+        </AfterProgression>
+      );
     case 'attr_strength':
     case 'attr_endurance':
     case 'attr_consistency':
     case 'attr_mobility':
     case 'attr_recovery':
-      return <AttributeWidget attribute={attributeOfWidget(w.id)!} {...p} />;
+      return (
+        <AfterProgression id={w.id} {...p}>
+          <AttributeWidget attribute={attributeOfWidget(w.id)!} {...p} />
+        </AfterProgression>
+      );
     case 'exercise_ranks':
-      return <ExerciseRanksWidget {...p} />;
+      return (
+        <AfterProgression id={w.id} {...p}>
+          <ExerciseRanksWidget {...p} />
+        </AfterProgression>
+      );
     case 'achievements':
-      return <AchievementsWidget {...p} />;
+      return (
+        <AfterProgression id={w.id} {...p}>
+          <AchievementsWidget {...p} />
+        </AfterProgression>
+      );
     case 'next_milestone':
-      return <NextMilestoneWidget {...p} />;
+      return (
+        <AfterProgression id={w.id} {...p}>
+          <NextMilestoneWidget {...p} />
+        </AfterProgression>
+      );
     case 'xp_progress':
-      return <XpProgressWidget {...p} />;
+      return (
+        <AfterProgression id={w.id} {...p}>
+          <XpProgressWidget {...p} />
+        </AfterProgression>
+      );
     case 'muscle_progress':
       return <MuscleProgressWidget {...p} />;
     case 'challenges':
@@ -110,6 +135,20 @@ export function renderWidget(w: Pick<WidgetConfig, 'id' | 'size'>, ctx: WidgetCo
     default:
       return null;
   }
+}
+
+/**
+ * A progression widget waits for the first computation (just after Home first paints) behind
+ * its plain frame, so it never flashes its "nothing yet" state.
+ */
+function AfterProgression({ id, size, style, children }: { id: WidgetId; size: ReturnType<typeof effectiveSize>; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const ready = useProgressionReady();
+  if (ready) return children;
+  return (
+    <WidgetCard id={id} small={size === 'compact'} style={style}>
+      <View style={{ minHeight: size === 'compact' ? 36 : 64 }} />
+    </WidgetCard>
+  );
 }
 
 /** One widget failing (bad data, a bug) shows a quiet note instead of taking Home down. */

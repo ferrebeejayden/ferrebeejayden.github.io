@@ -99,12 +99,82 @@ export function getWorkoutProgress(sessionId: string, day: DayKey = todayKey()):
   return result;
 }
 
+/** The last state computed (any day, any data), or null: what a hidden screen keeps showing. */
+export function lastProgression(): ProgressionState | null {
+  return cache && hasDb() && cache.db === db() ? cache.state : null;
+}
+
+/** The last state computed with events, or null (see lastProgression). */
+export function lastProgressionWithEvents(): ProgressionState | null {
+  return eventsCache && hasDb() && eventsCache.db === db() ? eventsCache.state : null;
+}
+
+// ───────────────────────── the first computation ─────────────────────────
+//
+// With years of history the first computation takes a noticeable moment on a slower phone, and
+// it used to run while Home rendered, so Home appeared later than in 1.3. Until it has run,
+// screens show a placeholder; it runs just after the next paint (warmProgression), so Home
+// appears first and the status window fills in a moment later.
+
+let ready = false;
+let warmTimer: ReturnType<typeof setTimeout> | null = null;
+const readyListeners = new Set<() => void>();
+
+/** Whether progression has been computed once since start-up. */
+export const progressionReady = (): boolean => ready;
+
+export function subscribeProgressionReady(cb: () => void): () => void {
+  readyListeners.add(cb);
+  return () => {
+    readyListeners.delete(cb);
+  };
+}
+
+function markReady() {
+  if (ready) return;
+  ready = true;
+  for (const l of [...readyListeners]) l();
+}
+
+/** After the next paint (rAF, then a task), where there is one; otherwise in a task. */
+function afterPaint(fn: () => void): ReturnType<typeof setTimeout> | null {
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      warmTimer = setTimeout(fn, 0);
+    });
+    return null;
+  }
+  return setTimeout(fn, 0);
+}
+
+let warming = false;
+
+/** Schedules the first computation for just after the next paint. Safe to call repeatedly. */
+export function warmProgression(): void {
+  if (ready || warming) return;
+  warming = true;
+  warmTimer = afterPaint(() => {
+    warmTimer = null;
+    warming = false;
+    try {
+      getProgression();
+    } catch {
+      // The database may not be open yet; screens compute on demand once it is.
+    }
+    markReady();
+  });
+}
+
 /** Drops the cache (tests). */
 export function resetProgressionCache(): void {
   cache = null;
   eventsCache = null;
   settingsCache = null;
   workoutCache = null;
+  if (warmTimer) clearTimeout(warmTimer);
+  warmTimer = null;
+  warming = false;
+  ready = false;
 }
 
 /**
@@ -130,6 +200,7 @@ function schedule() {
     } catch {
       // Best effort: the database may have closed (another tab took over); the next write retries.
     }
+    markReady();
   }, 400);
 }
 

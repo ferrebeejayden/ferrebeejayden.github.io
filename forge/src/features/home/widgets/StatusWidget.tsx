@@ -19,7 +19,7 @@ import { getPreferences, updatePreferences } from '@/db/repos/settings';
 import { useEarnedAchievements, useUpcomingAchievements, NextMilestoneList, RecentAchievementsList } from '@/features/progression/AchievementBits';
 import { EMPTY_STATUS, rankHolders, statusLabel, statusModel, type StatusAttribute, type StatusModel } from '@/features/progression/model';
 import { ATTRIBUTE_GAIN_NOTE, ATTRIBUTE_ICONS, attributeColor, attributeGain, attributeRoute, LEVEL_ROUTE } from '@/features/progression/ui';
-import { useProgression } from '@/features/progression/useProgression';
+import { useProgression, useProgressionReady } from '@/features/progression/useProgression';
 import { resolvedAvatar } from '@/features/profile/AvatarEditor';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { Avatar } from '@/ui/Avatar';
@@ -42,6 +42,8 @@ export function StatusWidget({ style }: { style?: StyleProp<ViewStyle> }) {
   const p = prefs.progression;
   const profile = useProfile();
   const state = useProgression();
+  // Until the first computation (just after Home first paints): a placeholder, not "Log a workout".
+  const pending = !useProgressionReady();
   const model = statusModel(state, p);
   const expanded = p.statusStyle === 'expanded';
   const { onLongPress } = useContext(WidgetPressContext);
@@ -63,15 +65,15 @@ export function StatusWidget({ style }: { style?: StyleProp<ViewStyle> }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={statusLabel(model, name)}
+      accessibilityLabel={pending ? `${name ? `${name}. ` : ''}Status, loading. Opens your progression.` : statusLabel(model, name)}
       onPress={() => router.push(LEVEL_ROUTE)}
       onLongPress={onLongPress}
       delayLongPress={450}
       style={({ pressed }) => [{ flex: 1 }, style, pressed && { opacity: 0.9 }]}
       {...insetFocus}
     >
-      <SystemPanel title="Status" right={model.empty ? undefined : toggle} style={{ flex: 1 }}>
-        {model.empty ? <EmptyStatus avatar={avatar} name={name} /> : <StatusBody model={model} expanded={expanded} avatar={avatar} name={name} />}
+      <SystemPanel title="Status" right={pending || model.empty ? undefined : toggle} style={{ flex: 1 }}>
+        {pending ? <PendingStatus avatar={avatar} name={name} /> : model.empty ? <EmptyStatus avatar={avatar} name={name} /> : <StatusBody model={model} expanded={expanded} avatar={avatar} name={name} />}
       </SystemPanel>
     </Pressable>
   );
@@ -215,6 +217,31 @@ function StatusAchievements() {
 }
 
 /** Nothing logged yet: what will appear, and the one thing that starts it. No numbers. */
+/** Shown for the moment before the first computation: the compact layout's shape, no numbers. */
+function PendingStatus({ avatar, name }: { avatar: ReturnType<typeof resolvedAvatar>; name: string | null }) {
+  const { c, ui } = useTheme();
+  const bar = { height: 10, borderRadius: 5, backgroundColor: c.border } as const;
+  return (
+    <Stack gap={space.md}>
+      <Row gap={space.md}>
+        {avatar && <Avatar avatar={avatar} name={name} size={52} label="" hideWhenNone />}
+        <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+          <Text variant="h2" numberOfLines={1}>
+            {name ?? 'Your status'}
+          </Text>
+          <View style={[bar, { width: '55%' }]} />
+        </View>
+      </Row>
+      <View style={bar} />
+      <Row gap={space.sm}>
+        {[0, 1, 2].map((i) => (
+          <View key={i} style={{ flex: 1, height: 50, borderRadius: ui.controlRadius, borderWidth: 1, borderColor: c.border }} />
+        ))}
+      </Row>
+    </Stack>
+  );
+}
+
 function EmptyStatus({ avatar, name }: { avatar: ReturnType<typeof resolvedAvatar>; name: string | null }) {
   return (
     <Stack gap={space.md}>

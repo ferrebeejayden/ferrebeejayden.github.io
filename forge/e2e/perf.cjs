@@ -716,10 +716,12 @@ async function uiRun(b, server, profile) {
     await page.goBack();
     await page.evaluate((m) => window.__perf.until(m), MARK.training);
 
-    // Weight chart (all weigh-ins): Health tab → weight trend card → Weight screen.
+    // Weight chart (all weigh-ins): Health tab → weight card (up to 1.2) or the Today "Weight" row
+    // (1.3 and later) → Weight screen.
     await page.getByRole('tab', { name: 'Health' }).click();
     await page.evaluate((m) => window.__perf.until(m), MARK.healthTab);
-    r.weightOpen = await interact(page, () => page.locator('[aria-label^="Weight trend"]').first().click(), MARK.weight, { settleQuiet: 500 });
+    const weightEntry = (await page.locator('[aria-label^="Weight trend"]').count()) ? '[aria-label^="Weight trend"]' : '[aria-label^="Weight"]';
+    r.weightOpen = await interact(page, () => page.locator(weightEntry).first().click(), MARK.weight, { settleQuiet: 500 });
     r.weightSvgPaths = await page.evaluate(() => document.querySelectorAll('svg path, svg rect, svg circle, svg line').length);
     await page.goBack();
     await page.getByRole('tab', { name: 'Home' }).click();
