@@ -10,6 +10,10 @@
  *   --base /forge/             serve under a base path (GitHub Pages project site)
  *   --viewports se,iphone13,promax,pixel7,small,desktop   (keys of VIEWPORTS in lib.cjs)
  *   --themes dark,light        dark/light via prefers-color-scheme (the seed sets theme "system")
+ *   --look hud                 seed this look instead of Match device (hud = System, with its
+ *                              style bundle as choosing it in the app does); --themes then only
+ *                              names the output folders, so pass one (e.g. --themes system)
+ *   --appearance '{"glow":"strong"}'   extra appearance fields for the seeded preferences
  *   --routes home,history      only these route ids (see ROUTES / EMPTY_ROUTES below)
  *   --groups workout,friends   only routes in these groups
  *   --no-empty                 skip the empty-profile pass (fresh profile, nothing logged)
@@ -612,6 +616,20 @@ async function measureAll(page, vp, passes) {
   return m;
 }
 
+/** What System turns on when chosen in the app (SYSTEM_STYLE in src/ui/tokens.ts). */
+const SYSTEM_STYLE = { panels: 'glass', glow: 'subtle', typography: 'display', effects: 'on' };
+
+/** Seeded preferences for `--look` / `--appearance` (undefined: the seed's Match device default). */
+function lookPreferences(a) {
+  if (!a.look && !a.appearance) return undefined;
+  const extra = a.appearance ? JSON.parse(String(a.appearance)) : {};
+  const style = a.look === 'hud' ? SYSTEM_STYLE : {};
+  return {
+    ...(a.look ? { theme: String(a.look), accent: 'theme' } : null),
+    appearance_json: JSON.stringify({ systemDark: 'graphite', systemLight: 'light', ...style, ...extra }),
+  };
+}
+
 async function runRoutes({ browser, server, vp, routes: all, themes, a, outdir, results, empty }) {
   // --shots-only: just the curated set (iPhone 13, plus the routes marked `android` at 360 × 800).
   const routes = a['shots-only'] ? all.filter((r) => r.shot && (vp === 'iphone13' || (vp === 'small' && r.android))) : all;
@@ -621,7 +639,7 @@ async function runRoutes({ browser, server, vp, routes: all, themes, a, outdir, 
   const { page, errors } = await newPage(ctx, vp);
   let meta;
   try {
-    meta = await seed(page, server, { weeks: Number(a.weeks || 6), sessions: Number(a.sessions || 0), empty });
+    meta = await seed(page, server, { weeks: Number(a.weeks || 6), sessions: Number(a.sessions || 0), empty, preferences: lookPreferences(a) });
   } catch (e) {
     console.error(`[${vp}] seeding failed: ${e.message}`);
     await page.screenshot({ path: path.join(outdir, `${vp}${empty ? '-empty' : ''}-seed-failure.png`) });

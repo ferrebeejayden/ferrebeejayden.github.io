@@ -7,6 +7,8 @@ import { haptic } from '@/services/haptics';
 
 import { contentColumn, TAB_BAR_HEIGHT } from './layout';
 import { NAV_SECTIONS } from './nav';
+import { Gradient } from './PanelSheen';
+import { glow, sheenColors } from './panels';
 import { Icon, Text, type IconName } from './primitives';
 import { useBreakpoint } from './responsive';
 import { useTheme } from './theme';
@@ -29,6 +31,9 @@ export function TabBar({ state, descriptors, navigateToTab, emitter }: BottomTab
   const { wide } = useBreakpoint();
   if (wide) return null;
   const translucent = ui.navStyle === 'translucent';
+  // Glass panels: a luminous hairline along the top of the bar; Glow: a soft halo on the selected tab.
+  const glass = ui.panels === 'glass';
+  const tabGlow = glow(c.accent, ui.glow, 'tab', c.mode);
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
       <View pointerEvents="box-none" style={contentColumn}>
@@ -36,6 +41,7 @@ export function TabBar({ state, descriptors, navigateToTab, emitter }: BottomTab
       </View>
       {/* The bar's background spans the window; its tabs stay in the centred content column on wide screens. */}
       <View style={[{ height: TAB_BAR_HEIGHT + insets.bottom, paddingBottom: insets.bottom, backgroundColor: c.tabBar, borderTopWidth: 1, borderTopColor: c.border }, translucent && webBlur]}>
+        {glass && <Gradient colors={sheenColors(c).edge} direction="right" style={{ position: 'absolute', left: 0, right: 0, top: -1, height: 1 }} />}
         <View accessibilityRole="tablist" style={[{ flex: 1, flexDirection: 'row' }, contentColumn]}>
           {state.routes.map((route, i) => {
             const focused = state.index === i;
@@ -60,7 +66,12 @@ export function TabBar({ state, descriptors, navigateToTab, emitter }: BottomTab
                 {...insetFocus}
               >
                 {/* The selected tab is marked by a filled icon on a soft accent pill, not colour alone. */}
-                <View style={{ width: 52, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? c.accentSoft : 'transparent' }}>
+                <View
+                  style={[
+                    { width: 52, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? c.accentSoft : 'transparent' },
+                    focused && tabGlow ? { boxShadow: tabGlow } : null,
+                  ]}
+                >
                   <Icon name={focused ? on : off} size={22} color={focused ? c.accent : c.textMuted} />
                 </View>
                 {showLabel && (

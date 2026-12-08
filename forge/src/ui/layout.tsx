@@ -7,6 +7,8 @@ import { haptic } from '@/services/haptics';
 import { useWorkout } from '@/state/workout';
 
 import { mixColor, readableOn } from './color';
+import { Gradient, PanelSheen } from './PanelSheen';
+import { panelSkin, screenBackdrop } from './panels';
 import { Button, Icon, IconButton, Row, Text, type IconName } from './primitives';
 import { columnsFor, CONTENT_WIDTHS, useBreakpoint, type ContentWidth } from './responsive';
 import { useTheme } from './theme';
@@ -59,7 +61,25 @@ export interface ScreenProps {
   width?: ContentWidth;
 }
 
-export function Screen({ title, subtitle, overline, back, close, onBack, right, children, scroll = true, tabBar: tabBarProp, footer, contentStyle, refreshing, onRefresh, scrollProps, largeTitle = true, width = 'narrow' }: ScreenProps) {
+export function Screen({
+  title,
+  subtitle,
+  overline,
+  back,
+  close,
+  onBack,
+  right,
+  children,
+  scroll = true,
+  tabBar: tabBarProp,
+  footer,
+  contentStyle,
+  refreshing,
+  onRefresh,
+  scrollProps,
+  largeTitle = true,
+  width = 'narrow',
+}: ScreenProps) {
   const { c, ui } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboard = useWebKeyboard();
@@ -96,9 +116,12 @@ export function Screen({ title, subtitle, overline, back, close, onBack, right, 
       {children}
     </View>
   );
+  // Glass panels sit over a faint accent gradient at the top of the screen (static, one element).
+  const backdrop = screenBackdrop(c, ui);
   return (
     // On web the on-screen keyboard covers the page instead of resizing it: lift the footer.
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top, paddingBottom: keyboard.inset }}>
+      {backdrop && <Gradient colors={backdrop} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 440 }} />}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {body}
         {footer && (
@@ -283,12 +306,14 @@ export function ListRow({ title, subtitle, left, icon, iconColor, value, right, 
   );
 }
 
-/** Grouped list container (iOS-style inset group). */
+/** Grouped list container (iOS-style inset group). Drawn as a panel (Appearance → Style). */
 export function Group({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { c, ui } = useTheme();
   const items = (Array.isArray(children) ? children : [children]).flat().filter(Boolean);
+  const skin = panelSkin(c, ui);
   return (
-    <View style={[{ backgroundColor: c.surface, borderRadius: ui.cardRadius, overflow: 'hidden', borderWidth: ui.borderWidth, borderColor: c[ui.borderTone] }, style]}>
+    <View style={[{ backgroundColor: skin.backgroundColor, borderRadius: ui.cardRadius, overflow: 'hidden', borderWidth: skin.borderWidth, borderColor: skin.borderColor }, style]}>
+      {skin.sheen && <PanelSheen radius={ui.cardRadius} borderWidth={skin.borderWidth} edgeInside />}
       {items.map((child, i) => (
         <View key={i}>
           {i > 0 && <View style={{ height: 1, backgroundColor: c.border, marginLeft: space.lg }} />}

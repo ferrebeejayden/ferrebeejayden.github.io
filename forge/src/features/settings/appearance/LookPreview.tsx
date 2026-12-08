@@ -6,7 +6,10 @@
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { IconTile } from '@/ui/components';
+import { FrameView, Gradient } from '@/ui/PanelSheen';
+import { screenBackdrop } from '@/ui/panels';
 import { Badge, Button, Card, ProgressBar, Row, Text } from '@/ui/primitives';
+import { XpBar } from '@/ui/progression';
 import { ThemeProvider, useTheme } from '@/ui/theme';
 import { widgetFrame } from '@/ui/tokens';
 
@@ -49,8 +52,10 @@ function PreviewScreen({ width, height, scale, variant }: { width: number; heigh
   const pad = ui.screenPad;
   const gap = Math.min(ui.gap, 12);
   const navH = variant === 'wide' ? 54 : 50;
+  const backdrop = screenBackdrop(c, ui);
   return (
     <View style={{ position: 'absolute', left: 0, top: 0, width, height, backgroundColor: c.bg, transform: [{ scale }], transformOrigin: 'top left' }}>
+      {backdrop && <Gradient colors={backdrop} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.7 }} />}
       <View style={{ paddingHorizontal: pad, paddingTop: pad, gap }}>
         {variant === 'tile' && (
           <View>
@@ -67,7 +72,7 @@ function PreviewScreen({ width, height, scale, variant }: { width: number; heigh
             <View style={{ flex: 1.4, minWidth: 0 }}>
               <WorkoutCard />
             </View>
-            <View style={[{ flex: 1, minWidth: 0, gap: 6 }, widgetFrame(c, ui)]}>
+            <FrameView frame={widgetFrame(c, ui)} style={{ flex: 1, minWidth: 0, gap: 6 }}>
               <Row gap={8}>
                 <IconTile icon="footsteps" color={c.success} size={30} iconSize={16} />
                 <Text variant="smallStrong" tone="muted" numberOfLines={1}>
@@ -78,7 +83,7 @@ function PreviewScreen({ width, height, scale, variant }: { width: number; heigh
                 8,412
               </Text>
               <ProgressBar value={0.84} color={c.accent2} height={5} />
-            </View>
+            </FrameView>
           </Row>
         ) : (
           <WorkoutCard compact={variant === 'mini'} />
@@ -100,7 +105,7 @@ function PreviewScreen({ width, height, scale, variant }: { width: number; heigh
 }
 
 function WorkoutCard({ compact }: { compact?: boolean }) {
-  const { c } = useTheme();
+  const { c, ui } = useTheme();
   return (
     <Card style={{ gap: 6 }}>
       <Row justify="space-between" gap={6}>
@@ -112,7 +117,8 @@ function WorkoutCard({ compact }: { compact?: boolean }) {
       <Text variant="small" tone="muted" numberOfLines={1}>
         4 × 8 · 80 kg
       </Text>
-      <ProgressBar value={0.62} height={5} />
+      {/* With progression effects on (System), the first bar is drawn as the segmented XP bar. */}
+      {ui.fx !== 'off' ? <XpBar value={5} max={8} segments={8} size="sm" /> : <ProgressBar value={0.62} height={5} />}
       {!compact && <ProgressBar value={0.38} height={5} color={c.accent2} />}
     </Card>
   );

@@ -12,6 +12,7 @@ import type { WidgetId } from '@/db/repos/settings';
 import { haptic } from '@/services/haptics';
 import { ExplanationSheet, IconTile } from '@/ui/components';
 import { TextAction } from '@/ui/layout';
+import { PanelSheen } from '@/ui/PanelSheen';
 import { Button, CardFrameContext, Icon, ProgressBar, Row, Text, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space, touch, type Palette } from '@/ui/tokens';
@@ -157,6 +158,7 @@ export function WidgetCard({
       gap: flush ? space.xs : gap,
       overflow: 'hidden',
     },
+    ch.boxShadow ? { boxShadow: ch.boxShadow } : null,
     style,
   ];
   // List rows (flush) bring their own 16 pt side padding: the header lines up with them.
@@ -164,6 +166,7 @@ export function WidgetCard({
   // Cards inside a widget are the widget's content, not widgets: they keep their own frame.
   const inner = (
     <CardFrameContext.Provider value={null}>
+      {ch.sheen && <PanelSheen radius={ch.borderRadius} borderWidth={ch.borderWidth} edgeInside />}
       {flush ? <View style={{ paddingHorizontal: space.lg, paddingTop: Math.max(pad, space.sm), paddingBottom: space.xs }}>{header}</View> : header}
       {children}
     </CardFrameContext.Provider>
@@ -228,7 +231,15 @@ export function CompactTile({
             {empty.message}
           </Text>
           {empty.action && empty.onAction && (
-            <Button title={empty.action} icon={empty.icon ?? 'add'} size="sm" variant="tonal" onPress={empty.onAction} style={{ alignSelf: 'flex-start' }} accessibilityLabel={`${empty.action} · ${title ?? WIDGET_META[id].title}`} />
+            <Button
+              title={empty.action}
+              icon={empty.icon ?? 'add'}
+              size="sm"
+              variant="tonal"
+              onPress={empty.onAction}
+              style={{ alignSelf: 'flex-start' }}
+              accessibilityLabel={`${empty.action} · ${title ?? WIDGET_META[id].title}`}
+            />
           )}
         </View>
       ) : (

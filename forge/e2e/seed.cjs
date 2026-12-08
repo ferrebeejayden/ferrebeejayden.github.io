@@ -159,9 +159,10 @@ function at(key, h, m = 0) {
 }
 
 /**
- * @param {{ weeks?: number, sessions?: number, now?: number, seed?: number, empty?: boolean }} [opts]
+ * @param {{ weeks?: number, sessions?: number, now?: number, seed?: number, empty?: boolean, preferences?: object }} [opts]
  *   `empty`: only what onboarding leaves behind (profile, preferences, goal, targets), for
- *   checking every screen's empty state.
+ *   checking every screen's empty state. `preferences`: fields that replace the seeded
+ *   preferences (e.g. `{ theme: 'hud', appearance_json: '…' }` to audit a look).
  * @returns {object} Forge backup
  */
 function makeBackup(opts = {}) {
@@ -215,6 +216,7 @@ function makeBackup(opts = {}) {
     sleep_goal_min: 480,
     dashboard_json: '[]',
     notifications_json: '{}',
+    ...(opts.preferences || {}),
   });
   push('goals', { id: id(), type: 'fat_loss', started_on: programStart, start_weight_kg: 86, target_weight_kg: 80, calorie_strategy: 'moderate_deficit', is_active: 1 });
   push('nutrition_targets', { id: id(), effective_from: programStart, day_type: 'all', kcal: 2300, protein: 170, carbs: 240, fat: 70, fiber: 32, source: 'calculated', tdee_estimate: 2800 });

@@ -4,6 +4,8 @@ import { ActivityIndicator, Platform, Pressable, Text as RNText, View, type Pres
 
 import { haptic } from '@/services/haptics';
 
+import { PanelSheen } from './PanelSheen';
+import { displayFace, glow, panelSkin } from './panels';
 import { useTheme } from './theme';
 import { badgeColors, radius, space, touch, type, type BadgeTone, type TypeVariant } from './tokens';
 
@@ -26,7 +28,10 @@ export interface TextProps extends RNTextProps {
 }
 
 export const Text = memo(function Text({ variant = 'body', tone = 'default', color, center, tabular, weight, style, ...rest }: TextProps) {
-  const { c, textScale } = useTheme();
+  const { c, textScale, ui } = useTheme();
+  // Appearance → Style → Typography → Display: headings, levels and metrics in the display face
+  // once it has loaded (the system font until then). Body text is never changed.
+  const face = ui.displayFont ? displayFace(variant, weight as string | undefined) : null;
   const t = type[variant];
   const toneColor = {
     default: c.text,
@@ -49,6 +54,7 @@ export const Text = memo(function Text({ variant = 'body', tone = 'default', col
         center && { textAlign: 'center' },
         tabular && { fontVariant: ['tabular-nums'] },
         weight != null && { fontWeight: weight },
+        face,
         style,
       ]}
     />
@@ -74,6 +80,9 @@ export interface CardFrame {
   borderColor: string;
   borderRadius: number;
   padding: number;
+  /** Glass panels: draw the highlight and luminous edge inside. */
+  sheen?: boolean;
+  boxShadow?: string;
 }
 export const CardFrameContext = createContext<CardFrame | null>(null);
 
@@ -81,17 +90,33 @@ export function Card({ level = 1, padded = true, style, onPress, onLongPress, ch
   const { c, ui } = useTheme();
   const frame = useContext(CardFrameContext);
   const framed = level === 1 && frame;
-  const bg = framed ? frame.backgroundColor : level === 1 ? c.surface : level === 2 ? c.surface2 : c.surface3;
+  // Top-level cards follow Appearance → Style (solid: the surface colour, exactly as 1.3; glass:
+  // a layered translucent panel). Nested cards stay solid steps of the surface.
+  const skin = level === 1 && !framed ? panelSkin(c, ui) : null;
+  const bg = framed ? frame.backgroundColor : skin ? skin.backgroundColor : level === 2 ? c.surface2 : c.surface3;
   // Padding, corners and borders follow Appearance → Layout (density, corner style, borders).
   const pad = padded === true ? (framed ? frame.padding : ui.cardPad) : padded === false ? 0 : padded;
+  const sheen = framed ? !!frame.sheen : !!skin?.sheen;
+  const halo = framed ? frame.boxShadow : skin ? glow(c.accent, ui.glow, 'card', c.mode) : undefined;
+  const r = framed ? frame.borderRadius : level === 1 ? ui.cardRadius : ui.controlRadius;
+  const bw = framed ? frame.borderWidth : level === 1 ? ui.borderWidth : 0;
   // Top-level cards get a hairline border unless borders are turned off: depth without shadows.
   const s: StyleProp<ViewStyle> = [
     framed
-      ? { backgroundColor: bg, borderRadius: frame.borderRadius, padding: pad, borderWidth: frame.borderWidth, borderColor: frame.borderColor }
-      : { backgroundColor: bg, borderRadius: level === 1 ? ui.cardRadius : ui.controlRadius, padding: pad, borderWidth: level === 1 ? ui.borderWidth : 0, borderColor: c[ui.borderTone] },
+      ? { backgroundColor: bg, borderRadius: r, padding: pad, borderWidth: bw, borderColor: frame.borderColor }
+      : { backgroundColor: bg, borderRadius: r, padding: pad, borderWidth: bw, borderColor: skin ? skin.borderColor : c[ui.borderTone] },
+    halo ? { boxShadow: halo } : null,
     style,
   ];
-  const inner = frame ? <CardFrameContext.Provider value={null}>{children}</CardFrameContext.Provider> : children;
+  const content = sheen ? (
+    <>
+      <PanelSheen radius={r} borderWidth={bw} />
+      {children}
+    </>
+  ) : (
+    children
+  );
+  const inner = frame ? <CardFrameContext.Provider value={null}>{content}</CardFrameContext.Provider> : content;
   if (onPress || onLongPress) {
     return (
       <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" style={({ pressed }) => [s, pressed && { opacity: 0.85, transform: [{ scale: 0.995 }] }]} {...(rest as PressableProps)}>
@@ -150,6 +175,8 @@ export const Button = forwardRef<ComponentRef<typeof View>, ButtonProps>(functio
 ) {
   const { c, ui } = useTheme();
   const h = size === 'sm' ? 36 : size === 'lg' ? touch.large + 4 : touch.min + 2;
+  // Appearance → Style → Glow: a soft halo under the primary action.
+  const halo = variant === 'primary' && !disabled ? glow(c.accent, ui.glow, 'button', c.mode) : undefined;
   // The dark-theme danger tone is a light red for text on dark surfaces; white on it is only
   // 2.8:1, so filled danger buttons use the deeper red (5.2:1 with white) in every theme.
   const bg = { primary: c.accent, secondary: c.surface2, ghost: 'transparent', danger: c.mode === 'light' ? c.danger : '#C93636', tonal: c.accentDim }[variant];
@@ -166,6 +193,7 @@ export const Button = forwardRef<ComponentRef<typeof View>, ButtonProps>(functio
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.sm,
+    ...(halo ? { boxShadow: halo } : null),
   };
   const content = loading ? (
     <ActivityIndicator color={fg} />
@@ -328,11 +356,13 @@ export function Chip({
 }
 
 export function ProgressBar({ value, color, height = 6, track, style }: { value: number; color?: string; height?: number; track?: string; style?: StyleProp<ViewStyle> }) {
-  const { c } = useTheme();
+  const { c, ui } = useTheme();
   const pct = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+  const fill = color ?? c.accent;
+  const halo = pct > 0 ? glow(fill, ui.glow, 'fill', c.mode) : undefined;
   return (
     <View style={[{ height, borderRadius: height, backgroundColor: track ?? c.surface3, overflow: 'hidden' }, style]} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(pct * 100) }}>
-      <View style={{ width: `${pct * 100}%`, height, borderRadius: height, backgroundColor: color ?? c.accent }} />
+      <View style={[{ width: `${pct * 100}%`, height, borderRadius: height, backgroundColor: fill }, halo ? { boxShadow: halo } : null]} />
     </View>
   );
 }

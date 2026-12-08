@@ -6,6 +6,7 @@ import { haptic } from '@/services/haptics';
 
 import { mixColor } from './color';
 import { CONTENT_MAX_WIDTH } from './layout';
+import { PanelSheen } from './PanelSheen';
 import { Button, Icon, Row, Text, type IconName } from './primitives';
 import { useBreakpoint } from './responsive';
 import { useTheme } from './theme';
@@ -189,7 +190,17 @@ export function Segmented<T extends string | number>({
             style={{ flexGrow: 1, flexShrink: 1, flexBasis: equal ? 0 : 'auto', minHeight: touch.min + (size === 'sm' ? 0 : 2), padding: 4, borderRadius: ui.controlRadius + 4, justifyContent: 'center' }}
             {...insetFocus}
           >
-            <View style={{ flex: 1, minHeight: size === 'sm' ? 32 : 38, borderRadius: ui.controlRadius, alignItems: 'center', justifyContent: 'center', backgroundColor: sel ? c.surface3 : 'transparent', paddingHorizontal: 6 }}>
+            <View
+              style={{
+                flex: 1,
+                minHeight: size === 'sm' ? 32 : 38,
+                borderRadius: ui.controlRadius,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: sel ? c.surface3 : 'transparent',
+                paddingHorizontal: 6,
+              }}
+            >
               <Text variant="smallStrong" color={sel ? c.text : c.textMuted} numberOfLines={1}>
                 {o.label}
               </Text>
@@ -448,6 +459,8 @@ export function Sheet({ visible, onClose, title, children, footer, maxHeight = 0
             paddingBottom: kbOpen ? space.sm : wide ? space.lg : Math.max(insets.bottom, space.lg),
           }}
         >
+          {/* Glass panels: the sheet stays opaque (content behind it would hurt reading) but gets the luminous edge. */}
+          {ui.panels === 'glass' && <PanelSheen radius={ui.sheetRadius} borderWidth={wide ? 1 : 0} edgeInside={!wide} />}
           {wide ? (
             <View style={{ height: space.sm }} />
           ) : (

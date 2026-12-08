@@ -1,6 +1,8 @@
 /**
  * Settings › Appearance: preset looks with live miniatures, colours (mode, accent, secondary,
- * custom background and cards), layout, text and motion, navigation, widgets and Match device.
+ * custom background and cards), style (panels, glow, type, progression effects, with a live
+ * preview of the progression components), layout, text and motion, navigation, widgets and
+ * Match device.
  * Every change saves at once and re-themes the whole app. The rules for what each control
  * writes are in features/settings/appearance/model.ts (unit tested).
  */
@@ -19,6 +21,7 @@ import {
   colourNotes,
   customTilePatch,
   isDefaultLayout,
+  isDefaultStyle,
   lookOf,
   matchDevicePatch,
   MODE_LABELS,
@@ -29,6 +32,7 @@ import {
   PRESET_ORDER,
   resetAllPatch,
   resetLayoutPatch,
+  resetStylePatch,
   secondaryOf,
   shownTheme,
   type ColourRole,
@@ -36,13 +40,14 @@ import {
   type Scheme,
 } from '@/features/settings/appearance/model';
 import { ChoiceRow, ContrastNote, NavBarSample, Swatch, WidgetSample } from '@/features/settings/appearance/parts';
+import { ProgressionSample } from '@/features/settings/appearance/ProgressionSample';
 import { usePrefs } from '@/hooks/usePrefs';
 import { IconTile } from '@/ui/components';
 import { confirm, Segmented, Stepper, SwitchRow } from '@/ui/inputs';
 import { Group, ListRow, Screen, Section } from '@/ui/layout';
 import { Badge, Button, Card, Chip, ProgressBar, Row, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { ACCENTS, space, THEMES, type AccentKey, type Appearance, type ThemeId, type ThemeMode } from '@/ui/tokens';
+import { ACCENTS, accentName, space, THEMES, type AccentKey, type Appearance, type ThemeId, type ThemeMode } from '@/ui/tokens';
 
 const MODE_OPTIONS: { value: ThemeMode; label: string }[] = (['dark', 'light', 'oled'] as const).map((m) => ({ value: m, label: MODE_LABELS[m] }));
 const DARK_LOOKS = PRESET_ORDER.filter((id) => THEMES[id].mode !== 'light');
@@ -101,6 +106,49 @@ export default function AppearanceScreen() {
         {notesFor('background', 'surface')}
       </Section>
 
+      <Section title="Style" hint="Panels, glow, type and effects for every look. Choosing System turns them on." action={isDefaultStyle(a) ? undefined : 'Reset'} onAction={() => save(resetStylePatch(state))}>
+        <ProgressionSample />
+        <Group>
+          <ChoiceRow
+            label="Panels"
+            hint="Glass: layered, see-through panels with a fine glowing edge."
+            value={a.panels}
+            onChange={(v) => setA({ panels: v })}
+            options={[
+              { value: 'solid', label: 'Solid' },
+              { value: 'glass', label: 'Glass' },
+            ]}
+          />
+          <ChoiceRow
+            label="Glow"
+            hint="A soft light on progress, main buttons and badges."
+            value={a.glow}
+            onChange={(v) => setA({ glow: v })}
+            options={[
+              { value: 'off', label: 'Off' },
+              { value: 'subtle', label: 'Subtle' },
+              { value: 'strong', label: 'Strong' },
+            ]}
+          />
+          <ChoiceRow
+            label="Headings and numbers"
+            hint="Display uses a squared typeface for headings, levels and figures. Other text stays the same."
+            value={a.typography}
+            onChange={(v) => setA({ typography: v })}
+            options={[
+              { value: 'system', label: 'Standard' },
+              { value: 'display', label: 'Display' },
+            ]}
+          />
+          <SwitchRow
+            label="Progression effects"
+            hint={a.motion === 'full' ? 'A holographic sheen on levels, ranks and XP bars.' : 'A holographic sheen on levels, ranks and XP bars. It stays still while Animation is reduced or off.'}
+            value={a.effects === 'on'}
+            onChange={(on) => setA({ effects: on ? 'on' : 'off' })}
+          />
+        </Group>
+      </Section>
+
       <Section title="Layout" action={isDefaultLayout(a) ? undefined : 'Reset'} onAction={() => save(resetLayoutPatch(state))}>
         <SampleCard />
         <Group>
@@ -141,7 +189,17 @@ export default function AppearanceScreen() {
       <Section title="Text & motion">
         <Group>
           <View style={{ paddingHorizontal: space.lg, paddingVertical: space.xs }}>
-            <Stepper showLabel label="Text size" hint="Scales text across the app." value={Math.round(p.text_scale * 100)} step={10} min={80} max={150} format={(v) => `${v}%`} onChange={(v) => save({ text_scale: v / 100 })} />
+            <Stepper
+              showLabel
+              label="Text size"
+              hint="Scales text across the app."
+              value={Math.round(p.text_scale * 100)}
+              step={10}
+              min={80}
+              max={150}
+              format={(v) => `${v}%`}
+              onChange={(v) => save({ text_scale: v / 100 })}
+            />
           </View>
           <ChoiceRow
             label="Animation"
@@ -240,6 +298,9 @@ function AccentRow({ role, state, scheme, onCustom }: { role: 'accent' | 'second
   const { c } = useTheme();
   const current = role === 'accent' ? accentKeyOf(state, scheme) : secondaryOf(state, scheme);
   const custom = !(current in ACCENTS);
+  // Looks with their own colours name them ("Electric blue" on System).
+  const shown = shownTheme(state, scheme);
+  const nameOf = (k: AccentKey) => accentName(shown, k, role);
   const fitted = (key: AccentKey) => {
     const look = paletteOf(applyPatch(state, accentKeyPatch(state, role, key, scheme)), scheme).c;
     return role === 'accent' ? look.accent : look.accent2;
@@ -251,7 +312,7 @@ function AccentRow({ role, state, scheme, onCustom }: { role: 'accent' | 'second
       <Row justify="space-between">
         <Text variant="bodyStrong">{title}</Text>
         <Text variant="small" tone="muted">
-          {custom ? `Custom · ${shownNow.toUpperCase()}` : ACCENTS[current as AccentKey].name}
+          {custom ? `Custom · ${shownNow.toUpperCase()}` : nameOf(current as AccentKey)}
         </Text>
       </Row>
       <Text variant="caption" tone="muted">
@@ -259,7 +320,7 @@ function AccentRow({ role, state, scheme, onCustom }: { role: 'accent' | 'second
       </Text>
       <Row gap={0} wrap accessibilityRole="radiogroup" accessibilityLabel={`${title} colour`} style={{ marginHorizontal: -2 }}>
         {(Object.keys(ACCENTS) as AccentKey[]).map((k) => (
-          <Swatch key={k} color={fitted(k)} label={ACCENTS[k].name} selected={!custom && current === k} onPress={() => updatePreferences(accentKeyPatch(state, role, k, scheme))} />
+          <Swatch key={k} color={fitted(k)} label={nameOf(k)} selected={!custom && current === k} onPress={() => updatePreferences(accentKeyPatch(state, role, k, scheme))} />
         ))}
         <Swatch color={custom ? shownNow : c.surface3} label={custom ? `Custom colour ${shownNow.toUpperCase()}. Edit` : 'Custom colour…'} selected={custom} icon="color-palette" onPress={onCustom} />
       </Row>

@@ -1,7 +1,8 @@
 /**
  * Preset looks as live miniatures, plus the Custom look. A look sets colours only; density,
  * corners, borders, navigation, widgets, text size and motion stay as the user set them (the
- * miniatures are drawn with those settings, so what you see is what you get).
+ * miniatures are drawn with those settings, so what you see is what you get). System also
+ * brings its style (glass panels, glow, display type, effects), and its miniature shows it.
  */
 import { useState } from 'react';
 import { Pressable, View, type LayoutChangeEvent } from 'react-native';
@@ -10,11 +11,11 @@ import { haptic } from '@/services/haptics';
 import { Icon, Text } from '@/ui/primitives';
 import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
-import { THEMES, type ThemeId } from '@/ui/tokens';
+import { SYSTEM_STYLE, THEMES, type ThemeId } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
 
 import { LookPreview } from './LookPreview';
-import { applyPatch, hasCustomColours, PRESET_ORDER, seedCustomPatch, shownTheme, type LookState, type Scheme } from './model';
+import { applyPatch, hasCustomColours, PRESET_ORDER, seedCustomPatch, shownTheme, SYSTEM_LOOK, type LookState, type Scheme } from './model';
 
 /** Miniatures are laid out at this width and scaled to the tile. */
 export const PREVIEW_BASE_WIDTH = 224;
@@ -45,7 +46,8 @@ export function LookGallery({ state, scheme, onPreset, onCustom }: { state: Look
           <LookTile
             key={id}
             width={tileW}
-            look={{ ...state, theme: id, accent: 'theme', appearance: { ...state.appearance, secondary: null } }}
+            // System brings its style with it, so its miniature shows that style.
+            look={{ ...state, theme: id, accent: 'theme', appearance: { ...state.appearance, secondary: null, ...(id === SYSTEM_LOOK ? SYSTEM_STYLE : null) } }}
             name={def.name}
             caption={usedFor ?? def.description}
             selected={selected}

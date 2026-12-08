@@ -2,17 +2,20 @@
 
 Source: `src/ui/tokens.ts` (tokens and themes), `src/ui/theme.tsx` (provider),
 `src/ui/primitives.tsx`, `src/ui/inputs.tsx`, `src/ui/layout.tsx`, `src/ui/components.tsx`,
-`src/ui/responsive.ts`, `src/ui/nav.ts`, `src/ui/Sidebar.tsx`, `src/ui/charts.tsx` and
-`src/ui/MuscleMap.tsx`.
+`src/ui/panels.ts` and `src/ui/PanelSheen.tsx` (panel style, glow, display type),
+`src/ui/fonts.ts`, `src/ui/progression/` (progression components), `src/ui/responsive.ts`,
+`src/ui/nav.ts`, `src/ui/Sidebar.tsx`, `src/ui/charts.tsx` and `src/ui/MuscleMap.tsx`.
 
 The look (1.2.0): a dark canvas, raised surfaces with thin outlines so cards separate cleanly,
 one accent used sparingly for primary actions and progress, and secondary colours that mean
 something (muscle groups, macros, achievements, training categories). One emphasised
-`HeroCard` per screen at most. No gradients or decorative animation.
+`HeroCard` per screen at most. With the standard style there are no gradients or decorative
+animation; the Style options (glass panels, glow, display type, progression effects) add a
+few, under the rules in [System look and progression components](#system-look-and-progression-components).
 
 ## Themes
 
-Eleven preset looks (Settings → Appearance and the onboarding quick picker), each with its own
+Twelve preset looks (Settings → Appearance and the onboarding quick picker), each with its own
 surfaces, accent and secondary accent, plus a custom look. New installs start on Graphite;
 existing users keep the look they had (migration v9). "Match device" switches between a chosen
 dark look and a chosen light look with the system setting.
@@ -20,6 +23,7 @@ dark look and a chosen light look with the system setting.
 | Look | Canvas | Accent / secondary | Notes |
 |---|---|---|---|
 | Graphite | neutral `#0F1012` | steel blue `#8AA9E3` / teal | Default for new installs |
+| System | midnight `#03060D` | electric blue `#3E9BFF` / ice blue `#7FDBFF` | Choosing it also turns on its style (below) |
 | Midnight Blue | navy `#070B14` | blue / teal | |
 | Royal Purple | plum `#0C0914` | violet / pink | |
 | Crimson | wine `#0D0809` | red / orange | Danger stays distinct from the accent (icon + label) |
@@ -50,6 +54,13 @@ text" with the colour chosen and the colour shown (`colourNotes`, `accentAdjuste
 (full, reduced, off; the system reduce-motion setting caps it at reduced), tab labels, a
 solid or translucent tab bar, widget style (filled, outlined, minimal: `widgetFrame`) and icon
 tiles (colour, subtle, mono). Looks change colours only; they never reset these.
+
+**Style** (Settings → Appearance → Style, 1.4): panels (solid, glass), glow (off, subtle,
+strong), headings and numbers (standard, display) and progression effects (off, on). The
+defaults draw exactly as 1.3, and stored JSON without these fields parses to the defaults.
+Choosing **System** (gallery or onboarding) turns on glass + subtle + display + effects
+(`SYSTEM_STYLE`); every other look leaves the style options as they are, and custom looks
+can use them too. Reset (on the section) returns them to the defaults.
 
 The rules for what each Appearance control writes are in
 `src/features/settings/appearance/model.ts` (tests/appearanceEditor.test.ts). Stored values:
@@ -125,6 +136,142 @@ figures so columns line up in the set table.
   `Sparkline`, `Legend`, plus `MuscleMap` (front and back body heat map).
 - **Workout:** `SetRow` (SET / PREVIOUS / weight / REPS / ✓, matching the mockup),
   `ExerciseCard`, `RestTimerPanel` (−30 s, time, +30 s), `QuickLogBar`, `ActiveWorkoutBar`.
+- **Progression:** `src/ui/progression/` (below).
+
+## System look and progression components
+
+System is a calm status-window look: deep midnight surfaces, electric and ice blues, luminous
+hairlines and translucent layered panels. It is a fitness app's progress display, not a game:
+no classes, enemies, guilds, battles, magic or currencies, and plain fitness words (level, XP,
+rank, streak, records).
+
+### Tokens
+
+| Token (System) | Value | Notes |
+|---|---|---|
+| `bg` | `#03060D` | Deep black-blue |
+| `surface` / `surface2` / `surface3` | `#0A1222` / `#0F1A30` / `#16233F` | Navy layers |
+| `border` / `borderStrong` | `rgba(120,170,255,0.13)` / `rgba(130,185,255,0.26)` | Blue-tinted hairlines |
+| `text` / `textMuted` / `textFaint` | `#E8F1FF` / `#9BAECB` / `#8095B6` | Cool whites, AA on every surface |
+| `accent` / `accent2` | `#3E9BFF` "Electric blue" / `#7FDBFF` "Ice blue" | Through `fitAccent()` like every accent |
+
+System uses the `blue` and `teal` accent keys with its own colours (`ThemeDef.own`), so the
+shared accent rows and every other look are unchanged; `accentName()` shows the own names.
+
+Style values (`src/ui/panels.ts`, pure and unit tested):
+
+- `glassFill`: `surface` with 4% of the accent at 70% opacity (dark), white at 72% (light).
+- Edge: the accent lifted 30% toward white (dark) at 17% opacity, 32% with strong borders
+  (light: the accent at 20% / 34%).
+- Highlight: white at 3.5% (dark) / 60% (light) fading down over the top 55% of a panel.
+- `screenBackdrop`: the background with 8% (light 5%) of the accent, fading to the plain
+  background over the top 440 px of a screen. One static element per screen.
+- `UiMetrics` gains `panels`, `glow`, `typography`, `fx` (`off` / `static` / `animated`) and
+  `displayFont` (the display face is chosen and loaded).
+
+### Panel anatomy
+
+1. **Backdrop**: the faint screen gradient behind everything (`Screen`).
+2. **Fill**: the semi-opaque glass fill. No backdrop blur: blur is slow on long lists in mobile
+   Safari, and readability comes from the fill (checked for AA on its real composites).
+3. **Edge**: a hairline border in the edge colour, and a luminous line along the top edge
+   that fades out before the corners (`PanelSheen`).
+4. **Highlight**: a soft white gradient over the top half (`PanelSheen`).
+5. **Corners** (`SystemPanel` only): brighter L segments traced on the border.
+6. **Header** (`SystemPanel` / `PanelHeader`): a tick, an overline title, a fading rule and an
+   optional right-hand slot.
+
+Glass applies to level-1 `Card`s, `Group`s, `HeroCard`, Home widgets (`widgetFrame`,
+`FrameView`), `SystemPanel` and the tab bar's top edge. Sheets stay opaque (content moving
+behind a sheet hurts reading) and get the edge and highlight only. A glass panel in a modal
+sits on an opaque base (`LevelUpOverlay`).
+
+### Glow rules
+
+`glow(color, level, kind, mode)` returns a CSS `box-shadow` (React Native 0.76+ and the web
+both take the string) or nothing. Emblems and rings glow with a wider, faint SVG stroke that
+follows the shape.
+
+- **Off**: nothing anywhere.
+- **Subtle**: progress fills, primary buttons, emblems, the selected tab and the one
+  emphasised panel (`HeroCard`, a toned `SystemPanel`).
+- **Strong**: brighter, and a soft halo on every card and widget.
+- Light looks get half the strength (a coloured glow on white reads as a smudge).
+- A glow never carries meaning and never sits on text, inputs or list rows.
+
+### Typography
+
+Display type is **Oxanium** (SIL Open Font License 1.1, `@expo-google-fonts/oxanium`), a
+squared face that suits figures. Only two weights ship, SemiBold 600 and Bold 700 (registered
+as `ForgeDisplay-SemiBold` and `ForgeDisplay-Bold`): 58.9 KB of TTF (about 33 KB gzipped),
+precached by the service worker so it works offline, and loaded with `expo-font` only once
+someone chooses Display.
+
+- Used by `display`, `title`, `h1`, `h2`, `overline`, `metric` and `metricLarge` only: headings,
+  levels and numbers. Body text, labels, buttons and inputs always use the system font.
+- The weight picks the file (700 and up: Bold) and `fontWeight` is reset to normal, so there
+  is never a synthesised bold. Tracking is set per variant (`displayFace`).
+- Until the font has loaded, text renders in the system font. Line heights come from the type
+  scale, so the swap never moves anything vertically (a heading may rewrap once).
+
+### Motion rules
+
+`fx = effectsMode(effects, motion)`: **animated** only with progression effects on and
+Animation at Full (the system reduce-motion setting caps it at Reduced), **static** (the
+holographic tint, nothing moves) with Reduced or Off, and **off** when effects are off.
+
+- `XpBar`: a 600 ms fill when the value changes; a level-up fills to the end, empties and fills
+  to the new value (320 + 420 ms); with `animated`, one sweep of light. Instant otherwise,
+  and never on first render.
+- Emblems: one shine when `pulseKey` changes. `ProgressRing`: a short tween with Full motion.
+- `LevelUpOverlay`: at most 1.5 s (`overlayTimeline`): a 220 ms entrance, one ring burst, one
+  scan line (`animated`), then a 140 ms fade. Reduced or Off: it simply appears and goes, with
+  a still ring. A tap anywhere or Continue closes it at once. It never holds anything up (show
+  it after saving), plays a success haptic through `services/haptics` (off with Settings ›
+  Haptics), and on iOS and Android waits for Continue while a screen reader is on.
+  react-native-web cannot tell, so on the web it always closes on its own: also show the new
+  level in place.
+- Nothing loops.
+
+### Progression components (`src/ui/progression/`)
+
+Presentational and props-driven: they draw what they are given and fetch nothing. Every
+component works in every look (dark, light, true black, custom) with solid or glass panels.
+
+| Component | Key props | Notes |
+|---|---|---|
+| `SystemPanel` | `title`, `right`, `tone` (`default` / `accent` / `gold`), `corners`, `padded`, `gap`, `onPress` | Panel with header and corner accents; one toned panel per screen |
+| `XpBar` | `value`, `max`, `level`, `segments` (2–24), `size`, `label`, `showValue`, `unit` | `progressbar` role with min, max, now and "340 of 500 XP" |
+| `LevelBadge` | `level`, `size` (`sm` / `md` / `lg`), `caption`, `tone` | Chamfered plate, number in display type |
+| `RankBadge` | `rank` (E–S), `size` | Each rank has its own shape: E circle, D rounded square, C diamond, B hexagon, A crest, S seal |
+| `AttributeMeter` | `label`, `level`, `value`, `max`, `delta` ("+120 XP"), `icon`, `segments` | Label, level, bar and gain on one row |
+| `StatTile` | `label`, `value`, `unit`, `sub`, `delta` (`{ text, tone }`) | Deltas carry an arrow and a sign, never colour alone |
+| `ProgressRing` | `progress` or `value`/`max`, `size`, `stroke`, `ticks`, `children` | Ring with optional tick marks and centre content |
+| `LevelUpOverlay` | `visible`, `kind` (`level` / `rank` / `attribute`), `level`, `rank`, `subject`, `detail`, `onDismiss`, `duration`, `haptics` | See motion rules |
+
+Pure helpers (`model.ts`): `xpFraction`, `clampSegments`, `segmentFills`, `segmentWidth`,
+`xpValueText`, `formatDelta`, `wrapsLevel`, `RANK_SHAPES`, `rankPath`, `levelPlatePath`,
+`emblemColors` / `rankColors` (outline at least 3:1, letter at least 4.5:1 on the fill and on
+the sheen) and `overlayTimeline`. Settings › Appearance › Style shows them all in a live
+preview labelled "Sample values", with a "Preview level-up" button.
+
+### Do and don't
+
+- **Do** keep one emphasised panel per screen, label sample values in previews, show every
+  rank with its letter and shape, give deltas a sign and an arrow, and show progression only
+  from real data from the progression engine.
+- **Don't** add backdrop blur to cards or lists, put text on a translucent colour other than
+  `panelSkin` / `heroSkin` (they are the ones checked for contrast), glow text or use glow to
+  signal state, loop or mount-animate anything, invent numbers, or use game words (classes,
+  enemies, guilds, battles, magic, currencies).
+
+Tests: `tests/systemLook.test.ts` (parsing and defaults, the System bundle, metrics mapping,
+panel skins, glow, display type), `tests/progressionUi.test.ts` (bar maths, ranks, overlay
+timing) and `tests/contrast.test.ts` ("System look and glass panels": every text tone on the
+glass and hero composites, sheets, the tab bar and the emblems, across every look, accent
+and custom look). `e2e/system-look.cjs` drives the look in the PWA and saves the screenshots
+in `docs/screenshots/phase10/system/`; `node e2e/ui-audit.cjs … --look hud --themes system`
+audits any screen in System.
 
 ## Responsive layout
 
@@ -147,7 +294,9 @@ icons live in `src/ui/nav.ts`, shared by the tab bar and the sidebar.
 
 Short and functional only: 140/220/320 ms fades and slides for sheets, toasts and cards
 appearing. No looping or decorative animation, nothing in the set-logging path waits on an
-animation, and reduce motion (or the system setting) turns them off.
+animation, and reduce motion (or the system setting) turns them off. The one exception is
+progression effects: with full motion, a value change may play a single sheen (XP bar, emblem)
+and the level-up overlay a single entrance; see the motion rules below.
 
 ## Accessibility
 

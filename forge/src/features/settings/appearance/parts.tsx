@@ -9,6 +9,7 @@ import { contrastRatio } from '@/ui/color';
 import { IconTile } from '@/ui/components';
 import { Segmented } from '@/ui/inputs';
 import { NAV_SECTIONS } from '@/ui/nav';
+import { FrameView } from '@/ui/PanelSheen';
 import { Icon, Row, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space, touch, widgetFrame } from '@/ui/tokens';
@@ -158,7 +159,7 @@ export function WidgetSample() {
   const { c, ui } = useTheme();
   const frame = widgetFrame(c, ui);
   const widget = (icon: 'footsteps' | 'moon', color: string, value: string, label: string) => (
-    <View style={[{ flex: 1, minWidth: 0, gap: 8 }, frame]}>
+    <FrameView frame={frame} style={{ flex: 1, minWidth: 0, gap: 8 }}>
       <Row gap={8}>
         <IconTile icon={icon} color={color} size={30} iconSize={16} />
         <Text variant="smallStrong" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
@@ -168,7 +169,7 @@ export function WidgetSample() {
       <Text variant="h2" tabular>
         {value}
       </Text>
-    </View>
+    </FrameView>
   );
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={{ flexDirection: 'row', gap: ui.gap }}>
