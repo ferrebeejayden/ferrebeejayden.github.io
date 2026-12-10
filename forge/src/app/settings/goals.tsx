@@ -17,6 +17,7 @@ import { GoalPicker } from '@/features/onboarding/GoalPicker';
 import { TargetFields } from '@/features/onboarding/TargetFields';
 import { ALLERGENS, DIETS, EQUIPMENT_ACCESS, EXPERIENCE_OPTIONS } from '@/features/profile/options';
 import { TimeInput } from '@/features/settings/TimeInput';
+import { replayTutorial } from '@/features/tutorial/state';
 import { usePrefs } from '@/hooks/usePrefs';
 import { HeroCard, InfoButton } from '@/ui/components';
 import { confirm, NumberField, OptionList, Segmented, Stepper, TextField, toast } from '@/ui/inputs';
@@ -326,6 +327,7 @@ export default function Goals() {
       )}
 
       <Button title="Redo full setup" variant="ghost" onPress={() => router.push('/onboarding')} />
+      <Button title="Show the app tour" icon="compass-outline" variant="ghost" onPress={replayTutorial} />
     </Screen>
   );
 }

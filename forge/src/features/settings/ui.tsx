@@ -4,8 +4,8 @@
  * main/side split that is composed per screen size (side column on desktop, a two-column grid
  * of side cards on tablets, one column on phones).
  */
-import { Children, type ReactNode } from 'react';
-import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Children, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { Pressable, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { ExplanationKey } from '@/core/explanations';
 import { ensureContrast, tileTint } from '@/features/health/metrics';
@@ -64,6 +64,8 @@ export interface BarAction {
   color?: string;
   accessibilityLabel?: string;
   accessibilityHint?: string;
+  /** Extra props for the action's button, e.g. an app-tour anchor (`tutorialAnchor(id)`). */
+  anchor?: Pick<PressableProps, 'onLayout' | 'collapsable'> & { ref?: Ref<ComponentRef<typeof View>> };
 }
 
 /**
@@ -77,6 +79,7 @@ export function ActionBar({ actions, style }: { actions: BarAction[]; style?: St
       {actions.map((a, i) => (
         <Pressable
           key={a.key}
+          {...a.anchor}
           accessibilityRole="button"
           accessibilityLabel={a.accessibilityLabel ?? a.label}
           accessibilityHint={a.accessibilityHint}

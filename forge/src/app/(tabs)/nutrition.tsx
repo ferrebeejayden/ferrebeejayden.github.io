@@ -17,6 +17,7 @@ import { DateSwitcher, DaySummary, entryAmount, MealCard, MealChips, Notice } fr
 import { useDayComplete, useDayTargets, useEntries, useMealSlots, useMealTotals } from '@/features/nutrition/hooks';
 import { nutritionNav } from '@/features/nutrition/nav';
 import { ActionBar, HubHeader, InfoSection, TileRow, type BarAction } from '@/features/settings/ui';
+import { TutorialAnchor } from '@/features/tutorial/anchors';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { aiAvailable } from '@/services/ai/client';
@@ -173,15 +174,17 @@ export default function NutritionScreen() {
 
   return (
     <Screen tabBar width="wide">
-      <HubHeader
-        title="Nutrition"
-        actions={
-          <>
-            <IconButton name="stats-chart-outline" label="Nutrition insights" onPress={nutritionNav.insights} />
-            <IconButton name="options-outline" label="Nutrition settings" onPress={nutritionNav.settings} />
-          </>
-        }
-      />
+      <TutorialAnchor id="nutrition.main">
+        <HubHeader
+          title="Nutrition"
+          actions={
+            <>
+              <IconButton name="stats-chart-outline" label="Nutrition insights" onPress={nutritionNav.insights} />
+              <IconButton name="options-outline" label="Nutrition settings" onPress={nutritionNav.settings} />
+            </>
+          }
+        />
+      </TutorialAnchor>
       {twoColumns ? (
         // Desktop: the day's log on the left, the summary and tools beside it.
         <Split

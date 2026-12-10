@@ -1,6 +1,18 @@
 /**
  * Programs (repeating cycles of template days, with optional blocks and deloads) and the
  * calendar of scheduled workouts generated from them or added manually.
+ *
+ * Scheduling rules (1.5):
+ *  - A planned row the user moves remembers the date it was first planned for
+ *    (`original_date`). The calendar shows it as rescheduled, and editing the plan keeps it.
+ *  - Editing an active plan rebuilds only the planned rows the user hasn't changed. Moved and
+ *    swapped rows, one-off rows and completed or skipped rows are kept, and a plan day whose row
+ *    was kept is not added a second time.
+ *  - Several workouts can share a day: program_days rows with the same day_index, in order
+ *    (their created_at holds the order), and the scheduled rows of a date in created_at order.
+ *  - A rotation can wait for you (meta.advance = 'on_complete'): the next workout is always the
+ *    one after the last completed or skipped one (rollRotation).
+ *  - Archived plans (archived_at) are hidden from the lists; their history stays.
  */
 import { addDays, diffDays, startOfWeek, today, type DayKey } from '@/core/dates';
 import { uuid } from '@/core/ids';
@@ -8,7 +20,7 @@ import { dayStatus, type DayStatus, type PlannedDay } from '@/core/training/stat
 
 import { batch, emit } from '../bus';
 import { db } from '../driver';
-import { ALIVE, insert, json, now, parseJson, remove, update } from '../helpers';
+import { ALIVE, insert, json, kvGet, kvSet, now, parseJson, placeholders, remove, update } from '../helpers';
 
 export type DayKind = 'workout' | 'rest' | 'cardio' | 'active_recovery';
 
@@ -41,6 +53,14 @@ export interface ProgramBlock {
  */
 export type ScheduleMode = 'calendar' | 'rotation';
 
+/**
+ * What a rotation does when a workout is missed. 'by_date' (the default, and how every plan
+ * before 1.5 behaves) keeps the calendar: day i of the plan is always the start date + i.
+ * 'on_complete' waits for you: the next workout is always the one after the last completed or
+ * skipped one, and the rest of the plan moves with it.
+ */
+export type RotationAdvance = 'by_date' | 'on_complete';
+
 /** Descriptive facts about a plan, used by the library and the plan card. All optional. */
 export interface ProgramMeta {
   split?: string;
@@ -48,6 +68,10 @@ export interface ProgramMeta {
   level?: 'beginner' | 'intermediate' | 'advanced';
   equipment?: string;
   focus?: string;
+  /** Rotations only; missing = 'by_date'. */
+  advance?: RotationAdvance;
+  /** When the plan was last started, restarted or resumed (ms); rows created before belong to an earlier run. */
+  runStartedAt?: number;
 }
 
 export interface Program {
@@ -66,6 +90,8 @@ export interface Program {
   /** Premade plan this was copied from. */
   sourceId?: string | null;
   meta?: ProgramMeta;
+  /** Set when the plan is archived (hidden from the lists, history kept). */
+  archivedAt?: number | null;
 }
 
 export interface ScheduledWorkout {
@@ -81,16 +107,25 @@ export interface ScheduledWorkout {
   status: 'planned' | 'completed' | 'skipped';
   session_id: string | null;
   notes: string | null;
+  /** The date it was first planned for, when the user moved it (null: never moved). */
+  original_date?: DayKey | null;
   template_name?: string | null;
 }
 
 const TABLES = ['programs', 'program_days', 'program_blocks', 'scheduled_workouts'];
 
-export function listPrograms(): (Omit<Program, 'days' | 'blocks'> & { workoutDays: number })[] {
+export type ProgramSummary = Omit<Program, 'days' | 'blocks'> & { workoutDays: number };
+
+/**
+ * Saved training plans: active first, then paused, drafts and completed ones, most recently
+ * changed first. Archived plans are left out unless `includeArchived`.
+ */
+export function listPrograms(opts: { includeArchived?: boolean } = {}): ProgramSummary[] {
   return db()
     .all<Record<string, unknown>>(
-      `SELECT p.*, (SELECT COUNT(*) FROM program_days d WHERE d.program_id = p.id AND d.week IS NULL AND d.kind = 'workout' AND d.${ALIVE}) AS workout_days
-       FROM programs p WHERE p.${ALIVE} ORDER BY CASE p.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 WHEN 'draft' THEN 2 ELSE 3 END, p.updated_at DESC`,
+      `SELECT p.*, (SELECT COUNT(DISTINCT d.day_index) FROM program_days d WHERE d.program_id = p.id AND d.week IS NULL AND d.kind = 'workout' AND d.${ALIVE}) AS workout_days
+       FROM programs p WHERE p.${ALIVE}${opts.includeArchived ? '' : ' AND p.archived_at IS NULL'}
+       ORDER BY CASE p.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 WHEN 'draft' THEN 2 ELSE 3 END, p.updated_at DESC`,
     )
     .map((r) => ({ ...mapProgram(r), workoutDays: Number(r.workout_days) }));
 }
@@ -109,6 +144,7 @@ function mapProgram(r: Record<string, unknown>): Omit<Program, 'days' | 'blocks'
     scheduleMode: r.schedule_mode === 'rotation' ? 'rotation' : 'calendar',
     sourceId: (r.source_id as string) ?? null,
     meta: parseJson<ProgramMeta>(r.meta_json, {}),
+    archivedAt: r.archived_at == null ? null : Number(r.archived_at),
   };
 }
 
@@ -116,7 +152,7 @@ export function getProgram(id: string): Program | null {
   const r = db().get<Record<string, unknown>>(`SELECT * FROM programs WHERE id = ? AND ${ALIVE}`, [id]);
   if (!r) return null;
   const days = db()
-    .all<Record<string, unknown>>(`SELECT * FROM program_days WHERE program_id = ? AND ${ALIVE} ORDER BY COALESCE(week, 0), day_index`, [id])
+    .all<Record<string, unknown>>(`SELECT * FROM program_days WHERE program_id = ? AND ${ALIVE} ORDER BY COALESCE(week, 0), day_index, created_at, rowid`, [id])
     .map(
       (d): ProgramDay => ({
         id: String(d.id),
@@ -153,7 +189,26 @@ export function validateProgram(p: Pick<Program, 'name' | 'lengthWeeks' | 'cycle
   return null;
 }
 
-/** Create or replace a program definition. Regenerates future scheduled days if active. */
+/** What a plan day held (deleted days included), to tell the user's own changes from the plan's. */
+interface DayDef {
+  kind: DayKind;
+  templateId: string | null;
+  dayIndex: number;
+}
+
+function dayDefs(programId: string): Map<string, DayDef> {
+  return new Map(
+    db()
+      .all<{ id: string; kind: DayKind; template_id: string | null; day_index: number }>(`SELECT id, kind, template_id, day_index FROM program_days WHERE program_id = ?`, [programId])
+      .map((d) => [d.id, { kind: d.kind, templateId: d.template_id ?? null, dayIndex: Number(d.day_index) }]),
+  );
+}
+
+/**
+ * Create or replace a program definition. Days keep their ids across edits (scheduled rows keep
+ * pointing at them). If the plan is active, the planned days the user hasn't changed are rebuilt
+ * from today; moves, swaps and completed workouts are kept.
+ */
 export function saveProgram(p: Omit<Program, 'id' | 'status' | 'startDate'> & { id?: string }): string {
   const err = validateProgram(p);
   if (err) throw new Error(err);
@@ -162,6 +217,7 @@ export function saveProgram(p: Omit<Program, 'id' | 'status' | 'startDate'> & { 
     db().tx(() => {
       const t = now();
       const exists = !!p.id && !!db().get('SELECT id FROM programs WHERE id = ?', [p.id]);
+      const before = dayDefs(id);
       const extra: Record<string, unknown> = {};
       if (p.scheduleMode !== undefined) extra.schedule_mode = p.scheduleMode;
       if (p.sourceId !== undefined) extra.source_id = p.sourceId;
@@ -173,9 +229,23 @@ export function saveProgram(p: Omit<Program, 'id' | 'status' | 'startDate'> & { 
           { id, name: p.name.trim(), description: p.description, goal: p.goal, length_weeks: p.lengthWeeks, cycle_days: p.cycleDays, status: 'draft', notes: p.notes, schedule_mode: 'calendar', meta_json: '{}', ...extra },
           { emit: false },
         );
-      db().run(`UPDATE program_days SET deleted_at = ?, updated_at = ? WHERE program_id = ? AND ${ALIVE}`, [t, t, id]);
+      // A day id is reused only when it already belongs to this plan (never another plan's row).
+      const used = new Set<string>();
+      const rows = p.days.map((d) => {
+        const reuse = before.has(d.id) && !used.has(d.id);
+        const dayId = reuse ? d.id : uuid();
+        used.add(dayId);
+        return { d, dayId, reuse };
+      });
+      const keep = rows.filter((r) => r.reuse).map((r) => r.dayId);
+      db().run(`UPDATE program_days SET deleted_at = ?, updated_at = ? WHERE program_id = ? AND ${ALIVE}${keep.length ? ` AND id NOT IN (${placeholders(keep.length)})` : ''}`, [t, t, id, ...keep]);
+      rows.forEach(({ d, dayId, reuse }, i) => {
+        // created_at orders the workouts that share a day.
+        const row = { program_id: id, day_index: d.dayIndex, week: d.week, kind: d.kind, template_id: d.templateId, label: d.label, notes: d.notes, created_at: t + i };
+        if (reuse) update('program_days', dayId, { ...row, deleted_at: null }, { emit: false });
+        else insert('program_days', { id: dayId, ...row }, { emit: false });
+      });
       db().run(`UPDATE program_blocks SET deleted_at = ?, updated_at = ? WHERE program_id = ? AND ${ALIVE}`, [t, t, id]);
-      for (const d of p.days) insert('program_days', { program_id: id, day_index: d.dayIndex, week: d.week, kind: d.kind, template_id: d.templateId, label: d.label, notes: d.notes }, { emit: false });
       for (const b of p.blocks)
         insert(
           'program_blocks',
@@ -183,24 +253,33 @@ export function saveProgram(p: Omit<Program, 'id' | 'status' | 'startDate'> & { 
           { emit: false },
         );
       const prog = getProgram(id)!;
-      if (prog.status === 'active' && prog.startDate) regenerate(prog, today());
+      if (prog.status === 'active' && prog.startDate) regenerate(prog, today(), { keepChanges: true, before });
     }),
   );
   emit(TABLES);
   return id;
 }
 
-/** Day definition for a week/day (week override wins). */
-export function programDayFor(p: Program, week: number, dayIndex: number): ProgramDay | null {
-  return p.days.find((d) => d.week === week && d.dayIndex === dayIndex) ?? p.days.find((d) => d.week == null && d.dayIndex === dayIndex) ?? null;
+/**
+ * Everything planned for a week and cycle day, in order (several workouts can share a day). A
+ * week's own entries replace the usual ones.
+ */
+export function programDaysFor(p: Pick<Program, 'days'>, week: number, dayIndex: number): ProgramDay[] {
+  const own = p.days.filter((d) => d.week === week && d.dayIndex === dayIndex);
+  return own.length ? own : p.days.filter((d) => d.week == null && d.dayIndex === dayIndex);
 }
 
-export function isDeloadWeek(p: Program, week: number): boolean {
+/** The first entry for a week/day (week override wins). */
+export function programDayFor(p: Pick<Program, 'days'>, week: number, dayIndex: number): ProgramDay | null {
+  return programDaysFor(p, week, dayIndex)[0] ?? null;
+}
+
+export function isDeloadWeek(p: Pick<Program, 'blocks'>, week: number): boolean {
   return p.blocks.some((b) => b.kind === 'deload' && week >= b.startWeek && week <= b.endWeek);
 }
 
 /** Week number (1-based) and cycle day for a date, or null outside the program. */
-export function programPosition(p: Program, date: DayKey): { week: number; dayIndex: number } | null {
+export function programPosition(p: Pick<Program, 'startDate' | 'cycleDays' | 'lengthWeeks'>, date: DayKey): { week: number; dayIndex: number } | null {
   if (!p.startDate) return null;
   const n = diffDays(p.startDate, date);
   if (n < 0) return null;
@@ -209,34 +288,107 @@ export function programPosition(p: Program, date: DayKey): { week: number; dayIn
   return { week, dayIndex: n % p.cycleDays };
 }
 
-/** Replace planned (not completed/skipped) scheduled days from `from` onward. */
-function regenerate(p: Program, from: DayKey) {
+// ───────────── Laying a plan out on the calendar ─────────────
+
+interface SchedRow {
+  id: string;
+  date: DayKey;
+  kind: DayKind;
+  template_id: string | null;
+  title: string | null;
+  program_day_id: string | null;
+  program_week: number | null;
+  original_date: DayKey | null;
+  status: ScheduledWorkout['status'];
+  created_at: number;
+}
+
+const programRows = (programId: string) =>
+  db().all<SchedRow>(
+    `SELECT id, date, kind, template_id, title, program_day_id, program_week, original_date, status, created_at FROM scheduled_workouts WHERE program_id = ? AND ${ALIVE} ORDER BY date, created_at`,
+    [programId],
+  );
+
+/** The date the plan put a row on (before the user moved it). */
+const slotDate = (r: Pick<SchedRow, 'date' | 'original_date'>): DayKey => r.original_date ?? r.date;
+const slotKey = (date: DayKey, week: number | null, dayId: string | null) => `${date}|${week ?? '?'}|${dayId ?? '-'}`;
+
+/** The row no longer holds what the plan put there (another workout, a rest day instead…). */
+function isSwapped(r: Pick<SchedRow, 'kind' | 'template_id' | 'program_day_id'>, defs: ReadonlyMap<string, DayDef>): boolean {
+  if (!r.program_day_id) return r.kind !== 'rest' || r.template_id != null;
+  const d = defs.get(r.program_day_id);
+  if (!d) return false;
+  return r.kind !== d.kind || (r.template_id ?? null) !== (d.kind === 'workout' ? d.templateId : null);
+}
+
+/** A planned row the user changed: moved to another day, or swapped for something else. */
+function isUserChanged(r: SchedRow, defs: ReadonlyMap<string, DayDef>): boolean {
+  return !!r.original_date || isSwapped(r, defs);
+}
+
+/**
+ * Lays the plan out from `from` on. A fresh layout (start, restart, resume) replaces every
+ * planned row from `from`. A plan edit (`keepChanges`) keeps the rows the user changed and
+ * rebuilds only the others, without laying a plan day again where its row was kept (or done).
+ */
+function regenerate(p: Program, from: DayKey, opts: { keepChanges?: boolean; before?: ReadonlyMap<string, DayDef> } = {}) {
   const t = now();
-  db().run(`UPDATE scheduled_workouts SET deleted_at = ?, updated_at = ? WHERE program_id = ? AND status = 'planned' AND date >= ? AND ${ALIVE}`, [t, t, p.id, from]);
+  const defs = opts.before ?? dayDefs(p.id);
+  const current = new Map(p.days.map((d) => [d.id, d]));
+  const taken = new Set<string>();
+  /** Completed or skipped rows by the date the plan had them on (keep mode). */
+  const done = new Map<DayKey, string[]>();
+  /** Dates that get nothing new (fresh mode: a completed or skipped row is there). */
+  const skipDates = new Set<DayKey>();
+  for (const r of programRows(p.id)) {
+    const planned = r.status === 'planned';
+    if (planned && r.date >= from && !(opts.keepChanges && isUserChanged(r, defs))) {
+      update('scheduled_workouts', r.id, { deleted_at: t }, { emit: false });
+      continue;
+    }
+    if (!opts.keepChanges) {
+      if (!planned) skipDates.add(r.date);
+      continue;
+    }
+    const key = slotKey(slotDate(r), r.program_week, r.program_day_id);
+    taken.add(key);
+    if (!planned) done.set(slotDate(r), [...(done.get(slotDate(r)) ?? []), key]);
+    // A moved workout follows the plan when its workout is replaced there.
+    const day = r.program_day_id ? current.get(r.program_day_id) : undefined;
+    if (planned && r.original_date && day && day.kind === 'workout' && r.kind === 'workout' && !isSwapped(r, defs) && (day.templateId !== r.template_id || (day.label ?? null) !== r.title))
+      update('scheduled_workouts', r.id, { template_id: day.templateId, title: day.label }, { emit: false });
+  }
   if (!p.startDate) return;
   const total = p.lengthWeeks * p.cycleDays;
   for (let i = 0; i < total; i++) {
     const date = addDays(p.startDate, i);
-    if (date < from) continue;
+    if (date < from || skipDates.has(date)) continue;
     const week = Math.floor(i / p.cycleDays) + 1;
-    const day = programDayFor(p, week, i % p.cycleDays);
-    const kind: DayKind = day?.kind ?? 'rest';
-    if (db().get(`SELECT id FROM scheduled_workouts WHERE program_id = ? AND date = ? AND status != 'planned' AND ${ALIVE}`, [p.id, date])) continue;
-    insert(
-      'scheduled_workouts',
-      {
-        date,
-        kind,
-        title: day?.label ?? null,
-        template_id: kind === 'workout' ? (day?.templateId ?? null) : null,
-        program_id: p.id,
-        program_day_id: day?.id ?? null,
-        program_week: week,
-        is_deload: isDeloadWeek(p, week) ? 1 : 0,
-        status: 'planned',
-      },
-      { emit: false },
-    );
+    const entries: (ProgramDay | null)[] = programDaysFor(p, week, i % p.cycleDays);
+    if (!entries.length) entries.push(null);
+    const keys = entries.map((d) => slotKey(date, week, d?.id ?? null));
+    // A completed row this layout doesn't know (an older version of the plan) keeps its day.
+    if (done.get(date)?.some((k) => !keys.includes(k))) continue;
+    entries.forEach((day, k) => {
+      if (taken.has(keys[k]!)) return;
+      const kind: DayKind = day?.kind ?? 'rest';
+      insert(
+        'scheduled_workouts',
+        {
+          date,
+          kind,
+          title: day?.label ?? null,
+          template_id: kind === 'workout' ? (day?.templateId ?? null) : null,
+          program_id: p.id,
+          program_day_id: day?.id ?? null,
+          program_week: week,
+          is_deload: isDeloadWeek(p, week) ? 1 : 0,
+          status: 'planned',
+          created_at: t + k,
+        },
+        { emit: false },
+      );
+    });
   }
 }
 
@@ -249,7 +401,8 @@ export function startProgram(id: string, startDate: DayKey = today(), opts: { fr
   batch(() =>
     db().tx(() => {
       for (const other of db().all<{ id: string }>(`SELECT id FROM programs WHERE status = 'active' AND id != ? AND ${ALIVE}`, [id])) pauseProgram(other.id, { emit: false });
-      update('programs', id, { status: 'active', start_date: startDate }, { emit: false });
+      const meta = parseJson<ProgramMeta>(db().get<{ meta_json: string }>('SELECT meta_json FROM programs WHERE id = ?', [id])?.meta_json, {});
+      update('programs', id, { status: 'active', start_date: startDate, archived_at: null, meta_json: json({ ...meta, runStartedAt: now() }) }, { emit: false });
       const from = opts.from && opts.from > startDate ? opts.from : startDate;
       regenerate(getProgram(id)!, today() > from ? today() : from);
     }),
@@ -340,44 +493,173 @@ export function activeProgram(): Program | null {
   return r ? getProgram(r.id) : null;
 }
 
+// ───────────── Managing plans (1.5) ─────────────
+
+/**
+ * Archives a plan: it leaves the lists, while its completed workouts, history and past calendar
+ * days stay. An active plan is paused first (its upcoming planned days are removed).
+ */
+export function archiveProgram(id: string): void {
+  batch(() =>
+    db().tx(() => {
+      const p = db().get<{ status: string }>(`SELECT status FROM programs WHERE id = ? AND ${ALIVE}`, [id]);
+      if (!p) return;
+      if (p.status === 'active') pauseProgram(id, { emit: false });
+      update('programs', id, { archived_at: now() }, { emit: false });
+    }),
+  );
+  emit(TABLES);
+}
+
+/** Brings an archived plan back to the lists, as it was (paused, draft or completed). */
+export function unarchiveProgram(id: string): void {
+  update('programs', id, { archived_at: null }, { emit: false });
+  emit(TABLES);
+}
+
+export function renameProgram(id: string, name: string): void {
+  const n = name.trim();
+  if (!n) throw new Error('Name is required');
+  update('programs', id, { name: n }, { emit: false });
+  emit(TABLES);
+}
+
+/** `base`, or "base (2)", "base (3)"… whichever no other plan uses. */
+function freeProgramName(base: string): string {
+  const taken = new Set(db().all<{ name: string }>(`SELECT name FROM programs WHERE ${ALIVE}`).map((r) => r.name));
+  const name = base.trim();
+  if (!taken.has(name)) return name;
+  for (let n = 2; ; n++) if (!taken.has(`${name} (${n})`)) return `${name} (${n})`;
+}
+
+/**
+ * A copy of a plan as a draft ("Copy of …"): its days, blocks and settings. The saved workouts
+ * are shared with the original (not copied) and nothing is scheduled. Returns the new id.
+ */
+export function duplicateProgram(id: string, name?: string): string | null {
+  const p = getProgram(id);
+  if (!p) return null;
+  const newId = uuid();
+  batch(() =>
+    db().tx(() => {
+      const t = now();
+      const { runStartedAt: _run, ...meta } = p.meta ?? {};
+      insert(
+        'programs',
+        {
+          id: newId,
+          name: freeProgramName(name?.trim() || `Copy of ${p.name}`),
+          description: p.description,
+          goal: p.goal,
+          length_weeks: p.lengthWeeks,
+          cycle_days: p.cycleDays,
+          status: 'draft',
+          notes: p.notes,
+          schedule_mode: p.scheduleMode ?? 'calendar',
+          source_id: p.sourceId ?? null,
+          meta_json: json(meta),
+        },
+        { emit: false },
+      );
+      p.days.forEach((d, i) =>
+        insert('program_days', { program_id: newId, day_index: d.dayIndex, week: d.week, kind: d.kind, template_id: d.templateId, label: d.label, notes: d.notes, created_at: t + i }, { emit: false }),
+      );
+      for (const b of p.blocks)
+        insert(
+          'program_blocks',
+          { program_id: newId, name: b.name, kind: b.kind, start_week: b.startWeek, end_week: b.endWeek, volume_targets_json: json(b.volumeTargets), intensity_note: b.intensityNote },
+          { emit: false },
+        );
+    }),
+  );
+  emit(TABLES);
+  return newId;
+}
+
 // ───────────── Calendar ─────────────
 
 export function listScheduled(from: DayKey, to: DayKey): ScheduledWorkout[] {
   return db().all<ScheduledWorkout>(
     `SELECT s.*, t.name AS template_name FROM scheduled_workouts s LEFT JOIN workout_templates t ON t.id = s.template_id
-     WHERE s.date >= ? AND s.date <= ? AND s.${ALIVE} ORDER BY s.date, s.created_at`,
+     WHERE s.date >= ? AND s.date <= ? AND s.${ALIVE} ORDER BY s.date, s.created_at, s.rowid`,
     [from, to],
   );
 }
 
+/** Plans a workout (or rest, cardio, recovery) on a day; a day can hold several workouts. */
 export function scheduleWorkout(s: { date: DayKey; kind?: DayKind; templateId?: string | null; title?: string | null; notes?: string | null }): string {
   return insert('scheduled_workouts', { date: s.date, kind: s.kind ?? 'workout', template_id: s.templateId ?? null, title: s.title ?? null, notes: s.notes ?? null, status: 'planned' });
 }
 
-export function moveScheduled(id: string, date: DayKey): void {
-  update('scheduled_workouts', id, { date });
+/**
+ * Moves a planned row to another day. The first move remembers the day it was planned for, so
+ * the calendar shows it as rescheduled and a plan edit keeps it; moving it back clears that.
+ * Returns an undo.
+ */
+export function moveScheduled(id: string, date: DayKey): () => void {
+  const r = db().get<{ date: DayKey; original_date: DayKey | null }>(`SELECT date, original_date FROM scheduled_workouts WHERE id = ?`, [id]);
+  if (!r) return () => {};
+  const first = r.original_date ?? r.date;
+  update('scheduled_workouts', id, { date, original_date: first === date ? null : first });
+  return () => update('scheduled_workouts', id, { date: r.date, original_date: r.original_date });
 }
 
-export function skipScheduled(id: string, skipped = true): void {
-  update('scheduled_workouts', id, { status: skipped ? 'skipped' : 'planned' });
+/**
+ * Skips (or un-skips) a planned row. A rotation that waits for you moves on to the next workout.
+ * Returns an undo.
+ */
+export function skipScheduled(id: string, skipped = true): () => void {
+  const r = db().get<{ program_id: string | null }>(`SELECT program_id FROM scheduled_workouts WHERE id = ?`, [id]);
+  batch(() => {
+    update('scheduled_workouts', id, { status: skipped ? 'skipped' : 'planned' });
+    if (r?.program_id) rollRotation(r.program_id);
+  });
+  return () => void skipScheduled(id, !skipped);
 }
 
 export const deleteScheduled = (id: string) => remove('scheduled_workouts', id);
 
-/** Shift all planned program days from `from` by n days (e.g. "I missed Monday, push the week"). */
-export function shiftSchedule(programId: string, from: DayKey, n: number): void {
-  batch(() =>
-    db().tx(() => {
-      for (const r of db().all<{ id: string; date: string }>(`SELECT id, date FROM scheduled_workouts WHERE program_id = ? AND status = 'planned' AND date >= ? AND ${ALIVE}`, [programId, from]))
-        update('scheduled_workouts', r.id, { date: addDays(r.date, n) }, { emit: false });
-    }),
+/**
+ * Shift all planned program days from `from` by n days (e.g. "I missed Monday, push the week").
+ * Moved rows remember the day they were planned for. Returns an undo that puts every row back.
+ */
+export function shiftSchedule(programId: string, from: DayKey, n: number): () => void {
+  const rows = db().all<{ id: string; date: DayKey; original_date: DayKey | null }>(
+    `SELECT id, date, original_date FROM scheduled_workouts WHERE program_id = ? AND status = 'planned' AND date >= ? AND ${ALIVE}`,
+    [programId, from],
   );
-  emit('scheduled_workouts');
+  const apply = (fn: (r: (typeof rows)[number]) => Record<string, string | null>) => {
+    batch(() =>
+      db().tx(() => {
+        for (const r of rows) update('scheduled_workouts', r.id, fn(r), { emit: false });
+      }),
+    );
+    emit('scheduled_workouts');
+  };
+  apply((r) => {
+    const date = addDays(r.date, n);
+    const first = r.original_date ?? r.date;
+    return { date, original_date: first === date ? null : first };
+  });
+  return () => apply((r) => ({ date: r.date, original_date: r.original_date }));
 }
 
-/** Today's plan: the first planned workout (or rest) for the date. */
+const KIND_RANK: Record<DayKind, number> = { workout: 0, cardio: 1, active_recovery: 1, rest: 2 };
+
+/** Everything planned on a date, in order: workouts (in the order they were planned), then cardio and recovery, then rest. */
+export function plansFor(date: DayKey = today()): ScheduledWorkout[] {
+  return listScheduled(date, date).sort((a, b) => KIND_RANK[a.kind] - KIND_RANK[b.kind]);
+}
+
+/**
+ * Today's plan: the first workout of the date (or its rest, cardio or recovery day). With several
+ * workouts on the day, the first one not yet done or skipped.
+ */
 export function planFor(date: DayKey = today()): ScheduledWorkout | null {
-  return listScheduled(date, date).sort((a, b) => (a.kind === 'workout' ? -1 : 1) - (b.kind === 'workout' ? -1 : 1))[0] ?? null;
+  const all = plansFor(date);
+  const workouts = all.filter((s) => s.kind === 'workout');
+  if (workouts.length > 1) return workouts.find((s) => s.status === 'planned') ?? workouts[0]!;
+  return all[0] ?? null;
 }
 
 export interface CalendarDay {
@@ -385,6 +667,11 @@ export interface CalendarDay {
   status: DayStatus;
   sessions: { id: string; name: string; duration_sec: number | null }[];
   scheduled: ScheduledWorkout[];
+}
+
+/** The row that decides a day's status: its first unfinished workout, else its first workout, else whatever is planned. */
+function primaryOf(plans: readonly ScheduledWorkout[]): ScheduledWorkout | undefined {
+  return plans.find((p) => p.kind === 'workout' && p.status === 'planned') ?? plans.find((p) => p.kind === 'workout') ?? plans[0];
 }
 
 /** Status for every day in range, combining logged sessions, cardio and the plan. */
@@ -404,11 +691,166 @@ export function calendarRange(from: DayKey, to: DayKey): CalendarDay[] {
   for (let d = from; d <= to; d = addDays(d, 1)) {
     const ss = sessions.filter((s) => s.date === d);
     const plans = sched.filter((s) => s.date === d);
-    const primary = plans.find((p) => p.kind === 'workout') ?? plans[0];
-    const plan: PlannedDay | undefined = primary ? { date: d, kind: primary.kind, status: primary.status } : undefined;
+    const primary = primaryOf(plans);
+    const plan: PlannedDay | undefined = primary ? { date: d, kind: primary.kind, status: primary.status, rescheduled: !!primary.original_date && primary.original_date !== d } : undefined;
     out.push({ date: d, status: dayStatus(d, t, plan, ss.length > 0, cardio.has(d)), sessions: ss, scheduled: plans });
   }
   return out;
+}
+
+// ───────────── Missed workouts (1.5) ─────────────
+
+/** How many days back a missed workout is still offered (do it today, skip, shift). */
+export const MISSED_LOOKBACK_DAYS = 14;
+
+export interface MissedWorkout extends ScheduledWorkout {
+  program_name: string | null;
+}
+
+/**
+ * Planned workouts whose day has passed without a workout, newest first. Rest, cardio and
+ * active recovery days are never missed; a day with a logged workout counts as done; workouts
+ * of a paused, archived or finished plan aren't offered.
+ */
+export function missedWorkouts(on: DayKey = today(), lookback = MISSED_LOOKBACK_DAYS): MissedWorkout[] {
+  return db().all<MissedWorkout>(
+    `SELECT s.*, t.name AS template_name, p.name AS program_name
+     FROM scheduled_workouts s
+     LEFT JOIN workout_templates t ON t.id = s.template_id
+     LEFT JOIN programs p ON p.id = s.program_id
+     WHERE s.kind = 'workout' AND s.status = 'planned' AND s.date < ? AND s.date >= ? AND s.${ALIVE}
+       AND (s.program_id IS NULL OR (p.status = 'active' AND p.archived_at IS NULL AND p.${ALIVE}))
+       AND NOT EXISTS (SELECT 1 FROM workout_sessions w WHERE w.date = s.date AND w.${ALIVE})
+     ORDER BY s.date DESC, s.created_at DESC`,
+    [on, addDays(on, -lookback)],
+  );
+}
+
+const DISMISSED_KEY = 'training.missed_dismissed';
+/** kv table key the missed-workout card listens to. */
+export const MISSED_DISMISSED_TABLE = `kv:${DISMISSED_KEY}`;
+
+/** Missed workouts the user chose not to see again on the card (row ids). */
+export function dismissedMissed(): Set<string> {
+  return new Set(kvGet<string[]>(DISMISSED_KEY, []));
+}
+
+/** Hides a missed workout from the card for good (the calendar still shows the day). Returns an undo. */
+export function dismissMissed(id: string): () => void {
+  const before = kvGet<string[]>(DISMISSED_KEY, []);
+  kvSet(DISMISSED_KEY, [...before.filter((x) => x !== id), id].slice(-100));
+  return () => kvSet(DISMISSED_KEY, before);
+}
+
+/** "Do it today": the missed workout moves to `on` (shown as rescheduled there). Returns an undo. */
+export function doMissedToday(id: string, on: DayKey = today()): () => void {
+  return moveScheduled(id, on);
+}
+
+/** "Skip it, continue with the next": the missed workout is marked skipped. Returns an undo. */
+export function skipMissed(id: string): () => void {
+  return skipScheduled(id, true);
+}
+
+/** Days "Shift my plan" would move the plan by, or null when it can't (not part of a plan, not in the past). */
+export function shiftDaysFor(row: Pick<ScheduledWorkout, 'program_id' | 'date'>, on: DayKey = today()): number | null {
+  if (!row.program_id) return null;
+  const n = diffDays(row.date, on);
+  return n > 0 ? n : null;
+}
+
+/**
+ * "Shift my plan": the missed workout moves to `on` and every later planned day of its plan moves
+ * by the same number of days, so the sequence carries on unchanged. Returns an undo, or null for
+ * a workout that isn't part of a plan.
+ */
+export function shiftPlanFrom(id: string, on: DayKey = today()): (() => void) | null {
+  const r = db().get<{ program_id: string | null; date: DayKey }>(`SELECT program_id, date FROM scheduled_workouts WHERE id = ? AND ${ALIVE}`, [id]);
+  const n = r ? shiftDaysFor(r, on) : null;
+  if (!r?.program_id || n == null) return null;
+  return shiftSchedule(r.program_id, r.date, n);
+}
+
+// ───────────── Rotations that wait for you (1.5) ─────────────
+
+/** Whether a plan keeps the calendar or waits for you after a missed workout (rotations only). */
+export function advanceOf(p: Pick<Program, 'cycleDays' | 'scheduleMode' | 'meta'>): RotationAdvance {
+  return isRotation(p) && p.meta?.advance === 'on_complete' ? 'on_complete' : 'by_date';
+}
+
+/**
+ * For a rotation that waits for you ('on_complete'): lays the rest of the plan out so the next
+ * workout, the one after the last completed or skipped one, is on `on` (or later, when rest
+ * days come first), keeping the plan's spacing. Every planned row from that workout on goes to
+ * its place in the new layout; rows the user moved stay on their day. The start date moves too,
+ * so weeks and days still line up. Only the current run of the plan counts (rows created since
+ * it was last started or resumed). Deterministic and idempotent; true when anything changed.
+ */
+export function rollRotation(programId: string, on: DayKey = today()): boolean {
+  const p = getProgram(programId);
+  if (!p || p.status !== 'active' || !p.startDate || advanceOf(p) !== 'on_complete') return false;
+  const start = p.startDate;
+  const total = p.lengthWeeks * p.cycleDays;
+  const defs = dayDefs(p.id);
+  const since = p.meta?.runStartedAt ?? 0;
+  const rows = db()
+    .all<SchedRow & { session_date: DayKey | null }>(
+      `SELECT s.id, s.date, s.kind, s.template_id, s.title, s.program_day_id, s.program_week, s.original_date, s.status, s.created_at, w.date AS session_date
+       FROM scheduled_workouts s LEFT JOIN workout_sessions w ON w.id = s.session_id AND w.${ALIVE}
+       WHERE s.program_id = ? AND s.${ALIVE} AND s.created_at >= ?`,
+      [p.id, since],
+    )
+    .map((r) => {
+      // Its place in the plan: the stored week and day, else where the plan put it.
+      const day = r.program_day_id ? defs.get(r.program_day_id) : undefined;
+      const pos = day && r.program_week != null ? (r.program_week - 1) * p.cycleDays + day.dayIndex : diffDays(start, slotDate(r));
+      return { ...r, pos };
+    })
+    .filter((r) => r.pos >= 0 && r.pos < total);
+  if (!rows.length) return false;
+  let next: number;
+  let date: DayKey;
+  const last = rows.filter((r) => r.status !== 'planned').reduce<(typeof rows)[number] | null>((a, r) => (!a || r.pos > a.pos ? r : a), null);
+  if (last) {
+    next = last.pos + 1;
+    const when = last.session_date && last.session_date > last.date ? last.session_date : last.date;
+    date = addDays(when, 1);
+  } else {
+    next = Math.min(...rows.map((r) => r.pos));
+    date = addDays(start, next);
+  }
+  // Rest, cardio and recovery days pass with the calendar; a workout waits for you.
+  while (next < total && date < on) {
+    if (programDaysFor(p, Math.floor(next / p.cycleDays) + 1, next % p.cycleDays).some((d) => d.kind === 'workout')) break;
+    next++;
+    date = addDays(date, 1);
+  }
+  if (next >= total) return false;
+  const newStart = addDays(date < on ? on : date, -next);
+  const moves: { id: string; patch: Record<string, string | null> }[] = [];
+  for (const r of rows) {
+    if (r.status !== 'planned' || r.pos < next) continue;
+    const target = addDays(newStart, r.pos);
+    if (r.original_date) {
+      const first = target === r.date ? null : target;
+      if (first !== r.original_date) moves.push({ id: r.id, patch: { original_date: first } });
+    } else if (r.date !== target) moves.push({ id: r.id, patch: { date: target } });
+  }
+  if (newStart === start && !moves.length) return false;
+  batch(() =>
+    db().tx(() => {
+      for (const m of moves) update('scheduled_workouts', m.id, m.patch, { emit: false });
+      if (newStart !== start) update('programs', p.id, { start_date: newStart }, { emit: false });
+    }),
+  );
+  emit(TABLES);
+  return true;
+}
+
+/** Rolls the active plan when it waits for you (called when Training or Home opens). */
+export function rollActivePlan(on: DayKey = today()): boolean {
+  const r = db().get<{ id: string }>(`SELECT id FROM programs WHERE status = 'active' AND ${ALIVE} LIMIT 1`);
+  return r ? rollRotation(r.id, on) : false;
 }
 
 // ── Plans (Phase 9) ──
@@ -431,7 +873,7 @@ export function resumeTrainingPlan(id: string, weekStart: number, on: DayKey = t
   startProgram(id, addDays(on, -idx), { from: on });
 }
 
-/** Training plans copied from a premade plan, most recent first. */
+/** Training plans copied from a premade plan, most recent first (archived ones left out). */
 export function programsFromSource(sourceId: string): { id: string; name: string; status: Program['status'] }[] {
-  return db().all(`SELECT id, name, status FROM programs WHERE source_id = ? AND ${ALIVE} ORDER BY updated_at DESC`, [sourceId]);
+  return db().all(`SELECT id, name, status FROM programs WHERE source_id = ? AND archived_at IS NULL AND ${ALIVE} ORDER BY updated_at DESC`, [sourceId]);
 }

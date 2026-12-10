@@ -8,6 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatDuration } from '@/core/dates';
 import { draftStats } from '@/core/workout';
+import { tutorialAnchor } from '@/features/tutorial/anchors';
+import { TAB_ANCHOR } from '@/features/tutorial/ids';
 import { useNow } from '@/hooks/useNow';
 import { haptic } from '@/services/haptics';
 import { useWorkout } from '@/state/workout';
@@ -77,6 +79,7 @@ function SideItem({ s, active }: { s: NavSection; active: boolean }) {
   const { c } = useTheme();
   return (
     <Pressable
+      {...tutorialAnchor(TAB_ANCHOR[s.key])}
       accessibilityRole="link"
       accessibilityLabel={s.label}
       aria-current={active ? 'page' : undefined}
@@ -104,6 +107,7 @@ function RailItem({ s, active }: { s: NavSection; active: boolean }) {
   const { c } = useTheme();
   return (
     <Pressable
+      {...tutorialAnchor(TAB_ANCHOR[s.key])}
       accessibilityRole="link"
       accessibilityLabel={s.label}
       aria-current={active ? 'page' : undefined}

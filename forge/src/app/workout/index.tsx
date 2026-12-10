@@ -1,22 +1,21 @@
 import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Pressable, ScrollView, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { AppState, Pressable, ScrollView, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { formatDuration } from '@/core/dates';
 import { currentSet, draftStats, incompleteFilledSets } from '@/core/workout';
 import { listGyms } from '@/db/repos/gyms';
 import { openExercisePicker } from '@/features/exercises/picker';
 import { CurrentSetDock } from '@/features/workout/CurrentSetDock';
+import { ElapsedClock } from '@/features/workout/ElapsedClock';
 import { ExerciseCard } from '@/features/workout/ExerciseCard';
 import { QuickLogBar } from '@/features/workout/QuickLogBar';
 import { RestTimerPanel } from '@/features/workout/RestTimerPanel';
 import { useScreenAwake } from '@/features/workout/useScreenAwake';
 import { useLive } from '@/hooks/useLive';
-import { useNow } from '@/hooks/useNow';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useRestTimer } from '@/state/timer';
-import { useWorkout } from '@/state/workout';
+import { flushDraft, useWorkout } from '@/state/workout';
 import { confirm, Sheet, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { EmptyState, ListRow, Screen } from '@/ui/layout';
 import { Button, Chip, IconButton, Row, Stack, Text } from '@/ui/primitives';
@@ -34,7 +33,6 @@ export default function ActiveWorkout() {
   const mode = useWorkout((s) => s.meta.mode);
   const canUndo = useWorkout((s) => s.undoStack.length > 0);
   const timerActive = useRestTimer((s) => !!s.timer);
-  const now = useNow(1000, !!draft);
   const [finishOpen, setFinishOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [reorderOpen, setReorderOpen] = useState(false);
@@ -79,6 +77,17 @@ export default function ActiveWorkout() {
   const onCurrentRowLayout = useCallback((setId: string, y: number) => {
     rowY.current = { setId, y };
   }, []);
+  const openReorder = useCallback(() => setReorderOpen(true), []);
+
+  // Typing is saved a moment later (batched); write it now when the app goes to the background
+  // or this screen closes, so nothing typed is lost. (The web build also flushes on pagehide.)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => s !== 'active' && flushDraft());
+    return () => {
+      sub.remove();
+      flushDraft();
+    };
+  }, []);
 
   if (!draft) {
     return (
@@ -97,7 +106,6 @@ export default function ActiveWorkout() {
   }
 
   const st = draftStats(draft);
-  const elapsed = Math.max(0, Math.floor((now - draft.startedAt) / 1000));
   const w = useWorkout.getState();
   const gymName = gyms.find((g) => g.id === draft.gymId)?.name ?? null;
 
@@ -118,10 +126,7 @@ export default function ActiveWorkout() {
             {draft.name}
           </Text>
           {/* Timer and progress only: the gym is in Workout details (it was cut off on phones). */}
-          <Text variant="caption" tone="muted" tabular numberOfLines={1}>
-            {mode === 'edit' ? 'Editing · ' : ''}
-            {formatDuration(elapsed)} · {st.done}/{st.sets} sets
-          </Text>
+          <ElapsedClock startedAt={draft.startedAt} done={st.done} sets={st.sets} editing={mode === 'edit'} />
         </Pressable>
         <Row gap={space.xxs}>
           <IconButton name="chatbubble-ellipses-outline" label="Log by typing or voice" color={logOpen ? c.accent : undefined} onPress={() => setLogOpen((v) => !v)} />
@@ -174,7 +179,7 @@ export default function ActiveWorkout() {
                 supersetNextName={nextInGroup && nextInGroup !== e ? nextInGroup.name : null}
                 currentSetId={isCur ? cur!.setId : null}
                 onCurrentRowLayout={isCur ? onCurrentRowLayout : undefined}
-                onReorder={() => setReorderOpen(true)}
+                onReorder={openReorder}
               />
             </View>
           );

@@ -7,6 +7,7 @@ import { db } from '@/db/driver';
 import { ALIVE } from '@/db/helpers';
 import { getSession } from '@/db/repos/sessions';
 import { getTemplate, saveTemplate } from '@/db/repos/templates';
+import { sessionSlots } from '@/features/workout/swap';
 
 import { mergeSessionIntoTemplate, previewTemplateUpdate, templateFromLogs, type TemplateUpdatePreview, type UpdateOptions } from './templateUpdate';
 
@@ -24,7 +25,7 @@ export function previewWorkoutUpdate(templateId: string, sessionId: string, opts
   const t = getTemplate(templateId);
   const d = getSession(sessionId);
   if (!t || !d) return null;
-  return previewTemplateUpdate(t, d.logs, opts);
+  return previewTemplateUpdate(t, d.logs, { ...opts, slots: opts.slots ?? sessionSlots(sessionId)?.slots ?? null });
 }
 
 /** Updates a saved workout's exercises and targets from a finished workout. History is unchanged. */
@@ -32,7 +33,8 @@ export function updateWorkoutFromSession(templateId: string, sessionId: string, 
   const t = getTemplate(templateId);
   const d = getSession(sessionId);
   if (!t || !d) return false;
-  const merged = mergeSessionIntoTemplate(t, d.logs, opts);
+  // A swap made during the workout goes into the place it was done in (see features/workout/swap).
+  const merged = mergeSessionIntoTemplate(t, d.logs, { ...opts, slots: opts.slots ?? sessionSlots(sessionId)?.slots ?? null });
   if (!merged.exercises.length) return false;
   saveTemplate(merged);
   return true;

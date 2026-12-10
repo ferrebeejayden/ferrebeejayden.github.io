@@ -4,11 +4,11 @@ import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { addDays, formatClock, formatDay, formatMinutes, relativeDay } from '@/core/dates';
 import { durationLabel, groupsLabel } from '@/core/training/templateStats';
-import { activeProgram, listScheduled, planFor, programPosition } from '@/db/repos/programs';
+import { activeProgram, listScheduled, programPosition } from '@/db/repos/programs';
 import { listSessions } from '@/db/repos/sessions';
 import { getTemplate, statsForTemplate, type TemplateExercise } from '@/db/repos/templates';
 import { ChooseWorkoutSheet } from '@/features/home/ChooseWorkoutSheet';
-import { resolveToday } from '@/features/home/todayPlan';
+import { resolveToday, todayPlans } from '@/features/home/todayPlan';
 import { upcomingDayLabel } from '@/features/home/dates';
 import { WorkoutPreviewSheet } from '@/features/training/WorkoutPreviewSheet';
 import { startEmptyFlow, startTemplateFlow } from '@/features/workout/start';
@@ -76,13 +76,14 @@ export function TodayWorkoutCard({
   const prefs = usePrefs();
   const { wide } = useBreakpoint();
   const t = useToday();
-  const plan = useLive(() => planFor(t), [t], TABLES);
+  const plans = useLive(() => todayPlans(t), [t], TABLES);
+  const plan = plans.current;
   const program = useLive(activeProgram, [], TABLES);
   const sessionsToday = useLive(() => listSessions({ from: t, to: t, limit: 5 }), [t], TABLES);
   const last = useLive(() => listSessions({ limit: 1 })[0] ?? null, [], TABLES);
   const next = useLive(() => listScheduled(addDays(t, 1), addDays(t, 7)).find((s) => s.kind === 'workout' && s.status === 'planned') ?? null, [t], TABLES);
   const draft = useWorkout((s) => s.draft);
-  const resolved = resolveToday({ hasDraft: !!draft, plan, sessionsToday: sessionsToday.length });
+  const resolved = resolveToday({ hasDraft: !!draft, plan, sessionsToday: sessionsToday.length, doneEarlier: plans.doneEarlier });
   const templateId = resolved === 'planned' ? (plan?.template_id ?? null) : null;
   const template = useLive(() => (templateId ? getTemplate(templateId) : null), [templateId], TABLES);
   // A plan pointing at a deleted saved workout reads as "nothing planned".
@@ -96,6 +97,8 @@ export function TodayWorkoutCard({
   const planContext = plan?.program_id && program && pos && plan.program_id === program.id ? `${program.name} · Week ${pos.week} of ${program.lengthWeeks}` : null;
   const startPlanned = () => plan?.template_id && startTemplateFlow(plan.template_id, { scheduledId: plan.id, programId: plan.program_id, deload: !!plan.is_deload });
   const name = template?.name ?? plan?.template_name ?? plan?.title ?? 'Workout';
+  // Several workouts today: "+1 more today: Pull".
+  const moreToday = plans.more.length ? `+${plans.more.length} more today: ${plans.more.map((s) => s.template_name ?? s.title ?? 'Workout').join(', ')}` : null;
 
   const sheets = (
     <>
@@ -131,7 +134,7 @@ export function TodayWorkoutCard({
             ? [
                 'barbell-outline',
                 name,
-                [stats ? groupsLabel(stats.groups) : null, stats?.minutes ? `≈ ${durationLabel(stats.minutes)}` : null].filter(Boolean).join(' · ') || 'Planned today',
+                moreToday ?? ([stats ? groupsLabel(stats.groups) : null, stats?.minutes ? `≈ ${durationLabel(stats.minutes)}` : null].filter(Boolean).join(' · ') || 'Planned today'),
                 'Start',
                 () => void startPlanned(),
                 'play',
@@ -213,6 +216,11 @@ export function TodayWorkoutCard({
           {planContext && (
             <Text variant="small" tone="muted" numberOfLines={2}>
               {planContext}
+            </Text>
+          )}
+          {moreToday && (
+            <Text variant="small" tone="muted" numberOfLines={2}>
+              {moreToday}
             </Text>
           )}
         </Stack>
