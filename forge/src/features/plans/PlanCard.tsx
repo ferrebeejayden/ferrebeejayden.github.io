@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { EQUIPMENT_PLAN_LABELS, GOAL_LABELS, LEVEL_LABELS, SPLIT_LABELS, type PremadePlan, type PremadeSession } from '@/core/training/planTypes';
+import { emphasisLabel, sessionKindOf } from '@/data/premade';
 import { IconTile, MetaRow } from '@/ui/components';
+import { ListRow } from '@/ui/layout';
 import { mixColor } from '@/ui/color';
 import type { IconName } from '@/ui/primitives';
 import { Badge, Row, Stack, Text } from '@/ui/primitives';
@@ -10,7 +12,7 @@ import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
 
-import { categoryColor, EQUIPMENT_ICONS, SPLIT_ICONS } from './format';
+import { categoryColor, EQUIPMENT_ICONS, KIND_ICONS, sessionMetaLabel, SPLIT_ICONS } from './format';
 
 function CardShell({ color, onPress, label, children }: { color: string; onPress: () => void; label: string; children: ReactNode }) {
   const { c } = useTheme();
@@ -118,5 +120,49 @@ export function SessionCard({ session, meta, onPress }: { session: PremadeSessio
         ]}
       />
     </CardShell>
+  );
+}
+
+/** "4 days · Intermediate · Build muscle" (+ equipment when it isn't a full gym). */
+export function planMetaLabel(plan: PremadePlan): string {
+  const days = plan.scheduleMode === 'rotation' ? `≈${plan.daysPerWeek} days` : `${plan.daysPerWeek} day${plan.daysPerWeek === 1 ? '' : 's'}`;
+  return [days, LEVEL_LABELS[plan.level], GOAL_LABELS[plan.goal], plan.equipment !== 'gym' ? EQUIPMENT_PLAN_LABELS[plan.equipment] : null].filter(Boolean).join(' · ');
+}
+
+/** Compact library row for a premade training plan. */
+export function PlanRow({ plan, saved, onPress }: { plan: PremadePlan; saved?: boolean; onPress: () => void }) {
+  const { c } = useTheme();
+  const color = categoryColor(c, plan.category);
+  const icon: IconName = plan.equipment === 'gym' ? SPLIT_ICONS[plan.split] : EQUIPMENT_ICONS[plan.equipment];
+  return (
+    <ListRow
+      title={plan.name}
+      subtitle={`${planMetaLabel(plan)}\n${plan.description}`}
+      subtitleLines={3}
+      icon={icon}
+      iconColor={color}
+      right={saved ? <Badge label="Saved" tone="success" /> : undefined}
+      onPress={onPress}
+      accessibilityLabel={`${plan.name}. ${planMetaLabel(plan)}${saved ? '. Saved' : ''}`}
+    />
+  );
+}
+
+/** Compact library row for a premade workout: name, emphasis, time, size and level. */
+export function SessionRow({ session, meta, saved, onPress }: { session: PremadeSession; meta: { exercises: number; minutes: number }; saved?: boolean; onPress: () => void }) {
+  const { c } = useTheme();
+  const what = emphasisLabel(session) ?? session.focus;
+  const info = sessionMetaLabel(meta, session.level);
+  return (
+    <ListRow
+      title={session.name}
+      subtitle={`${what}\n${info}`}
+      subtitleLines={3}
+      icon={KIND_ICONS[sessionKindOf(session)]}
+      iconColor={categoryColor(c, session.category)}
+      right={saved ? <Badge label="Saved" tone="success" /> : undefined}
+      onPress={onPress}
+      accessibilityLabel={`${session.name}. ${what}. ${info}${saved ? '. Saved' : ''}`}
+    />
   );
 }

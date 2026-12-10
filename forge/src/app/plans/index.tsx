@@ -1,25 +1,26 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ScrollView } from 'react-native';
 
 import { contextForPlan, resolveStandalone, sessionStats } from '@/core/training/planResolve';
-import { EQUIPMENT_PLAN_LABELS, GOAL_LABELS, LEVEL_LABELS, SPLIT_LABELS, type PlanEquipment, type PlanGoal, type PlanLevel } from '@/core/training/planTypes';
-import { CUSTOM_PLAN, FEATURED_SESSIONS, filtersForCategory, matchesFilters, PREMADE_PLANS, type PlanFilterKey, type PlanFilters } from '@/data/premade';
+import { EQUIPMENT_PLAN_LABELS, GOAL_LABELS, LEVEL_LABELS, SESSION_TAG_LABELS, SPLIT_LABELS, type PlanEquipment, type PlanGoal, type PlanLevel, type SessionTag } from '@/core/training/planTypes';
+import { CUSTOM_PLAN, filtersForCategory, LIBRARY_SECTIONS, LIBRARY_TAGS, matchesFilters, PREMADE_PLANS, PREMADE_SESSIONS, sessionsInSection, type PlanFilterKey, type PlanFilters } from '@/data/premade';
 import { savedSources } from '@/db/repos/premade';
 import { usePlanLookup, useUserEquipment } from '@/features/plans/hooks';
-import { CustomPlanCard, PlanCard, SessionCard } from '@/features/plans/PlanCard';
+import { PlanRow, SessionRow } from '@/features/plans/PlanCard';
 import { useLive } from '@/hooks/useLive';
-import { FadeIn, HeroCard, IconTile } from '@/ui/components';
-import { OptionList, Sheet } from '@/ui/inputs';
-import { Columns, EmptyState, Screen, Section } from '@/ui/layout';
-import { Button, Chip, Row, Stack, Text } from '@/ui/primitives';
+import { FadeIn, InfoButton } from '@/ui/components';
+import { OptionList, Segmented, Sheet } from '@/ui/inputs';
+import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
+import { Chip, Row, Stack, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
 type FilterKey = Exclude<PlanFilterKey, 'split'>;
+type Tab = 'plans' | 'workouts';
 
 const DAY_OPTIONS = [...new Set(PREMADE_PLANS.map((p) => p.daysPerWeek))].sort((a, b) => a - b);
 const FILTER_OPTIONS: Record<FilterKey, { title: string; options: { value: string; label: string }[] }> = {
-  days: { title: 'Days a week', options: DAY_OPTIONS.map((d) => ({ value: String(d), label: `${d} days a week` })) },
+  days: { title: 'Days a week', options: DAY_OPTIONS.map((d) => ({ value: String(d), label: `${d} day${d === 1 ? '' : 's'} a week` })) },
   level: { title: 'Experience', options: (Object.keys(LEVEL_LABELS) as PlanLevel[]).map((l) => ({ value: l, label: LEVEL_LABELS[l] })) },
   equipment: { title: 'Equipment', options: (Object.keys(EQUIPMENT_PLAN_LABELS) as PlanEquipment[]).map((e) => ({ value: e, label: EQUIPMENT_PLAN_LABELS[e] })) },
   goal: { title: 'Goal', options: (Object.keys(GOAL_LABELS) as PlanGoal[]).map((g) => ({ value: g, label: GOAL_LABELS[g] })) },
@@ -29,102 +30,159 @@ const FILTER_KEYS = Object.keys(FILTER_OPTIONS) as FilterKey[];
 function filterLabel(k: FilterKey, f: PlanFilters): string | null {
   const v = f[k];
   if (v == null) return null;
-  if (k === 'days') return `${v} days`;
+  if (k === 'days') return `${v} day${v === 1 ? '' : 's'}`;
   return FILTER_OPTIONS[k].options.find((o) => o.value === String(v))?.label ?? null;
 }
 
-/** Training plan library: the guided builder, premade plans with filters, and premade workouts. */
+/** A horizontal row of chips that scrolls on narrow screens. */
+function ChipRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingVertical: 4 }} accessibilityLabel={label}>
+      {children}
+    </ScrollView>
+  );
+}
+
+/**
+ * Training plan library: the guided builder, premade plans with filters, and the premade
+ * workout library browsable by kind (Push, Pull, Legs…) with tag filters.
+ */
 export default function PlansScreen() {
-  const { category } = useLocalSearchParams<{ category?: string }>();
-  const [filters, setFilters] = useState<PlanFilters>(() => filtersForCategory(category));
+  const params = useLocalSearchParams<{ category?: string; tab?: string; kind?: string }>();
+  const [tab, setTab] = useState<Tab>(params.tab === 'workouts' || params.kind ? 'workouts' : 'plans');
+  const [filters, setFilters] = useState<PlanFilters>(() => filtersForCategory(params.category));
   const [editing, setEditing] = useState<FilterKey | null>(null);
+  const [sectionId, setSectionId] = useState(() => LIBRARY_SECTIONS.find((s) => s.id === params.kind)?.id ?? LIBRARY_SECTIONS[0]!.id);
+  const [tags, setTags] = useState<SessionTag[]>([]);
   const lookup = usePlanLookup();
   const user = useUserEquipment();
   const saved = useLive(savedSources, [], ['programs', 'workout_templates']);
 
   const plans = PREMADE_PLANS.filter((p) => matchesFilters(p, filters));
   const active = Object.values(filters).some((v) => v != null);
-  const sessions = useMemo(
-    () =>
-      FEATURED_SESSIONS.map((s) => {
-        const st = sessionStats(resolveStandalone(s, contextForPlan(s.equipment, user), lookup), lookup);
-        return { s, meta: { exercises: st.exercises, minutes: st.minutes } };
-      }),
-    [lookup, user],
-  );
   const setFilter = (k: PlanFilterKey, v: string | null) => setFilters((f) => ({ ...f, [k]: v == null ? null : k === 'days' ? Number(v) : v }));
 
-  return (
-    <Screen title="Explore training plans" subtitle="Premade plans and workouts, or one built around your week." back width="wide">
-      <FadeIn>
-        <HeroCard>
-          <Row gap={space.md} align="flex-start">
-            <IconTile icon="construct-outline" size={48} />
-            <Stack gap={4} style={{ flex: 1 }}>
-              <Text variant="h2">Build a training plan</Text>
-              <Text variant="small" tone="muted">
-                Tell Forge your days, time, goal and equipment. It picks the split, exercises and weekly sets, and you can change anything before saving.
-              </Text>
-            </Stack>
-          </Row>
-          <Row>
-            <Button title="Start building" icon="arrow-forward" onPress={() => router.push('/plans/build')} />
-          </Row>
-        </HeroCard>
-      </FadeIn>
+  // Time and size of every workout for the user's equipment (cheap: a few dozen small sessions).
+  const meta = useMemo(() => {
+    const m = new Map<string, { exercises: number; minutes: number }>();
+    for (const s of PREMADE_SESSIONS) {
+      const st = sessionStats(resolveStandalone(s, contextForPlan(s.equipment, user), lookup), lookup);
+      m.set(s.id, { exercises: st.exercises, minutes: st.minutes });
+    }
+    return m;
+  }, [lookup, user]);
+  const section = LIBRARY_SECTIONS.find((s) => s.id === sectionId) ?? LIBRARY_SECTIONS[0]!;
+  const sessions = sessionsInSection(section, tags);
+  const toggleTag = (t: SessionTag) => setTags((list) => (list.includes(t) ? list.filter((x) => x !== t) : [...list, t]));
 
-      <Section title="Premade training plans" hint="Every plan adapts its exercises to your equipment. Save a copy to make it yours.">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingVertical: 4 }} accessibilityLabel="Filters">
-          {filters.split && <Chip label={SPLIT_LABELS[filters.split]} selected icon="close" accessibilityLabel={`Remove filter ${SPLIT_LABELS[filters.split]}`} onPress={() => setFilter('split', null)} />}
-          {FILTER_KEYS.map((k) => {
-            const label = filterLabel(k, filters);
-            return (
-              <Chip
-                key={k}
-                label={label ?? FILTER_OPTIONS[k].title}
-                selected={!!label}
-                icon="chevron-down"
-                accessibilityLabel={`${FILTER_OPTIONS[k].title}: ${label ?? 'any'}. Change filter`}
-                onPress={() => setEditing(k)}
-              />
-            );
-          })}
-          {active && <Chip label="Clear" icon="refresh" onPress={() => setFilters({})} accessibilityLabel="Clear all filters" />}
-        </ScrollView>
-        <Text variant="caption" tone="muted" accessibilityLiveRegion="polite">
-          {plans.length === PREMADE_PLANS.length ? `${plans.length} plans` : `${plans.length} of ${PREMADE_PLANS.length} plans`}
-        </Text>
-        {plans.length ? (
-          <Columns max={3}>
-            {[
-              ...plans.map((p) => (
-                <FadeIn key={p.id} style={{ flex: 1 }}>
-                  <PlanCard plan={p} saved={saved.plans.has(p.id)} onPress={() => router.push({ pathname: '/plans/[id]', params: { id: p.id } })} />
-                </FadeIn>
-              )),
-              <CustomPlanCard key="custom" description={CUSTOM_PLAN.description} onPress={() => router.push('/plans/build')} />,
-            ]}
-          </Columns>
-        ) : (
-          <EmptyState
-            icon="search-outline"
-            title="No plans match these filters"
-            message="Try fewer filters, or build a plan around exactly what you have."
-            action="Clear filters"
-            onAction={() => setFilters({})}
-            secondary="Build a training plan"
-            onSecondary={() => router.push('/plans/build')}
-          />
-        )}
-      </Section>
-
-      <Section title="Premade workouts" hint="Single workouts to start right away or save to My workouts.">
-        <Columns max={3}>
-          {sessions.map(({ s, meta }) => (
-            <SessionCard key={s.id} session={s} meta={meta} onPress={() => router.push({ pathname: '/plans/session/[id]', params: { id: s.id } })} />
+  const plansTab = (
+    <Stack gap={space.sm}>
+      <ChipRow label="Plan filters">
+        {filters.split && <Chip label={SPLIT_LABELS[filters.split]} selected icon="close" accessibilityLabel={`Remove filter ${SPLIT_LABELS[filters.split]}`} onPress={() => setFilter('split', null)} />}
+        {FILTER_KEYS.map((k) => {
+          const label = filterLabel(k, filters);
+          return (
+            <Chip
+              key={k}
+              label={label ?? FILTER_OPTIONS[k].title}
+              selected={!!label}
+              icon="chevron-down"
+              accessibilityLabel={`${FILTER_OPTIONS[k].title}: ${label ?? 'any'}. Change filter`}
+              onPress={() => setEditing(k)}
+            />
+          );
+        })}
+        {active && <Chip label="Clear" icon="refresh" onPress={() => setFilters({})} accessibilityLabel="Clear all filters" />}
+      </ChipRow>
+      <Text variant="caption" tone="muted" accessibilityLiveRegion="polite">
+        {plans.length === PREMADE_PLANS.length ? `${plans.length} plans · each adapts to your equipment` : `${plans.length} of ${PREMADE_PLANS.length} plans`}
+      </Text>
+      {plans.length ? (
+        <Group>
+          {plans.map((p) => (
+            <PlanRow key={p.id} plan={p} saved={saved.plans.has(p.id)} onPress={() => router.push({ pathname: '/plans/[id]', params: { id: p.id } })} />
           ))}
-        </Columns>
-      </Section>
+        </Group>
+      ) : (
+        <EmptyState
+          icon="search-outline"
+          title="No plans match these filters"
+          message="Try fewer filters, or build a plan around exactly what you have."
+          action="Clear filters"
+          onAction={() => setFilters({})}
+          secondary="Build a training plan"
+          onSecondary={() => router.push('/plans/build')}
+        />
+      )}
+    </Stack>
+  );
+
+  const workoutsTab = (
+    <Stack gap={space.sm}>
+      <ChipRow label="Kind of workout">
+        {LIBRARY_SECTIONS.map((s) => (
+          <Chip key={s.id} label={s.label} selected={s.id === section.id} onPress={() => setSectionId(s.id)} accessibilityLabel={`${s.label} workouts`} />
+        ))}
+      </ChipRow>
+      <Row gap={space.xs} align="center">
+        <Text variant="caption" tone="muted" style={{ flex: 1 }}>
+          Filter by style
+        </Text>
+        <InfoButton topic="premade_tags" size={16} label="About workout tags" />
+      </Row>
+      <ChipRow label="Workout tags">
+        {LIBRARY_TAGS.map((t) => (
+          <Chip key={t} label={SESSION_TAG_LABELS[t]} selected={tags.includes(t)} icon={tags.includes(t) ? 'checkmark' : undefined} onPress={() => toggleTag(t)} />
+        ))}
+        {tags.length > 0 && <Chip label="Clear" icon="refresh" onPress={() => setTags([])} accessibilityLabel="Clear workout tags" />}
+      </ChipRow>
+      <Row gap={space.xs} align="center">
+        <Text variant="caption" tone="muted" style={{ flex: 1 }} accessibilityLiveRegion="polite">
+          {section.hint} {sessions.length} workout{sessions.length === 1 ? '' : 's'}.
+        </Text>
+        <InfoButton topic="premade_versions" size={16} label="About workout versions" />
+      </Row>
+      {sessions.length ? (
+        <Group>
+          {sessions.map((s) => (
+            <SessionRow
+              key={s.id}
+              session={s}
+              meta={meta.get(s.id) ?? { exercises: s.exercises.length, minutes: 0 }}
+              saved={saved.sessions.has(s.id)}
+              onPress={() => router.push({ pathname: '/plans/session/[id]', params: { id: s.id } })}
+            />
+          ))}
+        </Group>
+      ) : (
+        <EmptyState icon="search-outline" title={`No ${section.label.toLowerCase()} workouts with these tags`} message="Try fewer tags, or another kind of workout." action="Clear tags" onAction={() => setTags([])} />
+      )}
+    </Stack>
+  );
+
+  return (
+    <Screen title="Explore training plans" subtitle="Premade plans and workouts, or a plan built around your week." back width="default">
+      <FadeIn>
+        <Group>
+          <ListRow
+            icon="construct-outline"
+            title="Build a training plan"
+            subtitle="Tell Forge your days, time, goal and equipment. It picks the split, exercises and sets."
+            onPress={() => router.push('/plans/build')}
+            accessibilityLabel={`Build a training plan. ${CUSTOM_PLAN.description}`}
+          />
+        </Group>
+      </FadeIn>
+      <Segmented
+        accessibilityLabel="Show"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'plans', label: `Plans (${PREMADE_PLANS.length})` },
+          { value: 'workouts', label: `Workouts (${PREMADE_SESSIONS.length})` },
+        ]}
+      />
+      {tab === 'plans' ? plansTab : workoutsTab}
 
       <Sheet visible={editing != null} onClose={() => setEditing(null)} title={editing ? FILTER_OPTIONS[editing].title : ''}>
         {editing && (

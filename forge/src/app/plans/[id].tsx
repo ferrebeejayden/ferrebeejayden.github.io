@@ -41,6 +41,10 @@ export default function PlanDetail() {
 
   const draft = custom ?? base;
   const ctx = contextForPlan(plan.equipment, user);
+  // Active-recovery days (a walk, mobility) are not training days.
+  const recoveryDays = plan.schedule.filter((sid) => sid && PREMADE_SESSION_MAP.get(sid)?.category === 'recovery').length;
+  const trainingDays = plan.daysPerWeek - recoveryDays;
+  const daysLabel = `${trainingDays} training day${trainingDays === 1 ? '' : 's'}${recoveryDays ? ` + ${recoveryDays} recovery` : ' a week'}`;
   const limited = !!user.available;
 
   const save = () => {
@@ -65,7 +69,7 @@ export default function PlanDetail() {
       <Stack gap={space.md}>
         <Row gap={space.xs} wrap>
           <Badge label={GOAL_LABELS[plan.goal]} tone="accent" />
-          <Badge label={`${plan.daysPerWeek} days a week`} tone="muted" />
+          <Badge label={daysLabel} tone="muted" />
           <Badge label={EQUIPMENT_PLAN_LABELS[plan.equipment]} tone="muted" />
           {plan.scheduleMode === 'rotation' && <Badge label="Rotation" tone="info" />}
           {copies.length > 0 && <Badge label="Saved" tone="success" />}
@@ -80,6 +84,15 @@ export default function PlanDetail() {
             </Row>
           ))}
         </Stack>
+        {recoveryDays > 0 && (
+          <Row gap={space.xs}>
+            <Icon name="walk-outline" size={16} color={c.textMuted} />
+            <Text variant="caption" tone="muted" style={{ flex: 1 }}>
+              Recovery days are easy: a walk, mobility and stretching, about 30 minutes. They don’t count as workouts.
+            </Text>
+            <InfoButton topic="recovery" size={16} />
+          </Row>
+        )}
         {limited && (
           <Row gap={space.xs}>
             <Icon name="information-circle-outline" size={16} color={c.textMuted} />
