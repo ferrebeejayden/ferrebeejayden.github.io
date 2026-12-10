@@ -30,7 +30,7 @@ function iconFor(ex: DraftExercise): IconName {
   if (g.hold === 'pain') return 'medkit-outline';
   if (g.hold) return 'pause-circle-outline';
   if (g.action === 'harder') return 'arrow-up-circle-outline';
-  if (g.action === 'increase') return 'trending-up';
+  if (g.action === 'increase' || g.action === 'add_reps') return 'trending-up';
   if (g.action === 'deload') return 'trending-down';
   return 'repeat';
 }
@@ -54,7 +54,8 @@ export const SuggestionBanner = memo(function SuggestionBanner({ ex, unit, distU
           </Text>
         </View>
       </Row>
-      <Row gap={space.xs} wrap style={{ marginLeft: 18 + space.sm }}>
+      {/* Lined up with the text: a ghost button's label sits inside its own padding. */}
+      <Row gap={space.xs} wrap style={{ marginLeft: 18 + space.sm - (usable ? 0 : space.md) }}>
         {usable && <Button title="Use" size="sm" variant="tonal" onPress={onUse} accessibilityLabel={`Use suggestion for ${ex.name}: ${headline}`} />}
         {used ? (
           <Button title="Undo" icon="arrow-undo-outline" size="sm" variant="ghost" onPress={onUndo} accessibilityLabel={`Undo the suggestion for ${ex.name}`} />
