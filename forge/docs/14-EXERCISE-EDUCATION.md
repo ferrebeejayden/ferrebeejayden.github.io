@@ -20,7 +20,7 @@ The exercise screen's **About** tab shows, for all 978 built-in exercises:
 | Common mistakes | `mistakes` | 978 / 978 (at least 2 each) |
 | Breathing and safety | `src/data/exercises/guidance.ts` | 978 / 978; 217 with family-specific wording |
 | My notes | `exercise_prefs.notes` | any exercise, edited in place |
-| Progression | `exercise_prefs.progression`, `increment_kg`, `target_rir` | any exercise; Edit opens the preferences |
+| Progression | `exercise_prefs.progression`, `increment_kg`, `target_rir` | any exercise; Edit offers the methods that fit how it is tracked (weight and reps, reps only or no load, time, distance) and the card names the method the workout will use (`methodFor`) |
 | Alternatives | substitutes by tier (section 4) | 978 / 978 |
 | Videos | verified list, your own link, machine links, YouTube search | see section 3 |
 
@@ -283,6 +283,7 @@ how many sets to do.
 on physical devices. The video links in them are placeholders (a YouTube address with a dummy id,
 and an example.com page). Nothing is loaded from either.
 
-`docs/screenshots/phase11/exercises-*.png` (guide, swap sheet, picker in replace mode, filters,
-gym equipment; dark and light) were taken by `e2e/exercises-shots.cjs` in Chromium emulation at
-390 × 844, device scale factor 2. Not on physical devices.
+`docs/screenshots/phase11/exercises-*.png` were taken by `e2e/exercises-shots.cjs` in Chromium
+emulation at 390 × 844, device scale factor 2, in dark and light. They weren't taken on physical
+devices. `swap`, `picker`, `filters`, `filters-hidden` and `gym` are whole screens. `facts`,
+`guide` and `alternatives` are parts of the guide's About tab, cut from one full-page capture.
