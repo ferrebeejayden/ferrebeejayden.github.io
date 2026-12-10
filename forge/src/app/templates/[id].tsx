@@ -445,7 +445,7 @@ export default function WorkoutBuilder() {
         onClose={() => setMovementSheet(false)}
         onAdd={(slotId, count) => {
           const before = t.exercises.length;
-          const next = addSlotGroup(t.exercises, slotId, count, lib.equipmentOf, makeForSlot, focus);
+          const next = addSlotGroup(t.exercises, slotId, count, lib.suggestOf, makeForSlot, focus);
           if (next.length === before) return toast('No exercises in your library for that movement yet');
           updateExercises(() => next);
         }}

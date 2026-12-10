@@ -128,6 +128,15 @@ describe('saving premade plans', () => {
     const withRecovery = p.blocks[0]!.volumeTargets;
     const six = savePlanCopy(resolvePlan(getPremadePlan('ppl-6')!, PREMADE_SESSION_MAP, {}, lookup), lookup, { weekStart: 0 });
     expect(withRecovery).toEqual(getProgram(six.programId)!.blocks[0]!.volumeTargets);
+    // Started, the calendar's recovery rows keep their light session, and starting again (as a
+    // plan edit does) rebuilds them with it: no duplicates, nothing treated as a user swap.
+    const start = today();
+    startProgram(r.programId, start);
+    const recRows = () => listScheduled(start, addDays(start, 13)).filter((s) => s.program_id === r.programId && s.kind === 'active_recovery');
+    expect(recRows()).toHaveLength(2);
+    expect(recRows().every((s) => s.template_id === r.templateIds['active-recovery'])).toBe(true);
+    startProgram(r.programId, start);
+    expect(recRows().map((s) => s.template_id)).toEqual([r.templateIds['active-recovery'], r.templateIds['active-recovery']]);
   });
 
   it('maps a weekly plan onto the user’s week start', () => {

@@ -109,7 +109,7 @@ export default function ActiveWorkout() {
   const w = useWorkout.getState();
   const gymName = gyms.find((g) => g.id === draft.gymId)?.name ?? null;
 
-  const addExercises = () => openExercisePicker({ multi: true, title: 'Add exercises', onPick: (r) => w.addExercises(r.ids, { asSuperset: r.superset }) });
+  const addExercises = () => openExercisePicker({ multi: true, title: 'Add exercises', gymId: w.draft?.gymId ?? null, onPick: (r) => w.addExercises(r.ids, { asSuperset: r.superset }) });
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>

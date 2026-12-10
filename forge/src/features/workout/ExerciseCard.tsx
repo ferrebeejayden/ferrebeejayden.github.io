@@ -168,12 +168,15 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
 
   // Stable (per exercise) so the memoised set rows and banner don't re-render on every keystroke elsewhere.
   const pickReplacement = useCallback(() => {
-    const cur = useWorkout.getState().draft?.exercises.find((e) => e.id === exId);
+    const draft = useWorkout.getState().draft;
+    const cur = draft?.exercises.find((e) => e.id === exId);
     if (!cur) return;
     openExercisePicker({
       title: 'Replace exercise',
       replacing: cur.exerciseId,
       preferred: preferredSwaps(cur),
+      // Swaps follow the equipment at this workout's gym, which may not be the active one.
+      gymId: draft?.gymId ?? null,
       onPick: (r) => {
         const id = r.ids[0];
         const st = useWorkout.getState();

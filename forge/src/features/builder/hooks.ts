@@ -71,6 +71,8 @@ export function useMachines(activeGymId: string | null): Machine[] {
 export interface LibraryLookup {
   equipmentOf: (id: string) => EquipmentType | null;
   nameOf: (id: string) => string | null;
+  /** Like `equipmentOf`, but null for exercises the person hid: use it to suggest new exercises. */
+  suggestOf: (id: string) => EquipmentType | null;
 }
 
 /** Equipment and name of every visible exercise (for movement suggestions and swaps). */
@@ -78,7 +80,14 @@ export function useLibrary(): LibraryLookup {
   return useLive(
     () => {
       const m = new Map(exerciseIndex().map((i) => [i.id, i]));
-      return { equipmentOf: (id: string) => m.get(id)?.equipment ?? null, nameOf: (id: string) => m.get(id)?.name ?? null };
+      return {
+        equipmentOf: (id: string) => m.get(id)?.equipment ?? null,
+        nameOf: (id: string) => m.get(id)?.name ?? null,
+        suggestOf: (id: string) => {
+          const i = m.get(id);
+          return i && !i.hidden ? i.equipment : null;
+        },
+      };
     },
     [],
     ['exercises', 'exercise_prefs'],

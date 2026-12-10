@@ -313,12 +313,15 @@ const programRows = (programId: string) =>
 const slotDate = (r: Pick<SchedRow, 'date' | 'original_date'>): DayKey => r.original_date ?? r.date;
 const slotKey = (date: DayKey, week: number | null, dayId: string | null) => `${date}|${week ?? '?'}|${dayId ?? '-'}`;
 
+/** Day kinds whose calendar rows carry the day's workout (an active recovery day links its light session). */
+const carriesTemplate = (kind: DayKind) => kind === 'workout' || kind === 'active_recovery';
+
 /** The row no longer holds what the plan put there (another workout, a rest day instead…). */
 function isSwapped(r: Pick<SchedRow, 'kind' | 'template_id' | 'program_day_id'>, defs: ReadonlyMap<string, DayDef>): boolean {
   if (!r.program_day_id) return r.kind !== 'rest' || r.template_id != null;
   const d = defs.get(r.program_day_id);
   if (!d) return false;
-  return r.kind !== d.kind || (r.template_id ?? null) !== (d.kind === 'workout' ? d.templateId : null);
+  return r.kind !== d.kind || (r.template_id ?? null) !== (carriesTemplate(d.kind) ? (d.templateId ?? null) : null);
 }
 
 /** A planned row the user changed: moved to another day, or swapped for something else. */
@@ -378,7 +381,7 @@ function regenerate(p: Program, from: DayKey, opts: { keepChanges?: boolean; bef
           date,
           kind,
           title: day?.label ?? null,
-          template_id: kind === 'workout' ? (day?.templateId ?? null) : null,
+          template_id: carriesTemplate(kind) ? (day?.templateId ?? null) : null,
           program_id: p.id,
           program_day_id: day?.id ?? null,
           program_week: week,
