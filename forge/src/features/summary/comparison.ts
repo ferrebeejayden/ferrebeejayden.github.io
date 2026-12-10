@@ -8,8 +8,15 @@
  * Effort (average RIR) is reported, not judged: fewer reps in reserve is harder, not better.
  */
 import { compareTopSet, type LogStats } from '@/core/training/compare';
+import { LOAD_TYPE_LABELS, type LoadType } from '@/core/types';
 
 export type ComparisonVerdict = 'improved' | 'matched' | 'lower' | 'lighter_by_plan' | 'first_time' | 'not_comparable';
+
+/**
+ * Why an exercise isn't compared: logged with another load type last time (20 kg per dumbbell is
+ * not 20 kg total), or done on another machine with no history on this one (stacks differ).
+ */
+export type NotComparableReason = 'load_type' | 'machine';
 
 export type StatsWithEffort = LogStats & {
   /** Average reps in reserve over working sets (RPE converted), null when none recorded. */
@@ -43,6 +50,8 @@ export interface ExerciseComparisonRow extends ExerciseComparisonInput {
   e1rmDiffKg: number | null;
   /** current − previous average RIR: negative means closer to failure (harder). */
   rirDiff: number | null;
+  /** Set when the verdict is not_comparable. */
+  reason?: NotComparableReason;
 }
 
 /** Volume and est. 1RM changes inside this band are "about the same". */
@@ -61,7 +70,8 @@ export function compareExercise(input: ExerciseComparisonInput, ctx: { deload?: 
   const { current: cur, previous: prev } = input;
   const empty = { weightDiffKg: null, weightBetter: null, repsDiff: null, volumePct: null, e1rmDiffKg: null, rirDiff: null };
   if (!prev) return { ...input, ...empty, verdict: 'first_time' };
-  if (input.machineChanged || cur.loadType !== prev.loadType) return { ...input, ...empty, verdict: 'not_comparable' };
+  if (cur.loadType !== prev.loadType) return { ...input, ...empty, verdict: 'not_comparable', reason: 'load_type' };
+  if (input.machineChanged) return { ...input, ...empty, verdict: 'not_comparable', reason: 'machine' };
 
   const top = compareTopSet(cur, prev);
   const weightDiffKg = cur.topWeightKg != null && prev.topWeightKg != null ? cur.topWeightKg - prev.topWeightKg : null;
@@ -128,6 +138,21 @@ export function summarizeComparison(rows: readonly ExerciseComparisonRow[], ctx:
     tone = s.lower > s.matched + s.improved ? 'caution' : 'neutral';
   }
   return { ...s, compared, headline, tone };
+}
+
+/** The badge and the one-line explanation for an exercise that isn't compared. */
+export function notComparableText(r: Pick<ExerciseComparisonRow, 'reason' | 'current' | 'previous'>): { badge: string; text: string } {
+  if (r.reason === 'load_type' && r.previous) {
+    const was = LOAD_TYPE_LABELS[r.previous.loadType as LoadType]?.toLowerCase() ?? 'another load type';
+    const now = LOAD_TYPE_LABELS[r.current.loadType as LoadType]?.toLowerCase() ?? 'another load type';
+    return { badge: 'Different load type', text: `Last time was logged as ${was}, today as ${now}, so the numbers aren’t compared.` };
+  }
+  return { badge: 'Different machine', text: 'Last time was on another machine and this one has no history yet. Machine weights differ, so the numbers aren’t compared.' };
+}
+
+/** Where the whole-workout comparison comes from, in words. */
+export function sessionBasisText(basis: 'saved_workout' | 'similar'): string {
+  return basis === 'saved_workout' ? 'the last time you did this saved workout' : 'a similar workout (most of the same exercises)';
 }
 
 /** "+2.5", "−1", "±0" with a fixed number of decimals trimmed. */
