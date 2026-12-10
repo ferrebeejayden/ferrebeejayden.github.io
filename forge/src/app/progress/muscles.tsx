@@ -9,32 +9,50 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { type LayoutChangeEvent, type ScrollViewProps, View } from 'react-native';
 
-import { dayKey, diffDays, formatDay, MONTHS_SHORT, parseDay, today } from '@/core/dates';
+import { addDays, dayKey, diffDays, formatDay, MONTHS_SHORT, parseDay, today, type DayKey } from '@/core/dates';
+import { sinceDirectText } from '@/core/coach/summary';
 import { PR_LABELS } from '@/core/training/prs';
 import { MUSCLE_LABELS, MUSCLES, type MuscleId } from '@/core/types';
 import { fromKg, trimNumber } from '@/core/units';
-import { activityBucket, ACTIVITY_BUCKETS, muscleActivityDetail, muscleActivityOverview, type MuscleActivityDetail, type MuscleActivitySummary } from '@/db/repos/muscleActivity';
+import { firstSessionDay } from '@/db/repos/analytics';
+import { activityBucket, ACTIVITY_BUCKETS, countSets, muscleActivityDetail, muscleActivityOverview, muscleActivityRange, type MuscleActivityDetail, type SetCount } from '@/db/repos/muscleActivity';
+import { DateRangeSheet } from '@/features/analytics/FilterBar';
+import { dayLabel } from '@/features/analytics/filters';
+import { underTrainedAt } from '@/features/analytics/underTrained';
 import { groupOf, MUSCLE_SECTIONS } from '@/features/exercises/filters';
 import { ACTIVITY_NOTE, MuscleActivityMap } from '@/features/muscles/MuscleActivityMap';
 import { tileIconColor } from '@/features/settings/ui';
 import { prValueText } from '@/features/workout/format';
 import { useLive } from '@/hooks/useLive';
-import { usePrefs } from '@/hooks/usePrefs';
+import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { BarChart, LineChart } from '@/ui/charts';
-import { IconTile } from '@/ui/components';
+import { IconTile, TitleWithInfo } from '@/ui/components';
 import { Segmented } from '@/ui/inputs';
 import { Group, ListRow, Screen, StatTile } from '@/ui/layout';
 import type { MuscleMapView } from '@/ui/MuscleMap';
 import { MUSCLE_VIEWS } from '@/ui/muscleMapPaths';
-import { Button, Card, Row, Stack, Text } from '@/ui/primitives';
+import { Badge, Button, Card, Row, Stack, Text } from '@/ui/primitives';
 import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
-import { space } from '@/ui/tokens';
+import { inlineTarget, space, type as typography } from '@/ui/tokens';
 
 const TABLES = ['sets', 'workout_sessions', 'exercise_logs', 'personal_records', 'exercises', 'exercise_muscles', 'body_measurements'];
 
-type Period = 'avg' | 'week';
-const MEASURE: Record<Period, string> = { avg: 'sets a week, average of the last 4 weeks', week: 'sets this week so far' };
+/** This week so far, or a weekly average over 4 weeks, 12 weeks, 6 months or chosen dates. */
+type Period = 'week' | '28' | '84' | '182' | 'custom';
+const PERIODS: { value: Period; label: string }[] = [
+  { value: 'week', label: 'This week' },
+  { value: '28', label: '4W' },
+  { value: '84', label: '12W' },
+  { value: '182', label: '6M' },
+  { value: 'custom', label: 'Dates' },
+];
+const COUNTS: { value: SetCount; label: string }[] = [
+  { value: 'effective', label: 'Combined' },
+  { value: 'direct', label: 'Direct' },
+  { value: 'secondary', label: 'Assist' },
+];
+const COUNT_WORDS: Record<SetCount, string> = { effective: 'sets (assisting sets count half)', direct: 'direct sets', secondary: 'assisting sets' };
 
 const isMuscle = (v: unknown): v is MuscleId => typeof v === 'string' && (MUSCLES as readonly string[]).includes(v);
 /** Sets with at most one decimal ("6", "6.5"). */
@@ -61,7 +79,11 @@ export default function MuscleMapScreen() {
   const { wide } = useBreakpoint();
   const params = useLocalSearchParams<{ muscle?: string }>();
   const [selected, setSelected] = useState<MuscleId | null>(isMuscle(params.muscle) ? params.muscle : null);
-  const [period, setPeriod] = useState<Period>('avg');
+  const profile = useProfile();
+  const [period, setPeriod] = useState<Period>('28');
+  const [count, setCount] = useState<SetCount>('effective');
+  const [custom, setCustom] = useState<{ from: DayKey; to: DayKey } | null>(null);
+  const [dates, setDates] = useState(false);
   const [view, setView] = useState<MuscleMapView>('both');
   const [mapWidth, setMapWidth] = useState(0);
   const scroll = useRef<{ scrollTo: (o: { y: number; animated?: boolean }) => void } | null>(null);
@@ -73,9 +95,35 @@ export default function MuscleMapScreen() {
   const overview = useLive(() => muscleActivityOverview(t, prefs.week_start), [t, prefs.week_start], TABLES);
   const detail = useLive(() => (selected ? muscleActivityDetail(selected, t, prefs.week_start) : null), [selected, t, prefs.week_start], TABLES);
 
-  const value = (s: MuscleActivitySummary | undefined) => (s ? (period === 'avg' ? s.weeklyAvg : s.thisWeek) : 0);
+  const firstDay = useLive(() => firstSessionDay(), [], TABLES);
+  // Longer ranges: one bounded aggregate for the chosen dates.
+  const rangeFrom = period === 'custom' ? (custom?.from ?? addDays(t, -27)) : period === '84' || period === '182' ? addDays(t, -Number(period) + 1) : null;
+  const rangeTo = period === 'custom' ? (custom?.to ?? t) : t;
+  const ranged = useLive(() => (rangeFrom ? muscleActivityRange(rangeFrom, rangeTo) : null), [rangeFrom, rangeTo], TABLES);
+  // The coach's under-trained rule (last 4 weeks), so the map, Progress and the coach agree.
+  const under = useLive(() => underTrainedAt(t, { experience: profile.experience, weekStart: prefs.week_start }), [t, profile.experience, prefs.week_start], TABLES);
+  const underBy = new Map(under.map((u) => [u.muscle, u]));
+
+  const split = (m: MuscleId): { direct: number; secondary: number } => {
+    if (ranged) return ranged.byMuscle.get(m) ?? { direct: 0, secondary: 0 };
+    const s = overview.get(m);
+    if (!s) return { direct: 0, secondary: 0 };
+    return period === 'week' ? { direct: s.thisWeekDirect, secondary: s.thisWeekSecondary } : { direct: s.directAvg, secondary: s.secondaryAvg };
+  };
+  const value = (m: MuscleId) => {
+    const x = split(m);
+    return countSets(x.direct, x.secondary, count);
+  };
   const data: Partial<Record<MuscleId, number>> = {};
-  for (const m of MUSCLES) data[m] = value(overview.get(m));
+  for (const m of MUSCLES) data[m] = value(m);
+  const when =
+    period === 'week'
+      ? 'this week so far'
+      : period === 'custom'
+        ? `a week, average from ${dayLabel(rangeFrom!, t)} to ${dayLabel(rangeTo, t)}`
+        : `a week, average of the last ${period === '28' ? '4 weeks' : period === '84' ? '12 weeks' : '6 months'}`;
+  const measure = `${COUNT_WORDS[count]} ${when}`;
+  const unitWord = period === 'week' ? 'this week' : 'a week';
   const anyTraining = [...overview.values()].some((s) => s.weeklyAvg > 0 || s.thisWeek > 0 || s.lastTrainedAt != null);
 
   const select = (m: MuscleId | null, fromList = false) => {
@@ -88,17 +136,22 @@ export default function MuscleMapScreen() {
 
   const mapCard = (
     <Card style={{ gap: space.md }}>
-      <Segmented
-        options={[
-          { value: 'avg', label: 'Last 4 weeks' },
-          { value: 'week', label: 'This week' },
-        ]}
-        value={period}
-        onChange={setPeriod}
-      />
+      <TitleWithInfo title="Sets per muscle" topic="muscle_ranges" variant="h3" />
+      <Segmented options={PERIODS} value={period} onChange={(p) => (p === 'custom' ? setDates(true) : setPeriod(p))} accessibilityLabel="Date range" />
+      <Segmented size="sm" options={COUNTS} value={count} onChange={setCount} accessibilityLabel="Which sets to count" />
+      {period === 'custom' && (
+        <Row justify="space-between">
+          <Text variant="caption" tone="muted" style={{ flex: 1 }}>
+            {dayLabel(rangeFrom!, t)} – {dayLabel(rangeTo, t)}
+          </Text>
+          <Text variant="caption" tone="accent" onPress={() => setDates(true)} accessibilityRole="button" style={inlineTarget(typography.caption.lineHeight)}>
+            Edit dates
+          </Text>
+        </Row>
+      )}
       <View style={{ alignItems: 'center' }} onLayout={(e: LayoutChangeEvent) => setMapWidth(e.nativeEvent.layout.width)}>
         {mapWidth > 0 && (
-          <MuscleActivityMap data={data} measure={MEASURE[period]} selected={selected} onSelect={(m) => select(m)} view={view} width={view === 'both' ? Math.min(360, mapWidth) : Math.min(180, mapWidth)} />
+          <MuscleActivityMap data={data} measure={measure} selected={selected} onSelect={(m) => select(m)} view={view} width={view === 'both' ? Math.min(360, mapWidth) : Math.min(180, mapWidth)} />
         )}
       </View>
       <Segmented
@@ -111,10 +164,44 @@ export default function MuscleMapScreen() {
         onChange={setView}
       />
       <Text variant="caption" tone="muted">
-        Tap a muscle to see its details, or pick one from the list. Hard sets only; sets where a muscle assists count as half.
+        Tap a muscle to see its details, or pick one from the list. Hard sets only.{' '}
+        {count === 'effective' ? 'Combined: a direct set counts 1, a set where the muscle assists counts ½.' : count === 'direct' ? 'Direct: only sets where the muscle is a main mover.' : 'Assist: only sets where the muscle helps, each counted as 1.'}
       </Text>
+      <DateRangeSheet
+        visible={dates}
+        onClose={() => setDates(false)}
+        initial={{ from: custom?.from ?? addDays(t, -27), to: custom?.to ?? t }}
+        firstDay={firstDay}
+        onApply={(from, to) => {
+          setDates(false);
+          setCustom({ from, to });
+          setPeriod('custom');
+        }}
+      />
     </Card>
   );
+
+  const underCard =
+    under.length > 0 ? (
+      <Card style={{ gap: space.xs }}>
+        <TitleWithInfo title="Under-trained" topic="muscle_ranges" variant="bodyStrong" />
+        <Text variant="caption" tone="muted">
+          Last 4 weeks, the same rule as the coach and Progress.
+        </Text>
+        <Group>
+          {under.slice(0, 5).map((u) => (
+            <ListRow
+              key={u.muscle}
+              dense
+              title={MUSCLE_LABELS[u.muscle]}
+              subtitle={`${sets(u.perWeek)} sets a week${sinceDirectText(u) ? ` · ${sinceDirectText(u)}` : ''}`}
+              value={selected === u.muscle ? 'Selected' : undefined}
+              onPress={() => select(selected === u.muscle ? null : u.muscle, true)}
+            />
+          ))}
+        </Group>
+      </Card>
+    ) : null;
 
   const detailCard = detail ? (
     <MuscleDetail d={detail} onClear={() => setSelected(null)} unit={prefs.unit_weight} />
@@ -139,15 +226,17 @@ export default function MuscleMapScreen() {
           <Group>
             {sec.muscles.map((m) => {
               const s = overview.get(m);
-              const v = value(s);
+              const v = value(m);
               const days = s?.lastTrainedAt != null ? Math.max(0, diffDays(dayKey(s.lastTrainedAt), t)) : null;
+              const ut = underBy.get(m);
               return (
                 <ListRow
                   key={m}
                   title={MUSCLE_LABELS[m]}
-                  subtitle={`${ACTIVITY_BUCKETS[activityBucket(v)].label === 'None' ? 'No sets' : `${sets(v)} ${period === 'avg' ? 'sets a week' : 'sets this week'}`} · last trained: ${sinceText(days).toLowerCase()}`}
+                  subtitle={`${ACTIVITY_BUCKETS[activityBucket(v)].label === 'None' ? 'No sets' : `${sets(v)} sets ${unitWord}`} · last trained: ${sinceText(days).toLowerCase()}`}
                   value={selected === m ? 'Selected' : undefined}
-                  accessibilityLabel={`${MUSCLE_LABELS[m]}: ${v > 0 ? `${sets(v)} ${MEASURE[period]}` : `no ${MEASURE[period]}`}; last trained ${sinceText(days).toLowerCase()}${selected === m ? '; selected' : ''}`}
+                  right={ut && selected !== m ? <Badge label="Under-trained" tone="warning" /> : undefined}
+                  accessibilityLabel={`${MUSCLE_LABELS[m]}: ${v > 0 ? `${sets(v)} ${measure}` : `no ${measure}`}; last trained ${sinceText(days).toLowerCase()}${ut ? '; under-trained' : ''}${selected === m ? '; selected' : ''}`}
                   onPress={() => select(selected === m ? null : m, true)}
                 />
               );
@@ -177,6 +266,7 @@ export default function MuscleMapScreen() {
           <View style={{ width: 400 }}>{mapCard}</View>
           <Stack gap={space.md} style={{ flex: 1, minWidth: 0 }}>
             {detailCard}
+            {underCard}
             {list}
           </Stack>
         </Row>
@@ -184,6 +274,7 @@ export default function MuscleMapScreen() {
         <>
           <View onLayout={(e) => (mapBottom.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>{mapCard}</View>
           {detailCard}
+          {underCard}
           {list}
         </>
       )}

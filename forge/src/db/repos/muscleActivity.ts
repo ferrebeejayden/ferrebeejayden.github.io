@@ -16,7 +16,7 @@ import { MUSCLES, type MuscleId, type TrackingMetric } from '@/core/types';
 
 import { db, type Param } from '../driver';
 import { ALIVE } from '../helpers';
-import { exerciseSeries, muscleLastTrained, muscleSetsByDay, SECONDARY_SET_WEIGHT, type MuscleDayRow } from './analytics';
+import { exerciseSeries, muscleLastTrained, muscleSetsByDay, muscleVolume, SECONDARY_SET_WEIGHT, type MuscleDayRow } from './analytics';
 import type { PrRow } from './sessions';
 
 /** Weeks shown in the detail chart and used for the long frequency figure. */
@@ -32,7 +32,18 @@ export interface MuscleActivitySummary {
   weeklyAvg: number;
   /** Last session with a working set where it was a main mover (epoch ms), any time. */
   lastTrainedAt: number | null;
+  /** The same two figures split: sets as a main mover and sets where it assisted (not halved). */
+  thisWeekDirect: number;
+  thisWeekSecondary: number;
+  directAvg: number;
+  secondaryAvg: number;
 }
+
+/** Which sets a figure counts: direct + ½ assisting (as everywhere else), direct only, or assisting only. */
+export type SetCount = 'effective' | 'direct' | 'secondary';
+
+/** One figure from direct and assisting sets, by `count`. */
+export const countSets = (direct: number, secondary: number, count: SetCount) => (count === 'direct' ? direct : count === 'secondary' ? secondary : direct + SECONDARY_SET_WEIGHT * secondary);
 
 const effective = (direct: number, secondary: number) => direct + SECONDARY_SET_WEIGHT * secondary;
 
@@ -43,15 +54,45 @@ export function muscleActivityOverview(today: DayKey, weekStart = 0): Map<Muscle
   const from = week < recentFrom ? week : recentFrom;
   const rows = muscleSetsByDay({ from, to: today });
   const last = muscleLastTrained({ to: today });
-  const out = new Map<MuscleId, MuscleActivitySummary>(MUSCLES.map((m) => [m, { muscle: m, thisWeek: 0, weeklyAvg: 0, lastTrainedAt: last.get(m) ?? null }]));
+  const out = new Map<MuscleId, MuscleActivitySummary>(
+    MUSCLES.map((m) => [m, { muscle: m, thisWeek: 0, weeklyAvg: 0, lastTrainedAt: last.get(m) ?? null, thisWeekDirect: 0, thisWeekSecondary: 0, directAvg: 0, secondaryAvg: 0 }]),
+  );
   for (const r of rows) {
     const s = out.get(r.muscle);
     if (!s) continue;
-    const w = r.role === 'primary' ? r.sets : SECONDARY_SET_WEIGHT * r.sets;
-    if (r.day >= week) s.thisWeek += w;
-    if (r.day >= recentFrom) s.weeklyAvg += w / RECENT_WEEKS;
+    const primary = r.role === 'primary';
+    const w = primary ? r.sets : SECONDARY_SET_WEIGHT * r.sets;
+    if (r.day >= week) {
+      s.thisWeek += w;
+      if (primary) s.thisWeekDirect += r.sets;
+      else s.thisWeekSecondary += r.sets;
+    }
+    if (r.day >= recentFrom) {
+      s.weeklyAvg += w / RECENT_WEEKS;
+      if (primary) s.directAvg += r.sets / RECENT_WEEKS;
+      else s.secondaryAvg += r.sets / RECENT_WEEKS;
+    }
   }
   return out;
+}
+
+export interface MuscleRangeActivity {
+  /** Weeks covered (days / 7, at least 1). */
+  weeks: number;
+  /** Average hard sets a week per muscle in the range: main mover and assisting (not halved). */
+  byMuscle: Map<MuscleId, { direct: number; secondary: number }>;
+}
+
+/**
+ * Every muscle's average weekly sets over any date range (the muscle map's 12-week, 6-month and
+ * custom ranges). One aggregate query bounded by the dates; same set rules as the overview.
+ */
+export function muscleActivityRange(from: DayKey, to: DayKey): MuscleRangeActivity {
+  const [a, b] = from <= to ? [from, to] : [to, from];
+  const weeks = Math.max(1, (diffDays(a, b) + 1) / 7);
+  const mv = muscleVolume({ from: a, to: b });
+  const byMuscle = new Map<MuscleId, { direct: number; secondary: number }>(MUSCLES.map((m) => [m, { direct: (mv.get(m)?.direct ?? 0) / weeks, secondary: (mv.get(m)?.secondary ?? 0) / weeks }]));
+  return { weeks, byMuscle };
 }
 
 export interface MuscleWeek {

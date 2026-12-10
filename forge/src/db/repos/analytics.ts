@@ -247,7 +247,16 @@ export interface WeekPoint {
   hardSets: number;
   reps: number;
   bodyweightMissingSets: number;
+  /**
+   * Workouts with a plausible recorded length (1 minute to 6 hours) and their total seconds, for
+   * the session-length trend: a workout left running overnight or saved without a time doesn't skew it.
+   */
+  timedWorkouts?: number;
+  timedSeconds?: number;
 }
+
+/** Session lengths counted in the duration trend (seconds). */
+export const TIMED_SESSION = { min: 60, max: 6 * 3600 } as const;
 
 /** SQL for the first day of the week containing `col` (weekStart: 0 = Monday … 6 = Sunday). */
 const weekStartSql = (col: string, weekStart: number) => `date(${col}, '-' || ((CAST(strftime('%w', ${col}) AS INTEGER) + 13 - ${Math.trunc(weekStart)}) % 7) || ' days')`;
@@ -261,18 +270,24 @@ export function weeklySeries(f: AnalyticsFilters & { from: DayKey; to: DayKey },
     s.params,
   );
   const ses = sessionsSql(f);
-  const srows = db().all<{ wk: string; n: number; sec: number }>(`SELECT ${weekStartSql('q.date', weekStart)} AS wk, COUNT(*) AS n, SUM(COALESCE(q.duration_sec, 0)) AS sec FROM (${ses.sql}) q GROUP BY wk`, ses.params);
+  const timed = `q.duration_sec BETWEEN ${TIMED_SESSION.min} AND ${TIMED_SESSION.max}`;
+  const srows = db().all<{ wk: string; n: number; sec: number; tn: number | null; tsec: number | null }>(
+    `SELECT ${weekStartSql('q.date', weekStart)} AS wk, COUNT(*) AS n, SUM(COALESCE(q.duration_sec, 0)) AS sec,
+       SUM(CASE WHEN ${timed} THEN 1 ELSE 0 END) AS tn, SUM(CASE WHEN ${timed} THEN q.duration_sec ELSE 0 END) AS tsec
+     FROM (${ses.sql}) q GROUP BY wk`,
+    ses.params,
+  );
   const byWeek = new Map<string, WeekPoint>();
   const first = startOfWeek(f.from, weekStart);
   const last = startOfWeek(f.to, weekStart);
-  for (let w = first; w <= last; w = addDays(w, 7)) byWeek.set(w, { week: w, workouts: 0, seconds: 0, volumeKg: 0, sets: 0, hardSets: 0, reps: 0, bodyweightMissingSets: 0 });
+  for (let w = first; w <= last; w = addDays(w, 7)) byWeek.set(w, { week: w, workouts: 0, seconds: 0, volumeKg: 0, sets: 0, hardSets: 0, reps: 0, bodyweightMissingSets: 0, timedWorkouts: 0, timedSeconds: 0 });
   for (const r of rows) {
     const p = byWeek.get(r.wk);
     if (p) Object.assign(p, { volumeKg: r.volume ?? 0, sets: r.sets ?? 0, hardSets: r.hard ?? 0, reps: r.reps ?? 0, bodyweightMissingSets: r.bwm ?? 0 });
   }
   for (const r of srows) {
     const p = byWeek.get(r.wk);
-    if (p) Object.assign(p, { workouts: r.n, seconds: r.sec ?? 0 });
+    if (p) Object.assign(p, { workouts: r.n, seconds: r.sec ?? 0, timedWorkouts: r.tn ?? 0, timedSeconds: r.tsec ?? 0 });
   }
   return [...byWeek.values()];
 }
@@ -671,6 +686,24 @@ export function recentExerciseSets(exerciseIds: string[], sessionsPerExercise = 
   return out;
 }
 
+/**
+ * The notes written on exercise logs and their sets (non-empty only), for the coach's progression
+ * targets: a pain note holds progression there exactly as on the workout screen.
+ */
+export function exerciseLogNotes(logIds: string[]): { logs: Map<string, string>; sets: Map<string, string> } {
+  const logs = new Map<string, string>();
+  const sets = new Map<string, string>();
+  if (!logIds.length) return { logs, sets };
+  const ph = logIds.map(() => '?').join(',');
+  for (const r of db().all<{ id: string; notes: string }>(`SELECT id, notes FROM exercise_logs WHERE id IN (${ph}) AND notes IS NOT NULL AND TRIM(notes) != ''`, logIds)) logs.set(r.id, r.notes);
+  for (const r of db().all<{ id: string; notes: string }>(
+    `SELECT id, notes FROM sets WHERE exercise_log_id IN (${ph}) AND ${ALIVE} AND notes IS NOT NULL AND TRIM(notes) != ''`,
+    logIds,
+  ))
+    sets.set(r.id, r.notes);
+  return { logs, sets };
+}
+
 /** Average logged rest (seconds) between working sets per exercise since `from` (excludes the rest after an exercise's last set). */
 export function averageRest(exerciseIds: string[], from: DayKey): Map<string, { avgSec: number; samples: number }> {
   if (!exerciseIds.length) return new Map();
@@ -867,4 +900,39 @@ export function sessionComparison(sessionId: string, historyDepth = 30): Session
     };
   }
   return { sessionId, template, exercises };
+}
+
+// ───────────── Plan adherence ─────────────
+
+export interface PlannedWorkoutRow {
+  id: string;
+  date: DayKey;
+  /** planned, completed, skipped (later versions: missed, rescheduled). */
+  status: string;
+  /** Set when the workout was moved from another day (migration v11). */
+  original_date: DayKey | null;
+  program_id: string | null;
+  title: string | null;
+  template_name: string | null;
+  /** 1 when any workout was logged that day. */
+  trained: number;
+  /** 1 when the workout belongs to no plan or to the active plan (not paused, archived or finished). */
+  plan_active: number;
+}
+
+/**
+ * Planned workout days in [from, to]: workouts only (rest, cardio and active-recovery days never
+ * count towards adherence), with whether a workout was logged that day. One query bounded by the
+ * dates; `programId` narrows it to one plan.
+ */
+export function plannedWorkoutDays(from: DayKey, to: DayKey, programId?: string | null): PlannedWorkoutRow[] {
+  return db().all<PlannedWorkoutRow>(
+    `SELECT w.id, w.date, w.status, w.original_date, w.program_id, w.title, t.name AS template_name,
+       EXISTS (SELECT 1 FROM workout_sessions s WHERE s.date = w.date AND s.${ALIVE}) AS trained,
+       (w.program_id IS NULL OR EXISTS (SELECT 1 FROM programs p WHERE p.id = w.program_id AND p.status = 'active' AND p.archived_at IS NULL AND p.${ALIVE})) AS plan_active
+     FROM scheduled_workouts w LEFT JOIN workout_templates t ON t.id = w.template_id
+     WHERE w.${ALIVE} AND w.kind = 'workout' AND w.date >= ? AND w.date <= ? ${programId ? 'AND w.program_id = ?' : ''}
+     ORDER BY w.date, w.created_at`,
+    programId ? [from, to, programId] : [from, to],
+  );
 }

@@ -63,7 +63,12 @@ export default function TrainingSettings() {
           {/* Just for fun: games never give XP, levels, achievements or rewards (see docs/16-MINIGAMES.md). */}
           <SwitchRow
             label="Games while resting"
-            hint="Adds “Play while resting” to the rest timer: Snake, Plate Merge, Memory match and Reaction. Just for fun: no XP, levels or rewards."
+            hint={
+              p.progression.gameFeatures
+                ? 'Adds “Play while resting” to the rest timer: Snake, Plate Merge, Memory match and Reaction. Just for fun: no XP, levels or rewards.'
+                : 'Off because game features are off in Settings → Progression.'
+            }
+            disabled={!p.progression.gameFeatures}
             value={p.progression.minigames}
             onChange={(v) => updatePreferences({ progression: { ...getPreferences().progression, minigames: v } })}
           />

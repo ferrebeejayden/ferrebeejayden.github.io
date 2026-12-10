@@ -22,7 +22,7 @@ import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { radius, space, touch, type, type BadgeTone, type MuscleGroupKey } from '@/ui/tokens';
 
-import { effortText, signed, type ComparisonVerdict } from './comparison';
+import { effortText, notComparableText, sessionBasisText, signed, type ComparisonVerdict } from './comparison';
 import type { PrGroup, SummaryComparison, SummaryTotals } from './data';
 import { heatFills, setsText, type MuscleSummary } from './muscles';
 import { RATING_LABELS, RATINGS, ratingA11y, type Rating } from './rating';
@@ -340,13 +340,14 @@ export function ComparisonCard({ cmp, unit }: { cmp: SummaryComparison; unit: We
       {cmp.session && cmp.session.deltas.length > 0 && (
         <Stack gap={space.xs}>
           <Text variant="caption" tone="muted">
-            Whole workout vs {cmp.session.ref.basis === 'saved_workout' ? 'last time' : 'a similar workout'}: {cmp.session.ref.name} · {formatDay(cmp.session.ref.date)}
+            Whole workout vs {sessionBasisText(cmp.session.ref.basis)}: {cmp.session.ref.name} · {formatDay(cmp.session.ref.date)}
           </Text>
           <SessionDeltas deltas={cmp.session.deltas} unit={unit} deload={cmp.deload} />
         </Stack>
       )}
       {rows.map((r) => {
-        const v = VERDICT[r.verdict];
+        const nc = r.verdict === 'not_comparable' ? notComparableText(r) : null;
+        const v = nc ? { ...VERDICT.not_comparable, label: nc.badge } : VERDICT[r.verdict];
         const effort = effortText(r.rirDiff);
         const lt = r.current.loadType as LoadType;
         const neutral = r.verdict === 'lighter_by_plan';
@@ -364,7 +365,7 @@ export function ComparisonCard({ cmp, unit }: { cmp: SummaryComparison; unit: We
             </Row>
             {r.previousSets.length > 0 && (
               <Text variant="small" tone="muted" tabular>
-                {r.previousDate ? formatDay(r.previousDate) : 'Last time'}: {compactSets(r.previousSets, lt, unit)}
+                {r.previousDate ? formatDay(r.previousDate) : 'Last time'}: {compactSets(r.previousSets, (r.previous?.loadType as LoadType | undefined) ?? lt, unit)}
               </Text>
             )}
             <Text variant="small" tabular>
@@ -380,9 +381,9 @@ export function ComparisonCard({ cmp, unit }: { cmp: SummaryComparison; unit: We
                 {effort && <Change text={`Effort: ${effort}`} dir={null} neutral />}
               </Row>
             )}
-            {r.verdict === 'not_comparable' && (
+            {nc && (
               <Text variant="caption" tone="faint">
-                Last time was on another machine, so the numbers aren’t compared.
+                {nc.text}
               </Text>
             )}
           </Stack>

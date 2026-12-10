@@ -8,9 +8,9 @@ import type { DayKey } from '../dates';
 import type { GoalProjection } from '../health/weight';
 import type { ProgressionMethod } from '../training/progression';
 import type { EquipmentType, Experience, FitnessGoal, LoadType, Mechanic, MuscleId, SetType, Side, TrackingMetric } from '../types';
-import type { WeightUnit } from '../units';
+import type { DistanceUnit, WeightUnit } from '../units';
 
-export type CoachCategory = 'overload' | 'rep_range' | 'rest' | 'weekly' | 'volume' | 'substitution' | 'recovery' | 'plateau' | 'goal' | 'nutrition';
+export type CoachCategory = 'overload' | 'rep_range' | 'rest' | 'weekly' | 'volume' | 'substitution' | 'recovery' | 'plateau' | 'struggle' | 'schedule' | 'goal' | 'nutrition';
 export type CoachPriority = 'high' | 'medium' | 'low' | 'info';
 
 export const CATEGORY_LABELS: Record<CoachCategory, string> = {
@@ -22,6 +22,8 @@ export const CATEGORY_LABELS: Record<CoachCategory, string> = {
   substitution: 'Exercise swaps',
   recovery: 'Recovery',
   plateau: 'Plateaus',
+  struggle: 'Tough lifts',
+  schedule: 'Schedule',
   goal: 'Goals',
   nutrition: 'Nutrition',
 };
@@ -29,6 +31,15 @@ export const CATEGORY_LABELS: Record<CoachCategory, string> = {
 export interface CoachInputValue {
   label: string;
   value: string;
+}
+
+/** Where a suggestion's button goes. The screen only opens: nothing is changed until the user does it there. */
+export type CoachDestination = { kind: 'exercise'; id: string } | { kind: 'plan'; id: string } | { kind: 'muscle'; muscle: MuscleId } | { kind: 'training' };
+
+export interface CoachAction {
+  /** Button text, e.g. "Edit plan". */
+  label: string;
+  to: CoachDestination;
 }
 
 export interface Recommendation {
@@ -50,6 +61,8 @@ export interface Recommendation {
   insufficient?: boolean;
   exerciseId?: string;
   muscle?: MuscleId;
+  /** A button that opens the screen where the user can act on it (never applies anything itself). */
+  action?: CoachAction;
 }
 
 export interface CoachSet {
@@ -60,6 +73,11 @@ export interface CoachSet {
   rpe: number | null;
   side?: Side;
   completed: boolean;
+  /** Timed and distance work (planks, carries, rows). */
+  durationSec?: number | null;
+  distanceM?: number | null;
+  /** A note on the set: pain notes hold progression. */
+  notes?: string | null;
 }
 
 export interface CoachSession {
@@ -67,6 +85,8 @@ export interface CoachSession {
   date: DayKey;
   gymId: string | null;
   sets: CoachSet[];
+  /** The note written on the exercise that day. */
+  notes?: string | null;
 }
 
 export interface CoachAlternative {
@@ -86,7 +106,10 @@ export interface CoachExercise {
   repMin: number;
   repMax: number;
   targetRir: number | null;
+  /** As chosen in the exercise's settings; the rules apply methodFor() so it fits what is logged. */
   method: ProgressionMethod;
+  /** The exercise's standing notes (so a cue isn't read as a pain note). */
+  standingNotes?: string | null;
   /** Smallest load step (kg, per side for per-side loads). */
   incrementKg: number;
   bodyweightKg: number | null;
@@ -115,6 +138,42 @@ export interface CoachMuscle {
   /** Average hard sets per week over the look-back window. */
   directPerWeek: number;
   secondaryPerWeek: number;
+  /** Whole days since its last direct (main-mover) working set; null = never; absent = not known. */
+  daysSinceDirect?: number | null;
+}
+
+/** One muscle's hard sets in the last 7 days, with the exercises they came from (recovery review). */
+export interface CoachRecentMuscle {
+  muscle: MuscleId;
+  label: string;
+  direct: number;
+  secondary: number;
+  /** Most sets first; `sets` counts direct sets 1 and assisting sets ½, like the weekly guide. */
+  exercises: { id: string; name: string; sets: number }[];
+}
+
+/**
+ * A planned workout day (never a rest, cardio or active-recovery day) and what happened:
+ *  - done: the plan marked it completed, or a workout was logged that day;
+ *  - missed: its day has passed without a workout (still planned, skipped or missed);
+ *  - moved: it was rescheduled, so it never counts as missed;
+ *  - break: it fell in a recovery break (Settings → Progression), so it doesn't count either.
+ */
+export interface CoachPlannedDay {
+  date: DayKey;
+  /**
+   * How the day went, as the calendar shows it: done (a workout logged that day), missed (the day
+   * passed without one; a workout marked skipped included) or break (in a recovery break: never missed).
+   */
+  status: 'done' | 'missed' | 'break';
+  /** Moved here from another day: judged on this day; the weekday rule leaves it out. */
+  moved?: boolean;
+  /** Marked skipped (the calendar shows it as missed). */
+  skipped?: boolean;
+  /** Its plan is paused, archived or finished now: history counts, the coach leaves it out. */
+  inactive?: boolean;
+  programId: string | null;
+  title: string;
 }
 
 export interface CoachRecovery {
@@ -161,6 +220,8 @@ export interface CoachGym {
 export interface CoachData {
   today: DayKey;
   unit: WeightUnit;
+  /** For distance targets (default km). */
+  distanceUnit?: DistanceUnit;
   goal: FitnessGoal | null;
   experience: Experience;
   readinessScore: number | null;
@@ -174,6 +235,10 @@ export interface CoachData {
   /** Weeks with at least one workout inside the look-back window. */
   trainedWeeks: number;
   muscles: CoachMuscle[];
+  /** Hard sets per muscle in the last 7 days (recovery review). */
+  recentMuscles?: CoachRecentMuscle[];
+  /** Planned workout days before today, oldest first (a weekday that keeps being missed). */
+  plannedDays?: CoachPlannedDay[];
   recovery: CoachRecovery;
   bodyweight: CoachBodyweight | null;
   nutrition: CoachNutrition | null;

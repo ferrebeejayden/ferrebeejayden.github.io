@@ -14,7 +14,8 @@ export const WORKOUT_EXPLANATIONS = {
   summary_comparison: {
     title: 'Compared with last time',
     body: [
-      'Each exercise is compared with the last time you did it on the same equipment, so a change of machine is not counted as progress or a drop.',
+      'Each exercise is compared with the last time you did it on the same equipment and load type (per dumbbell, total, machine stack…), so a change of machine or load type is not counted as progress or a drop.',
+      'The whole-workout line compares with the last time you did the same saved workout, or else a recent workout with mostly the same exercises.',
       'Weight and reps come from your top set, volume is weight × reps over all working sets, and effort is the average reps in reserve you recorded.',
       'In a deload, or when your plan set a lighter weight than last time, a lighter session is shown as planned, not as a step back.',
     ],

@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { startOfDayMs } from '@/core/dates';
+import { addDays, startOfDayMs } from '@/core/dates';
 import { EXERCISES, EXERCISE_LIBRARY_VERSION } from '@/data/exercises';
 import { muscleSetsByDay } from '@/db/repos/analytics';
 import { getExercise, invalidateExerciseIndex, seedExercises } from '@/db/repos/exercises';
-import { activityBucket, ACTIVITY_BUCKETS, DETAIL_WEEKS, muscleActivityDetail, muscleActivityOverview } from '@/db/repos/muscleActivity';
+import { activityBucket, ACTIVITY_BUCKETS, countSets, DETAIL_WEEKS, muscleActivityDetail, muscleActivityOverview, muscleActivityRange } from '@/db/repos/muscleActivity';
 
 import { freshDb } from './helpers/db';
 import { logSession, type TestSet } from './helpers/training';
@@ -56,8 +56,33 @@ describe('muscle activity on a real database', () => {
     expect(o.get('triceps')!.thisWeek).toBe(1.5);
     expect(o.get('quads')!.thisWeek).toBe(3);
     // Untrained muscles are present with zeros.
-    expect(o.get('neck')).toEqual({ muscle: 'neck', thisWeek: 0, weeklyAvg: 0, lastTrainedAt: null });
+    expect(o.get('neck')).toEqual({ muscle: 'neck', thisWeek: 0, weeklyAvg: 0, lastTrainedAt: null, thisWeekDirect: 0, thisWeekSecondary: 0, directAvg: 0, secondaryAvg: 0 });
     expect(o.size).toBeGreaterThanOrEqual(19);
+  });
+
+  it('keeps direct and assisting sets apart for the direct/assisting toggle', () => {
+    seed();
+    const o = muscleActivityOverview(TODAY, 0);
+    expect(o.get('chest')).toMatchObject({ thisWeekDirect: 3, thisWeekSecondary: 0, directAvg: (3 + 4 + 2) / 4, secondaryAvg: 0 });
+    // Triceps only assisted on bench: 3 sets this week, counted ½ in the combined figure.
+    expect(o.get('triceps')).toMatchObject({ thisWeekDirect: 0, thisWeekSecondary: 3, thisWeek: 1.5 });
+    expect(countSets(4, 3, 'effective')).toBe(5.5);
+    expect(countSets(4, 3, 'direct')).toBe(4);
+    expect(countSets(4, 3, 'secondary')).toBe(3);
+  });
+
+  it('averages any date range per week (the 12-week, 6-month and custom ranges)', () => {
+    seed();
+    // 28 days to today: the same figure as the 4-week overview.
+    const r4 = muscleActivityRange(addDays(TODAY, -27), TODAY);
+    expect(r4.weeks).toBe(4);
+    expect(r4.byMuscle.get('chest')!.direct).toBeCloseTo(muscleActivityOverview(TODAY, 0).get('chest')!.directAvg, 6);
+    // 12 weeks: every chest set, over 12.
+    const r12 = muscleActivityRange(addDays(TODAY, -83), TODAY);
+    expect(r12.byMuscle.get('chest')!.direct).toBeCloseTo((3 + 4 + 2 + 3) / 12, 6);
+    // Reversed dates are put in order; empty ranges are zeros.
+    expect(muscleActivityRange(TODAY, addDays(TODAY, -27)).byMuscle.get('chest')!.direct).toBeCloseTo(r4.byMuscle.get('chest')!.direct, 6);
+    expect(muscleActivityRange('2020-01-01', '2020-01-07').byMuscle.get('chest')).toEqual({ direct: 0, secondary: 0 });
   });
 
   it('gives one muscle its weekly sets, frequency, exercises, records and trend', () => {

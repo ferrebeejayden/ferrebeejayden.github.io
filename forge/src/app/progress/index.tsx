@@ -2,14 +2,17 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { addDays, dayKey, diffDays, MONTHS_SHORT, startOfDayMs, today } from '@/core/dates';
+import { addDays, dayKey, formatMinutes, MONTHS_SHORT, startOfDayMs, today } from '@/core/dates';
+import { NOT_RECENT_DAYS, sinceDirectText } from '@/core/coach/summary';
 import { trendWeight } from '@/core/nutrition/adaptive';
 import { anyProgression } from '@/core/progression/prefs';
 import type { TrendStatus } from '@/core/training/stats';
-import { MUSCLE_LABELS, MUSCLES, type MuscleId } from '@/core/types';
+import { MUSCLE_LABELS, MUSCLES, type LoadType, type MuscleId } from '@/core/types';
 import { fromKg, trimNumber } from '@/core/units';
 import { effectiveSets, exerciseSeries, filterOptions, SECONDARY_SET_WEIGHT } from '@/db/repos/analytics';
 import { weighIns } from '@/db/repos/body';
+import { AdherenceBars } from '@/features/analytics/AdherenceBars';
+import { comparableSeries, loadTypeChoice, loadTypeNote, mixedNote } from '@/features/analytics/exerciseChart';
 import { DateRangeSheet, FilterBar } from '@/features/analytics/FilterBar';
 import { activeFilterCount, clearDimensions, dayLabel, DEFAULT_FILTERS, loadFilters, PERIOD_OPTIONS, saveFilters, toAnalytics, type PeriodKey, type ProgressFilters } from '@/features/analytics/filters';
 import { MuscleSetBars } from '@/features/analytics/MuscleSetBars';
@@ -20,11 +23,11 @@ import { useMuscleColors } from '@/features/exercises/useMuscleColors';
 import { useMetricColors } from '@/features/health/dashboard';
 import { PanelCard, tileIconColor, TileRow } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
-import { usePrefs } from '@/hooks/usePrefs';
+import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { BarChart, Legend, LineChart } from '@/ui/charts';
 import { FadeIn, HeroCard, IconTile, MuscleChip } from '@/ui/components';
 import { Segmented } from '@/ui/inputs';
-import { EmptyState, Group, ListRow, Masonry, Screen } from '@/ui/layout';
+import { EmptyState, Group, ListRow, Masonry, Screen, StatTile } from '@/ui/layout';
 import { MuscleMap } from '@/ui/MuscleMap';
 import { Badge, Card, Chip, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useBreakpoint } from '@/ui/responsive';
@@ -47,12 +50,13 @@ const STATUS: Record<TrendStatus, { label: string; tone: 'success' | 'warning' |
 };
 
 const FILTER_TABLES = ['workout_sessions', 'gyms', 'programs', 'workout_templates', 'exercise_logs'];
-const DATA_TABLES = ['sets', 'workout_sessions', 'exercise_logs', 'body_measurements', 'equipment'];
+const DATA_TABLES = ['sets', 'workout_sessions', 'exercise_logs', 'body_measurements', 'equipment', 'scheduled_workouts'];
 
 export default function Progress() {
   const { c } = useTheme();
   const { bp, wide } = useBreakpoint();
   const prefs = usePrefs();
+  const profile = useProfile();
   const u = prefs.unit_weight;
   const muscleColors = useMuscleColors();
   const metricColors = useMetricColors();
@@ -73,18 +77,25 @@ export default function Progress() {
   const [trendMetric, setTrendMetric] = useState<TrendMetric>('hardSets');
   const [muscleWindow, setMuscleWindow] = useState<MuscleWindow>('avg');
   const [picked, setPicked] = useState<string | null>(null);
+  const [pickedLoad, setPickedLoad] = useState<LoadType | null>(null);
   const [mapWidth, setMapWidth] = useState(0);
   const t = today();
 
   const options = useLive(() => filterOptions(), [], FILTER_TABLES);
-  const data = useLive(() => loadProgress(filters, t, prefs.week_start), [filters, t, prefs.week_start], DATA_TABLES);
+  const breaks = prefs.progression.breaks;
+  const breaksKey = JSON.stringify(breaks);
+  const data = useLive(
+    () => loadProgress(filters, t, prefs.week_start, { breaks, experience: profile.experience }),
+    [filters, t, prefs.week_start, breaksKey, profile.experience],
+    DATA_TABLES,
+  );
   const coach = useCoachSummary();
   const range = data.range;
   const af = toAnalytics(filters, range);
 
   const exerciseId = (picked && data.exercises.some((e) => e.exerciseId === picked) ? picked : null) ?? data.exercises[0]?.exerciseId ?? null;
   const chosen = data.exercises.find((e) => e.exerciseId === exerciseId) ?? null;
-  const points = useLive(
+  const allPoints = useLive(
     () => (exerciseId ? exerciseSeries(exerciseId, { ...af, family: null, equipment: null, exerciseId: null }) : []),
     [exerciseId, af.from, af.to, af.gymId, af.programId],
     ['sets', 'exercise_logs', 'workout_sessions'],
@@ -98,23 +109,20 @@ export default function Progress() {
     return { label: MUSCLE_LABELS[m], direct: muscles.get(m)?.direct ?? 0, secondary: muscles.get(m)?.secondary ?? 0, color: g ? c.muscle[g] : c.textMuted };
   });
   const intensities = Object.fromEntries(MUSCLES.map((m) => [m, Math.min(1, effectiveSets(muscles.get(m)) / GUIDE[1])])) as Partial<Record<MuscleId, number>>;
-  const exerciseFilter = !!(filters.equipment || filters.family || filters.exerciseId);
-  const neglected = exerciseFilter
-    ? []
-    : MUSCLES.filter((m) => m !== 'neck')
-        .map((m) => ({ m, days: data.lastTrained.has(m) ? diffDays(dayKey(data.lastTrained.get(m)!), range.to) : null }))
-        .filter((x) => x.days == null || x.days >= 10)
-        .sort((a, b) => (b.days ?? 9999) - (a.days ?? 9999))
-        .slice(0, 5);
+  // The coach's under-trained rule (empty with exercise filters: they would skew it).
+  const underTrained = data.underTrained;
 
-  const assisted = points.some((p) => p.loadType === 'assisted');
+  // One load type at a time (the latest unless picked), and a warning when machines or gyms mix.
+  const comparable = comparableSeries(allPoints, { equipment: chosen?.equipment ?? null, loadType: pickedLoad });
+  const points = comparable.points;
+  const assisted = comparable.loadType === 'assisted';
   const strengthSeries = points.map((p) => ({
     x: p.at,
     y: metric === 'e1rm' ? (p.bestE1rm > 0 ? fromKg(p.bestE1rm, u) : null) : metric === 'top' ? (p.topWeightKg == null ? null : fromKg(p.topWeightKg, u)) : fromKg(p.volumeKg, u),
   }));
   const lowConf = points.filter((p) => p.bestE1rm > 0 && p.e1rmLowConfidence).length;
-  const gymsInChart = new Set(points.map((p) => p.gymId ?? '')).size;
-  const machinesInChart = new Set(points.map((p) => p.equipmentId).filter(Boolean)).size;
+  const loadNote = loadTypeNote(comparable);
+  const mixNote = mixedNote(comparable.mixed, { canFilterGym: !filters.gymId });
   const fmtMonth = (x: number) => {
     const d = new Date(x);
     return range.days <= 120 ? `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}` : range.days <= 400 ? MONTHS_SHORT[d.getMonth()] : `${MONTHS_SHORT[d.getMonth()]} ’${String(d.getFullYear()).slice(2)}`;
@@ -125,6 +133,11 @@ export default function Progress() {
     value: trendMetric === 'hardSets' ? b.hardSets : trendMetric === 'workouts' ? b.workouts : fromKg(b.volumeKg, u),
   }));
   const bucketText = data.bucket === 'week' ? 'per week' : data.bucket === 'month' ? 'per week, averaged by month' : 'per week, averaged by quarter';
+  // Workout length: bars with no timed workout stay empty (not zero minutes).
+  const lengthBars = data.bars.map((b, i) => ({ label: bars[i].label, value: b.minutes ?? 0, color: c.category.strength }));
+  const len = data.length;
+  const adh = data.adherence;
+  const cons = data.consistency;
 
   const nFilters = activeFilterCount(filters);
   const anyHistory = options.families.length > 0 || weights.length > 0;
@@ -194,10 +207,64 @@ export default function Progress() {
         ]}
         value={trendMetric}
         onChange={setTrendMetric}
+        accessibilityLabel="Trend measure"
       />
       <BarChart bars={bars.map((b) => ({ ...b, color: c.category.strength }))} height={150} formatValue={(v) => (trendMetric === 'volume' ? compactVolume(v) : trimNumber(v, 1))} />
       <Text variant="caption" tone="faint">
         {dayLabel(range.from, t)} → {dayLabel(range.to, t)}
+      </Text>
+    </PanelCard>,
+    <PanelCard
+      key="length"
+      title="Workout length"
+      topic="progress_duration"
+      icon="time-outline"
+      iconColor={c.info}
+      hint={`Average per workout, ${data.bucket === 'week' ? 'by week' : data.bucket === 'month' ? 'by month' : 'by quarter'}. Workouts timed from 1 minute to 6 hours.`}
+    >
+      {len.avgMinutes != null ? (
+        <>
+          <Row gap={space.sm}>
+            <StatTile label="Average" value={formatMinutes(len.avgMinutes)} sub="per workout" style={{ flex: 1 }} />
+            <StatTile label="Timed workouts" value={`${len.timed} of ${data.cur.workouts}`} sub="with a recorded time" style={{ flex: 1 }} />
+          </Row>
+          <BarChart bars={lengthBars} height={130} formatValue={(v) => formatMinutes(v)} />
+        </>
+      ) : (
+        <Text variant="small" tone="muted">
+          No workouts with a recorded time in this range. Workouts you time with the workout timer show up here.
+        </Text>
+      )}
+    </PanelCard>,
+    <PanelCard
+      key="consistency"
+      title="Consistency"
+      topic="progress_adherence"
+      icon="calendar-outline"
+      iconColor={c.info}
+      hint={nFilters ? 'Weeks trained use these filters; planned workouts follow only the training plan filter.' : undefined}
+    >
+      <Row gap={space.sm}>
+        <StatTile label="Weeks trained" value={`${cons.trained} of ${cons.total}`} sub={`longest run ${cons.longestRun}`} style={{ flex: 1 }} />
+        <StatTile
+          label="Plan done"
+          value={adh.pct == null ? '—' : `${Math.round(adh.pct * 100)}%`}
+          sub={adh.planned ? `${adh.done} of ${adh.planned} workouts` : 'nothing planned'}
+          style={{ flex: 1 }}
+        />
+      </Row>
+      {adh.planned > 0 ? (
+        <AdherenceBars weeks={adh.bars} unit={data.bucket === 'week' ? 'Week of' : ''} />
+      ) : (
+        <Text variant="small" tone="muted">
+          No planned workouts in this range. Start a training plan or schedule workouts to see planned vs done here.
+        </Text>
+      )}
+      <Text variant="caption" tone="faint">
+        Rest, cardio and recovery days are not counted. A day counts as done when you log any workout that day.
+        {adh.moved ? ` ${adh.moved} moved workout${adh.moved === 1 ? '' : 's'} counted on ${adh.moved === 1 ? 'its' : 'their'} new day only.` : ''}
+        {adh.skipped ? ` ${adh.skipped} skipped, counted as missed as on the calendar.` : ''}
+        {adh.excused ? ` ${adh.excused} in a recovery break, not counted as missed.` : ''}
       </Text>
     </PanelCard>,
     <PanelCard key="strength" title="Strength progression" topic="e1rm" icon="trending-up-outline" iconColor={c.success}>
@@ -205,7 +272,15 @@ export default function Progress() {
         <Stack gap={space.md}>
           <Row gap={space.xs} wrap>
             {data.exercises.slice(0, 8).map((e) => (
-              <Chip key={e.exerciseId} label={e.name} selected={e.exerciseId === exerciseId} onPress={() => setPicked(e.exerciseId)} />
+              <Chip
+                key={e.exerciseId}
+                label={e.name}
+                selected={e.exerciseId === exerciseId}
+                onPress={() => {
+                  setPicked(e.exerciseId);
+                  setPickedLoad(null);
+                }}
+              />
             ))}
           </Row>
           <Segmented
@@ -217,12 +292,23 @@ export default function Progress() {
             ]}
             value={metric}
             onChange={setMetric}
+            accessibilityLabel="Strength measure"
           />
+          {comparable.loadTypes.length > 1 && (
+            <Row gap={space.xs} wrap accessibilityLabel="Load type">
+              <Text variant="small" tone="muted">
+                Logged as
+              </Text>
+              {comparable.loadTypes.map((lt) => (
+                <Chip key={lt} label={loadTypeChoice(lt)} selected={lt === comparable.loadType} onPress={() => setPickedLoad(lt)} />
+              ))}
+            </Row>
+          )}
           <LineChart
             series={[{ points: strengthSeries, color: c.success, name: metric }]}
             height={170}
             formatX={fmtMonth}
-            formatTooltip={(p) => `${metric === 'e1rm' ? 'est. ' : ''}${trimNumber(p.y ?? 0, 1)} ${u} · ${dayLabel(dayKey(p.x), t)}`}
+            formatTooltip={(p) => `${metric === 'e1rm' ? 'est. ' : ''}${trimNumber(p.y ?? 0, 1)} ${u}${metric === 'top' && assisted ? ' assistance' : ''} · ${dayLabel(dayKey(p.x), t)}`}
             emptyText="Log this exercise at least twice in this range to see a trend"
           />
           {metric === 'e1rm' && (
@@ -236,9 +322,14 @@ export default function Progress() {
               Assistance as entered: lower means you lifted more of your body weight.
             </Text>
           )}
-          {(gymsInChart > 1 || machinesInChart > 1) && chosen && (chosen.equipment === 'machine_selectorized' || chosen.equipment === 'cable' || machinesInChart > 1) && (
+          {loadNote && (
             <Text variant="caption" tone="warning">
-              Includes {machinesInChart > 1 ? 'different machines' : 'more than one gym'}, so machine weights may not compare. Filter by gym for like-for-like.
+              {loadNote}
+            </Text>
+          )}
+          {mixNote && (
+            <Text variant="caption" tone="warning">
+              {mixNote}
             </Text>
           )}
           {exerciseId && <ListRow dense title="Open exercise" onPress={() => router.push({ pathname: '/exercises/[id]', params: { id: exerciseId } })} />}
@@ -260,7 +351,7 @@ export default function Progress() {
       iconColor={c.muscle.Chest}
       action={showAll ? 'Major only' : 'All muscles'}
       onAction={() => setShowAll(!showAll)}
-      hint={`Solid = the muscle does the main work; faded = it assists (counted ×${SECONDARY_SET_WEIGHT}). The shaded band is a rough ${GUIDE[0]}–${GUIDE[1]} sets a week.`}
+      hint={`Direct = sets where the muscle is a main mover (solid). Assist = sets where it only helps (faded, counted ×${SECONDARY_SET_WEIGHT} in the bar). The shaded band is a rough ${GUIDE[0]}–${GUIDE[1]} sets a week.`}
     >
       <Segmented
         size="sm"
@@ -298,17 +389,25 @@ export default function Progress() {
           />
         )}
       </View>
-      {neglected.length > 0 && (
+      {underTrained.length > 0 && (
         <Stack gap={space.xs}>
-          <Text variant="smallStrong">Longest since a direct set{filters.gymId || filters.programId ? ' (with these filters)' : ''}</Text>
-          {neglected.map((n) => (
-            <Row key={n.m} justify="space-between">
-              <Text variant="small">{MUSCLE_LABELS[n.m]}</Text>
-              <Text variant="small" tone="muted" tabular>
-                {n.days == null ? 'No direct sets yet' : `${n.days} days ago`}
-              </Text>
-            </Row>
-          ))}
+          <Text variant="smallStrong">
+            Under-trained, last 4 weeks{filters.gymId || filters.programId ? ' (with these filters)' : ''}
+          </Text>
+          <Group style={{ marginHorizontal: -space.lg, borderRadius: 0, borderWidth: 0, backgroundColor: 'transparent' }}>
+            {underTrained.slice(0, 5).map((n) => (
+              <ListRow
+                key={n.muscle}
+                dense
+                title={MUSCLE_LABELS[n.muscle]}
+                subtitle={`${trimNumber(n.perWeek, 1)} sets a week${sinceDirectText(n) ? ` · ${sinceDirectText(n)}` : ''}`}
+                onPress={() => router.push({ pathname: '/progress/muscles', params: { muscle: n.muscle } })}
+              />
+            ))}
+          </Group>
+          <Text variant="caption" tone="faint">
+            Below ~{profile.experience === 'beginner' ? 6 : 10} sets a week (assisting sets count half), or no direct set for {NOT_RECENT_DAYS}+ days. The coach and the muscle map use the same rule.
+          </Text>
         </Stack>
       )}
     </PanelCard>,
