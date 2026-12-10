@@ -10,8 +10,11 @@
  *     https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=<videoId>
  *     (a 200 response gives the title and channel; 401/403 means embedding is disabled, 404
  *     means it is gone). Copy `title` and `author_name` exactly.
- *  3. Add an entry below with today's date as `verifiedOn`. tests/exerciseVideos.test.ts checks
- *     every entry: a known exercise id, an 11-character video id, a title, a channel and a date.
+ *  3. Add an entry below with today's date as `verifiedOn`, plus `licence`, `attribution` and
+ *     `startSec` where they apply. tests/exerciseVideos.test.ts checks every entry: a known
+ *     exercise id, an 11-character video id, a title, a channel and a date.
+ *
+ * Sources checked for Phase 11 (none imported): docs/qa/phase11-demonstrations.md.
  */
 
 export interface VerifiedVideo {
@@ -23,6 +26,15 @@ export interface VerifiedVideo {
   channel: string;
   /** Day the video was watched and checked, 'YYYY-MM-DD'. */
   verifiedOn: string;
+  /**
+   * Licence or permission it is shown under, e.g. 'YouTube embed (uploader allows embedding)'
+   * or 'CC BY 4.0'. Optional for YouTube embeds; required for anything copied or hosted.
+   */
+  licence?: string;
+  /** Credit line to show with it, e.g. "Video: Jane Coach (YouTube)". */
+  attribution?: string;
+  /** Second to start playing at, when the demonstration starts part-way through. */
+  startSec?: number;
 }
 
 /** Exercise id → verified video. Keep sorted by exercise id. */

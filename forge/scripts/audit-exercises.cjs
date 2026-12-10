@@ -371,6 +371,23 @@ async function main() {
     for (const m of [...e.primary, ...e.secondary]) if (!types.MUSCLES.includes(m)) hard('enums', `${e.id}: muscle ${m}`);
   }
 
+  // Teaching content: breathing/safety guidance and demonstrations (see docs/qa/phase11-demonstrations.md).
+  const education = await import(pathToFileURL(path.join(ROOT, 'src/features/exercises/education.ts')).href);
+  const cov = education.educationCoverage(visible);
+  report.info.guidance = { breathing: cov.withBreathing, safety: cov.withSafety, familySpecific: cov.familyGuidance, of: cov.exercises };
+  report.info.demonstrations = {
+    animated: cov.animated,
+    pictogramOnly: cov.pictogramOnly,
+    verifiedVideo: cov.verifiedVideo,
+    searchFallback: cov.searchFallback,
+    userLinks: 'per device (not in the library)',
+    of: cov.exercises,
+  };
+  for (const e of visible) {
+    const g = education.educationCoverage([e]);
+    if (!g.withBreathing || !g.withSafety) hard('guidance', `${e.id}: missing breathing or safety guidance`);
+  }
+
   if (ARGS.has('--json')) {
     console.log(
       JSON.stringify(

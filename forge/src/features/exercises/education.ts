@@ -3,9 +3,11 @@
  * and counting how much of the library has each kind of teaching content (used by tests and
  * docs/14-EXERCISE-EDUCATION.md).
  */
-import type { MovementPattern } from '@/core/types';
+import type { EquipmentType, ExerciseCategory, MovementPattern } from '@/core/types';
 import { REHAB_NOTE } from '@/data/exercises/builder';
+import { guidanceFor } from '@/data/exercises/guidance';
 import { builtinSetupSteps } from '@/data/exercises/library';
+import { verifiedVideoFor } from '@/data/exercises/videos';
 
 import { movementFor } from './movements';
 import { PATTERN_FAMILY } from './pictograms';
@@ -37,12 +39,22 @@ export interface EducationCoverage {
   /** Distinct pictogram families and animation keys in use. */
   pictogramFamilies: number;
   animations: number;
+  /** Breathing and safety guidance (data/exercises/guidance.ts), and how much is family-specific. */
+  withBreathing: number;
+  withSafety: number;
+  familyGuidance: number;
+  /** Demonstrations beyond the drawings: checked videos, and the labelled YouTube search fallback. */
+  verifiedVideo: number;
+  searchFallback: number;
+  /** Exercises with a video link the person added themselves (only known on a device; 0 in the library audit). */
+  userLinks: number;
 }
 
 interface Def {
   id: string;
   family?: string | null;
-  category?: string | null;
+  category?: ExerciseCategory | null;
+  equipment?: EquipmentType;
   pattern: MovementPattern;
   instructions: readonly string[];
   cues?: readonly string[];
@@ -52,10 +64,33 @@ interface Def {
   secondary?: readonly string[];
 }
 
-export function educationCoverage(defs: readonly Def[]): EducationCoverage {
+/**
+ * How much teaching content the given built-ins have. `userLinks` is the set of exercise ids the
+ * person has added their own video links to (from the device; leave it out for the library).
+ */
+export function educationCoverage(defs: readonly Def[], opts: { userLinks?: ReadonlySet<string> } = {}): EducationCoverage {
   const fams = new Set<string>();
   const anims = new Set<string>();
-  const out: EducationCoverage = { exercises: defs.length, withSetup: 0, withSteps: 0, withCues: 0, withMistakes: 0, withAlternatives: 0, withPrimary: 0, withSecondary: 0, animated: 0, pictogramOnly: 0, pictogramFamilies: 0, animations: 0 };
+  const out: EducationCoverage = {
+    exercises: defs.length,
+    withSetup: 0,
+    withSteps: 0,
+    withCues: 0,
+    withMistakes: 0,
+    withAlternatives: 0,
+    withPrimary: 0,
+    withSecondary: 0,
+    animated: 0,
+    pictogramOnly: 0,
+    pictogramFamilies: 0,
+    animations: 0,
+    withBreathing: 0,
+    withSafety: 0,
+    familyGuidance: 0,
+    verifiedVideo: 0,
+    searchFallback: 0,
+    userLinks: 0,
+  };
   for (const d of defs) {
     const parts = splitInstructions({ id: d.id, isBuiltin: true, instructions: d.instructions });
     if (parts.setup.length) out.withSetup++;
@@ -71,6 +106,13 @@ export function educationCoverage(defs: readonly Def[]): EducationCoverage {
       out.animated++;
       anims.add(move);
     } else out.pictogramOnly++;
+    const g = guidanceFor({ pattern: d.pattern, category: d.category ?? 'strength', equipment: d.equipment ?? 'other', family: d.family, isBuiltin: true });
+    if (g.breathing) out.withBreathing++;
+    if (g.safety.length) out.withSafety++;
+    if (g.source === 'family') out.familyGuidance++;
+    if (verifiedVideoFor(d.id)) out.verifiedVideo++;
+    else out.searchFallback++;
+    if (opts.userLinks?.has(d.id)) out.userLinks++;
   }
   out.pictogramFamilies = fams.size;
   out.animations = anims.size;

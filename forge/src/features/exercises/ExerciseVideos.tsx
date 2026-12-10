@@ -143,15 +143,15 @@ function SearchRow({ name }: { name: string }) {
   return (
     <Pressable
       accessibilityRole="link"
-      accessibilityLabel={`Search YouTube for ${q}. Opens YouTube; results are not reviewed by Forge.`}
+      accessibilityLabel={`Search YouTube for ${q}. Results not checked by Forge. Opens YouTube.`}
       onPress={() => openLink(youtubeSearchUrl(name))}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, padding: space.md, borderRadius: radius.md, backgroundColor: c.surface2, opacity: pressed ? 0.8 : 1 })}
     >
       <Icon name="logo-youtube" size={22} color={c.text} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text variant="smallStrong">Search YouTube for “{q}”</Text>
+        <Text variant="smallStrong">Search YouTube — results not checked by Forge</Text>
         <Text variant="caption" tone="muted">
-          Opens YouTube. Results come from YouTube and aren’t reviewed by Forge.
+          Searches for “{q}” and opens YouTube.
         </Text>
       </View>
       <Icon name="open-outline" size={18} color={c.textFaint} />
@@ -173,10 +173,10 @@ export function ExerciseVideos({ ex, userUrl, machines, onSave }: { ex: Exercise
       </Stack>
       {verified && (
         <VideoLinkCard
-          url={`https://www.youtube.com/watch?v=${verified.videoId}`}
+          url={`https://www.youtube.com/watch?v=${verified.videoId}${verified.startSec ? `&t=${Math.round(verified.startSec)}s` : ''}`}
           title={verified.title}
           heading={verified.title}
-          note={`${verified.channel} · checked by Forge on ${verified.verifiedOn}`}
+          note={[verified.attribution ?? verified.channel, verified.licence, `checked by Forge on ${verified.verifiedOn}`].filter(Boolean).join(' · ')}
         />
       )}
       {userUrl ? (
