@@ -9,6 +9,7 @@ import { HomeGrid } from '@/features/home/HomeGrid';
 import { EditHeader, HomeHeader } from '@/features/home/HomeHeader';
 import { hiddenBySwitches, homeWidgets } from '@/features/home/progressionWidgets';
 import { ProgressionWaitsForPaint } from '@/features/progression/useProgression';
+import { useRollingPlan } from '@/features/training/useRollingPlan';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
 import { EmptyState, Screen } from '@/ui/layout';
@@ -24,6 +25,8 @@ export default function Home() {
   const prefs = usePrefs();
   // Rolls over at midnight, so Home left open overnight shows the new day.
   const t = useToday();
+  // A plan that waits for you moves its upcoming days forward when you open the app.
+  useRollingPlan(t);
   const [editing, setEditing] = useState(false);
   const [dragging, setDragging] = useState(false);
   const before = useRef<WidgetConfig[] | null>(null);
