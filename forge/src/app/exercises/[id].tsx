@@ -8,22 +8,21 @@ import { EQUIPMENT_LABELS, LOAD_TYPE_LABELS } from '@/core/types';
 import { fromKg, trimNumber } from '@/core/units';
 import { alternativesFor, archiveExercise, deleteCustomExercise, duplicateExercise, exerciseUsage, getEffectiveExercise, isFavorite, setExerciseVideoUrl, toggleFavorite } from '@/db/repos/exercises';
 import { listSettingsForExercise, machineVideosForExercise } from '@/db/repos/gyms';
-import { bestRecords, exerciseHistory, exerciseProgress, previousPerformance } from '@/db/repos/sessions';
+import { bestRecords, exerciseHistory, previousPerformance } from '@/db/repos/sessions';
+import { ExerciseCharts } from '@/features/analytics/ExerciseCharts';
 import { AboutTab, ExerciseHero } from '@/features/exercises/ExerciseAbout';
 import { exerciseShareText } from '@/features/exercises/share';
 import { MasteryCard } from '@/features/progression/MasteryCard';
 import { prValueText } from '@/features/workout/format';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
-import { LineChart } from '@/ui/charts';
 import { confirm, Segmented, toast } from '@/ui/inputs';
-import { EmptyState, Group, ListRow, Screen, Section, StatTile } from '@/ui/layout';
+import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
 import { Button, Card, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 type Tab = 'about' | 'history' | 'charts' | 'records';
-type Metric = 'e1rm' | 'top' | 'volume' | 'reps';
 
 /** Opens the share sheet; on browsers without one, copies the text instead. */
 async function shareExercise(id: string, title: string) {
@@ -74,10 +73,8 @@ export default function ExerciseDetail() {
   const prefs = usePrefs();
   const u = prefs.unit_weight;
   const [tab, setTab] = useState<Tab>(initialTab ?? 'about');
-  const [metric, setMetric] = useState<Metric>('e1rm');
   const ex = useLive(() => getEffectiveExercise(id), [id], ['exercises', 'exercise_prefs']);
   const fav = useLive(() => isFavorite(id), [id], ['exercise_favorites']);
-  const points = useLive(() => exerciseProgress(id), [id], ['sets', 'exercise_logs']);
   const history = useLive(() => exerciseHistory(id, 30), [id], ['sets', 'exercise_logs']);
   const records = useLive(() => bestRecords(id), [id], ['personal_records']);
   const settings = useLive(() => listSettingsForExercise(id), [id], ['equipment_settings']);
@@ -91,12 +88,6 @@ export default function ExerciseDetail() {
         {<EmptyState title="Exercise not found" />}
       </Screen>
     );
-  const w = (kg: number | null | undefined) => (kg == null ? '—' : `${trimNumber(fromKg(kg, u), 1)} ${u}`);
-
-  const series = points.map((p) => ({
-    x: p.at,
-    y: metric === 'e1rm' ? fromKg(p.bestE1rm, u) : metric === 'top' ? (p.topWeightKg == null ? null : fromKg(p.topWeightKg, u)) : metric === 'volume' ? fromKg(p.volumeKg, u) : p.reps,
-  }));
 
   return (
     <Screen
@@ -210,42 +201,7 @@ export default function ExerciseDetail() {
           <EmptyState icon="time-outline" title="No history yet" message="Sets you log for this exercise will appear here." />
         ))}
 
-      {tab === 'charts' && (
-        <>
-          <Segmented
-            options={[
-              { value: 'e1rm', label: 'Est. 1RM' },
-              { value: 'top', label: 'Top set' },
-              { value: 'volume', label: 'Volume' },
-              { value: 'reps', label: 'Reps' },
-            ]}
-            value={metric}
-            onChange={setMetric}
-          />
-          <Card>
-            <LineChart
-              series={[{ points: series, color: c.accent, name: metric }]}
-              height={200}
-              formatX={(x) => new Date(x).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-              formatTooltip={(p) => `${trimNumber(p.y ?? 0, 1)} ${metric === 'reps' ? 'reps' : u} · ${new Date(p.x).toLocaleDateString()}`}
-              emptyText="Log this exercise twice to see a trend"
-            />
-            <Text variant="caption" tone="faint" style={{ marginTop: space.sm }}>
-              {metric === 'e1rm'
-                ? 'Estimated 1RM (Epley, adjusted for reps in reserve) — an estimate, not a tested max.'
-                : metric === 'volume'
-                  ? 'Working-set volume (load × reps) per session.'
-                  : metric === 'top'
-                    ? 'Heaviest working set per session.'
-                    : 'Total working reps per session.'}
-            </Text>
-          </Card>
-          <Row gap={space.sm}>
-            <StatTile label="Sessions" value={String(points.length)} style={{ flex: 1 }} />
-            <StatTile label="Best e1RM" value={points.length ? w(Math.max(...points.map((p) => p.bestE1rm))) : '—'} style={{ flex: 1 }} />
-          </Row>
-        </>
-      )}
+      {tab === 'charts' && <ExerciseCharts exerciseId={id} equipment={ex.equipment} unit={u} />}
 
       {tab === 'records' &&
         (Object.keys(records).length ? (

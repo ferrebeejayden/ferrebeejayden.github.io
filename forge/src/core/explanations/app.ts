@@ -56,6 +56,29 @@ export const APP_EXPLANATIONS = {
       'A plateau is normal. Options: add a rep before adding weight, change the rep range, take a lighter week, or swap to a similar exercise for a while.',
     ],
   },
+  progress_adherence: {
+    title: 'Consistency and plan',
+    body: [
+      'Weeks trained counts the weeks with at least one workout. The longest run is the most weeks in a row with one.',
+      'Plan done compares the workouts your plan scheduled with the ones you did. A planned day counts as done when you log any workout that day, even a different one.',
+      'Rest, cardio and recovery days never count. A workout you move counts on its new day only, and days in a recovery break (Settings → Progression) are never missed. Days still to come are left out.',
+    ],
+  },
+  progress_duration: {
+    title: 'Workout length',
+    body: [
+      'The average time from start to finish of the workouts in each week (or month), as the workout timer recorded it.',
+      'Workouts without a recorded time, under a minute or over 6 hours (a timer left running) are left out so they don’t skew it. It measures your sessions, not how hard they were.',
+    ],
+  },
+  muscle_ranges: {
+    title: 'Ranges and set counts',
+    body: [
+      'This week shows sets so far this week. The other ranges show the average sets a week over that period, so 4 weeks and 6 months compare directly.',
+      'Combined counts a set where the muscle is a main mover as 1 and a set where it only assists as ½, as Progress and the coach do. Direct and Assist show each kind on its own, not halved.',
+      'Under-trained uses the coach’s rule: below about 10 sets a week over the last 4 weeks (6 for beginners), or no direct set for 10 days or more.',
+    ],
+  },
   progress_records: {
     title: 'Personal records',
     body: [

@@ -2,13 +2,13 @@
  * Gathers the user's own logs into `CoachData` for the pure coaching engine (core/coach).
  * Only reads — nothing here writes or calls the network.
  */
-import { addDays, dayKey, diffDays, startOfWeek, today as todayKey, type DayKey } from '@/core/dates';
+import { addDays, diffDays, startOfWeek, today as todayKey, type DayKey } from '@/core/dates';
 import type { CoachData, CoachExercise, CoachNutrition, CoachRecentMuscle, CoachSession } from '@/core/coach/types';
 import { goalProjection } from '@/core/health/weight';
 import type { ProgressionMethod } from '@/core/training/progression';
 import { plannedCompletion } from '@/core/training/stats';
-import { MUSCLE_LABELS, MUSCLES, type EquipmentType, type MuscleId } from '@/core/types';
-import { averageRest, equipmentUsedAtGym, exerciseSeriesMany, muscleLastTrained, muscleSetsByDay, muscleVolume, plannedWorkoutDays, recentExerciseSets, SECONDARY_SET_WEIGHT, trainedExercises, weeklySeries } from '@/db/repos/analytics';
+import { MUSCLE_LABELS, type EquipmentType, type MuscleId } from '@/core/types';
+import { averageRest, equipmentUsedAtGym, exerciseSeriesMany, muscleSetsByDay, plannedWorkoutDays, recentExerciseSets, SECONDARY_SET_WEIGHT, trainedExercises, weeklySeries } from '@/db/repos/analytics';
 import { latestWeightKg, weighIns, weightTrendThrough } from '@/db/repos/body';
 import { alternativesFor, getEffectiveExercise, getExercises } from '@/db/repos/exercises';
 import { getEquipment, getEquipmentSettings, getGym, listEquipment } from '@/db/repos/gyms';
@@ -17,6 +17,7 @@ import { listScheduled } from '@/db/repos/programs';
 import { getActiveGoal, getPreferences, getProfile } from '@/db/repos/settings';
 import { getTemplate } from '@/db/repos/templates';
 import { classifyPlanned } from '@/features/analytics/adherence';
+import { muscleWeekRows, UNDER_TRAINED_WEEKS } from '@/features/analytics/underTrained';
 import { checkinStatus, previewCheckin } from '@/features/nutrition/checkin';
 import { targetsFor } from '@/features/nutrition/plan';
 import { defaultIncrementFor } from '@/features/workout/build';
@@ -42,7 +43,6 @@ export const COACH_TABLES = [
 ];
 
 const LOOKBACK_DAYS = 56;
-const MUSCLE_WEEKS = 4;
 /** Planned days the missed-weekday rule looks at (6 whole weeks before today). */
 const PLAN_LOOKBACK_DAYS = 42;
 
@@ -183,21 +183,9 @@ export function gatherCoachData(t: DayKey = todayKey()): CoachData {
   const remaining = planDays.filter((d) => d.kind !== 'rest' && d.status === 'planned' && d.date >= t).length;
   const plan = planDays.some((d) => d.kind !== 'rest') ? { ...pc, remaining } : null;
 
-  // Muscle volume: average per week over the last 4 weeks.
-  const mFrom = addDays(t, -(MUSCLE_WEEKS * 7 - 1));
-  const mv = muscleVolume({ from: mFrom, to: t });
-  const last = safe(() => muscleLastTrained({ to: t }), new Map<MuscleId, number>());
-  const muscles = MUSCLES.map((m) => {
-    const at = last.get(m);
-    return {
-      muscle: m,
-      label: MUSCLE_LABELS[m],
-      directPerWeek: (mv.get(m)?.direct ?? 0) / MUSCLE_WEEKS,
-      secondaryPerWeek: (mv.get(m)?.secondary ?? 0) / MUSCLE_WEEKS,
-      daysSinceDirect: at == null ? null : Math.max(0, diffDays(dayKey(at), t)),
-    };
-  });
-  const trainedWeeks = weeklySeries({ from: mFrom, to: t }, ws).filter((w) => w.workouts > 0).length;
+  // Muscle volume: average per week over the last 4 weeks, and days since a direct set — the same
+  // rows Progress and the muscle map use for under-trained muscles.
+  const { muscles, trainedWeeks } = muscleWeekRows(t, { weekStart: ws });
 
   // Recovery.
   const rd = safe(() => readinessFor(t), null);
@@ -258,7 +246,7 @@ export function gatherCoachData(t: DayKey = todayKey()): CoachData {
     exercises: gatherExercises(t, prefs.unit_weight, gymId),
     week: { current: toWeek(cur), previous: toWeek(prev), daysElapsed: diffDays(weekStart, t) + 1, weekDays: 7 },
     plan,
-    muscleWeeks: MUSCLE_WEEKS,
+    muscleWeeks: UNDER_TRAINED_WEEKS,
     trainedWeeks,
     muscles,
     recentMuscles: safe(() => gatherRecentMuscles(t), []),

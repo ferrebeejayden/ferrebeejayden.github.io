@@ -3,13 +3,14 @@
  * All heavy lifting is SQL aggregation (db/repos/analytics), so this stays fast with years of data.
  */
 import { addDays, MONTHS_SHORT, parseDay, type DayKey } from '@/core/dates';
+import type { UnderTrained } from '@/core/coach/summary';
 import { detectPlateau, type TrendStatus } from '@/core/training/stats';
-import type { MuscleId } from '@/core/types';
+import type { Experience, MuscleId } from '@/core/types';
 import {
   exerciseSeriesMany,
   firstSessionDay,
-  muscleLastTrained,
   muscleVolume,
+  plannedWorkoutDays,
   rangeTotals,
   totalsFromWeeks,
   trainedExercises,
@@ -20,7 +21,9 @@ import {
   type WeekPoint,
 } from '@/db/repos/analytics';
 
+import { adherenceByWeek, bucketAdherence, classifyPlanned, consistency, type Adherence, type AdherenceWeek, type Consistency } from './adherence';
 import { dimensionFilters, resolveRange, toAnalytics, type ProgressFilters, type ResolvedRange } from './filters';
+import { underTrainedAt } from './underTrained';
 
 export type BarBucket = 'week' | 'month' | 'quarter';
 
@@ -31,6 +34,8 @@ export interface TrendBar {
   hardSets: number;
   volumeKg: number;
   workouts: number;
+  /** Average length of the workouts with a recorded time (minutes), null when none had one. */
+  minutes: number | null;
 }
 
 export interface PlateauRow {
@@ -53,10 +58,26 @@ export interface ProgressData {
   /** Average hard sets per muscle per week over the whole range. */
   musclesAvg: Map<MuscleId, MuscleVolume>;
   weeksInRange: number;
-  lastTrained: Map<MuscleId, number>;
   exercises: TrainedExercise[];
   plateaus: PlateauRow[];
+  /** Weeks with a workout in the range (gym, plan and exercise filters apply). */
+  consistency: Consistency;
+  /** Planned workout days vs done (plan filter applies; rest days, moved workouts and breaks left out). */
+  adherence: Adherence & { bars: AdherenceWeek[] };
+  /** Under-trained muscles in the 4 weeks to the range end (gym and plan filters; none with exercise filters). */
+  underTrained: UnderTrained[];
 }
+
+export interface ProgressContext {
+  /** Recovery breaks: planned days inside one are never counted as missed. */
+  breaks?: readonly { from: DayKey; to: DayKey | null }[];
+  experience?: Experience;
+}
+
+const minutesOf = (ws: readonly WeekPoint[]) => {
+  const n = ws.reduce((a, w) => a + (w.timedWorkouts ?? 0), 0);
+  return n ? ws.reduce((a, w) => a + (w.timedSeconds ?? 0), 0) / n / 60 : null;
+};
 
 /** Week → month/quarter buckets so long ranges stay readable on a phone. */
 export function bucketWeeks(weeks: WeekPoint[]): { bucket: BarBucket; bars: TrendBar[] } {
@@ -66,7 +87,7 @@ export function bucketWeeks(weeks: WeekPoint[]): { bucket: BarBucket; bars: Tren
       bucket,
       bars: weeks.map((w) => {
         const d = parseDay(w.week);
-        return { key: w.week, label: weeks.length > 8 ? `${d.getDate()}` : `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`, hardSets: w.hardSets, volumeKg: w.volumeKg, workouts: w.workouts };
+        return { key: w.week, label: weeks.length > 8 ? `${d.getDate()}` : `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`, hardSets: w.hardSets, volumeKg: w.volumeKg, workouts: w.workouts, minutes: minutesOf([w]) };
       }),
     };
   }
@@ -85,7 +106,7 @@ export function bucketWeeks(weeks: WeekPoint[]): { bucket: BarBucket; bars: Tren
     bars: [...groups.entries()].map(([key, g]) => {
       const n = g.weeks.length;
       const sum = (k: 'hardSets' | 'volumeKg' | 'workouts') => g.weeks.reduce((a, w) => a + w[k], 0);
-      return { key, label: g.label, hardSets: sum('hardSets') / n, volumeKg: sum('volumeKg') / n, workouts: sum('workouts') / n };
+      return { key, label: g.label, hardSets: sum('hardSets') / n, volumeKg: sum('volumeKg') / n, workouts: sum('workouts') / n, minutes: minutesOf(g.weeks) };
     }),
   };
 }
@@ -97,7 +118,7 @@ function perWeek(m: Map<MuscleId, MuscleVolume>, weeks: number): Map<MuscleId, M
   return out;
 }
 
-export function loadProgress(f: ProgressFilters, todayKey: DayKey, weekStart = 0): ProgressData {
+export function loadProgress(f: ProgressFilters, todayKey: DayKey, weekStart = 0, ctx: ProgressContext = {}): ProgressData {
   const dims = dimensionFilters(f);
   const firstDay = firstSessionDay(dims);
   const range = resolveRange(f, todayKey, firstDay);
@@ -112,7 +133,6 @@ export function loadProgress(f: ProgressFilters, todayKey: DayKey, weekStart = 0
   const last7From = addDays(range.to, -6) < range.from ? range.from : addDays(range.to, -6);
   const muscles7 = muscleVolume({ ...dims, from: last7From, to: range.to });
   const musclesAvg = perWeek(muscleVolume(af), weeksInRange);
-  const lastTrained = muscleLastTrained({ ...dims, to: range.to });
   const exercises = trainedExercises(af, 12).filter((e) => e.metric === 'weight_reps');
   // Plateau check: last ~4 months of each frequently trained lift (ending at the range end).
   const check = exercises.slice(0, 6);
@@ -125,5 +145,14 @@ export function loadProgress(f: ProgressFilters, todayKey: DayKey, weekStart = 0
     const r = detectPlateau(pts.map((p) => ({ at: p.at, value: p.bestE1rm })));
     return { exerciseId: e.exerciseId, name: e.name, status: r.status, changePct: r.changePct, sessions: pts.length };
   });
-  return { range, firstDay, cur, prev, bucket, bars, muscles7, musclesAvg, weeksInRange, lastTrained, exercises, plateaus };
+  // Consistency: a week still in progress without a workout yet doesn't end the current run.
+  const cons = consistency(weeks, range.to >= todayKey);
+  // Adherence: one bounded query over the range; days still to come are left out.
+  const planned = classifyPlanned(plannedWorkoutDays(range.from, range.to, f.programId), todayKey, ctx.breaks ?? []);
+  const adh = adherenceByWeek(planned, range.from, range.to, weekStart);
+  const adherence = { ...adh, bars: bucketAdherence(adh.weeks, bucket) };
+  // Under-trained: the coach's rule on the 4 weeks to the range end (exercise filters hide it).
+  const exerciseFilter = !!(dims.equipment || dims.family || dims.exerciseId);
+  const underTrained = exerciseFilter ? [] : underTrainedAt(range.to, { experience: ctx.experience ?? 'intermediate', weekStart, dims: { gymId: dims.gymId, programId: dims.programId } });
+  return { range, firstDay, cur, prev, bucket, bars, muscles7, musclesAvg, weeksInRange, exercises, plateaus, consistency: cons, adherence, underTrained };
 }
