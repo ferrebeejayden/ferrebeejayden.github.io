@@ -15,7 +15,7 @@ import { deleteAllData } from '@/db/repos/backup';
 import { invalidateExerciseIndex, saveCustomExercise } from '@/db/repos/exercises';
 import { __setMirrorIdbForTests, mirrorClear, mirrorRead, mirrorSettled, mirrorWrite, preloadMirror } from '@/state/mirror';
 import { TIMER_MIRROR_KEY, useRestTimer } from '@/state/timer';
-import { DRAFT_MIRROR_KEY, useWorkout } from '@/state/workout';
+import { DRAFT_MIRROR_KEY, PERSIST_DEBOUNCE_MS, useWorkout } from '@/state/workout';
 
 import { freshDb } from './helpers/db';
 
@@ -110,6 +110,8 @@ describe('active workout after the browser process is killed right after a tap',
     w.updateSet(exId, ex().sets[0].id, { weightKg: 61.2, reps: 8 });
     w.completeSet(exId, ex().sets[0].id);
     w.updateSet(exId, ex().sets[1].id, { weightKg: 63.5, reps: 6 }); // typed, not ticked
+    // Typing is written within PERSIST_DEBOUNCE_MS (ticks at once); a kill inside that window loses only those keystrokes.
+    await new Promise((r) => setTimeout(r, PERSIST_DEBOUNCE_MS + 20));
     const id = useWorkout.getState().draft!.id;
     const endsAt = useRestTimer.getState().timer!.endsAt;
     await mirrorSettled();

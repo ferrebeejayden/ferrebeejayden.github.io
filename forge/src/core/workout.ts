@@ -41,6 +41,11 @@ export interface DraftSet {
   targetRepMax?: number | null;
   targetRir?: number | null;
   targetRpe?: number | null;
+  /** Planned time / distance (saved workout, or a suggestion the lifter chose to use). Optional: older drafts load. */
+  targetDurationSec?: number | null;
+  targetDistanceM?: number | null;
+  /** Rest after this set in seconds, when it differs from the exercise's rest (null = the exercise's). */
+  restAfterSec?: number | null;
 }
 
 /** Where the "previous" numbers came from (machines and gyms differ). */
@@ -77,8 +82,24 @@ export interface DraftExercise {
   settings: Record<string, string>;
   notes: string | null;
   sets: DraftSet[];
-  /** Suggestion shown when the exercise was added (for reference/undo). */
-  suggestion?: { weightKg: number | null; targetReps: number | null; reason: string; action: string } | null;
+  /**
+   * Progression suggestion shown on the card. It is never written into the sets by itself: the
+   * lifter taps "Use" (fills the remaining working sets' targets, see applySuggestion) or "Not
+   * today" (hides it for this workout).
+   */
+  suggestion?: DraftSuggestion | null;
+  /** What the lifter did with the suggestion. Optional: older drafts load. */
+  suggestionStatus?: 'used' | 'dismissed' | null;
+  /** Targets before "Use", so the suggestion can be taken back. */
+  suggestionUndo?: SuggestionUndo[] | null;
+  /** The saved workout's exercise (template_exercises.id) this fills, so a swap keeps its place. Optional: older drafts load. */
+  templateExerciseId?: string | null;
+  /** Movement slot from the saved workout (e.g. "upper_chest_press"). */
+  slot?: string | null;
+  /** The saved workout's own alternatives for this exercise (exercise ids), offered first when swapping. */
+  alternatives?: string[];
+  /** Swapped in during this workout: the exercise it replaced in this place. */
+  replaces?: { exerciseId: string; name: string } | null;
   /** Previous performance (same machine → same gym → anywhere). Optional for older drafts. */
   previous?: PreviousSnapshot | null;
   /** Log left and right separately (unilateral exercises). */
@@ -91,6 +112,30 @@ export interface DraftExercise {
   tempo?: string | null;
   /** Planned effort on the RPE scale for the whole exercise (display only). */
   targetRpe?: number | null;
+}
+
+export interface DraftSuggestion {
+  weightKg: number | null;
+  targetReps: number | null;
+  reason: string;
+  /** increase · add_reps · maintain · decrease · deload · harder (see core/training/progression). */
+  action: string;
+  durationSec?: number | null;
+  distanceM?: number | null;
+  /** Safety rule or struggle check that held the numbers (deload, readiness, pain, failure, struggle). */
+  hold?: string | null;
+  /** Offer substitutes ("See alternatives"). */
+  alternatives?: boolean;
+  /** The progression method used. */
+  method?: string;
+}
+
+export interface SuggestionUndo {
+  setId: string;
+  targetWeightKg: number | null;
+  targetReps: number | null;
+  targetDurationSec: number | null;
+  targetDistanceM: number | null;
 }
 
 export interface WorkoutDraft {
@@ -226,10 +271,60 @@ export function setDefaults(ex: Pick<DraftExercise, 'sets' | 'previous'>, index:
   return {
     weightKg,
     reps: s.targetReps ?? prev?.reps ?? earlier?.reps ?? null,
-    durationSec: prev?.durationSec ?? earlier?.durationSec ?? null,
-    distanceM: prev?.distanceM ?? earlier?.distanceM ?? null,
+    durationSec: s.targetDurationSec ?? prev?.durationSec ?? earlier?.durationSec ?? null,
+    distanceM: s.targetDistanceM ?? prev?.distanceM ?? earlier?.distanceM ?? null,
     source,
   };
+}
+
+// ───────────── Progression suggestion (opt-in) ─────────────
+
+/** Sets a suggestion applies to: working sets not ticked yet (warm-ups and drop sets keep their own numbers). */
+export const suggestionTargets = (e: Pick<DraftExercise, 'sets'>) => e.sets.filter((s) => !s.completed && setFamily(s.setType) === 'work');
+
+/** True when "Use" has something to fill. */
+export function canUseSuggestion(e: Pick<DraftExercise, 'sets' | 'suggestion'>): boolean {
+  const g = e.suggestion;
+  if (!g || g.action === 'harder' || g.action === 'none') return false;
+  if (g.weightKg == null && g.targetReps == null && g.durationSec == null && g.distanceM == null) return false;
+  return suggestionTargets(e).length > 0;
+}
+
+/**
+ * "Use": copies the suggestion into the remaining working sets' targets (a set with its own
+ * planned rep range keeps the reps inside it) and remembers the old targets for undo. Returns
+ * the exercise unchanged when there is nothing to fill.
+ */
+export function applySuggestion(e: DraftExercise): DraftExercise {
+  const g = e.suggestion;
+  if (!g || !canUseSuggestion(e)) return e;
+  const undo: SuggestionUndo[] = [];
+  const ids = new Set(suggestionTargets(e).map((s) => s.id));
+  const sets = e.sets.map((s) => {
+    if (!ids.has(s.id)) return s;
+    undo.push({ setId: s.id, targetWeightKg: s.targetWeightKg, targetReps: s.targetReps, targetDurationSec: s.targetDurationSec ?? null, targetDistanceM: s.targetDistanceM ?? null });
+    const lo = s.targetRepMin ?? null;
+    const hi = s.targetRepMax ?? null;
+    const r = g.targetReps;
+    return {
+      ...s,
+      targetWeightKg: g.weightKg ?? s.targetWeightKg,
+      targetReps: r == null ? s.targetReps : Math.min(hi ?? r, Math.max(lo ?? r, r)),
+      targetDurationSec: g.durationSec ?? s.targetDurationSec ?? null,
+      targetDistanceM: g.distanceM ?? s.targetDistanceM ?? null,
+    };
+  });
+  return { ...e, sets, suggestionStatus: 'used', suggestionUndo: undo };
+}
+
+/** Takes "Use" back: sets not ticked yet get their earlier targets again; the suggestion shows again. */
+export function revertSuggestion(e: DraftExercise): DraftExercise {
+  const undo = new Map((e.suggestionUndo ?? []).map((u) => [u.setId, u]));
+  const sets = e.sets.map((s) => {
+    const u = undo.get(s.id);
+    return u && !s.completed ? { ...s, targetWeightKg: u.targetWeightKg, targetReps: u.targetReps, targetDurationSec: u.targetDurationSec, targetDistanceM: u.targetDistanceM } : s;
+  });
+  return { ...e, sets, suggestionStatus: null, suggestionUndo: null };
 }
 
 /**

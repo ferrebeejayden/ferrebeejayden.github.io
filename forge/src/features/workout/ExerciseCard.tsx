@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { memo, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 
 import { dayKey, relativeDay } from '@/core/dates';
@@ -16,18 +16,20 @@ import { updatePreferences } from '@/db/repos/settings';
 import { openExercisePicker } from '@/features/exercises/picker';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
-import { useWorkout } from '@/state/workout';
+import { useWorkout, type ReplaceMode, type SwapScope } from '@/state/workout';
 import { confirm, NumberField, Segmented, Sheet, Stepper, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { ListRow } from '@/ui/layout';
 import { Badge, Button, Card, Chip, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space, touch } from '@/ui/tokens';
 
-import { fieldsFor, showWeight } from './format';
+import { fieldsFor } from './format';
 import { livePrLabel } from './livePr';
+import { planLines, restClock, targetSummary, targetSummaryLabel } from './plan';
 import { COL, SetRow, setTypeColor, type PrevLike } from './SetRow';
+import { SuggestionBanner } from './SuggestionBanner';
+import { preferredSwaps, restoreSavedWorkout, savedWorkoutFor } from './swap';
 import { useLivePrs } from './useLivePrs';
-import { planLines } from './plan';
 
 export interface ExerciseCardProps {
   ex: DraftExercise;
@@ -73,10 +75,12 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
   const [machineOpen, setMachineOpen] = useState(false);
   const [setSheet, setSetSheet] = useState<string | null>(null);
   const [plates, setPlates] = useState(false);
-  const [replaceWith, setReplaceWith] = useState<{ id: string; name: string } | null>(null);
+  /** Swap in progress: the exercise picked, what happens to logged sets (null = ask), and the saved workout it could also change. */
+  const [swap, setSwap] = useState<{ id: string; name: string; mode: ReplaceMode | null; saved: { id: string; name: string } | null } | null>(null);
   const [showRir, setShowRir] = useState(ex.targetRir != null || ex.sets.some((s) => s.rir != null || s.targetRir != null));
   const plan = useMemo(() => planLines(ex, u), [ex, u]);
   const rowsY = useRef(0);
+  const exId = ex.id;
 
   // Drafts from older versions have no snapshot: fall back to a live lookup.
   const live = useLive(
@@ -151,27 +155,74 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
     else toast('Only logged sets left — open a set to delete it');
   };
 
-  const pickReplacement = () =>
+  /** Swaps now; a saved workout changed too can be taken back from the toast. */
+  const doReplace = (id: string, name: string, mode: ReplaceMode, scope: SwapScope) => {
+    setSwap(null);
+    const res = useWorkout.getState().replaceExercise(exId, id, mode, scope);
+    const undo = () => {
+      if (res) restoreSavedWorkout(res.before);
+      useWorkout.getState().undo();
+    };
+    toast(res ? `Swapped to ${name} here and in ${res.name}` : `Swapped to ${name} for today`, { label: 'Undo', onPress: undo });
+  };
+
+  // Stable (per exercise) so the memoised set rows and banner don't re-render on every keystroke elsewhere.
+  const pickReplacement = useCallback(() => {
+    const cur = useWorkout.getState().draft?.exercises.find((e) => e.id === exId);
+    if (!cur) return;
     openExercisePicker({
       title: 'Replace exercise',
-      replacing: ex.exerciseId,
+      replacing: cur.exerciseId,
+      preferred: preferredSwaps(cur),
       onPick: (r) => {
         const id = r.ids[0];
-        if (!id) return;
-        const cur = useWorkout.getState().draft?.exercises.find((e) => e.id === ex.id);
-        if (cur?.sets.some((s) => s.completed)) setReplaceWith({ id, name: getEffectiveExercise(id)?.name ?? 'the new exercise' });
-        else useWorkout.getState().replaceExercise(ex.id, id);
+        const st = useWorkout.getState();
+        const now = st.draft?.exercises.find((e) => e.id === exId);
+        if (!id || !now || id === now.exerciseId) return;
+        const name = getEffectiveExercise(id)?.name ?? 'the new exercise';
+        const logged = now.sets.some((s) => s.completed);
+        const saved = st.meta.mode === 'edit' ? null : savedWorkoutFor(st.draft, now);
+        // Nothing to ask: swap for today straight away.
+        if (!logged && !saved) {
+          setSwap(null);
+          st.replaceExercise(exId, id, 'keep', 'today');
+          toast(`Swapped to ${name}`, { label: 'Undo', onPress: () => useWorkout.getState().undo() });
+          return;
+        }
+        setSwap({ id, name, mode: logged ? null : 'keep', saved });
       },
     });
+  }, [exId]);
+  const completeMsg = ex.loadType === 'none' || ex.metric !== 'weight_reps' ? 'Enter reps (or time) to complete this set' : 'Enter weight and reps to complete this set';
+  const onSetChange = useCallback((setId: string, patch: Partial<DraftSet>) => useWorkout.getState().updateSet(exId, setId, patch), [exId]);
+  const onSetComplete = useCallback(
+    (setId: string) => {
+      const st = useWorkout.getState();
+      const was = st.draft?.exercises.find((e) => e.id === exId)?.sets.find((s) => s.id === setId)?.completed;
+      if (!st.completeSet(exId, setId) && !was) toast(completeMsg);
+    },
+    [exId, completeMsg],
+  );
+  const onSetLabel = useCallback((setId: string) => setSetSheet(setId), []);
+  const onUseSuggestion = useCallback(() => useWorkout.getState().acceptSuggestion(exId), [exId]);
+  const onUndoSuggestion = useCallback(() => useWorkout.getState().revertSuggestion(exId), [exId]);
+  const onDismissSuggestion = useCallback(() => {
+    useWorkout.getState().dismissSuggestion(exId);
+    toast('Suggestion hidden for this workout', { label: 'Undo', onPress: () => useWorkout.getState().undo() });
+  }, [exId]);
+  // Per-set defaults (last time's numbers) only change with the sets or the previous snapshot.
+  const defaults = useMemo(() => ex.sets.map((_, i) => setDefaults(exWithPrev, i)), [exWithPrev, ex.sets]);
+  const target = targetSummary(ex, plan.length > 0);
+  const openGuide = () => router.push({ pathname: '/exercises/[id]', params: { id: ex.exerciseId, tab: 'about' } });
 
   return (
     <Card padded={space.md} style={supersetLetter ? { borderLeftWidth: 3, borderLeftColor: c.accent } : undefined}>
       <Row justify="space-between" align="flex-start">
         <Pressable
           style={{ flex: 1, gap: 2, minHeight: touch.min, justifyContent: 'center' }}
-          onPress={() => router.push({ pathname: '/exercises/[id]', params: { id: ex.exerciseId } })}
+          onPress={openGuide}
           accessibilityRole="button"
-          accessibilityLabel={`${ex.name} details`}
+          accessibilityLabel={`${ex.name}. How to do it and details`}
         >
           <Row gap={space.xs}>
             {supersetLetter && <Badge label={`Superset ${supersetLetter}`} />}
@@ -181,7 +232,13 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
           <Text variant="h2" numberOfLines={2}>
             {ex.name}
           </Text>
+          {ex.replaces ? (
+            <Text variant="caption" tone="muted" numberOfLines={1}>
+              In place of {ex.replaces.name}
+            </Text>
+          ) : null}
         </Pressable>
+        <IconButton name="swap-horizontal" label={`Swap ${ex.name} for another exercise`} onPress={pickReplacement} />
         <IconButton name="ellipsis-horizontal" label={`${ex.name} options`} onPress={() => setMenu(true)} />
       </Row>
 
@@ -223,19 +280,26 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
         </View>
       </View>
 
-      {ex.suggestion && !allDone && (
-        <View style={{ marginTop: space.sm, padding: space.sm, borderRadius: radius.md, backgroundColor: c.surface2, flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' }}>
-          <Icon name={ex.suggestion.action === 'increase' ? 'trending-up' : ex.suggestion.action === 'deload' || ex.suggestion.action === 'decrease' ? 'trending-down' : 'repeat'} size={16} color={c.accent} />
-          <Text variant="caption" tone="muted" style={{ flex: 1 }}>
-            {ex.suggestion.weightKg != null && (
-              <Text variant="caption" style={{ color: c.text, fontWeight: '700' }}>
-                {showWeight(ex.suggestion.weightKg, u)} {loadUnitLabel(ex.loadType, u, { unilateral: ex.unilateral })}
-                {ex.suggestion.targetReps ? ` × ${ex.suggestion.targetReps}` : ''} ·{' '}
-              </Text>
-            )}
-            {ex.suggestion.reason}
+      {/* One-line target ("8–12 reps · RIR 2 · 2:00 rest") and the how-to, one tap away. */}
+      <Row gap={space.xs} style={{ marginTop: 2 }}>
+        <Text variant="caption" tone="muted" style={{ flex: 1 }} numberOfLines={2} accessibilityLabel={targetSummaryLabel(ex, plan.length > 0) || undefined}>
+          {target}
+        </Text>
+        <Pressable
+          onPress={openGuide}
+          accessibilityRole="button"
+          accessibilityLabel={`How to do ${ex.name}`}
+          style={({ pressed }) => ({ minHeight: touch.min, paddingHorizontal: space.xs, flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.7 : 1 })}
+        >
+          <Icon name="play-circle-outline" size={16} color={c.accent} />
+          <Text variant="caption" tone="accent">
+            How to
           </Text>
-        </View>
+        </Pressable>
+      </Row>
+
+      {!allDone && (
+        <SuggestionBanner ex={ex} unit={u} distUnit={prefs.unit_distance} onUse={onUseSuggestion} onDismiss={onDismissSuggestion} onUndo={onUndoSuggestion} onAlternatives={pickReplacement} />
       )}
       {plan.length > 0 && !allDone && (
         <View
@@ -309,7 +373,7 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
                 label={l.label}
                 a11yName={l.name}
                 previous={prevSets[i]}
-                defaults={setDefaults(exWithPrev, i)}
+                defaults={defaults[i]}
                 metric={ex.metric}
                 loadType={ex.loadType}
                 unit={u}
@@ -318,12 +382,9 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
                 splitSides={!!ex.splitSides}
                 current={isCur}
                 pr={livePrLabel(prMarks.get(s.id) ?? [])}
-                onChange={(patch) => w.updateSet(ex.id, s.id, patch)}
-                onComplete={() => {
-                  const ok = useWorkout.getState().completeSet(ex.id, s.id);
-                  if (!ok && !s.completed) toast(ex.loadType === 'none' || ex.metric !== 'weight_reps' ? 'Enter reps (or time) to complete this set' : 'Enter weight and reps to complete this set');
-                }}
-                onLabelPress={() => setSetSheet(s.id)}
+                onChange={onSetChange}
+                onComplete={onSetComplete}
+                onLabelPress={onSetLabel}
               />
             </View>
           );
@@ -367,29 +428,38 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
         {setSheet && ex.sets.some((x) => x.id === setSheet) && <SetOptions ex={ex} set={ex.sets.find((x) => x.id === setSheet)!} close={() => setSetSheet(null)} />}
       </Sheet>
 
-      {/* ── Replace: what happens to logged sets ── */}
-      <Sheet visible={!!replaceWith} onClose={() => setReplaceWith(null)} title="Replace exercise">
-        {replaceWith && (
+      {/* ── Replace: what happens to logged sets, then today only or the saved workout too ── */}
+      <Sheet visible={!!swap} onClose={() => setSwap(null)} title={`Swap to ${swap?.name ?? 'another exercise'}`}>
+        {swap && swap.mode == null && (
           <Stack gap={space.md}>
             <Text tone="muted">
               You’ve logged {done} set{done === 1 ? '' : 's'} of {ex.name}.
             </Text>
             <Button
-              title={`Keep them, continue with ${replaceWith.name}`}
-              onPress={() => {
-                w.replaceExercise(ex.id, replaceWith.id, 'keep');
-                setReplaceWith(null);
-              }}
+              title={`Keep them, continue with ${swap.name}`}
+              onPress={() => (swap.saved ? setSwap({ ...swap, mode: 'keep' }) : doReplace(swap.id, swap.name, 'keep', 'today'))}
             />
             <Button
-              title={`They were ${replaceWith.name} — move them`}
+              title={`They were ${swap.name} — move them`}
               variant="secondary"
-              onPress={() => {
-                w.replaceExercise(ex.id, replaceWith.id, 'move');
-                setReplaceWith(null);
-              }}
+              onPress={() => (swap.saved ? setSwap({ ...swap, mode: 'move' }) : doReplace(swap.id, swap.name, 'move', 'today'))}
             />
-            <Button title="Cancel" variant="ghost" onPress={() => setReplaceWith(null)} />
+            <Button title="Cancel" variant="ghost" onPress={() => setSwap(null)} />
+          </Stack>
+        )}
+        {swap && swap.mode != null && swap.saved && (
+          <Stack gap={space.md}>
+            <Text tone="muted">
+              Swap for today, or change {swap.saved.name} as well? Sets, rep range, rest and notes stay the same. Sets you log stay with the exercise you did them on.
+            </Text>
+            <Button title="Only today" onPress={() => doReplace(swap.id, swap.name, swap.mode!, 'today')} accessibilityLabel={`Swap to ${swap.name} only today`} />
+            <Button
+              title={`Also change ${swap.saved.name}`}
+              variant="secondary"
+              onPress={() => doReplace(swap.id, swap.name, swap.mode!, 'workout')}
+              accessibilityLabel={`Swap to ${swap.name} today and in the saved workout ${swap.saved.name}`}
+            />
+            <Button title="Cancel" variant="ghost" onPress={() => setSwap(null)} />
           </Stack>
         )}
       </Sheet>
@@ -693,6 +763,20 @@ function SetOptions({ ex, set, close }: { ex: DraftExercise; set: DraftSet; clos
         <TextField containerStyle={{ flex: 1 }} label="Range of motion" placeholder="full / partial" value={set.rom ?? ''} onChangeText={(v) => w.updateSet(ex.id, set.id, { rom: v || null })} />
       </Row>
       <TextField label="Set note" value={set.notes ?? ''} onChangeText={(v) => w.updateSet(ex.id, set.id, { notes: v || null })} placeholder="e.g. slight pain at bottom" />
+      <Stack gap={2}>
+        <Stepper
+          label="Rest after this set"
+          value={set.restAfterSec ?? ex.restSec}
+          step={15}
+          min={0}
+          max={900}
+          onChange={(v) => w.updateSet(ex.id, set.id, { restAfterSec: v === ex.restSec ? null : v })}
+          format={restClock}
+        />
+        <Text variant="caption" tone="faint">
+          {set.restAfterSec != null ? `This set only. The others rest ${restClock(ex.restSec)}.` : `Same as the exercise (${restClock(ex.restSec)}). Change it for this set only.`}
+        </Text>
+      </Stack>
       <Row gap={space.sm}>
         <Button title="Duplicate" icon="copy-outline" variant="secondary" onPress={() => (w.duplicateSet(ex.id, set.id), close())} style={{ flex: 1 }} />
         <Button
