@@ -43,9 +43,29 @@ export interface SetRowProps {
    * record marker (features/workout/livePr); a small trophy by the set number. Empty: none.
    */
   pr?: string;
-  onChange: (patch: Partial<DraftSet>) => void;
-  onComplete: () => void;
-  onLabelPress: () => void;
+  /** Callbacks take the set's id, so one stable function serves every row (keeps the row memo). */
+  onChange: (setId: string, patch: Partial<DraftSet>) => void;
+  onComplete: (setId: string) => void;
+  onLabelPress: (setId: string) => void;
+}
+
+const sameValues = <T extends object>(a: T | null | undefined, b: T | null | undefined) => {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const ka = Object.keys(a) as (keyof T)[];
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+};
+
+/**
+ * Rows re-render only when something they show changes. `defaults` and `previous` are fresh
+ * objects on every card render (they're worked out per set), so they are compared by value.
+ */
+function sameRow(a: SetRowProps, b: SetRowProps): boolean {
+  for (const k of Object.keys(a) as (keyof SetRowProps)[]) {
+    if (k === 'defaults' || k === 'previous') continue;
+    if (a[k] !== b[k]) return false;
+  }
+  return Object.keys(a).length === Object.keys(b).length && sameValues(a.defaults, b.defaults) && sameValues(a.previous, b.previous);
 }
 
 /** Column widths (fixed px for set/RIR/check, so each is a full touch target; flex for the rest). Per-side reps take room from Previous. */
@@ -81,8 +101,11 @@ export function setTypeColor(t: SetType, c: Palette): string | null {
   }
 }
 
-export const SetRow = memo(function SetRow({ set, label, a11yName, previous, defaults, metric, loadType, unit, distUnit, showRir, splitSides, current, pr, onChange, onComplete, onLabelPress }: SetRowProps) {
+export const SetRow = memo(function SetRow({ set, label, a11yName, previous, defaults, metric, loadType, unit, distUnit, showRir, splitSides, current, pr, onChange: onChangeFor, onComplete: onCompleteFor, onLabelPress: onLabelFor }: SetRowProps) {
   const { c } = useTheme();
+  const onChange = (patch: Partial<DraftSet>) => onChangeFor(set.id, patch);
+  const onComplete = () => onCompleteFor(set.id);
+  const onLabelPress = () => onLabelFor(set.id);
   const fields = fieldsFor(metric, loadType !== 'none');
   const done = set.completed;
   const typeColor = setTypeColor(set.setType, c);
@@ -240,7 +263,7 @@ export const SetRow = memo(function SetRow({ set, label, a11yName, previous, def
       </Pressable>
     </View>
   );
-});
+}, sameRow);
 
 function sidePlaceholder(other: number | null | undefined, def: number | null, side: 'L' | 'R'): string {
   const v = other ?? def;

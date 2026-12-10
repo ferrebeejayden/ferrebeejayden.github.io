@@ -1,18 +1,38 @@
 /**
- * Active workout store. The draft is written to the kv table on every change (and, on web,
- * mirrored synchronously to localStorage), so a crash, force-quit, tab close or phone restart
- * never loses a workout in progress. Every mutation pushes the previous draft onto an undo stack.
+ * Active workout store. The draft is written to the kv table (and, on web, mirrored to
+ * localStorage and IndexedDB) so a crash, force-quit, tab close or phone restart never loses a
+ * workout in progress: straight away for ticks and structural changes, and within 250 ms for
+ * typing (`flushDraft` writes anything pending at once; it runs when the app goes to the
+ * background and when the page is hidden, closed or reloaded). Every mutation pushes the
+ * previous draft onto an undo stack.
  */
 import { create } from 'zustand';
 
 import { recommendRest } from '@/core/training/rest';
 import type { SetType } from '@/core/types';
-import { emptyDraft, hasSides, hasValues, isMidSuperset, newSet, nextSupersetGroup, setDefaults, setFamily, setOrdinal, sideSummary, type DraftExercise, type DraftSet, type WorkoutDraft } from '@/core/workout';
+import {
+  applySuggestion,
+  emptyDraft,
+  hasSides,
+  hasValues,
+  isMidSuperset,
+  newSet,
+  nextSupersetGroup,
+  revertSuggestion,
+  setDefaults,
+  setFamily,
+  setOrdinal,
+  sideSummary,
+  type DraftExercise,
+  type DraftSet,
+  type WorkoutDraft,
+} from '@/core/workout';
 import { db, hasDb } from '@/db/driver';
 import { kvDelete, kvSet, parseJson } from '@/db/helpers';
 import { replaceSession, saveWorkout, sessionToDraft, type SaveResult } from '@/db/repos/sessions';
 import { getActiveGoal, getPreferences } from '@/db/repos/settings';
-import { buildDraftExercise, currentBuildContext, draftFromTemplate, withEquipment, withPrevious } from '@/features/workout/build';
+import { buildDraftExercise, currentBuildContext, draftFromTemplate, slotSettings, withEquipment, withPrevious } from '@/features/workout/build';
+import { recordSessionSlots, swapInSavedWorkout, type SavedWorkoutSwap } from '@/features/workout/swap';
 import { haptic } from '@/services/haptics';
 import { unlockRestAudio } from '@/services/restAlert';
 
@@ -42,6 +62,9 @@ interface MirrorDoc {
 /** How to treat sets already logged when replacing an exercise. */
 export type ReplaceMode = 'keep' | 'move';
 
+/** Where a swap applies: this workout only, or also the saved workout it came from (same place, same settings). */
+export type SwapScope = 'today' | 'workout';
+
 interface WorkoutStore {
   draft: WorkoutDraft | null;
   meta: ActiveMeta;
@@ -64,9 +87,17 @@ interface WorkoutStore {
   /**
    * Swap an exercise for another. With completed sets, `keep` leaves them on the original
    * exercise and continues with the new one for the remaining sets; `move` re-labels them as
-   * the new exercise (the wrong exercise was picked).
+   * the new exercise (the wrong exercise was picked). An exercise from a saved workout keeps its
+   * place: the substitute takes its rep range, effort, rest, notes and remaining sets (never its
+   * weights). With scope 'workout' the saved workout changes too (returned for undo).
    */
-  replaceExercise: (exId: string, newExerciseId: string, mode?: ReplaceMode) => void;
+  replaceExercise: (exId: string, newExerciseId: string, mode?: ReplaceMode, scope?: SwapScope) => SavedWorkoutSwap | null;
+  /** "Use": fills the remaining working sets' targets with the suggestion (undoable). */
+  acceptSuggestion: (exId: string) => void;
+  /** "Not today": hides the suggestion for this workout. */
+  dismissSuggestion: (exId: string) => void;
+  /** Takes "Use" back: earlier targets return and the suggestion shows again. */
+  revertSuggestion: (exId: string) => void;
   updateExercise: (exId: string, patch: Partial<Omit<DraftExercise, 'id' | 'sets'>>) => void;
   /** Choose the machine/equipment used for an exercise (null = none): previous numbers and setup follow it. */
   setEquipment: (exId: string, equipmentId: string | null) => void;
@@ -92,12 +123,78 @@ interface WorkoutStore {
 }
 
 function persist(d: WorkoutDraft | null, mode: ActiveMeta['mode'], ended?: MirrorDoc['ended']) {
+  // Anything still waiting is older than this write.
+  cancelPending();
   const at = Date.now();
   if (hasDb()) {
     if (d) kvSet(KEY, d);
     else kvDelete(KEY);
   }
   mirrorWrite<MirrorDoc>(DRAFT_MIRROR_KEY, { draft: d, mode, ended: d ? null : (ended ?? null) }, at);
+}
+
+// ───────────── Debounced writes for typing ─────────────
+
+/** Longest a typed change waits before it is written (ticks and structural changes are written at once). */
+export const PERSIST_DEBOUNCE_MS = 250;
+
+let pending: { draft: WorkoutDraft; mode: ActiveMeta['mode'] } | null = null;
+let pendingTimer: ReturnType<typeof setTimeout> | null = null;
+
+function cancelPending() {
+  if (pendingTimer) clearTimeout(pendingTimer);
+  pendingTimer = null;
+  pending = null;
+}
+
+/**
+ * Typing: remember the newest draft and write it once, at most PERSIST_DEBOUNCE_MS after the
+ * first unsaved keystroke (the timer isn't pushed back, so steady typing still saves every
+ * 250 ms). Serialising the whole draft on every keystroke made typing slow on long workouts.
+ */
+function persistSoon(d: WorkoutDraft, mode: ActiveMeta['mode']) {
+  pending = { draft: d, mode };
+  if (!pendingTimer) pendingTimer = setTimeout(flushDraft, PERSIST_DEBOUNCE_MS);
+}
+
+/** Writes a pending typed change now. Safe to call at any time; does nothing when all is saved. */
+export function flushDraft(): void {
+  const p = pending;
+  cancelPending();
+  if (p) persist(p.draft, p.mode);
+}
+
+/** True while a typed change is waiting to be written (tests, diagnostics). */
+export const hasPendingDraftWrite = () => pending != null;
+
+/**
+ * Flushes on the way out of a web page: hidden (tab switch, app switch, screen lock), page hide,
+ * unload and freeze. Capture listeners run before the database's own listeners on the same
+ * target, so the flushed draft is part of the database's final save. Native builds flush on
+ * AppState changes from the workout screen (app/workout).
+ */
+export function registerDraftFlush(win: Pick<EventTarget, 'addEventListener' | 'removeEventListener'> | null | undefined, doc?: (Pick<EventTarget, 'addEventListener' | 'removeEventListener'> & { visibilityState?: string }) | null): () => void {
+  const onHide = () => flushDraft();
+  // An options object, not `true`: some EventTarget implementations only match removal by `{ capture }`.
+  const CAPTURE = { capture: true };
+  const onVisibility = () => {
+    if (!doc || doc.visibilityState === 'hidden') flushDraft();
+  };
+  win?.addEventListener('pagehide', onHide, CAPTURE);
+  win?.addEventListener('beforeunload', onHide, CAPTURE);
+  doc?.addEventListener('visibilitychange', onVisibility, CAPTURE);
+  doc?.addEventListener('freeze', onHide, CAPTURE);
+  return () => {
+    win?.removeEventListener('pagehide', onHide, CAPTURE);
+    win?.removeEventListener('beforeunload', onHide, CAPTURE);
+    doc?.removeEventListener('visibilitychange', onVisibility, CAPTURE);
+    doc?.removeEventListener('freeze', onHide, CAPTURE);
+  };
+}
+
+{
+  const g = globalThis as { window?: EventTarget; document?: EventTarget & { visibilityState?: string } };
+  if (g.window && typeof g.window.addEventListener === 'function') registerDraftFlush(g.window, g.document ?? null);
 }
 
 /**
@@ -185,7 +282,10 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
     // Typing into one field coalesces into a single undo step.
     const undoStack = key && top?.key === key && t - top.at < 4000 ? [...st.slice(0, -1), { ...top, at: t }] : [...st, { draft: cur, label, at: t, key }].slice(-UNDO_LIMIT);
     set({ draft: next, undoStack, meta: { ...get().meta, lastAction: label } });
-    persist(next, get().meta.mode);
+    // Keyed changes are typing (a field edited keystroke by keystroke): written within 250 ms.
+    // Everything else (ticks, adding or removing sets and exercises, swaps) is written now.
+    if (key) persistSoon(next, get().meta.mode);
+    else persist(next, get().meta.mode);
   };
 
   const begin = (d: WorkoutDraft, mode: ActiveMeta['mode'] = 'live') => {
@@ -347,42 +447,70 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
         return normaliseSupersets({ ...d, exercises: ex });
       }),
 
-    replaceExercise: (exId, newExerciseId, mode = 'keep') => {
+    replaceExercise: (exId, newExerciseId, mode = 'keep', scope = 'today') => {
       const d0 = get().draft;
-      const ctx = currentBuildContext({ gymId: d0?.gymId ?? null });
-      const b = buildDraftExercise(newExerciseId, ctx);
-      if (!b) return;
+      const old0 = d0?.exercises.find((e) => e.id === exId);
+      if (!d0 || !old0) return null;
+      const ctx = currentBuildContext({ gymId: d0.gymId ?? null });
+      // From a saved workout: the substitute takes this place's settings and remaining sets.
+      const place = slotSettings(old0);
+      const b = buildDraftExercise(newExerciseId, ctx, place ? { ...place, exerciseId: newExerciseId } : null);
+      if (!b) return null;
+      // The exercise first planned here (a swap of a swap still points at it; swapping back clears it).
+      const replaces = newExerciseId === old0.exerciseId ? (old0.replaces ?? null) : old0.replaces?.exerciseId === newExerciseId ? null : (old0.replaces ?? { exerciseId: old0.exerciseId, name: old0.name });
+      const placed: Partial<DraftExercise> = {
+        templateExerciseId: old0.templateExerciseId ?? null,
+        slot: old0.slot ?? null,
+        alternatives: [...new Set([...(old0.alternatives ?? []), ...(replaces ? [replaces.exerciseId] : [])])].filter((a) => a !== newExerciseId),
+        replaces,
+      };
       commit(`Replace with ${b.name}`, (d) => {
         const i = d.exercises.findIndex((e) => e.id === exId);
         const old = d.exercises[i];
         if (!old) return null;
         const done = old.sets.filter((s) => s.completed);
-        // Planned structure for the new exercise: the old one's unticked sets (types kept),
-        // targets from the new exercise's own history/progression.
+        // Planned structure for the new exercise: from a saved workout, the place's remaining
+        // sets with their planned ranges (already in b); otherwise the old one's unticked sets
+        // (types kept) with targets from the new exercise's own history.
         const plan = (sets: DraftSet[]) => {
+          if (place) return b.sets;
           const out = sets.map((s, k) => newSet({ setType: s.setType, side: s.side, targetReps: b.sets[k]?.targetReps ?? null, targetWeightKg: b.sets[k]?.targetWeightKg ?? null }));
           return out.length ? out : b.sets;
         };
         if (!done.length) {
           const exercises = [...d.exercises];
-          exercises[i] = { ...b, id: old.id, supersetGroup: old.supersetGroup, sets: plan(old.sets) };
+          exercises[i] = { ...b, ...placed, id: old.id, supersetGroup: old.supersetGroup, sets: plan(old.sets) };
           return { ...d, exercises, focusExerciseId: old.id };
         }
         if (mode === 'move') {
           // Same sets, other exercise: logged values move over as they are.
           const exercises = [...d.exercises];
-          exercises[i] = { ...b, id: old.id, supersetGroup: old.supersetGroup, loadType: old.loadType, sets: old.sets };
+          exercises[i] = { ...b, ...placed, id: old.id, supersetGroup: old.supersetGroup, loadType: old.loadType, sets: old.sets };
           return { ...d, exercises, focusExerciseId: old.id };
         }
         // keep: the original keeps what was done; the replacement takes the remaining sets.
         const rest = old.sets.filter((s) => !s.completed);
         const kept: DraftExercise = { ...old, sets: done };
-        const fresh: DraftExercise = { ...b, supersetGroup: old.supersetGroup, sets: plan(rest.length ? rest : [newSet()]) };
+        const fresh: DraftExercise = { ...b, ...placed, supersetGroup: old.supersetGroup, sets: plan(rest.length ? rest : [newSet()]) };
         const exercises = [...d.exercises];
         exercises.splice(i, 1, kept, fresh);
         return normaliseSupersets({ ...d, exercises, focusExerciseId: fresh.id });
       });
+      // "Also change <workout>": the saved workout's exercise in this place, settings kept.
+      if (scope === 'workout' && d0.templateId && old0.templateExerciseId && get().meta.mode !== 'edit') return swapInSavedWorkout(d0.templateId, old0.templateExerciseId, newExerciseId);
+      return null;
     },
+
+    acceptSuggestion: (exId) => {
+      const e = get().draft?.exercises.find((x) => x.id === exId);
+      if (!e?.suggestion) return;
+      commit('Use suggestion', (d) => mapEx(d, exId, applySuggestion));
+      haptic('selection');
+    },
+
+    dismissSuggestion: (exId) => commit('Hide suggestion', (d) => mapEx(d, exId, (e) => ({ ...revertSuggestion(e), suggestionStatus: 'dismissed' }))),
+
+    revertSuggestion: (exId) => commit('Undo suggestion', (d) => mapEx(d, exId, revertSuggestion)),
 
     updateExercise: (exId, patch) => commit('Edit exercise', (d) => mapEx(d, exId, (e) => ({ ...e, ...patch })), `${exId}:${Object.keys(patch).sort().join(',')}`),
 
@@ -577,6 +705,8 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
         doc = { ...d, exercises: d.exercises.map((e) => ({ ...e, sets: e.sets.map((s) => (s.completed ? { ...s, completedAt: Math.min(endedAt, d.startedAt + ++i * 120 * 1000), restSec: null } : s)) })) };
       }
       const res = get().meta.mode === 'edit' ? replaceSession(doc, endedAt) : saveWorkout(doc, { endedAt, keepIncomplete: opts.keepIncomplete });
+      // Swaps made in places of a saved workout, so "Update a saved workout" can keep them in place.
+      if (res && get().meta.mode !== 'edit') recordSessionSlots(res.sessionId, doc);
       set({ draft: null, undoStack: [], meta: { mode: 'live', lastAction: null } });
       persist(null, 'live', { id: d.id, how: 'finished' });
       useRestTimer.getState().skip();
@@ -587,6 +717,8 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
 
 function restFor(ex: DraftExercise, s: DraftSet, midSuperset: boolean) {
   const prefs = getPreferences();
+  // "Rest after this set" chosen on the set itself wins (supersets still move straight on).
+  if (s.restAfterSec != null && !midSuperset) return { seconds: s.restAfterSec, reason: 'Your rest for this set.' };
   return recommendRest({
     setType: s.setType,
     mechanic: ex.mechanic,

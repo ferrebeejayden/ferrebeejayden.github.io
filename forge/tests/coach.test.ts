@@ -85,7 +85,7 @@ describe('progression engine: load types and big jumps', () => {
     expect(r.action).toBe('increase');
     expect(r.weightKg).toBe(25);
   });
-  it('assisted: below range twice → more assistance', () => {
+  it('assisted: below range twice → hold, and point at more assistance or a substitute', () => {
     const r = suggestProgression({
       method: 'double',
       repMin: 6,
@@ -97,8 +97,12 @@ describe('progression engine: load types and big jumps', () => {
         { at: 0, sets: [S(30, 4)] },
       ],
     });
-    expect(r.action).toBe('decrease');
-    expect(r.weightKg).toBe(35);
+    // Repeated struggle holds the weight (never changed by itself) and offers substitutes.
+    expect(r.action).toBe('maintain');
+    expect(r.weightKg).toBe(30);
+    expect(r.hold).toBe('struggle');
+    expect(r.alternatives).toBe(true);
+    expect(r.reason).toMatch(/more assistance/);
   });
   it('assisted: top set is the one with the least assistance', () => {
     const r = suggestProgression({ method: 'double', repMin: 6, repMax: 8, incrementKg: 5, loadType: 'assisted', history: [{ at: 0, sets: [S(40, 8), S(30, 7)] }] });
@@ -128,10 +132,12 @@ describe('progression engine: load types and big jumps', () => {
     const r = suggestProgression({ method: 'percentage', percentage: 0.75, repMin: 5, repMax: 5, incrementKg: 2.5, loadType: 'bodyweight_added', history: [{ at: 0, sets: [S(20, 5, 0)] }] });
     expect(r.action).toBe('none');
   });
-  it('bodyweight-only movement at top of range → add reps, no weight', () => {
+  it('bodyweight-only movement at top of range → make it harder, no weight invented', () => {
     const r = suggestProgression({ method: 'double', repMin: 8, repMax: 12, incrementKg: 2.5, loadType: 'none', history: [{ at: 0, sets: [S(null, 12), S(null, 12)] }] });
-    expect(r.action).toBe('add_reps');
+    expect(r.method).toBe('bodyweight');
+    expect(r.action).toBe('harder');
     expect(r.weightKg).toBeNull();
+    expect(r.reason).toMatch(/harder variation/);
   });
 });
 

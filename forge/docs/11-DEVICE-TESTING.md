@@ -59,8 +59,9 @@ app.
 ### Set up
 
 - [ ] **Onboarding**
-  In the installed app, tap "Get started" and answer each step.
-  *Should:* Home shows your steps, sleep, water and weight, and Nutrition shows your calorie target. Nothing is cut off or hidden behind the notch or the home bar, and there is no black band under the buttons.
+  1. In the installed app, tap "Get started" and answer each step.
+  2. On Home, follow the app tour with Next to the last step, then tap "Maybe later".
+  *Should:* The tour highlights each tab in turn and its card never covers the highlighted tab or button; it does not open again. Home shows your steps, sleep, water and weight, and Nutrition shows your calorie target. Nothing is cut off or hidden behind the notch or the home bar, and there is no black band under the buttons.
 
 - [ ] **Create a gym**
   1. Profile › Gyms & equipment › "Add gym".

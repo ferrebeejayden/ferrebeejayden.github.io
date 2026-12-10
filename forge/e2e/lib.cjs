@@ -147,6 +147,11 @@ async function go(page, server, route) {
 /**
  * Seeds demo data through Profile → Export & import → Restore a Forge backup, exactly as a
  * user restoring a backup would. Returns the backup's `meta` (ids of seeded rows).
+ *
+ * The app tour: a restored profile has finished setup and nothing saved for the tour (it is kept
+ * per device, not in backups), so the tour never starts by itself and the next start marks it
+ * done, as for anyone who used Forge before the tour. `opts.tour: 'pending'` leaves it pending
+ * instead, as after a first setup: it opens on the next visit to Home.
  */
 async function seed(page, server, opts = {}) {
   // opts.empty: a fresh profile (onboarded, nothing logged) for empty states.
@@ -162,7 +167,31 @@ async function seed(page, server, opts = {}) {
   await page.getByText(/Restored \d+ items/).waitFor({ timeout: 30000 });
   // Let the debounced IndexedDB flush run before the next full page load.
   await page.waitForTimeout(1800);
+  if (opts.tour === 'pending') {
+    // Profile › Help & about › "Show the app tour" saves it as pending at the first step.
+    await go(page, server, 'profile');
+    await page.getByRole('button', { name: /^Show the app tour/ }).first().click();
+    await page.getByRole('dialog', { name: /Home/ }).waitFor({ timeout: 15000 });
+    await page.waitForTimeout(1800);
+  } else {
+    // Start once so the tour is marked done before the caller's first page load.
+    await go(page, server, '');
+  }
   return backup.meta;
+}
+
+/** Closes the app tour if it is open (or opens within `ms`), with its Skip button. */
+async function skipTour(page, ms = 4000) {
+  const skip = page.getByRole('button', { name: 'Skip the tour', exact: true });
+  const shown = await skip.waitFor({ state: 'visible', timeout: ms }).then(
+    () => true,
+    () => false,
+  );
+  if (shown) {
+    await skip.click();
+    await skip.waitFor({ state: 'hidden', timeout: 5000 });
+  }
+  return shown;
 }
 
 /**
@@ -388,4 +417,4 @@ async function contentHeight(page) {
   });
 }
 
-module.exports = { VIEWPORTS, serve, newContext, newPage, waitForApp, go, seed, measure, measureInPage, contentHeight, makeBackup };
+module.exports = { VIEWPORTS, serve, newContext, newPage, waitForApp, go, seed, skipTour, measure, measureInPage, contentHeight, makeBackup };

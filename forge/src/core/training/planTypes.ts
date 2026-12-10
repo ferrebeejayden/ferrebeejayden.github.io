@@ -23,11 +23,12 @@ export type PlanEquipment = 'gym' | 'machines' | 'home_dumbbell' | 'minimal' | '
  *  ul_ppl        Push / Pull / Legs + Upper / Lower (5 days)
  *  pairs_ul      Chest & back, Shoulders & arms, Legs, Upper, Lower (5 days)
  *  arnold        Chest & back, Shoulders & arms, Legs (3 or 6 days)
- *  bro           One or two muscle groups a day (5 days)
+ *  bro           One or two muscle groups a day (4 days paired, 5 days one each)
  *  powerlifting  Squat, bench and deadlift days
  *  custom        The user's own days (no generated sessions)
+ *  priority      Upper / Lower twice + a focus day for the user's chosen muscles (5 days)
  */
-export type PlanSplit = 'full_body' | 'upper_lower' | 'ulf' | 'ppl' | 'ppl_upper' | 'ul_ppl' | 'pairs_ul' | 'arnold' | 'bro' | 'powerlifting' | 'custom';
+export type PlanSplit = 'full_body' | 'upper_lower' | 'ulf' | 'ppl' | 'ppl_upper' | 'ul_ppl' | 'pairs_ul' | 'arnold' | 'bro' | 'powerlifting' | 'custom' | 'priority';
 /** Mirrors the UI's training categories (colour of cards and tags). */
 export type PlanCategory = 'strength' | 'hypertrophy' | 'cardio' | 'mobility' | 'recovery';
 /** "calendar" = fixed weekdays; "rotation" = the sequence repeats whatever the weekday. */
@@ -54,6 +55,7 @@ export const SPLIT_LABELS: Record<PlanSplit, string> = {
   ppl_upper: 'Push / Pull / Legs + Upper',
   pairs_ul: 'Chest & back, Arms & shoulders, Legs + Upper / Lower',
   custom: 'Custom',
+  priority: 'Muscle priority',
 };
 
 /**

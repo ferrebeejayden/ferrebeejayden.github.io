@@ -17,7 +17,7 @@ import type {
 } from './planTypes';
 import { sessionDisplayName } from './planTypes';
 import { getSlot, pickForSlot, type EquipmentFocus } from './slots';
-import { estimateSeconds, templateStats, type StatsExercise, type TemplateStats } from './templateStats';
+import { estimateSeconds, muscleGroupOf, templateStats, type StatsExercise, type TemplateStats } from './templateStats';
 
 // ── Equipment ────────────────────────────────────────────────────────────────
 
@@ -126,10 +126,16 @@ const unique = (ids: readonly (string | undefined | null)[]) => [...new Set(ids.
  * Exercises that can fill a slot here, best first. `preferred` (a premade session's choice) wins
  * unless an equipment preference ranks another kind of equipment first and it is not `fixed`.
  */
-export function slotCandidates(slotId: string, ctx: EquipmentContext, lookup: ExerciseLookup, opts: { preferred?: readonly (string | undefined)[]; fixed?: boolean } = {}): string[] {
+export function slotCandidates(
+  slotId: string,
+  ctx: EquipmentContext,
+  lookup: ExerciseLookup,
+  opts: { preferred?: readonly (string | undefined)[]; fixed?: boolean; exclude?: ReadonlySet<string> | null } = {},
+): string[] {
   const slot = getSlot(slotId);
   const eqOf = (id: string) => lookup(id)?.equipment ?? null;
-  const picked = slot ? pickForSlot(slot, eqOf, { focus: ctx.focus ?? undefined, available: ctx.available ?? null }) : [];
+  const exclude = opts.exclude ?? undefined;
+  const picked = slot ? pickForSlot(slot, eqOf, { focus: ctx.focus ?? undefined, available: ctx.available ?? null, exclude }) : [];
   const preferred = unique(opts.preferred ?? []);
   const fallback = SLOT_FALLBACKS[slotId] ?? [];
   let order: string[];
@@ -147,7 +153,7 @@ export function slotCandidates(slotId: string, ctx: EquipmentContext, lookup: Ex
     const keep = preferred.filter((id) => rank(id) <= best);
     order = unique([...keep, ...picked, ...preferred, ...fallback]);
   }
-  return order.filter((id) => allowedIn(id, ctx, lookup));
+  return order.filter((id) => !exclude?.has(id) && allowedIn(id, ctx, lookup));
 }
 
 /** First candidate not used yet; candidates in `avoid` only when nothing else fits. */
@@ -230,9 +236,9 @@ export function resolvePlan(p: PremadePlan, sessions: ReadonlyMap<string, Premad
 
 const TIMED = new Set(['duration', 'distance_duration', 'weight_duration']);
 
-/** Default length of a timed set: cardio 20 min, holds 45 s. */
+/** Default length of a timed set: cardio 20 min, a conditioning finisher 8 min, holds 45 s. */
 export function defaultDurationSec(slot: string): number {
-  return slot === 'cardio' ? 1200 : 45;
+  return slot === 'cardio' ? 1200 : slot === 'conditioning' ? 480 : 45;
 }
 
 /** Duration per set when the exercise is timed (planks, cardio), else null. */
@@ -242,11 +248,22 @@ export function timedSetSec(e: Pick<PlanExercise, 'slot' | 'durationSec'>, looku
   return info && TIMED.has(info.metric) ? defaultDurationSec(e.slot) : null;
 }
 
+/** Slots that are not hard sets for a muscle: cardio, conditioning, mobility and stretching. */
+export const LIGHT_SLOTS: ReadonlySet<string> = new Set(['cardio', 'conditioning', 'mobility', 'stretch']);
+const LIGHT_CATEGORIES: ReadonlySet<string> = new Set(['cardio', 'mobility', 'stretching']);
+
+/** Whether an exercise is cardio, conditioning, mobility or stretching (left out of muscle volume). */
+export function isLightWork(e: Pick<PlanExercise, 'slot' | 'exerciseId'>, lookup: ExerciseLookup): boolean {
+  if (LIGHT_SLOTS.has(e.slot)) return true;
+  const c = lookup(e.exerciseId)?.category;
+  return !!c && LIGHT_CATEGORIES.has(c);
+}
+
 function statsInput(s: Pick<PlanSession, 'exercises'>, lookup: ExerciseLookup, opts: { skipCardio?: boolean } = {}): StatsExercise[] {
   const out: StatsExercise[] = [];
   for (const e of s.exercises) {
     const info = lookup(e.exerciseId);
-    if (opts.skipCardio && (e.slot === 'cardio' || info?.category === 'cardio')) continue;
+    if (opts.skipCardio && isLightWork(e, lookup)) continue;
     const dur = timedSetSec(e, lookup, e.exerciseId);
     out.push({
       primary: info?.primary ?? [],
@@ -287,7 +304,7 @@ export interface WeeklyVolume {
   sessionsPerWeek: number;
 }
 
-/** Weekly volume of a plan (conditioning work is left out of muscle counts). */
+/** Weekly volume of a plan (cardio, conditioning, mobility and stretching are left out of muscle counts). */
 export function weeklyVolume(d: Pick<PlanDraft, 'cycle' | 'scheduleMode'> & { sessions: readonly Pick<PlanSession, 'key' | 'exercises'>[] }, lookup: ExerciseLookup): WeeklyVolume {
   const scale = d.scheduleMode === 'rotation' && d.cycle.length ? 7 / d.cycle.length : 1;
   const muscles: Partial<Record<MuscleId, number>> = {};
@@ -307,6 +324,32 @@ export function weeklyVolume(d: Pick<PlanDraft, 'cycle' | 'scheduleMode'> & { se
     groups: (Object.entries(groups) as [MuscleGroup, number][]).map(([group, sets]) => ({ group, sets: round(sets) })).sort((a, b) => b.sets - a.sets),
     sessionsPerWeek: round(sessionsPerWeek(d)),
   };
+}
+
+/**
+ * Weekly working sets per muscle group: a set counts 1 for a group when one of the exercise's
+ * primary muscles is in it, otherwise 0.5 when a secondary muscle is (each set counts once per
+ * group). Cardio, mobility and stretching are left out.
+ */
+export function weeklyGroupSets(d: Pick<PlanDraft, 'cycle' | 'scheduleMode'> & { sessions: readonly Pick<PlanSession, 'key' | 'exercises'>[] }, lookup: ExerciseLookup): Partial<Record<MuscleGroup, number>> {
+  const scale = d.scheduleMode === 'rotation' && d.cycle.length ? 7 / d.cycle.length : 1;
+  const out: Partial<Record<MuscleGroup, number>> = {};
+  const byKey = new Map(d.sessions.map((s) => [s.key, s]));
+  for (const k of d.cycle) {
+    const s = k ? byKey.get(k) : null;
+    if (!s) continue;
+    for (const e of s.exercises) {
+      if (isLightWork(e, lookup)) continue;
+      const info = lookup(e.exerciseId);
+      if (!info) continue;
+      const direct = new Set(info.primary.map(muscleGroupOf).filter((g): g is MuscleGroup => !!g));
+      const helped = new Set(info.secondary.map(muscleGroupOf).filter((g): g is MuscleGroup => !!g && !direct.has(g)));
+      for (const g of direct) out[g] = (out[g] ?? 0) + e.sets * scale;
+      for (const g of helped) out[g] = (out[g] ?? 0) + e.sets * 0.5 * scale;
+    }
+  }
+  for (const g of Object.keys(out) as MuscleGroup[]) out[g] = Math.round(out[g]! * 10) / 10;
+  return out;
 }
 
 /** Areas whose weekly volume is judged against evidence-informed ranges (the larger of the listed muscles counts). */

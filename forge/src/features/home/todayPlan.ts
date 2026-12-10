@@ -4,21 +4,44 @@
  * training plan definition, saved workouts and workout history are never touched.
  */
 import type { DayKey } from '@/core/dates';
-import { deleteScheduled, planFor, scheduleWorkout, type ScheduledWorkout } from '@/db/repos/programs';
+import { deleteScheduled, planFor, plansFor, scheduleWorkout, type ScheduledWorkout } from '@/db/repos/programs';
 import { update } from '@/db/helpers';
 
 export type TodayKind = 'in_progress' | 'done' | 'planned' | 'cardio' | 'recovery' | 'rest' | 'none';
 
-/** The state of today's card, most specific first. */
-export function resolveToday(input: { hasDraft: boolean; plan: Pick<ScheduledWorkout, 'kind' | 'status' | 'template_id'> | null; sessionsToday: number }): TodayKind {
-  const { hasDraft, plan, sessionsToday } = input;
+/**
+ * The state of today's card, most specific first. `doneEarlier`: another of today's planned
+ * workouts is already done, so the planned one still shows (two sessions on one day).
+ */
+export function resolveToday(input: { hasDraft: boolean; plan: Pick<ScheduledWorkout, 'kind' | 'status' | 'template_id'> | null; sessionsToday: number; doneEarlier?: boolean }): TodayKind {
+  const { hasDraft, plan, sessionsToday, doneEarlier } = input;
   if (hasDraft) return 'in_progress';
-  if (sessionsToday > 0 || plan?.status === 'completed') return 'done';
+  if ((sessionsToday > 0 && !(doneEarlier && plan?.status === 'planned')) || plan?.status === 'completed') return 'done';
   if (!plan || plan.status === 'skipped') return 'none';
   if (plan.kind === 'workout') return plan.template_id ? 'planned' : 'none';
   if (plan.kind === 'rest') return 'rest';
   if (plan.kind === 'cardio') return 'cardio';
   return 'recovery';
+}
+
+export interface TodayPlans {
+  /** Everything planned on the date, in order (workouts first). */
+  all: ScheduledWorkout[];
+  /** What the card shows: the first workout not yet done, else the day's plan (see planFor). */
+  current: ScheduledWorkout | null;
+  /** Further workouts still to do that day after `current` ("+1 more today"). */
+  more: ScheduledWorkout[];
+  /** Another workout planned that day is already done. */
+  doneEarlier: boolean;
+}
+
+/** The ordered list of what is planned on a date and which one comes next. */
+export function todayPlans(date: DayKey): TodayPlans {
+  const all = plansFor(date);
+  const current = planFor(date);
+  const workouts = all.filter((s) => s.kind === 'workout');
+  const todo = current?.kind === 'workout' && current.status === 'planned' ? workouts.filter((s) => s.status === 'planned' && s.id !== current.id) : [];
+  return { all, current, more: todo, doneEarlier: current?.status === 'planned' && workouts.some((s) => s.status === 'completed') };
 }
 
 export type TodayChoice = { kind: 'template'; templateId: string } | { kind: 'rest' };

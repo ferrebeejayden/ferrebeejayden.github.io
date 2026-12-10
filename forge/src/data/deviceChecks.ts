@@ -37,8 +37,8 @@ export const DEVICE_CHECKS: readonly DeviceCheck[] = [
     id: 'onboarding',
     area: 'Set up',
     title: 'Onboarding',
-    how: ['In the installed app, tap "Get started" and answer each step.'],
-    expect: 'Home shows your steps, sleep, water and weight, and Nutrition shows your calorie target. Nothing is cut off or hidden behind the notch or the home bar, and there is no black band under the buttons.',
+    how: ['In the installed app, tap "Get started" and answer each step.', 'On Home, follow the app tour with Next to the last step, then tap "Maybe later".'],
+    expect: 'The tour highlights each tab in turn and its card never covers the highlighted tab or button; it does not open again. Home shows your steps, sleep, water and weight, and Nutrition shows your calorie target. Nothing is cut off or hidden behind the notch or the home bar, and there is no black band under the buttons.',
   },
   {
     id: 'gym',
