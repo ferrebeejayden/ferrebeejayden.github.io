@@ -36,7 +36,8 @@ describe('movement slots', () => {
       const s = SLOTS[id];
       expect(s.repMin).toBeLessThanOrEqual(s.repMax);
       expect(s.sets).toBeGreaterThanOrEqual(1);
-      expect(s.restSec).toBeGreaterThanOrEqual(45);
+      // Mobility drills and stretches flow from one to the next; everything else rests at least 45 s.
+      expect(s.restSec).toBeGreaterThanOrEqual(s.group === 'Mobility' ? 15 : 45);
       if (s.compound) expect(s.restSec).toBeGreaterThanOrEqual(120);
     }
   });

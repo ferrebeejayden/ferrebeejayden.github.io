@@ -135,7 +135,7 @@ function MovementCard({
   const color = useMuscleColor();
   const slot = getSlot(g.slot);
   const label = slot?.label ?? 'Other';
-  const tint = slot && slot.group !== 'Cardio' ? color(slot.group) : c.textMuted;
+  const tint = slot && slot.group !== 'Cardio' && slot.group !== 'Mobility' ? color(slot.group) : c.textMuted;
   return (
     <Card padded={0}>
       <View style={{ padding: space.md, gap: space.sm }}>
