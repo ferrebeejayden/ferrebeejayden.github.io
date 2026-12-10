@@ -195,6 +195,7 @@ function UpdateWorkoutSheet({ visible, onClose, sessionId, onDone }: { visible: 
         preview && (
           <Stack gap={space.md}>
             <PreviewList icon="sync-outline" title="Targets updated" items={preview.updated} />
+            <PreviewList icon="swap-horizontal" title="Swapped in their place" items={preview.swapped} />
             <PreviewList icon="add-circle-outline" title="Exercises added" items={preview.added} />
             <PreviewList icon={removeSkipped ? 'remove-circle-outline' : 'pause-circle-outline'} title={removeSkipped ? 'Removed (not done today)' : 'Kept as they are (not done today)'} items={preview.skipped} />
             {preview.skipped.length > 0 && (
@@ -210,7 +211,7 @@ function UpdateWorkoutSheet({ visible, onClose, sessionId, onDone }: { visible: 
   );
 }
 
-function PreviewList({ icon, title, items }: { icon: 'sync-outline' | 'add-circle-outline' | 'remove-circle-outline' | 'pause-circle-outline'; title: string; items: string[] }) {
+function PreviewList({ icon, title, items }: { icon: 'sync-outline' | 'add-circle-outline' | 'remove-circle-outline' | 'pause-circle-outline' | 'swap-horizontal'; title: string; items: string[] }) {
   const { c } = useTheme();
   if (!items.length) return null;
   return (
