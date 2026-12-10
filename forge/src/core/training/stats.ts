@@ -34,6 +34,16 @@ export interface PlannedDay {
   date: DayKey;
   kind: 'workout' | 'rest' | 'cardio' | 'active_recovery';
   status: 'planned' | 'completed' | 'skipped';
+  /** The user moved it here from the day it was first planned for. */
+  rescheduled?: boolean;
+}
+
+/**
+ * A planned strength workout whose day has passed without a workout. Rest, cardio and active
+ * recovery days are never missed, and a skipped or completed workout isn't either.
+ */
+export function isMissed(row: Pick<PlannedDay, 'date' | 'kind' | 'status'>, todayKey: DayKey, didWorkout = false): boolean {
+  return row.kind === 'workout' && row.status === 'planned' && row.date < todayKey && !didWorkout;
 }
 
 /** Planned-workout completion % over past days (rest days excluded; today excluded unless completed). */
@@ -52,8 +62,11 @@ export function plannedCompletion(days: PlannedDay[], todayKey: DayKey): { plann
   return { planned, completed, missed, pct: planned ? completed / planned : null };
 }
 
-/** Status of a calendar day given its plan and what happened. */
-export type DayStatus = 'completed' | 'planned' | 'missed' | 'rest' | 'cardio' | 'active_recovery' | 'unplanned_workout' | 'none';
+/**
+ * Status of a calendar day given its plan and what happened. 'rescheduled': a workout the user
+ * moved here, still to do (today or later); the day it was moved from shows nothing.
+ */
+export type DayStatus = 'completed' | 'planned' | 'rescheduled' | 'missed' | 'rest' | 'cardio' | 'active_recovery' | 'unplanned_workout' | 'none';
 
 export function dayStatus(date: DayKey, todayKey: DayKey, plan: PlannedDay | undefined, didWorkout: boolean, didCardio: boolean): DayStatus {
   if (plan) {
@@ -62,7 +75,8 @@ export function dayStatus(date: DayKey, todayKey: DayKey, plan: PlannedDay | und
     if (plan.kind === 'cardio') return didCardio ? 'completed' : date < todayKey ? 'missed' : 'cardio';
     if (plan.kind === 'active_recovery') return 'active_recovery';
     if (plan.status === 'skipped') return 'missed';
-    return date < todayKey ? 'missed' : 'planned';
+    if (date < todayKey) return 'missed';
+    return plan.rescheduled ? 'rescheduled' : 'planned';
   }
   if (didWorkout) return 'unplanned_workout';
   if (didCardio) return 'cardio';

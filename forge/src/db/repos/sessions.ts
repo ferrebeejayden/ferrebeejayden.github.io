@@ -12,6 +12,7 @@ import { ALIVE, json, now, parseJson, placeholders } from '../helpers';
 import { effectiveSets, exerciseSeries, muscleLastTrained as lastTrainedByMuscle, muscleVolume, rangeTotals, sessionVolumes, weeklySeries, type ExercisePoint } from './analytics';
 import { getExercises } from './exercises';
 import { saveEquipmentSettings } from './gyms';
+import { rollRotation } from './programs';
 import { computeSessionPrs, recomputeExercisePrs } from './records';
 
 export interface SetRow {
@@ -303,6 +304,13 @@ export function saveWorkout(draft: WorkoutDraft, opts: { endedAt?: number; keepI
     // the weigh-ins around that day; the in-memory sum above can't for bodyweight exercises).
     result.volumeKg = sessionVolumes([draft.id]).get(draft.id) ?? result.volumeKg;
   });
+  // A rotation that waits for you moves on to the workout after this one. Never blocks the save.
+  if (draft.programId)
+    try {
+      batch(() => rollRotation(draft.programId!));
+    } catch {
+      /* the next visit to Training rolls it */
+    }
   batch(() => emit(['workout_sessions', 'exercise_logs', 'sets', 'personal_records', 'workout_templates', 'scheduled_workouts', 'equipment_settings']));
   return result;
 }
