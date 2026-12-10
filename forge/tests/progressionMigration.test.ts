@@ -65,7 +65,7 @@ const columns = (db: Awaited<ReturnType<typeof v9Db>>, t: string) => db.all<{ na
 describe('migration v10', () => {
   it('adds the achievements table and the new columns without changing saved values', async () => {
     const db = await v9Db();
-    expect(LATEST_VERSION).toBe(10);
+    expect(LATEST_VERSION).toBeGreaterThanOrEqual(10);
     expect(columns(db, 'achievements')).toEqual(expect.arrayContaining(['id', 'earned_on', 'earned_at', 'detail', 'seen_at', 'pinned_at', 'created_at', 'updated_at', 'deleted_at']));
     expect(columns(db, 'preferences')).toContain('progression_json');
     expect(columns(db, 'exercise_prefs')).toContain('video_url');
@@ -94,7 +94,7 @@ describe('migration v10', () => {
 
   it('is idempotent', async () => {
     const db = await v9Db({ dashboard_json: V13_HOME });
-    expect(migrate(db)).toEqual({ from: 10, to: 10 });
+    expect(migrate(db)).toEqual({ from: LATEST_VERSION, to: LATEST_VERSION });
   });
 });
 

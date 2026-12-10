@@ -327,6 +327,36 @@ export type TrainingStyle = 'hypertrophy' | 'strength' | 'powerbuilding' | 'gene
 export type EquipmentPreference = 'machines' | 'free_weights' | 'cables' | 'mixed';
 
 /** Training preferences from setup; every field is optional and editable later. */
+/**
+ * Muscle areas a user can pick on the builder's muscle diagram. Mostly muscle ids, plus
+ * `upper_chest` (the clavicular chest, trained by incline pressing; not a separate MuscleId).
+ */
+export const FOCUS_AREAS = [
+  'upper_chest',
+  'chest',
+  'front_delts',
+  'side_delts',
+  'rear_delts',
+  'triceps',
+  'biceps',
+  'forearms',
+  'lats',
+  'upper_back',
+  'traps',
+  'lower_back',
+  'abs',
+  'obliques',
+  'quads',
+  'hamstrings',
+  'glutes',
+  'calves',
+] as const;
+export type FocusArea = (typeof FOCUS_AREAS)[number];
+/** `priority`: comes earlier and gets a little more volume. `emphasis`: the most extra volume and frequency. */
+export type FocusLevel = 'priority' | 'emphasis';
+/** How much work per session: few hard sets taken close to failure, the usual, or more sets. */
+export type VolumeStyle = 'lvhe' | 'standard' | 'high';
+
 export interface TrainingPrefs {
   style?: TrainingStyle;
   /** Preferred working sets per exercise (1–6). */
@@ -334,12 +364,22 @@ export interface TrainingPrefs {
   /** Preferred rep range for most exercises. */
   repRange?: [number, number];
   equipmentPref?: EquipmentPreference;
-  /** Muscles to give extra volume. */
+  /** Muscles to give extra volume (kept for older saves; `focus` is the 1.5 form). */
   priorityMuscles?: MuscleId[];
   /** Fixed weekdays or a rotating sequence that moves on after each workout. */
   schedule?: 'weekdays' | 'rotation';
   /** Preferred rest weekdays (0 = Sunday). */
   restDays?: number[];
+  /** 1.5: muscle areas picked on the diagram, each at normal priority or extra emphasis. */
+  focus?: Partial<Record<FocusArea, FocusLevel>>;
+  /** 1.5: areas the user feels are lagging (shown in explanations; treated as priority). */
+  lagging?: FocusArea[];
+  /** 1.5: exercise ids never to put in a generated plan. */
+  avoidExercises?: string[];
+  /** 1.5: low-volume high-effort, standard, or higher volume. */
+  volumeStyle?: VolumeStyle;
+  /** 1.5: add short cardio, mobility or conditioning pieces to sessions. */
+  extras?: { cardio?: boolean; mobility?: boolean; conditioning?: boolean };
 }
 
 export type Experience = 'beginner' | 'intermediate' | 'advanced';

@@ -898,6 +898,26 @@ const V10_COLUMNS: [table: string, column: string, type: string][] = [
 ];
 
 /**
+ * Version 11 (training, 1.5): nullable columns only, so 1.4 opens a database that has been
+ * through v11 and ignores them. Nothing already saved changes.
+ *  - exercise_prefs.hidden: 1 = the user hid this exercise (left out of pickers, suggestions and
+ *    generated plans; history, records and ranks are kept and still shown).
+ *  - gyms.unavailable_json: equipment kinds (EquipmentType[]) the user marked as not available
+ *    at this gym, subtracted from what the gym offers.
+ *  - scheduled_workouts.original_date: the date a planned workout was first scheduled for, set
+ *    when it is moved, so the calendar can show it as rescheduled and a plan edit keeps the move.
+ *  - programs.archived_at: archived plans are hidden from the lists but keep their history.
+ *  - preferences.training_json: Training tab settings (the lifts shown under Strength progress).
+ */
+const V11_COLUMNS: [table: string, column: string, type: string][] = [
+  ['exercise_prefs', 'hidden', 'INTEGER'],
+  ['gyms', 'unavailable_json', 'TEXT'],
+  ['scheduled_workouts', 'original_date', 'TEXT'],
+  ['programs', 'archived_at', 'INTEGER'],
+  ['preferences', 'training_json', 'TEXT'],
+];
+
+/**
  * The 1.4 default Home (frozen here; later versions change DEFAULT_DASHBOARD, not this): the
  * personal status window, then steps, sleep, water and weight. Everything else is hidden.
  */
@@ -1024,6 +1044,18 @@ CREATE INDEX IF NOT EXISTS idx_sessions_template ON workout_sessions(template_id
       }
       for (const r of db.all<{ id: string; dashboard_json: string | null }>('SELECT id, dashboard_json FROM preferences'))
         if (isUntouched13Dashboard(r.dashboard_json)) db.run('UPDATE preferences SET dashboard_json = ? WHERE id = ?', [V10_DEFAULT_HOME, r.id]);
+    },
+  },
+  {
+    // Columns only (see V11_COLUMNS). Existing rows read as before: nothing hidden, no
+    // equipment marked unavailable, no moved workouts, no archived plans, default Training tab.
+    version: 11,
+    name: 'training: hidden exercises, unavailable equipment, rescheduling, archived plans',
+    up: (db) => {
+      for (const [table, column, type] of V11_COLUMNS) {
+        const have = new Set(db.all<{ name: string }>(`PRAGMA table_info(${table})`).map((c) => c.name));
+        if (!have.has(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+      }
     },
   },
 ];

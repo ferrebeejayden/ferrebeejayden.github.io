@@ -7,14 +7,27 @@
  * movement slots) and a cycle that places them on days. Premade plans and generated plans both
  * resolve to a draft; saving a draft creates the user's own saved workouts and a training plan.
  */
-import type { EquipmentType, ExerciseCategory, Experience, Mechanic, MovementPattern, MuscleGroup, MuscleId, TrackingMetric } from '../types';
+import type { EquipmentType, ExerciseCategory, Experience, FocusArea, Mechanic, MovementPattern, MuscleGroup, MuscleId, TrackingMetric } from '../types';
 
 export type PlanLevel = Experience;
 export type PlanGoal = 'hypertrophy' | 'strength' | 'powerlifting' | 'general';
 /** Where the plan is meant to be trained. */
 export type PlanEquipment = 'gym' | 'machines' | 'home_dumbbell' | 'minimal' | 'bodyweight';
-/** How muscles are divided across sessions. */
-export type PlanSplit = 'full_body' | 'upper_lower' | 'ppl' | 'ul_ppl' | 'arnold' | 'bro' | 'powerlifting';
+/**
+ * How muscles are divided across sessions.
+ *  full_body     Full body (1–3 days; A/B/C variations)
+ *  upper_lower   Upper / Lower (2, 4 or 6 days)
+ *  ulf           Upper / Lower / Full body (3 days)
+ *  ppl           Push / Pull / Legs (3 or 6 days)
+ *  ppl_upper     Push / Pull / Legs + Upper (4 days)
+ *  ul_ppl        Push / Pull / Legs + Upper / Lower (5 days)
+ *  pairs_ul      Chest & back, Shoulders & arms, Legs, Upper, Lower (5 days)
+ *  arnold        Chest & back, Shoulders & arms, Legs (3 or 6 days)
+ *  bro           One or two muscle groups a day (5 days)
+ *  powerlifting  Squat, bench and deadlift days
+ *  custom        The user's own days (no generated sessions)
+ */
+export type PlanSplit = 'full_body' | 'upper_lower' | 'ulf' | 'ppl' | 'ppl_upper' | 'ul_ppl' | 'pairs_ul' | 'arnold' | 'bro' | 'powerlifting' | 'custom';
 /** Mirrors the UI's training categories (colour of cards and tags). */
 export type PlanCategory = 'strength' | 'hypertrophy' | 'cardio' | 'mobility' | 'recovery';
 /** "calendar" = fixed weekdays; "rotation" = the sequence repeats whatever the weekday. */
@@ -37,6 +50,147 @@ export const SPLIT_LABELS: Record<PlanSplit, string> = {
   arnold: 'Arnold split',
   bro: 'Body-part split',
   powerlifting: 'Powerlifting',
+  ulf: 'Upper / Lower / Full',
+  ppl_upper: 'Push / Pull / Legs + Upper',
+  pairs_ul: 'Chest & back, Arms & shoulders, Legs + Upper / Lower',
+  custom: 'Custom',
+};
+
+/**
+ * What a session trains, so any session of the same kind can fill a plan's slot ("Push A" can be
+ * any push variation). `active_recovery` is a light day (walk, mobility), never a hard session.
+ */
+export type SessionKind =
+  | 'full_body'
+  | 'upper'
+  | 'lower'
+  | 'push'
+  | 'pull'
+  | 'legs'
+  | 'chest_back'
+  | 'shoulders_arms'
+  | 'chest'
+  | 'back'
+  | 'shoulders'
+  | 'arms'
+  | 'core'
+  | 'strength'
+  | 'conditioning'
+  | 'mobility'
+  | 'active_recovery';
+
+export const SESSION_KIND_LABELS: Record<SessionKind, string> = {
+  full_body: 'Full body',
+  upper: 'Upper',
+  lower: 'Lower',
+  push: 'Push',
+  pull: 'Pull',
+  legs: 'Legs',
+  chest_back: 'Chest & back',
+  shoulders_arms: 'Shoulders & arms',
+  chest: 'Chest',
+  back: 'Back',
+  shoulders: 'Shoulders',
+  arms: 'Arms',
+  core: 'Core',
+  strength: 'Strength',
+  conditioning: 'Conditioning',
+  mobility: 'Mobility',
+  active_recovery: 'Active recovery',
+};
+
+/**
+ * Filterable facts about a premade session. Equipment tags describe what it needs as written
+ * (`machine` = mostly machines and cables; `free_weight` = mostly barbells and dumbbells;
+ * `home` = dumbbells and a bench; `bodyweight` = no equipment; `limited` = a few common pieces).
+ * `lvhe` = low volume, high effort: few working sets taken close to failure (RIR 0–1).
+ */
+export type SessionTag =
+  | 'balanced'
+  | 'machine'
+  | 'free_weight'
+  | 'home'
+  | 'dumbbell'
+  | 'bodyweight'
+  | 'limited'
+  | 'beginner'
+  | 'lvhe'
+  | 'short'
+  | 'strength'
+  | 'hypertrophy'
+  | 'athletic';
+
+export const SESSION_TAG_LABELS: Record<SessionTag, string> = {
+  balanced: 'Balanced',
+  machine: 'Machines',
+  free_weight: 'Free weights',
+  home: 'Home gym',
+  dumbbell: 'Dumbbells only',
+  bodyweight: 'Bodyweight',
+  limited: 'Limited equipment',
+  beginner: 'Beginner friendly',
+  lvhe: 'Low volume, high effort',
+  short: 'Short',
+  strength: 'Strength',
+  hypertrophy: 'Muscle building',
+  athletic: 'Athletic',
+};
+
+/** One option the split recommender offers for the user's answers (see recommendSplits). */
+export interface SplitRecommendation {
+  split: PlanSplit;
+  daysPerWeek: number;
+  /** "Push / Pull / Legs ×2". */
+  name: string;
+  /** Session names in order, rest days excluded ("Push A", "Pull A", …). */
+  sessions: string[];
+  /** The best fit for these answers (exactly one option is). */
+  recommended: boolean;
+  /** Why it suits this user, in plain words, from their answers. */
+  why: string[];
+  /** Times a week each muscle group is trained directly. */
+  frequency: Partial<Record<MuscleGroup, number>>;
+  /** Estimated minutes for a typical session. */
+  sessionMinutes: number;
+  /** Estimated weekly working sets per muscle group (direct = 1, secondary = 0.5). */
+  weeklySets: Partial<Record<MuscleGroup, number>>;
+  /** How recovery works between sessions ("each muscle gets at least 48 h…"). */
+  recovery: string;
+  advantages: string[];
+  tradeoffs: string[];
+}
+
+/** Where a focus area sits on the diagram and which muscles and movements train it. */
+export interface FocusAreaInfo {
+  label: string;
+  group: MuscleGroup;
+  /** Diagram side(s) the area is drawn on. */
+  side: 'front' | 'back';
+  /** Muscle ids that count as training this area. */
+  muscles: readonly MuscleId[];
+  /** For areas narrower than a muscle id: the movement patterns that train it (upper chest → incline press). */
+  patterns?: readonly MovementPattern[];
+}
+
+export const FOCUS_AREA_INFO: Record<FocusArea, FocusAreaInfo> = {
+  upper_chest: { label: 'Upper chest', group: 'Chest', side: 'front', muscles: ['chest'], patterns: ['incline_push'] },
+  chest: { label: 'Chest', group: 'Chest', side: 'front', muscles: ['chest'] },
+  front_delts: { label: 'Front delts', group: 'Shoulders', side: 'front', muscles: ['front_delts'] },
+  side_delts: { label: 'Side delts', group: 'Shoulders', side: 'front', muscles: ['side_delts'] },
+  rear_delts: { label: 'Rear delts', group: 'Shoulders', side: 'back', muscles: ['rear_delts'] },
+  triceps: { label: 'Triceps', group: 'Arms', side: 'back', muscles: ['triceps'] },
+  biceps: { label: 'Biceps', group: 'Arms', side: 'front', muscles: ['biceps'] },
+  forearms: { label: 'Forearms', group: 'Arms', side: 'front', muscles: ['forearms'] },
+  lats: { label: 'Lats', group: 'Back', side: 'back', muscles: ['lats'] },
+  upper_back: { label: 'Upper back', group: 'Back', side: 'back', muscles: ['upper_back'] },
+  traps: { label: 'Traps', group: 'Back', side: 'back', muscles: ['traps'] },
+  lower_back: { label: 'Lower back', group: 'Back', side: 'back', muscles: ['lower_back'] },
+  abs: { label: 'Abs', group: 'Core', side: 'front', muscles: ['abs'] },
+  obliques: { label: 'Obliques', group: 'Core', side: 'front', muscles: ['obliques'] },
+  quads: { label: 'Quads', group: 'Legs', side: 'front', muscles: ['quads'] },
+  hamstrings: { label: 'Hamstrings', group: 'Legs', side: 'back', muscles: ['hamstrings'] },
+  glutes: { label: 'Glutes', group: 'Legs', side: 'back', muscles: ['glutes'] },
+  calves: { label: 'Calves', group: 'Legs', side: 'back', muscles: ['calves'] },
 };
 
 /** One exercise of a resolved session (what will be saved). */
@@ -87,6 +241,12 @@ export interface PremadeSession {
   featured?: boolean;
   warmupNotes?: string;
   exercises: PremadeExercise[];
+  /** 1.5: which plan slots it can fill (defaults from `group` when missing). */
+  kind?: SessionKind;
+  /** 1.5: filterable facts (equipment, level, style). */
+  tags?: SessionTag[];
+  /** 1.5: the areas this variation stresses most ("upper chest", "rear delts"). */
+  emphasis?: FocusArea[];
 }
 
 export interface PremadePlan {
