@@ -8,7 +8,7 @@ import { goalProjection } from '@/core/health/weight';
 import type { ProgressionMethod } from '@/core/training/progression';
 import { plannedCompletion } from '@/core/training/stats';
 import { MUSCLE_LABELS, type EquipmentType, type MuscleId } from '@/core/types';
-import { averageRest, equipmentUsedAtGym, exerciseSeriesMany, muscleSetsByDay, plannedWorkoutDays, recentExerciseSets, SECONDARY_SET_WEIGHT, trainedExercises, weeklySeries } from '@/db/repos/analytics';
+import { averageRest, equipmentUsedAtGym, exerciseLogNotes, exerciseSeriesMany, muscleSetsByDay, plannedWorkoutDays, recentExerciseSets, SECONDARY_SET_WEIGHT, trainedExercises, weeklySeries } from '@/db/repos/analytics';
 import { latestWeightKg, weighIns, weightTrendThrough } from '@/db/repos/body';
 import { alternativesFor, getEffectiveExercise, getExercises } from '@/db/repos/exercises';
 import { getEquipment, getEquipmentSettings, getGym, listEquipment } from '@/db/repos/gyms';
@@ -54,11 +54,18 @@ const safe = <T>(fn: () => T, fallback: T): T => {
   }
 };
 
+/** Library categories that get next-session targets: lifts, bodyweight skills, carries (not cardio, stretching or rehab). */
+const COACHED_CATEGORIES: ReadonlySet<string> = new Set(['strength', 'calisthenics', 'strongman']);
+
 function gatherExercises(t: DayKey, unit: 'kg' | 'lb', gymId: string | null): CoachExercise[] {
-  const trained = trainedExercises({ from: addDays(t, -(LOOKBACK_DAYS - 1)), to: t }, 12).filter((e) => e.metric === 'weight_reps' && (e.category ?? 'strength') === 'strength');
+  // Every way of logging counts (weight × reps, reps only, time, distance): the rules pick the
+  // method with methodFor(), as the workout screen does.
+  const trained = trainedExercises({ from: addDays(t, -(LOOKBACK_DAYS - 1)), to: t }, 12).filter((e) => COACHED_CATEGORIES.has(e.category ?? 'strength'));
   const ids = trained.slice(0, 8).map((e) => e.exerciseId);
   if (!ids.length) return [];
   const recent = recentExerciseSets(ids, 8);
+  // Pain notes hold progression, as on the workout screen.
+  const notes = exerciseLogNotes([...new Set([...recent.values()].flatMap((list) => list.flatMap((s) => s.sets.map((x) => x.log_id))))]);
   const series = exerciseSeriesMany(ids, { from: addDays(t, -119), to: t });
   const rest = averageRest(ids, addDays(t, -(LOOKBACK_DAYS - 1)));
   const out: CoachExercise[] = [];
@@ -73,12 +80,27 @@ function gatherExercises(t: DayKey, unit: 'kg' | 'lb', gymId: string | null): Co
     const comparable = gymKey === undefined ? sessions : sessions.filter((s) => s.gymId === gymKey);
     const history: CoachSession[] = comparable
       .filter((s) => s.sets.some((x) => x.load_type === loadType))
-      .map((s) => ({
-        at: s.at,
-        date: s.date,
-        gymId: s.gymId,
-        sets: s.sets.filter((x) => x.load_type === loadType).map((x) => ({ setType: x.set_type, weightKg: x.weight_kg, reps: x.reps, rir: x.rir, rpe: x.rpe, side: x.side, completed: true })),
-      }));
+      .map((s) => {
+        const sets = s.sets.filter((x) => x.load_type === loadType);
+        return {
+          at: s.at,
+          date: s.date,
+          gymId: s.gymId,
+          notes: notes.logs.get(sets[0]?.log_id ?? '') ?? null,
+          sets: sets.map((x) => ({
+            setType: x.set_type,
+            weightKg: x.weight_kg,
+            reps: x.reps,
+            rir: x.rir,
+            rpe: x.rpe,
+            side: x.side,
+            completed: true,
+            durationSec: x.duration_sec,
+            distanceM: x.distance_m,
+            notes: notes.sets.get(x.set_id) ?? null,
+          })),
+        };
+      });
     const latest = comparable[0]?.sets[0];
     const settings = safe(() => getEquipmentSettings(id, gymId ?? comparable[0]?.gymId ?? null), null);
     const machine = settings?.equipment_id ? safe(() => getEquipment(settings.equipment_id!), null) : null;
@@ -96,6 +118,7 @@ function gatherExercises(t: DayKey, unit: 'kg' | 'lb', gymId: string | null): Co
       repMax: p?.rep_max ?? ex.repMax,
       targetRir: p?.target_rir ?? null,
       method: (p?.progression as ProgressionMethod | null) ?? 'double',
+      standingNotes: p?.notes ?? null,
       incrementKg: p?.increment_kg ?? machine?.increment_kg ?? defaultIncrementFor(loadType, unit),
       bodyweightKg: latest?.bw ?? latestWeightKg(t),
       baseWeightKg: latest?.base ?? null,
@@ -238,6 +261,7 @@ export function gatherCoachData(t: DayKey = todayKey()): CoachData {
   return {
     today: t,
     unit: prefs.unit_weight,
+    distanceUnit: prefs.unit_distance,
     goal: goal?.type ?? null,
     experience: profile.experience,
     readinessScore: rd?.score ?? null,

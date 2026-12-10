@@ -61,7 +61,7 @@ export const APP_EXPLANATIONS = {
     body: [
       'Weeks trained counts the weeks with at least one workout. The longest run is the most weeks in a row with one.',
       'Plan done compares the workouts your plan scheduled with the ones you did. A planned day counts as done when you log any workout that day, even a different one.',
-      'Rest, cardio and recovery days never count. A workout you move counts on its new day only, and days in a recovery break (Settings → Progression) are never missed. Days still to come are left out.',
+      'Rest, cardio and recovery days never count. A workout you move counts on its new day only, a workout you skip counts as missed (as on the calendar), and days in a recovery break (Settings → Progression) are never missed. Days still to come are left out.',
     ],
   },
   progress_duration: {

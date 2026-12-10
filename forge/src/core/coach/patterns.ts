@@ -206,15 +206,17 @@ export const MISSED = { weeks: 6, min: 3, share: 0.5 } as const;
 interface WeekdayTally {
   weekday: number;
   /** 7-day blocks (0 = the last 7 days) with a planned workout on this weekday, and whether one was done. */
-  weeks: Map<number, { date: DayKey; done: boolean; programId: string | null; title: string }>;
+  weeks: Map<number, { date: DayKey; done: boolean; skipped: boolean; programId: string | null; title: string }>;
 }
 
 export interface MissedWeekday {
   weekday: number;
   planned: number;
   missed: number;
+  /** Of the misses, the ones marked skipped. */
+  skipped: number;
   /** Oldest first. */
-  weeks: { date: DayKey; done: boolean }[];
+  weeks: { date: DayKey; done: boolean; skipped: boolean }[];
   /** The plan and workout of the latest miss (for the button and the wording). */
   programId: string | null;
   title: string;
@@ -226,14 +228,17 @@ export function missedWeekdays(days: readonly CoachPlannedDay[] | undefined, tod
   const from = addDays(today, -7 * MISSED.weeks);
   const by = new Map<number, WeekdayTally>();
   for (const d of days) {
-    // Rest days never reach this list; moved workouts and break days never count as missed.
-    if (d.date < from || d.date >= today || d.status === 'moved' || d.status === 'break') continue;
+    // Rest days never reach this list. Left out: workouts moved to another day (that weekday
+    // isn't the plan's), break days, and plans no longer active (nothing left to edit).
+    // A workout marked skipped counts as missed, as on the calendar.
+    if (d.date < from || d.date >= today || d.moved || d.inactive || d.status === 'break') continue;
     const block = Math.floor((diffDays(d.date, today) - 1) / 7);
     const wd = weekday(d.date);
     const t = by.get(wd) ?? { weekday: wd, weeks: new Map() };
     const cur = t.weeks.get(block);
+    const done = d.status === 'done';
     // Two workouts planned the same day: the day counts as done if either was.
-    t.weeks.set(block, cur ? { ...cur, done: cur.done || d.status === 'done' } : { date: d.date, done: d.status === 'done', programId: d.programId, title: d.title });
+    t.weeks.set(block, cur ? { ...cur, done: cur.done || done, skipped: !(cur.done || done) && cur.skipped && !!d.skipped } : { date: d.date, done, skipped: !done && !!d.skipped, programId: d.programId, title: d.title });
     by.set(wd, t);
   }
   const out: MissedWeekday[] = [];
@@ -242,7 +247,15 @@ export function missedWeekdays(days: readonly CoachPlannedDay[] | undefined, tod
     const missed = weeks.filter((w) => !w.done);
     if (missed.length < MISSED.min || missed.length / weeks.length < MISSED.share) continue;
     const last = missed[missed.length - 1];
-    out.push({ weekday: t.weekday, planned: weeks.length, missed: missed.length, weeks: weeks.map((w) => ({ date: w.date, done: w.done })), programId: last.programId, title: last.title });
+    out.push({
+      weekday: t.weekday,
+      planned: weeks.length,
+      missed: missed.length,
+      skipped: missed.filter((w) => w.skipped).length,
+      weeks: weeks.map((w) => ({ date: w.date, done: w.done, skipped: w.skipped })),
+      programId: last.programId,
+      title: last.title,
+    });
   }
   return out.sort((a, b) => b.missed - a.missed || b.missed / b.planned - a.missed / a.planned || a.weekday - b.weekday);
 }
@@ -252,23 +265,24 @@ export function missedWeekdayAdvice(days: readonly CoachPlannedDay[] | undefined
   if (!list.length) return null;
   const m = list[0];
   const day = WEEKDAY_LONG[m.weekday];
+  const verb = m.skipped ? 'Missed or skipped' : 'Missed';
   return {
     id: 'schedule:missed',
     category: 'schedule',
     priority: 'medium',
     title: `Your ${day} workout is often missed`,
-    detail: `Missed ${m.missed} of the ${m.planned} times it was planned in the last ${MISSED.weeks} weeks. A day that fits your week is easier to keep: move it, or train one day fewer. Nothing changes until you edit your plan.`,
+    detail: `${verb} ${m.missed} of the ${m.planned} times it was planned in the last ${MISSED.weeks} weeks. A day that fits your week is easier to keep: move it, or train one day fewer. Nothing changes until you edit your plan.`,
     reasoning: [
-      `${day}s with a planned workout in the last ${MISSED.weeks} weeks: ${m.planned}; missed: ${m.missed}. Flagged at ${MISSED.min} or more misses, in at least half the weeks.`,
+      `${day}s with a planned workout in the last ${MISSED.weeks} weeks: ${m.planned}; missed: ${m.missed}${m.skipped ? ` (${m.skipped} marked skipped)` : ''}. Flagged at ${MISSED.min} or more misses, in at least half the weeks.`,
       ...list.slice(1).map((x) => `${WEEKDAY_LONG[x.weekday]} too: missed ${x.missed} of ${x.planned}.`),
-      'A planned day counts as done when you logged any workout that day. Rest, cardio and active-recovery days are never counted.',
-      'Workouts you moved to another day, and days in a recovery break, never count as missed.',
+      'A planned day counts as done when you logged any workout that day. Rest, cardio and active-recovery days are never counted. A workout you skipped counts as missed, as on the calendar.',
+      'Workouts you moved to another day, days in a recovery break and plans you paused or finished are left out.',
     ],
-    inputs: m.weeks.map((w) => ({ label: formatDay(w.date), value: w.done ? 'done' : 'missed' })),
+    inputs: m.weeks.map((w) => ({ label: formatDay(w.date), value: w.done ? 'done' : w.skipped ? 'skipped' : 'missed' })),
     options: [
       `Move ${m.title} to a day that is usually free for you.`,
       `Train one day fewer: drop ${m.title}, or fold its key exercises into your other days.`,
-      'Keep it, and move it in the calendar on busy weeks: moved workouts never count as missed.',
+      `Keep it, and move it in the calendar on busy weeks: a moved workout doesn’t count against ${day}.`,
     ],
     confidence: m.planned >= 5 ? 'medium' : 'low',
     action: m.programId ? { label: 'Edit plan', to: { kind: 'plan', id: m.programId } } : { label: 'Open training', to: { kind: 'training' } },

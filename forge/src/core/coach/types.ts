@@ -8,7 +8,7 @@ import type { DayKey } from '../dates';
 import type { GoalProjection } from '../health/weight';
 import type { ProgressionMethod } from '../training/progression';
 import type { EquipmentType, Experience, FitnessGoal, LoadType, Mechanic, MuscleId, SetType, Side, TrackingMetric } from '../types';
-import type { WeightUnit } from '../units';
+import type { DistanceUnit, WeightUnit } from '../units';
 
 export type CoachCategory = 'overload' | 'rep_range' | 'rest' | 'weekly' | 'volume' | 'substitution' | 'recovery' | 'plateau' | 'struggle' | 'schedule' | 'goal' | 'nutrition';
 export type CoachPriority = 'high' | 'medium' | 'low' | 'info';
@@ -73,6 +73,11 @@ export interface CoachSet {
   rpe: number | null;
   side?: Side;
   completed: boolean;
+  /** Timed and distance work (planks, carries, rows). */
+  durationSec?: number | null;
+  distanceM?: number | null;
+  /** A note on the set: pain notes hold progression. */
+  notes?: string | null;
 }
 
 export interface CoachSession {
@@ -80,6 +85,8 @@ export interface CoachSession {
   date: DayKey;
   gymId: string | null;
   sets: CoachSet[];
+  /** The note written on the exercise that day. */
+  notes?: string | null;
 }
 
 export interface CoachAlternative {
@@ -99,7 +106,10 @@ export interface CoachExercise {
   repMin: number;
   repMax: number;
   targetRir: number | null;
+  /** As chosen in the exercise's settings; the rules apply methodFor() so it fits what is logged. */
   method: ProgressionMethod;
+  /** The exercise's standing notes (so a cue isn't read as a pain note). */
+  standingNotes?: string | null;
   /** Smallest load step (kg, per side for per-side loads). */
   incrementKg: number;
   bodyweightKg: number | null;
@@ -151,7 +161,17 @@ export interface CoachRecentMuscle {
  */
 export interface CoachPlannedDay {
   date: DayKey;
-  status: 'done' | 'missed' | 'moved' | 'break';
+  /**
+   * How the day went, as the calendar shows it: done (a workout logged that day), missed (the day
+   * passed without one; a workout marked skipped included) or break (in a recovery break: never missed).
+   */
+  status: 'done' | 'missed' | 'break';
+  /** Moved here from another day: judged on this day; the weekday rule leaves it out. */
+  moved?: boolean;
+  /** Marked skipped (the calendar shows it as missed). */
+  skipped?: boolean;
+  /** Its plan is paused, archived or finished now: history counts, the coach leaves it out. */
+  inactive?: boolean;
   programId: string | null;
   title: string;
 }
@@ -200,6 +220,8 @@ export interface CoachGym {
 export interface CoachData {
   today: DayKey;
   unit: WeightUnit;
+  /** For distance targets (default km). */
+  distanceUnit?: DistanceUnit;
   goal: FitnessGoal | null;
   experience: Experience;
   readinessScore: number | null;

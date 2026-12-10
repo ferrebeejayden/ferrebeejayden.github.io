@@ -263,6 +263,7 @@ export default function Progress() {
       <Text variant="caption" tone="faint">
         Rest, cardio and recovery days are not counted. A day counts as done when you log any workout that day.
         {adh.moved ? ` ${adh.moved} moved workout${adh.moved === 1 ? '' : 's'} counted on ${adh.moved === 1 ? 'its' : 'their'} new day only.` : ''}
+        {adh.skipped ? ` ${adh.skipped} skipped, counted as missed as on the calendar.` : ''}
         {adh.excused ? ` ${adh.excused} in a recovery break, not counted as missed.` : ''}
       </Text>
     </PanelCard>,

@@ -8,11 +8,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { runCoach } from '@/core/coach/engine';
 import { addDays, formatDay } from '@/core/dates';
 import type { LoadType } from '@/core/types';
-import { db } from '@/db/driver';
 import { exerciseSeries, plannedWorkoutDays, weeklySeries, type ExercisePoint } from '@/db/repos/analytics';
 import { invalidateExerciseIndex, saveCustomExercise } from '@/db/repos/exercises';
 import { muscleActivityOverview, muscleActivityRange } from '@/db/repos/muscleActivity';
-import { scheduleWorkout } from '@/db/repos/programs';
+import { moveScheduled, scheduleWorkout } from '@/db/repos/programs';
 import { updatePreferences } from '@/db/repos/settings';
 import { comparableSeries, loadTypeChoice, loadTypeNote, mixedNote } from '@/features/analytics/exerciseChart';
 import { DEFAULT_FILTERS } from '@/features/analytics/filters';
@@ -120,23 +119,24 @@ describe('Progress additions on a real database', () => {
     expect(d.cur.workouts).toBe(3);
   });
 
-  it('adherence: planned vs done per week; rest days, moved workouts, breaks and future days left out', () => {
+  it('adherence: planned vs done per week; rest days, breaks and future days left out; a moved workout counts on its new day', () => {
     // Mondays 16, 23, 30 Nov and Thursday 3 Dec (today, not done).
     for (const day of ['2026-11-16', '2026-11-23', '2026-11-30', T, addDays(T, 4)]) scheduleWorkout({ date: day, title: 'Push' });
     for (const day of ['2026-11-17', '2026-11-24']) scheduleWorkout({ date: day, kind: 'rest' });
-    const moved = scheduleWorkout({ date: '2026-11-26', title: 'Pull' });
-    db().run(`UPDATE scheduled_workouts SET original_date = '2026-11-25' WHERE id = ?`, [moved]);
+    // Planned Wednesday 25 Nov, moved to (and done on) Thursday 26: its first day is no longer planned.
+    moveScheduled(scheduleWorkout({ date: '2026-11-25', title: 'Pull' }), '2026-11-26');
     scheduleWorkout({ date: '2026-11-19', title: 'Legs' }); // in the break
     workout('2026-11-16');
+    workout('2026-11-26');
     workout('2026-11-30');
     const d = loadProgress({ ...DEFAULT_FILTERS, period: '28' }, T, 0, { breaks: [{ from: '2026-11-18', to: '2026-11-20' }] });
-    expect(d.adherence).toMatchObject({ planned: 3, done: 2, missed: 1, moved: 1, excused: 1 });
-    expect(d.adherence.pct).toBeCloseTo(2 / 3);
+    expect(d.adherence).toMatchObject({ planned: 4, done: 3, missed: 1, moved: 1, skipped: 0, excused: 1 });
+    expect(d.adherence.pct).toBeCloseTo(3 / 4);
     expect(d.adherence.bars.map((b) => [b.planned, b.done])).toEqual([
       [0, 0],
       [0, 0],
       [1, 1],
-      [1, 0],
+      [2, 1],
       [1, 1],
     ]);
     // Rest days are never read at all.

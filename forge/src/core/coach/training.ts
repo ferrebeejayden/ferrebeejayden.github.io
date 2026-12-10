@@ -1,14 +1,15 @@
 /**
- * Per-exercise coaching rules: next-session load / rep targets (built on progression.ts),
+ * Per-exercise coaching rules: next-session targets (progression.ts, with its methodFor choice:
+ * load and reps, reps only, time or distance),
  * rest periods (rest.ts), plateaus (stats.ts) and equipment-aware exercise swaps.
  */
 import { dayKey, formatDay } from '../dates';
 import { resolvedRir } from '../training/load';
-import { suggestProgression, type ProgressionSuggestion } from '../training/progression';
+import { methodFor, PROGRESSION_METHOD_LABELS, secondsText, suggestProgression, type ProgressionMethod, type ProgressionSuggestion } from '../training/progression';
 import { recommendRest } from '../training/rest';
 import { detectPlateau } from '../training/stats';
 import { EQUIPMENT_LABELS, type EquipmentType, type FitnessGoal } from '../types';
-import { fromKg, trimNumber, type WeightUnit } from '../units';
+import { formatDistance, fromKg, trimNumber, type DistanceUnit, type WeightUnit } from '../units';
 
 import type { CoachAlternative, CoachExercise, CoachSession, Recommendation } from './types';
 
@@ -35,10 +36,20 @@ export function weightLabel(w: number | null, loadType: CoachExercise['loadType'
 
 const workingSets = (s: CoachSession) => s.sets.filter((x) => x.completed && x.setType !== 'warmup' && (x.reps ?? 0) > 0);
 
-/** "100 × 8, 8, 7 @ 2 RIR" — a compact record of what was logged. */
-export function sessionLine(s: CoachSession, ex: Pick<CoachExercise, 'loadType'>, u: WeightUnit): string {
+const doneSets = (s: CoachSession) => s.sets.filter((x) => x.completed && x.setType !== 'warmup');
+
+/** "100 × 8, 8, 7 @ 2 RIR", "20 kg · 0:45, 0:40" or "400 m, 400 m" — a compact record of what was logged. */
+export function sessionLine(s: CoachSession, ex: Pick<CoachExercise, 'loadType'>, u: WeightUnit, du: DistanceUnit = 'km'): string {
   const w = workingSets(s);
-  if (!w.length) return 'no working sets';
+  if (!w.length) {
+    // Timed and distance work: the times or distances, after the weight when one was carried.
+    const dist = doneSets(s).filter((x) => (x.distanceM ?? 0) > 0);
+    const time = doneSets(s).filter((x) => (x.durationSec ?? 0) > 0);
+    const list = dist.length ? dist.map((x) => formatDistance(x.distanceM!, du)) : time.map((x) => secondsText(x.durationSec!));
+    if (!list.length) return 'no working sets';
+    const load = (dist.length ? dist : time)[0].weightKg;
+    return `${load != null && load > 0 && ex.loadType !== 'none' ? `${weightLabel(load, ex.loadType, u)} · ` : ''}${list.join(', ')}`;
+  }
   const groups: { w: number | null; reps: number[] }[] = [];
   for (const x of w) {
     const g = groups[groups.length - 1];
@@ -50,38 +61,58 @@ export function sessionLine(s: CoachSession, ex: Pick<CoachExercise, 'loadType'>
   return `${groups.map((g) => `${weightLabel(g.w, ex.loadType, u)} × ${g.reps.join(', ')}`).join('; ')}${rir}`;
 }
 
-const historyInputs = (ex: CoachExercise, u: WeightUnit, n = 2) =>
-  ex.history.slice(0, n).map((s, i) => ({ label: i === 0 ? `Last time (${formatDay(s.date)})` : `Before (${formatDay(s.date)})`, value: sessionLine(s, ex, u) }));
+const historyInputs = (ex: CoachExercise, u: WeightUnit, n = 2, du: DistanceUnit = 'km') =>
+  ex.history.slice(0, n).map((s, i) => ({ label: i === 0 ? `Last time (${formatDay(s.date)})` : `Before (${formatDay(s.date)})`, value: sessionLine(s, ex, u, du) }));
 
-/** Next-session target for one exercise: load change (overload) or rep target (rep range). */
-export function nextSessionAdvice(ex: CoachExercise, o: { unit: WeightUnit; readiness?: number | null; deload?: boolean }): Recommendation | null {
-  if (ex.metric !== 'weight_reps' || !ex.history.length) return null;
+const LOAD_METHODS: ReadonlySet<ProgressionMethod> = new Set(['double', 'linear', 'percentage']);
+
+/**
+ * Next-session target for one exercise, from the same progression rules (and the same method
+ * choice, methodFor) as the workout screen's suggestion: a load change (overload) or a rep target
+ * for weight × reps, and reps, time or distance for bodyweight, timed and distance work. Safety
+ * holds (pain noted, failure on a heavy lift, low readiness, repeated struggle) say so.
+ */
+export function nextSessionAdvice(
+  ex: CoachExercise,
+  o: { unit: WeightUnit; distanceUnit?: DistanceUnit; readiness?: number | null; deload?: boolean; struggleShown?: boolean },
+): Recommendation | null {
+  const method = methodFor(ex.method, ex.metric, ex.loadType);
+  if (method === 'manual' || !ex.history.length) return null;
   const s: ProgressionSuggestion = suggestProgression({
-    method: ex.method,
+    method,
     repMin: ex.repMin,
     repMax: ex.repMax,
     targetRir: ex.targetRir,
     incrementKg: ex.incrementKg,
-    history: ex.history.map((h) => ({ at: h.at, sets: h.sets })),
+    history: ex.history.map((h) => ({ at: h.at, notes: h.notes ?? null, sets: h.sets })),
     readiness: o.readiness ?? null,
     deload: o.deload,
     loadType: ex.loadType,
     bodyweightKg: ex.bodyweightKg,
     baseWeightKg: ex.baseWeightKg,
+    metric: ex.metric,
+    mechanic: ex.mechanic,
+    category: ex.category,
+    standingNotes: ex.standingNotes ?? null,
   });
   if (s.action === 'none') return null;
+  // The struggle card already says to hold, with options: one card, not two.
+  if (o.struggleShown && s.hold === 'struggle') return null;
+  if (!LOAD_METHODS.has(s.method ?? method)) return otherMethodAdvice(ex, s, s.method ?? method, o);
   const u = o.unit;
   const target = s.weightKg != null && ex.loadType !== 'none' ? weightLabel(s.weightKg, ex.loadType, u) : 'bodyweight';
   const reps = s.targetReps != null ? `${s.targetReps} rep${s.targetReps === 1 ? '' : 's'}` : null;
   const loadChange = s.action === 'increase' || s.action === 'decrease' || s.action === 'deload';
   const title =
-    s.action === 'increase'
-      ? `${ex.name}: ready to try ${target}`
-      : s.action === 'decrease'
-        ? `${ex.name}: consider ${target} and rebuild`
-        : s.action === 'deload'
-          ? `${ex.name}: deload at ${target}`
-          : `${ex.name}: ${target}${reps ? ` for ${reps}` : ''}`;
+    s.hold === 'pain'
+      ? `${ex.name}: hold, you noted pain`
+      : s.action === 'increase'
+        ? `${ex.name}: ready to try ${target}`
+        : s.action === 'decrease'
+          ? `${ex.name}: consider ${target} and rebuild`
+          : s.action === 'deload'
+            ? `${ex.name}: deload at ${target}`
+            : `${ex.name}: ${s.hold ? 'hold ' : ''}${target}${reps ? ` for ${reps}` : ''}`;
   const reasoning = [s.reason];
   // Extra rep-range observations the progression rule doesn't spell out.
   const last = workingSets(ex.history[0]);
@@ -98,8 +129,9 @@ export function nextSessionAdvice(ex: CoachExercise, o: { unit: WeightUnit; read
     if (avg >= 4) reasoning.push(`Logged effort averaged ${trimNumber(avg, 1)} reps in reserve — sets that far from failure count less towards progress. Push a little closer (about 1–3 RIR).`);
     else if (avg <= 0.25 && ex.mechanic === 'compound') reasoning.push('Every recent set was taken to failure. On big compound lifts, stopping 1–2 reps short usually gives similar results with less fatigue.');
   }
-  const detail =
-    s.action === 'increase'
+  const detail = s.hold
+    ? s.reason
+    : s.action === 'increase'
       ? `Option for next time: ${target}, aiming for ${reps ?? `${ex.repMin}+ reps`}. Only if the last session felt solid — repeating the weight for another rep is always fine.`
       : s.action === 'add_reps' || s.action === 'maintain'
         ? `Keep ${target} and aim for ${reps ?? 'one more rep'}${ex.targetRir != null ? ` at about ${ex.targetRir} RIR` : ''}.`
@@ -107,15 +139,63 @@ export function nextSessionAdvice(ex: CoachExercise, o: { unit: WeightUnit; read
   return {
     id: `${loadChange ? 'overload' : 'rep_range'}:${ex.exerciseId}`,
     category: loadChange ? 'overload' : 'rep_range',
-    priority: s.action === 'decrease' || s.action === 'deload' ? 'medium' : s.action === 'increase' ? 'medium' : 'low',
+    priority: s.action === 'decrease' || s.action === 'deload' || s.action === 'increase' || s.hold === 'pain' ? 'medium' : 'low',
     title,
     detail,
     reasoning,
     inputs: [
-      ...historyInputs(ex, u),
+      ...historyInputs(ex, u, 2, o.distanceUnit),
       { label: 'Rep range', value: `${ex.repMin}–${ex.repMax}${ex.targetRir != null ? ` at ${ex.targetRir} RIR` : ''}` },
       { label: 'Smallest step', value: ex.incrementKg > 0 ? weightLabel(ex.incrementKg, ex.loadType === 'assisted' ? 'total' : ex.loadType, u) : 'not set' },
-      { label: 'Method', value: ex.method === 'double' ? 'Double progression (reps, then load)' : ex.method === 'linear' ? 'Linear (add load each session)' : 'Percentage of est. 1RM' },
+      { label: 'Method', value: PROGRESSION_METHOD_LABELS[s.method ?? method] },
+      ...(o.readiness != null ? [{ label: 'Readiness today', value: `${Math.round(o.readiness)}/100` }] : []),
+    ],
+    confidence: s.confidence,
+    exerciseId: ex.exerciseId,
+  };
+}
+
+/** Reps-only, bodyweight, timed and distance work: the progression rule's own target and words. */
+function otherMethodAdvice(
+  ex: CoachExercise,
+  s: ProgressionSuggestion,
+  method: ProgressionMethod,
+  o: { unit: WeightUnit; distanceUnit?: DistanceUnit; readiness?: number | null },
+): Recommendation {
+  const u = o.unit;
+  const du = o.distanceUnit ?? 'km';
+  const load = s.weightKg != null && s.weightKg > 0 && ex.loadType !== 'none' ? weightLabel(s.weightKg, ex.loadType, u) : null;
+  const amount =
+    s.durationSec != null ? secondsText(s.durationSec) : s.distanceM != null ? formatDistance(s.distanceM, du) : s.targetReps != null ? `${s.targetReps} rep${s.targetReps === 1 ? '' : 's'}` : null;
+  const what = [load, amount].filter(Boolean).join(' · ') || 'last time’s numbers';
+  const title =
+    s.hold === 'pain'
+      ? `${ex.name}: hold, you noted pain`
+      : s.action === 'harder'
+        ? `${ex.name}: ready for a harder version`
+        : s.action === 'deload'
+          ? `${ex.name}: deload at ${what}`
+          : s.hold
+            ? `${ex.name}: hold ${what}`
+            : s.action === 'maintain'
+              ? `${ex.name}: ${what} again`
+              : `${ex.name}: try ${what}`;
+  const repBased = method === 'reps' || method === 'bodyweight';
+  return {
+    id: `overload:${ex.exerciseId}`,
+    category: 'overload',
+    priority: s.hold === 'pain' || s.action === 'harder' || s.action === 'deload' ? 'medium' : 'low',
+    title,
+    detail: s.reason,
+    reasoning: [
+      s.reason,
+      ...(s.action === 'increase' || s.action === 'add_reps' ? ['Only if the last session felt solid: repeating it is always fine.'] : []),
+      ...(s.alternatives ? ['In the workout, See alternatives lists close substitutes for this exercise.'] : []),
+    ],
+    inputs: [
+      ...historyInputs(ex, u, 2, du),
+      ...(repBased ? [{ label: 'Rep range', value: `${ex.repMin}–${ex.repMax}` }] : []),
+      { label: 'Method', value: PROGRESSION_METHOD_LABELS[method] },
       ...(o.readiness != null ? [{ label: 'Readiness today', value: `${Math.round(o.readiness)}/100` }] : []),
     ],
     confidence: s.confidence,

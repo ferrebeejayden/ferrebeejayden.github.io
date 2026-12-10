@@ -26,10 +26,11 @@ export function runCoach(d: CoachData): Recommendation[] {
   if (missed) out.push(missed);
   const sleepShort = d.recovery.sleepNights >= 3 && d.recovery.sleepAvgMin != null && d.recovery.sleepAvgMin < d.recovery.sleepGoalMin - 45;
   for (const ex of d.exercises.slice(0, COACH_EXERCISE_LIMIT)) {
-    const next = nextSessionAdvice(ex, { unit: d.unit, readiness: d.readinessScore });
-    if (next) out.push(next);
-    // A repeated struggle already offers the plateau's options for this exercise: one card, not two.
+    // A repeated struggle already says to hold and offers the plateau's options: one card, not
+    // two or three (the next-session card is dropped when it would only say "hold" for it too).
     const struggle = struggleAdvice(ex, { unit: d.unit, available: d.gym?.available ?? null, readiness: d.readinessScore });
+    const next = nextSessionAdvice(ex, { unit: d.unit, distanceUnit: d.distanceUnit, readiness: d.readinessScore, struggleShown: !!struggle });
+    if (next) out.push(next);
     if (struggle) out.push(struggle);
     const plateau = struggle ? null : plateauAdvice(ex, { unit: d.unit, available: d.gym?.available ?? null, sleepShort });
     if (plateau) out.push(plateau);

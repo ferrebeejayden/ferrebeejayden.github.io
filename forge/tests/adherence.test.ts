@@ -2,15 +2,27 @@
 import { describe, expect, it } from 'vitest';
 
 import { addDays } from '@/core/dates';
+import type { CoachPlannedDay } from '@/core/coach/types';
 import type { PlannedWorkoutRow } from '@/db/repos/analytics';
 import { adherenceByWeek, averageMinutes, bucketAdherence, classifyPlanned, consistency } from '@/features/analytics/adherence';
 
 const T = '2026-12-03'; // Thursday
 let n = 0;
-const row = (date: string, o: Partial<PlannedWorkoutRow> = {}): PlannedWorkoutRow => ({ id: `w${n++}`, date, status: 'planned', original_date: null, program_id: 'p1', title: null, template_name: 'Push', trained: 0, ...o });
+const row = (date: string, o: Partial<PlannedWorkoutRow> = {}): PlannedWorkoutRow => ({
+  id: `w${n++}`,
+  date,
+  status: 'planned',
+  original_date: null,
+  program_id: 'p1',
+  title: null,
+  template_name: 'Push',
+  trained: 0,
+  plan_active: 1,
+  ...o,
+});
 
 describe('classifyPlanned', () => {
-  it('done, missed, moved and break; days to come left out', () => {
+  it('done, missed (skipped included) and break, as the calendar shows them; days to come left out', () => {
     const rows = [
       row(addDays(T, -9), { status: 'completed' }),
       row(addDays(T, -8), { trained: 1 }),
@@ -23,7 +35,9 @@ describe('classifyPlanned', () => {
       row(addDays(T, 1)),
     ];
     const days = classifyPlanned(rows, T, [{ from: addDays(T, -3), to: addDays(T, -3) }]);
-    expect(days.map((d) => d.status)).toEqual(['done', 'done', 'missed', 'missed', 'moved', 'moved', 'break']);
+    expect(days.map((d) => d.status)).toEqual(['done', 'done', 'missed', 'missed', 'missed', 'missed', 'break']);
+    expect(days.map((d) => !!d.skipped)).toEqual([false, false, false, true, false, false, false]);
+    expect(days.map((d) => !!d.moved)).toEqual([false, false, false, false, true, true, false]);
     expect(days[0].title).toBe('Push');
   });
 
@@ -31,8 +45,24 @@ describe('classifyPlanned', () => {
     expect(classifyPlanned([row(T, { trained: 1 })], T).map((d) => d.status)).toEqual(['done']);
   });
 
-  it('a moved workout that was done counts as done', () => {
-    expect(classifyPlanned([row(addDays(T, -2), { original_date: addDays(T, -3), trained: 1 })], T)[0].status).toBe('done');
+  it('a moved workout is judged on its new day: done when trained then, missed when not', () => {
+    const [done] = classifyPlanned([row(addDays(T, -2), { original_date: addDays(T, -3), trained: 1 })], T);
+    expect(done).toMatchObject({ status: 'done', moved: true });
+    const [missed] = classifyPlanned([row(addDays(T, -2), { original_date: addDays(T, -3) })], T);
+    expect(missed).toMatchObject({ status: 'missed', moved: true });
+    // Moved back to its first day: an ordinary planned day again.
+    expect(classifyPlanned([row(addDays(T, -2), { original_date: addDays(T, -2) })], T)[0].moved).toBeUndefined();
+  });
+
+  it('a skipped workout that was trained anyway is done, not skipped', () => {
+    const [d] = classifyPlanned([row(addDays(T, -2), { status: 'skipped', trained: 1 })], T);
+    expect(d.status).toBe('done');
+    expect(d.skipped).toBeUndefined();
+  });
+
+  it('flags workouts of a plan that is no longer active', () => {
+    expect(classifyPlanned([row(addDays(T, -2), { plan_active: 0 })], T)[0].inactive).toBe(true);
+    expect(classifyPlanned([row(addDays(T, -2))], T)[0].inactive).toBeUndefined();
   });
 
   it('an ongoing break covers every day from its start', () => {
@@ -41,23 +71,23 @@ describe('classifyPlanned', () => {
 });
 
 describe('adherenceByWeek', () => {
-  it('planned vs done per week; moved and break days left out; empty weeks kept', () => {
+  it('planned vs done per week; moved counted on the new day, skipped as missed, break days left out; empty weeks kept', () => {
     // Weeks starting Monday: 16 Nov, 23 Nov, 30 Nov.
-    const days = [
+    const days: CoachPlannedDay[] = [
       { date: '2026-11-16', status: 'done' as const },
-      { date: '2026-11-18', status: 'missed' as const },
-      { date: '2026-11-30', status: 'done' as const },
-      { date: '2026-12-01', status: 'moved' as const },
+      { date: '2026-11-18', status: 'missed' as const, skipped: true },
+      { date: '2026-11-30', status: 'done' as const, moved: true },
+      { date: '2026-12-01', status: 'missed' as const, moved: true },
       { date: '2026-12-02', status: 'break' as const },
     ].map((d) => ({ ...d, programId: null, title: 'W' }));
     const a = adherenceByWeek(days, '2026-11-16', T, 0);
     expect(a.weeks.map((w) => [w.key, w.planned, w.done])).toEqual([
       ['2026-11-16', 2, 1],
       ['2026-11-23', 0, 0],
-      ['2026-11-30', 1, 1],
+      ['2026-11-30', 2, 1],
     ]);
-    expect(a).toMatchObject({ planned: 3, done: 2, missed: 1, moved: 1, excused: 1 });
-    expect(a.pct).toBeCloseTo(2 / 3);
+    expect(a).toMatchObject({ planned: 4, done: 2, missed: 2, moved: 2, skipped: 1, excused: 1 });
+    expect(a.pct).toBeCloseTo(2 / 4);
   });
 
   it('nothing planned → no percentage', () => {

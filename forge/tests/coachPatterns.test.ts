@@ -4,13 +4,16 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { runCoach } from '@/core/coach/engine';
 import { missedWeekdayAdvice, missedWeekdays, MISSED, recoveryReview, struggleAdvice } from '@/core/coach/patterns';
 import { underTrainedMuscles, volumeAdvice } from '@/core/coach/summary';
+import { nextSessionAdvice, sessionLine } from '@/core/coach/training';
 import type { CoachData, CoachExercise, CoachMuscle, CoachPlannedDay, CoachRecentMuscle, CoachSession, CoachSet } from '@/core/coach/types';
 import { addDays, startOfDayMs, weekday } from '@/core/dates';
+import { methodFor, PROGRESSION_METHOD_LABELS, secondsText, suggestProgression } from '@/core/training/progression';
 import { MUSCLE_LABELS, type MuscleId } from '@/core/types';
 import { db } from '@/db/driver';
 import { invalidateExerciseIndex, saveCustomExercise } from '@/db/repos/exercises';
-import { scheduleWorkout } from '@/db/repos/programs';
+import { moveScheduled, pauseProgram, saveProgram, scheduleWorkout, skipScheduled, startProgram } from '@/db/repos/programs';
 import { getPreferences, updatePreferences } from '@/db/repos/settings';
+import { saveTemplate } from '@/db/repos/templates';
 import { gatherCoachData, gatherPlannedDays } from '@/features/coach/data';
 
 import { freshDb } from './helpers/db';
@@ -150,6 +153,78 @@ describe('repeated struggle', () => {
     const recs = runCoach(data({ exercises: [e] }));
     expect(recs.filter((r) => r.exerciseId === 'bench' && r.category === 'struggle')).toHaveLength(1);
     expect(recs.find((r) => r.category === 'plateau' && r.exerciseId === 'bench')).toBeUndefined();
+    // The workout screen's rules hold for the same struggle: no second "hold" card either.
+    expect(recs.filter((r) => r.exerciseId === 'bench').map((r) => r.category)).toEqual(['struggle']);
+  });
+});
+
+// ───────────── Next-session targets: the workout screen's method choice ─────────────
+
+describe('next-session targets use the same method as the workout screen', () => {
+  const timed = (sec: number, w: number | null = null): CoachSet => ({ setType: 'normal', weightKg: w, reps: null, rir: null, rpe: null, completed: true, durationSec: sec });
+  const same = (e: CoachExercise) =>
+    suggestProgression({
+      method: methodFor(e.method, e.metric, e.loadType),
+      repMin: e.repMin,
+      repMax: e.repMax,
+      targetRir: e.targetRir,
+      incrementKg: e.incrementKg,
+      history: e.history,
+      loadType: e.loadType,
+      bodyweightKg: e.bodyweightKg,
+      baseWeightKg: e.baseWeightKg,
+      metric: e.metric,
+      mechanic: e.mechanic,
+      category: e.category,
+    });
+
+  it('timed work (a plank) gets a time target, not nothing', () => {
+    const plank = ex({ exerciseId: 'plank', name: 'Plank', metric: 'duration', loadType: 'none', mechanic: 'isolation', history: [session(2, [timed(45), timed(45)]), session(5, [timed(40), timed(40)])] });
+    const s = same(plank);
+    expect(s.method).toBe('time');
+    const r = nextSessionAdvice(plank, { unit: 'kg' })!;
+    expect(r.category).toBe('overload');
+    expect(r.detail).toBe(s.reason);
+    expect(r.title).toContain(secondsText(s.durationSec!));
+    expect(r.inputs.find((i) => i.label === 'Method')?.value).toBe(PROGRESSION_METHOD_LABELS.time);
+    expect(r.inputs[0].value).toBe('45 s, 45 s');
+    expect(r.inputs.find((i) => i.label === 'Smallest step')).toBeUndefined();
+  });
+
+  it('reps-only work (pull-ups) gets a rep target from rep progression', () => {
+    const pull = ex({ exerciseId: 'pullup', name: 'Pull-up', metric: 'reps_only', loadType: 'none', repMin: 6, repMax: 12, history: [session(2, [set(null, 8), set(null, 8)]), session(5, [set(null, 7), set(null, 7)])] });
+    const s = same(pull);
+    expect(s.method).toBe('reps');
+    const r = nextSessionAdvice(pull, { unit: 'kg' })!;
+    expect(r.title).toContain(`${s.targetReps} reps`);
+    expect(r.inputs.find((i) => i.label === 'Method')?.value).toBe(PROGRESSION_METHOD_LABELS.reps);
+  });
+
+  it('weighted carries show the weight and the distance in the user’s unit', () => {
+    const dist = (m: number, w: number): CoachSet => ({ setType: 'normal', weightKg: w, reps: null, rir: null, rpe: null, completed: true, distanceM: m });
+    const carry = ex({ exerciseId: 'carry', name: 'Farmer carry', metric: 'weight_distance', loadType: 'per_dumbbell', history: [session(2, [dist(40, 24), dist(40, 24)]), session(6, [dist(40, 24)])] });
+    expect(sessionLine(carry.history[0], carry, 'kg', 'km')).toBe('24 kg each · 0.04 km, 0.04 km');
+    const r = nextSessionAdvice(carry, { unit: 'kg', distanceUnit: 'km' });
+    expect(r?.inputs.find((i) => i.label === 'Method')?.value).toBe(PROGRESSION_METHOD_LABELS.distance);
+  });
+
+  it('a pain note holds progression and says so', () => {
+    const hurt = { ...session(2, [set(100, 8, 2), set(100, 8, 2)]), notes: 'Sharp pain in my shoulder at the bottom' };
+    const r = nextSessionAdvice(ex({ history: [hurt, session(5, [set(100, 7, 2), set(100, 7, 2)])] }), { unit: 'kg' })!;
+    expect(r.title).toBe('Bench press: hold, you noted pain');
+    expect(r.detail).toMatch(/noted pain/);
+    expect(r.priority).toBe('medium');
+  });
+
+  it('a set note counts too, and a standing cue is not read as pain', () => {
+    const noted: CoachSet = { ...set(100, 8, 2), notes: 'knee hurt' };
+    expect(nextSessionAdvice(ex({ history: [session(2, [noted, set(100, 8, 2)])] }), { unit: 'kg' })!.title).toContain('noted pain');
+    const cue = ex({ standingNotes: 'If the shoulder hurts, narrow the grip', history: [session(2, [set(100, 8, 2), set(100, 8, 2)])] });
+    expect(nextSessionAdvice(cue, { unit: 'kg' })!.title).not.toContain('pain');
+  });
+
+  it('manual progression gets no target', () => {
+    expect(nextSessionAdvice(ex({ method: 'manual', history: [session(2, [set(100, 8, 2)])] }), { unit: 'kg' })).toBeNull();
   });
 });
 
@@ -265,9 +340,23 @@ describe('missed weekday', () => {
     expect(missedWeekdayAdvice(days, T)).not.toBeNull();
   });
 
-  it('moved workouts and recovery-break days never count as missed', () => {
-    const days = mondays.map((d, i) => day(d, i < 2 ? 'missed' : i < 4 ? 'moved' : 'break'));
+  it('moved workouts, recovery-break days and plans no longer active are left out', () => {
+    // A workout moved onto a Monday and missed there isn't the plan's Monday.
+    const days = mondays.map((d, i) => (i < 2 ? day(d, 'missed') : i < 4 ? { ...day(d, 'missed'), moved: true } : day(d, 'break')));
     expect(missedWeekdayAdvice(days, T)).toBeNull();
+    expect(missedWeekdayAdvice(mondays.map((d) => ({ ...day(d, 'missed'), inactive: true })), T)).toBeNull();
+  });
+
+  it('a workout marked skipped counts as missed, and the card says so', () => {
+    const days = mondays.map((d, i) => (i < 2 ? { ...day(d, 'missed'), skipped: true } : i < 4 ? day(d, 'missed') : day(d, 'done')));
+    const m = missedWeekdays(days, T)[0];
+    expect(m).toMatchObject({ planned: 6, missed: 4, skipped: 2 });
+    const r = missedWeekdayAdvice(days, T)!;
+    expect(r.detail).toMatch(/^Missed or skipped 4 of the 6 times/);
+    expect(r.reasoning[0]).toContain('(2 marked skipped)');
+    expect(r.inputs.map((x) => x.value)).toEqual(['done', 'done', 'missed', 'missed', 'skipped', 'skipped']);
+    // No skips → plain "Missed".
+    expect(missedWeekdayAdvice(mondays.map((d) => day(d, 'missed')), T)!.detail).toMatch(/^Missed 6 of the 6/);
   });
 
   it('today is never counted (the day is not over)', () => {
@@ -319,15 +408,73 @@ describe('planned days from the database', () => {
   });
 
   it('moved workouts (original date kept) and days in a recovery break are never missed', () => {
-    const ids = mondays.map((d) => scheduleWorkout({ date: d, title: 'Legs' }));
-    // Two were moved here from the weekend before.
-    for (const id of ids.slice(0, 2)) db().run(`UPDATE scheduled_workouts SET original_date = date(date, '-2 day') WHERE id = ?`, [id]);
+    // The two latest were planned on the Saturday before and moved to Monday.
+    for (const d of mondays.slice(2)) scheduleWorkout({ date: d, title: 'Legs' });
+    for (const d of mondays.slice(0, 2)) moveScheduled(scheduleWorkout({ date: addDays(d, -2), title: 'Legs' }), d);
     // A break covering the oldest three.
     const prefs = getPreferences().progression;
     updatePreferences({ progression: { ...prefs, breaks: [{ id: 'b1', from: addDays(mondays[5], -1), to: addDays(mondays[3], 1), reason: 'illness' }] } });
     const days = gatherPlannedDays(T, getPreferences().progression.breaks);
-    expect(days.map((d) => d.status)).toEqual(['break', 'break', 'break', 'missed', 'moved', 'moved']);
+    // Moved and not done on the new day: missed there, as the calendar shows it, but flagged.
+    expect(days.map((d) => d.status)).toEqual(['break', 'break', 'break', 'missed', 'missed', 'missed']);
+    expect(days.map((d) => !!d.moved)).toEqual([false, false, false, false, true, true]);
+    // Saturdays had nothing left on them; Mondays: 1 counted miss → no card.
     expect(runCoach(gatherCoachData(T)).find((r) => r.id === 'schedule:missed')).toBeUndefined();
+  });
+
+  it('workouts skipped from the calendar count as missed', () => {
+    const ids = mondays.map((d) => scheduleWorkout({ date: d, title: 'Legs' }));
+    for (const d of mondays.slice(3)) logSession({ date: d, exercises: [{ id: saveCustomExercise({ name: `Squat ${d}`, primary: ['quads'], secondary: [], equipment: 'barbell', loadType: 'total' }), sets: [{ w: 60, r: 8 }] }] });
+    invalidateExerciseIndex();
+    for (const id of ids.slice(0, 3)) skipScheduled(id);
+    const r = runCoach(gatherCoachData(T)).find((x) => x.id === 'schedule:missed')!;
+    expect(r.detail).toContain('Missed or skipped 3 of the 6');
+  });
+
+  it('a paused plan is left out: its past days are history, not something to edit', () => {
+    const ex = saveCustomExercise({ name: 'Leg Press', primary: ['quads'], secondary: [], equipment: 'machine_plate', loadType: 'total' });
+    invalidateExerciseIndex();
+    const legs = saveTemplate({
+      name: 'Legs',
+      folderId: null,
+      notes: null,
+      warmupNotes: null,
+      color: null,
+      exercises: [{ id: 'legs-e', exerciseId: ex, name: 'Leg Press', supersetGroup: null, repMin: 8, repMax: 12, targetRir: 2, restSec: 120, loadType: null, progression: 'double', notes: null, alternatives: [], sets: [] }],
+    });
+    const id = saveProgram({
+      name: 'Legs plan',
+      description: null,
+      goal: null,
+      notes: null,
+      lengthWeeks: 8,
+      cycleDays: 7,
+      scheduleMode: 'calendar',
+      days: [0, 1, 2, 3, 4, 5, 6].map((i) => ({ id: `new-${i}`, dayIndex: i, week: null, kind: i === 0 ? ('workout' as const) : ('rest' as const), templateId: i === 0 ? legs : null, label: null, notes: null })),
+      blocks: [],
+    });
+    startProgram(id, mondays[5]);
+    for (const d of mondays) db().run(`UPDATE scheduled_workouts SET program_id = ? WHERE id = ?`, [id, scheduleWorkout({ date: d, title: 'Legs' })]);
+    const active = runCoach(gatherCoachData(T)).find((x) => x.id === 'schedule:missed')!;
+    expect(active.action?.to).toEqual({ kind: 'plan', id });
+    pauseProgram(id);
+    const days = gatherPlannedDays(T, []);
+    expect(days).toHaveLength(6);
+    expect(days.every((d) => d.inactive && d.status === 'missed')).toBe(true);
+    expect(runCoach(gatherCoachData(T)).find((x) => x.id === 'schedule:missed')).toBeUndefined();
+  });
+
+  it('reads exercise and set notes, so a pain note holds the coach’s target as on the workout screen', () => {
+    const bench = saveCustomExercise({ name: 'Bench', primary: ['chest'], secondary: [], equipment: 'barbell', loadType: 'total' });
+    invalidateExerciseIndex();
+    logSession({ date: addDays(T, -5), exercises: [{ id: bench, sets: [{ w: 80, r: 8, rir: 2 }, { w: 80, r: 8, rir: 2 }] }] });
+    logSession({ date: addDays(T, -2), exercises: [{ id: bench, sets: [{ w: 80, r: 8, rir: 2 }, { w: 80, r: 8, rir: 2 }] }] });
+    const before = runCoach(gatherCoachData(T)).find((r) => r.exerciseId === bench && (r.category === 'overload' || r.category === 'rep_range'));
+    expect(before?.title).not.toContain('pain');
+    db().run(`UPDATE sets SET notes = 'elbow hurts' WHERE id = (SELECT x.id FROM sets x JOIN workout_sessions s ON s.id = x.session_id WHERE s.date = ? LIMIT 1)`, [addDays(T, -2)]);
+    const d = gatherCoachData(T);
+    expect(d.exercises[0].history[0].sets.some((x) => x.notes === 'elbow hurts')).toBe(true);
+    expect(runCoach(d).find((r) => r.exerciseId === bench && r.category === 'rep_range')?.title).toBe('Bench: hold, you noted pain');
   });
 
   it('fills days since a direct set and the last 7 days per muscle', () => {

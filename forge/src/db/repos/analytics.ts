@@ -686,6 +686,24 @@ export function recentExerciseSets(exerciseIds: string[], sessionsPerExercise = 
   return out;
 }
 
+/**
+ * The notes written on exercise logs and their sets (non-empty only), for the coach's progression
+ * targets: a pain note holds progression there exactly as on the workout screen.
+ */
+export function exerciseLogNotes(logIds: string[]): { logs: Map<string, string>; sets: Map<string, string> } {
+  const logs = new Map<string, string>();
+  const sets = new Map<string, string>();
+  if (!logIds.length) return { logs, sets };
+  const ph = logIds.map(() => '?').join(',');
+  for (const r of db().all<{ id: string; notes: string }>(`SELECT id, notes FROM exercise_logs WHERE id IN (${ph}) AND notes IS NOT NULL AND TRIM(notes) != ''`, logIds)) logs.set(r.id, r.notes);
+  for (const r of db().all<{ id: string; notes: string }>(
+    `SELECT id, notes FROM sets WHERE exercise_log_id IN (${ph}) AND ${ALIVE} AND notes IS NOT NULL AND TRIM(notes) != ''`,
+    logIds,
+  ))
+    sets.set(r.id, r.notes);
+  return { logs, sets };
+}
+
 /** Average logged rest (seconds) between working sets per exercise since `from` (excludes the rest after an exercise's last set). */
 export function averageRest(exerciseIds: string[], from: DayKey): Map<string, { avgSec: number; samples: number }> {
   if (!exerciseIds.length) return new Map();
@@ -898,6 +916,8 @@ export interface PlannedWorkoutRow {
   template_name: string | null;
   /** 1 when any workout was logged that day. */
   trained: number;
+  /** 1 when the workout belongs to no plan or to the active plan (not paused, archived or finished). */
+  plan_active: number;
 }
 
 /**
@@ -908,7 +928,8 @@ export interface PlannedWorkoutRow {
 export function plannedWorkoutDays(from: DayKey, to: DayKey, programId?: string | null): PlannedWorkoutRow[] {
   return db().all<PlannedWorkoutRow>(
     `SELECT w.id, w.date, w.status, w.original_date, w.program_id, w.title, t.name AS template_name,
-       EXISTS (SELECT 1 FROM workout_sessions s WHERE s.date = w.date AND s.${ALIVE}) AS trained
+       EXISTS (SELECT 1 FROM workout_sessions s WHERE s.date = w.date AND s.${ALIVE}) AS trained,
+       (w.program_id IS NULL OR EXISTS (SELECT 1 FROM programs p WHERE p.id = w.program_id AND p.status = 'active' AND p.archived_at IS NULL AND p.${ALIVE})) AS plan_active
      FROM scheduled_workouts w LEFT JOIN workout_templates t ON t.id = w.template_id
      WHERE w.${ALIVE} AND w.kind = 'workout' AND w.date >= ? AND w.date <= ? ${programId ? 'AND w.program_id = ?' : ''}
      ORDER BY w.date, w.created_at`,

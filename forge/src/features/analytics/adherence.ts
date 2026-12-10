@@ -2,9 +2,11 @@
  * Plan adherence and consistency for Progress, and the planned days the coach reads (pure).
  *
  *  - classifyPlanned: each planned workout day (rest, cardio and active-recovery days never reach
- *    it) → done (completed, or any workout logged that day), missed (its day has passed), moved
- *    (rescheduled: never missed) or break (in a recovery break: never missed). Days still to come
- *    are left out; today counts only once it is done.
+ *    it) → done (completed, or any workout logged that day), missed (its day has passed; marked
+ *    skipped included, as the calendar shows it) or break (in a recovery break: never missed).
+ *    A moved workout is judged on its new day only (its first day is no longer planned) and is
+ *    flagged, as are workouts of a plan that is no longer active. Days still to come are left
+ *    out; today counts only once it is done.
  *  - adherenceByWeek / bucketAdherence: planned vs done per week (month or quarter on long ranges).
  *  - consistency: weeks with at least one workout, and the longest and current runs of them.
  */
@@ -24,8 +26,12 @@ export function classifyPlanned(rows: readonly PlannedWorkoutRow[], today: DayKe
   for (const r of rows) {
     const done = r.status === 'completed' || !!r.trained;
     if (r.date > today || (r.date === today && !done)) continue;
-    const status: CoachPlannedDay['status'] = done ? 'done' : isMoved(r) ? 'moved' : inBreak(r.date, breaks) ? 'break' : 'missed';
-    out.push({ date: r.date, status, programId: r.program_id, title: r.title ?? r.template_name ?? 'Workout' });
+    const status: CoachPlannedDay['status'] = done ? 'done' : inBreak(r.date, breaks) ? 'break' : 'missed';
+    const day: CoachPlannedDay = { date: r.date, status, programId: r.program_id, title: r.title ?? r.template_name ?? 'Workout' };
+    if (isMoved(r)) day.moved = true;
+    if (!done && r.status === 'skipped') day.skipped = true;
+    if (r.plan_active === 0) day.inactive = true;
+    out.push(day);
   }
   return out;
 }
@@ -44,8 +50,11 @@ export interface Adherence {
   planned: number;
   done: number;
   missed: number;
-  /** Left out of the count: moved to another day, or in a recovery break. */
+  /** Moved to another day: counted on the new day only. */
   moved: number;
+  /** Marked skipped: counted as missed, as the calendar shows them. */
+  skipped: number;
+  /** In a recovery break: left out of the count. */
   excused: number;
   /** done / planned, null with nothing planned. */
   pct: number | null;
@@ -59,22 +68,25 @@ export function adherenceByWeek(days: readonly CoachPlannedDay[], from: DayKey, 
     weeks.set(w, { key: w, label: `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`, planned: 0, done: 0 });
   }
   let moved = 0;
+  let skipped = 0;
   let excused = 0;
   for (const d of days) {
     if (d.date < from || d.date > to) continue;
-    if (d.status === 'moved') moved++;
-    else if (d.status === 'break') excused++;
-    else {
-      const w = weeks.get(startOfWeek(d.date, weekStart));
-      if (!w) continue;
-      w.planned++;
-      if (d.status === 'done') w.done++;
+    if (d.status === 'break') {
+      excused++;
+      continue;
     }
+    const w = weeks.get(startOfWeek(d.date, weekStart));
+    if (!w) continue;
+    w.planned++;
+    if (d.status === 'done') w.done++;
+    if (d.moved) moved++;
+    if (d.skipped) skipped++;
   }
   const list = [...weeks.values()];
   const planned = list.reduce((n, w) => n + w.planned, 0);
   const done = list.reduce((n, w) => n + w.done, 0);
-  return { weeks: list, planned, done, missed: planned - done, moved, excused, pct: planned ? done / planned : null };
+  return { weeks: list, planned, done, missed: planned - done, moved, skipped, excused, pct: planned ? done / planned : null };
 }
 
 /** Weeks grouped like the weekly trend (by month or quarter), counts summed. */
