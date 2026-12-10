@@ -1,8 +1,9 @@
 # Exercise education, discovery and the muscle map
 
 This document covers how Forge teaches built-in exercises (drawings, written instructions,
-videos), how the exercise library's filters work, and what the muscle map does and doesn't
-show. Everything here works offline except loading a video.
+breathing and safety, videos), how substitutes are chosen, how the exercise library's filters
+work, and what the muscle map does and doesn't show. Everything here works offline except
+loading a video.
 
 ## 1. What every built-in shows
 
@@ -10,13 +11,17 @@ The exercise screen's **About** tab shows, for all 978 built-in exercises:
 
 | Section | Source | Coverage |
 |---|---|---|
-| Demonstration (animation or pictogram) | `src/features/exercises/movements.ts`, `pictograms.tsx` | 978 / 978 |
+| Demonstration (animation or pictogram) | `src/features/exercises/movements.ts`, `pictograms.ts` | 978 / 978 |
 | Muscles: front/back map plus "Main muscles" and "Also works" lists | `primary`, `secondary` | 978 have main muscles; 853 also list assisting muscles (the other 125 show "None listed") |
+| Also called, category and movement | `aliases`, `category`, `pattern` | 978 / 978 (aliases where the library has them) |
 | Equipment and setup | `equipment`, the first instructions | 978 / 978 |
 | Steps | the remaining instructions | 978 / 978 (at least 4 instructions each, setup included) |
 | Form cues | `cues` | 978 / 978 (at least 3 each) |
 | Common mistakes | `mistakes` | 978 / 978 (at least 2 each) |
-| Alternatives | `alternatives`, then same family and pattern | 978 / 978 have an explicit list |
+| Breathing and safety | `src/data/exercises/guidance.ts` | 978 / 978; 217 with family-specific wording |
+| My notes | `exercise_prefs.notes` | any exercise, edited in place |
+| Progression | `exercise_prefs.progression`, `increment_kg`, `target_rir` | any exercise; Edit opens the preferences |
+| Alternatives | substitutes by tier (section 4) | 978 / 978 |
 | Videos | verified list, your own link, machine links, YouTube search | see section 3 |
 
 Setup and steps come from the same `instructions` list. The library builder always writes
@@ -27,6 +32,21 @@ Custom exercises have no known split, so all their instructions are shown as ste
 
 `educationCoverage(EXERCISES)` works these numbers out, and `tests/movements.test.ts` checks
 that every built-in has steps, mistakes, main muscles and alternatives.
+`tests/exerciseGuidance.test.ts` checks breathing, safety and demonstration coverage.
+
+### Breathing and safety
+
+`guidanceFor()` in `src/data/exercises/guidance.ts` gives one breathing sentence and a few short
+safety points. It is written once per movement pattern, replaced by the kind of training for
+Olympic lifts, jumps, cardio, mobility, stretching and rehab, and by 57 families that need
+their own words (carries, kettlebell swings, gymnastics skills, strongman lifts, foam rolling…).
+Heavy barbell presses add a spotter or safety-arm note, barbell squats and lunges a safety-pin
+note, and Smith machine work a safety-stop note. Every entry ends with "Stop if you feel sharp
+or unusual pain." Rehab entries keep their "not a treatment" note. The wording makes no medical
+claims (the same check as `tests/exercises.test.ts`).
+
+Custom exercises get the guidance for their movement pattern, or for the built-in they are
+**based on**, labelled "General guidance for this kind of movement".
 
 ## 2. Demonstrations
 
@@ -102,15 +122,19 @@ How to add one:
    - 401 or 403 means the owner has turned embedding off, so don't add it.
    - 404 means the video is gone or private.
 3. Add `{ videoId, title, channel, verifiedOn }` under the exercise id. Copy the title and channel
-   exactly, use today's date for `verifiedOn`, and keep the list sorted by exercise id.
+   exactly, use today's date for `verifiedOn`, and keep the list sorted by exercise id. Optional:
+   `licence`, `attribution` (the credit line shown with it) and `startSec`.
 4. Run `npx vitest run tests/exerciseVideos.test.ts`.
+
+Which outside sources were considered for demonstrations (wger, Everkinetic, free-exercise-db,
+commercial GIF APIs, YouTube, Wikimedia Commons), their licences, and the coverage table are in
+`docs/qa/phase11-demonstrations.md`.
 
 ### Search links
 
-Every exercise has a **Search YouTube for "<name> form"** link to
-`https://www.youtube.com/results?search_query=<name>+form`. It opens YouTube's own search
-results. The link says that results
-come from YouTube and aren't reviewed by Forge. Nothing is fetched until it's tapped.
+Every exercise without a verified video has a **Search YouTube — results not checked by
+Forge** link to `https://www.youtube.com/results?search_query=<name>+form`. It opens YouTube's
+own search results, and its caption names the search. Nothing is fetched until it's tapped.
 
 ### Your own links
 
@@ -142,7 +166,50 @@ two hosts only. When the device is offline, the button is replaced by a message.
 In the iPhone and Android apps, videos open in the YouTube or Vimeo app or the browser;
 there's no in-app player.
 
-## 4. Finding exercises: filters
+## 4. Substitutes
+
+`rankSubstitutes(target, candidates, ctx)` in `src/core/training/substitutes.ts` (pure) sorts
+candidates into two tiers, each entry with a score, short reasons and flags:
+
+- **Close matches:** the same movement — the same joint actions (presses at any bench angle
+  count as one movement), at least one main muscle in common or the same family, the same kind of
+  training and the same way of counting it (reps for reps, a hold for a hold). An incline Smith,
+  machine or barbell press is a close match for an incline dumbbell press.
+- **Same muscle, different movement:** trains a main muscle another way, labelled "Not a
+  like-for-like press" (or row, squat…). A fly is never a close match for a press.
+
+Ranking uses the movement first (family, pattern, bench angle, muscles), then the person:
+favourites (+), exercises done in the last 30 days (+), the library's own alternatives (+) and
+the gym's known kit (+). Exercises above both your level and the target's are flagged
+**Harder**; one-arm or one-leg work is noted; machine, Smith, cable, band and bodyweight swaps
+get a one-line note. Hidden exercises and equipment marked unavailable are left out (or flagged
+when asked). The order is deterministic. Reads only: swapping never moves logs, records or ranks.
+
+`substitutesFor(id, { gymId, limit, limitPerTier, includeUnavailable, includeHidden, only })`
+(`src/db/repos/exercises.ts`) builds the context from the database. `alternativesFor(id, limit)`
+keeps its signature and now returns the same ranking as full records.
+
+Where they show:
+
+- **Picker in replace mode** (`/exercises/pick?replacing=…`): "From your workout" (the
+  `preferred` route param, comma-separated ids), then "Close matches" and "Same muscle, different
+  movement", each row with a reason line and a More button (open guide, favourite, **Not at
+  <gym>**, hide). The `gym` param picks the gym (default: the active gym).
+- **About tab:** Alternatives grouped by tier with reasons; equipment not at the active gym is
+  shown, flagged.
+- **Workout builder:** the Swap sheet shows the reason under each pick.
+
+### Hiding exercises and unavailable equipment
+
+- **Hide** (exercise page → Manage, or a suggestion's More button) sets `exercise_prefs.hidden`.
+  Hidden exercises are left out of search, pickers, suggestions and substitutes; their page
+  still shows history, charts and records with a "Hidden" banner and an Unhide button.
+  `hiddenExerciseIds()` returns them. Turn on **Show hidden exercises** in the filters to find one.
+- **Not available here** (gym screen chips, or "Not at <gym>" on a suggestion) stores
+  equipment kinds in `gyms.unavailable_json`. `gymEquipment()` subtracts them, so the "My gym"
+  filter and substitutes leave them out. Bodyweight is always available.
+
+## 5. Finding exercises: filters
 
 The library's filter sheet (`src/features/exercises/filters.ts`, used by `ExerciseBrowser`) has:
 
@@ -150,11 +217,13 @@ The library's filter sheet (`src/features/exercises/filters.ts`, used by `Exerci
 - **Show:** all, favourites, recent, most used, my exercises, or my gym (with a gym picker).
 - **Exercise type:** strength, Olympic lifts, calisthenics, plyometrics, strongman, cardio,
   mobility, stretching, rehab.
+- **Movement:** the movement pattern (horizontal press, row, squat, hip hinge…).
 - **Difficulty:** beginner, intermediate, advanced.
 - **Equipment.**
 - **Muscles:** individual muscles by group. An exercise matches if a picked muscle is a main or
   assisting muscle.
 - **Archived:** show archived custom exercises.
+- **Hidden:** show exercises you hid.
 
 Within a section, picks widen the results (any of them). Across sections they narrow (all of
 them). "My gym" limits equipment to that gym's kit. With no equipment picked, it shows
@@ -168,7 +237,7 @@ Filtering runs on the in-memory search index, in the same single pass as text se
 typing stays fast. `tests/exerciseFilters.test.ts` checks that a filtered text search of the
 whole library takes under 25 ms.
 
-## 5. Muscle map
+## 6. Muscle map
 
 **Progress → Muscle map** (also on Training and from the Progress heat map) shows front and back
 body maps coloured by **weekly sets**, either averaged over the last 4 weeks or for this week
@@ -207,9 +276,13 @@ how many sets to do.
   totals sets per exercise and day in SQL.
 - `tests/muscleActivity.test.ts` runs both on a real database.
 
-## 6. Screenshots
+## 7. Screenshots
 
 `docs/screenshots/phase10/education/` and `docs/screenshots/phase10/muscles/` were taken by
 `e2e/education-shots.cjs` in Chromium emulation at 390 × 844 and 412 × 915. They weren't taken
 on physical devices. The video links in them are placeholders (a YouTube address with a dummy id,
 and an example.com page). Nothing is loaded from either.
+
+`docs/screenshots/phase11/exercises-*.png` (guide, swap sheet, picker in replace mode, filters,
+gym equipment; dark and light) were taken by `e2e/exercises-shots.cjs` in Chromium emulation at
+390 × 844, device scale factor 2. Not on physical devices.
