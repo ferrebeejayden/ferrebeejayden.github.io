@@ -89,6 +89,37 @@ export function builtinSetupSteps(id: string): number | undefined {
   return setupCounts.get(id);
 }
 
+let relatedIndex: Map<string, readonly string[]> | null = null;
+
+/**
+ * Families the library lists as related to `family` (most similar first), read from the family
+ * specs without building the library. Empty for unknown families.
+ */
+export function relatedFamilies(family: string | null | undefined): readonly string[] {
+  return (family && relatedMap().get(family)) || [];
+}
+
+/** True when `family` is a built-in family slug. */
+export function isBuiltinFamily(family: string | null | undefined): boolean {
+  return !!family && relatedMap().has(family);
+}
+
+/** The id of a family's main (first declared) variant, or null for unknown families. */
+export function familyMainId(family: string | null | undefined): string | null {
+  if (!family) return null;
+  const spec = FAMILIES.find((f) => f.family === family);
+  const first = spec?.variants[0];
+  return spec && first ? (first.key ? `${spec.family}-${first.key}` : spec.family) : null;
+}
+
+function relatedMap(): Map<string, readonly string[]> {
+  if (!relatedIndex) {
+    relatedIndex = new Map();
+    for (const spec of FAMILIES) relatedIndex.set(spec.family, spec.related ?? []);
+  }
+  return relatedIndex;
+}
+
 /** True once the full library has been built (start-up should not need it). */
 export function isLibraryBuilt(): boolean {
   return built != null;

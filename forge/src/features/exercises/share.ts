@@ -47,7 +47,7 @@ export const EXERCISE_SHARE_VERSION = 1;
 /** Line that separates the readable text from the JSON payload in share text. */
 export const EXERCISE_SHARE_MARKER = '--- forge exercise ---';
 
-export type SharedExercise = Required<Omit<ExerciseInput, 'notes'>>;
+export type SharedExercise = Required<Omit<ExerciseInput, 'notes' | 'family'>>;
 
 export interface ExerciseSharePayload {
   format: typeof EXERCISE_SHARE_FORMAT;
