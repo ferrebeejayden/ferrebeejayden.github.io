@@ -14,7 +14,7 @@ import {
   rankVariations,
   premadeKindOf,
   sessionsInSection,
-  substitutesFor,
+  swapCandidates,
   versionLabel,
   versionsOf,
 } from '@/data/premade';
@@ -81,12 +81,12 @@ describe('premade library helpers', () => {
   it('suggest substitutions: listed alternatives first, never the exercise itself', () => {
     const s = getPremadeSession('push-a')!;
     const first = s.exercises[0]!;
-    const subs = substitutesFor(first, contextForPlan('gym'), lookup, 4);
+    const subs = swapCandidates(first, contextForPlan('gym'), lookup, 4);
     expect(subs).not.toContain(first.exerciseId);
     expect(subs.length).toBeGreaterThan(0);
     if (first.alts?.length) expect(subs[0]).toBe(first.alts[0]);
     // At home, only home equipment.
-    const home = substitutesFor(first, contextForPlan('home_dumbbell'), lookup, 6);
+    const home = swapCandidates(first, contextForPlan('home_dumbbell'), lookup, 6);
     for (const id of home) expect(['dumbbell', 'bodyweight', 'band', 'kettlebell']).toContain(lookup(id)!.equipment);
   });
 });

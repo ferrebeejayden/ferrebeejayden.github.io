@@ -242,10 +242,12 @@ export const emphasisLabel = (s: Pick<PremadeSession, 'emphasis'>): string | nul
 // ── Substitutions ───────────────────────────────────────────────────────────
 
 /**
- * Swaps for one exercise of a premade workout: its listed alternatives first, then the best
- * fits for the same movement slot with the user's equipment. Never the exercise itself.
+ * The swap pool for one exercise of a premade workout: its listed alternatives first, then the
+ * best fits for the same movement slot with the user's equipment. Never the exercise itself.
+ * Screens rank and explain these with the substitution engine (`substitutesFor` in
+ * db/repos/exercises.ts, `only: pool`), which also drops hidden exercises.
  */
-export function substitutesFor(e: Pick<PremadeExercise, 'slot' | 'exerciseId' | 'alts'>, ctx: EquipmentContext, lookup: ExerciseLookup, n = 4, current: string | null = e.exerciseId ?? null): string[] {
+export function swapCandidates(e: Pick<PremadeExercise, 'slot' | 'exerciseId' | 'alts'>, ctx: EquipmentContext, lookup: ExerciseLookup, n = 4, current: string | null = e.exerciseId ?? null): string[] {
   const out: string[] = [];
   for (const id of [...(e.alts ?? []), ...slotCandidates(e.slot, ctx, lookup, { preferred: e.alts })]) {
     if (id === current || out.includes(id) || !lookup(id)) continue;

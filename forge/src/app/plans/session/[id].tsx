@@ -7,7 +7,8 @@ import { contextForPlan, resolveStandalone, sessionStats } from '@/core/training
 import { EQUIPMENT_PLAN_LABELS, LEVEL_LABELS, SESSION_KIND_LABELS, SESSION_TAG_LABELS, type PlanDraft, type PlanExercise, type PlanSession, type PremadeExercise } from '@/core/training/planTypes';
 import { durationLabel } from '@/core/training/templateStats';
 import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/core/types';
-import { emphasisLabel, getPremadeSession, isRecoverySession, premadeKindOf, substitutesFor, versionLabel, versionsOf } from '@/data/premade';
+import { emphasisLabel, getPremadeSession, isRecoverySession, premadeKindOf, swapCandidates, versionLabel, versionsOf } from '@/data/premade';
+import { hiddenExerciseIds, substitutesFor } from '@/db/repos/exercises';
 import { copiesOfSession, saveSessionCopy } from '@/db/repos/premade';
 import { CopyExistsSheet } from '@/features/plans/CopyExistsSheet';
 import { sessionEquipment, sessionGroup, sessionMuscles } from '@/features/plans/format';
@@ -73,6 +74,7 @@ export default function PremadeSessionScreen() {
   const [showSwaps, setShowSwaps] = useState(false);
   const [swapping, setSwapping] = useState<number | null>(null);
   const copies = useLive(() => copiesOfSession(id), [id], ['workout_templates']);
+  const hidden = useLive(hiddenExerciseIds, [], ['exercise_prefs']);
 
   if (!premade || !base)
     return (
@@ -95,9 +97,15 @@ export default function PremadeSessionScreen() {
   const used = new Set(session.exercises.map((e) => e.exerciseId));
   const swapsFor = (i: number) => {
     const e = session.exercises[i]!;
-    return substitutesFor(sourceOf(e, premade.exercises), ctx, lookup, 6, e.exerciseId).filter((x) => !used.has(x));
+    return swapCandidates(sourceOf(e, premade.exercises), ctx, lookup, 6, e.exerciseId).filter((x) => !used.has(x) && !hidden.has(x));
+  };
+  /** The engine's reasons for each swap in the open sheet ("Same movement · Dumbbells instead of a barbell"). */
+  const swapReasons = (i: number): Map<string, string> => {
+    const e = session.exercises[i]!;
+    return new Map(substitutesFor(e.exerciseId, { only: swapsFor(i) }).map((x) => [x.id, x.reasons.slice(0, 2).join(' · ')]));
   };
   const swapExerciseAt = swapping != null ? session.exercises[swapping] : null;
+  const why = swapping != null ? swapReasons(swapping) : new Map<string, string>();
 
   const save = () => {
     setAsking(false);
@@ -330,13 +338,13 @@ export default function PremadeSessionScreen() {
                     key={x}
                     dense
                     title={info.name}
-                    subtitle={EQUIPMENT_LABELS[info.equipment]}
+                    subtitle={why.get(x) ?? EQUIPMENT_LABELS[info.equipment]}
                     chevron={false}
                     onPress={() => {
                       apply((d) => swapExercise(d, session.key, swapping, x));
                       setSwapping(null);
                     }}
-                    accessibilityLabel={`Swap for ${info.name}, ${EQUIPMENT_LABELS[info.equipment]}`}
+                    accessibilityLabel={`Swap for ${info.name}, ${EQUIPMENT_LABELS[info.equipment]}${why.get(x) ? `. ${why.get(x)}` : ''}`}
                   />
                 );
               })}
