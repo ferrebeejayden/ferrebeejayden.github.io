@@ -13,9 +13,11 @@ import { sessionTotals } from '@/db/repos/sessions';
 import { getActiveGoal } from '@/db/repos/settings';
 import { resolvedAvatar } from '@/features/profile/AvatarEditor';
 import { PROFILE_STAT_TABLES, recordExerciseCount } from '@/features/profile/data';
-import { profileGroups, toneColor, type SettingsGroupDef } from '@/features/profile/settingsGroups';
+import { profileGroups, toneColor, type SettingsGroupDef, type SettingsRowDef } from '@/features/profile/settingsGroups';
 import { themeSummary } from '@/features/settings/themeSummary';
 import { TileRow } from '@/features/settings/ui';
+import { TutorialAnchor } from '@/features/tutorial/anchors';
+import { replayTutorial } from '@/features/tutorial/state';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { APP_VERSION, BUILD_ID } from '@/services/version';
@@ -113,18 +115,20 @@ export default function Profile() {
     </Stack>
   );
 
-  const groupViews = groups.map((g) => <SettingsGroup key={g.key} group={g} swatch={theme.swatch} />);
+  const groupViews = withTourRow(groups).map((g) => <SettingsGroup key={g.key} group={g} swatch={theme.swatch} />);
 
   return (
     <Screen tabBar width={bp === 'phone' ? 'narrow' : 'wide'}>
       {bp === 'desktop' ? (
         <Row gap={space.xl} align="center">
-          <View style={{ flex: 1, minWidth: 0 }}>{header}</View>
+          <TutorialAnchor id="profile.main" style={{ flex: 1, minWidth: 0 }}>
+            {header}
+          </TutorialAnchor>
           <View style={{ width: 420 }}>{stats}</View>
         </Row>
       ) : (
         <>
-          {header}
+          <TutorialAnchor id="profile.main">{header}</TutorialAnchor>
           {stats}
         </>
       )}
@@ -132,6 +136,13 @@ export default function Profile() {
       {footer}
     </Screen>
   );
+}
+
+/** Help & about opens with the app tour: an action (it shows the tour again from Home), not a page. */
+const TOUR_ROW: SettingsRowDef = { key: 'tour', title: 'Show the app tour', subtitle: 'A short walk through each tab', icon: 'compass-outline', tone: 'accent', href: '/' };
+
+function withTourRow(groups: SettingsGroupDef[]): SettingsGroupDef[] {
+  return groups.map((g) => (g.key === 'help' ? { ...g, rows: [TOUR_ROW, ...g.rows] } : g));
 }
 
 function Stat({ value, label, a11y, onPress, first }: { value: string; label: string; a11y: string; onPress: () => void; first?: boolean }) {
@@ -195,7 +206,7 @@ function SettingsGroup({ group, swatch }: { group: SettingsGroupDef; swatch: [st
             subtitle={r.subtitle}
             value={r.value}
             right={r.key === 'appearance' ? <ThemeSwatch colors={swatch} /> : undefined}
-            onPress={() => router.push(r.href as Href)}
+            onPress={() => (r.key === TOUR_ROW.key ? replayTutorial() : router.push(r.href as Href))}
           />
         ))}
       </Group>

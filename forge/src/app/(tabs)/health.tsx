@@ -23,6 +23,7 @@ import { healthTiles, loggedTodayText } from '@/features/health/summary';
 import { SupplementRow } from '@/features/health/SupplementParts';
 import { addWater } from '@/features/health/WaterQuickAdd';
 import { HubHeader, InfoSection, ResponsiveSplit, TileRow } from '@/features/settings/ui';
+import { TutorialAnchor } from '@/features/tutorial/anchors';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { maybeAutoSync } from '@/services/health';
@@ -166,7 +167,9 @@ export default function HealthTab() {
 
   return (
     <Screen tabBar width="wide">
-      <HubHeader title="Health" actions={<IconButton name="sync-outline" label="Health connections" color={c.text} onPress={() => router.push('/health/connections')} />} />
+      <TutorialAnchor id="health.main">
+        <HubHeader title="Health" actions={<IconButton name="sync-outline" label="Health connections" color={c.text} onPress={() => router.push('/health/connections')} />} />
+      </TutorialAnchor>
       <ResponsiveSplit
         main={
           <>
