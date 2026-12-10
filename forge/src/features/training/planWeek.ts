@@ -11,7 +11,7 @@ export interface StripSource {
   date: DayKey;
   status: DayStatus;
   sessions: readonly { name: string }[];
-  scheduled: readonly { kind: string; status: string; title: string | null; template_name?: string | null; is_deload?: number | boolean | null }[];
+  scheduled: readonly { kind: string; status: string; title: string | null; template_name?: string | null; is_deload?: number | boolean | null; original_date?: DayKey | null }[];
 }
 
 export interface StripPlan {
@@ -21,7 +21,11 @@ export interface StripPlan {
   scheduleMode?: 'calendar' | 'rotation';
 }
 
-export type StripState = 'done' | 'today' | 'upcoming' | 'missed' | 'rest' | 'cardio' | 'recovery' | 'empty';
+/**
+ * A day's state on the strip. 'rescheduled': a workout the user moved to this day, still to
+ * do (today shows 'today', with `rescheduled` set). Rest days are never 'missed'.
+ */
+export type StripState = 'done' | 'today' | 'upcoming' | 'rescheduled' | 'missed' | 'rest' | 'cardio' | 'recovery' | 'empty';
 
 export interface StripDay {
   date: DayKey;
@@ -34,6 +38,12 @@ export interface StripDay {
   state: StripState;
   isToday: boolean;
   deload: boolean;
+  /** A workout on this day was moved here from another day. */
+  rescheduled: boolean;
+  /** The day it was first planned for (the first moved workout), else null. */
+  movedFrom: DayKey | null;
+  /** Workouts planned on the day (2 or more: several sessions). */
+  workouts: number;
 }
 
 export interface StripModel {
@@ -93,6 +103,8 @@ function stateOf(d: StripSource, today: DayKey): StripState {
       return 'recovery';
     case 'planned':
       return d.date === today ? 'today' : 'upcoming';
+    case 'rescheduled':
+      return d.date === today ? 'today' : 'rescheduled';
     default:
       return 'empty';
   }
@@ -115,6 +127,7 @@ export function planStrip(days: readonly StripSource[], today: DayKey, p: StripP
   const out: StripDay[] = days.map((d) => {
     const cycleIdx = p.startDate && p.cycleDays > 0 ? (((diffDays(p.startDate, d.date) % p.cycleDays) + p.cycleDays) % p.cycleDays) + 1 : null;
     const wd = weekday(d.date);
+    const moved = d.scheduled.find((s) => s.kind === 'workout' && !!s.original_date && s.original_date !== d.date);
     return {
       date: d.date,
       label: weekly || cycleIdx == null ? WEEKDAY_SHORT[wd] : `Day ${cycleIdx}`,
@@ -123,6 +136,9 @@ export function planStrip(days: readonly StripSource[], today: DayKey, p: StripP
       state: stateOf(d, today),
       isToday: d.date === today,
       deload: d.scheduled.some((s) => !!s.is_deload),
+      rescheduled: !!moved,
+      movedFrom: moved?.original_date ?? null,
+      workouts: d.scheduled.filter((s) => s.kind === 'workout').length,
     };
   });
   let planned = 0;
@@ -135,7 +151,7 @@ export function planStrip(days: readonly StripSource[], today: DayKey, p: StripP
       if (out[i].state === 'done') done++;
     } else if (d.sessions.length) extra++;
   });
-  const next = out.find((d, i) => d.date >= today && (d.state === 'today' || d.state === 'upcoming') && days[i].scheduled.some((s) => s.kind === 'workout')) ?? null;
+  const next = out.find((d, i) => d.date >= today && (d.state === 'today' || d.state === 'upcoming' || d.state === 'rescheduled') && days[i].scheduled.some((s) => s.kind === 'workout')) ?? null;
   return { days: out, planned, done, extra, next, scope: weekly ? 'week' : 'cycle' };
 }
 
@@ -143,6 +159,7 @@ const STATE_WORDS: Record<StripState, string> = {
   done: 'done',
   today: 'planned for today',
   upcoming: 'planned',
+  rescheduled: 'rescheduled',
   missed: 'missed',
   rest: 'rest day',
   cardio: 'cardio',
@@ -155,7 +172,9 @@ export function stripSummary(model: Pick<StripModel, 'days'>): string {
   return model.days
     .map((d) => {
       const name = d.title && d.state !== 'rest' ? `${d.title}, ` : '';
-      return `${d.label}${d.isToday ? ' (today)' : ''}, ${name}${STATE_WORDS[d.state]}${d.deload ? ', deload' : ''}.`;
+      const more = d.workouts > 1 ? `, ${d.workouts} workouts` : '';
+      const moved = d.rescheduled && d.state !== 'rescheduled' && d.state !== 'done' ? ', rescheduled' : '';
+      return `${d.label}${d.isToday ? ' (today)' : ''}, ${name}${STATE_WORDS[d.state]}${moved}${more}${d.deload ? ', deload' : ''}.`;
     })
     .join(' ');
 }

@@ -303,7 +303,7 @@ function NotesCard({ notes, onSave }: { notes: string | null; onSave: (notes: st
 
 /** Method, weight step and target effort for this exercise, with a link to change them. */
 function ProgressionCard({ ex, unit }: { ex: Ex; unit: WeightUnit }) {
-  const s = progressionPrefsSummary(ex.prefs, unit);
+  const s = progressionPrefsSummary(ex.prefs, unit, { metric: ex.metric, loadType: ex.prefs?.load_type ?? ex.loadType });
   const rows: [string, string][] = [
     ['Method', s.method],
     ['Weight step', s.step],

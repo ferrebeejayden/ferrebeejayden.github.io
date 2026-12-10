@@ -13,9 +13,9 @@ export interface PickRequest {
   title?: string;
   /** Exercise being replaced (its substitutes are suggested first, by tier, with reasons). */
   replacing?: string | null;
-  /** Exercises shown first as "From your workout" when replacing (e.g. the plan's alternatives). */
+  /** Exercises to show first ("From your workout"): the saved workout's own alternatives. */
   preferred?: readonly string[] | null;
-  /** Gym whose unavailable equipment is left out of the suggestions (default: your main gym). */
+  /** Gym whose unavailable equipment is left out of the suggestions (default: your active gym). */
   gymId?: string | null;
   onPick: (r: PickResult) => void;
 }
@@ -26,7 +26,13 @@ export function openExercisePicker(req: PickRequest) {
   pending = req;
   router.push({
     pathname: '/exercises/pick',
-    params: { multi: req.multi ? '1' : '0', replacing: req.replacing ?? '', title: req.title ?? '', preferred: (req.preferred ?? []).join(','), gym: req.gymId ?? '' },
+    params: {
+      multi: req.multi ? '1' : '0',
+      replacing: req.replacing ?? '',
+      title: req.title ?? '',
+      ...(req.preferred?.length ? { preferred: req.preferred.join(',') } : null),
+      ...(req.gymId ? { gym: req.gymId } : null),
+    },
   });
 }
 

@@ -12,6 +12,7 @@ export const STATUS_LABEL: Record<DayStatus, string> = {
   completed: 'Completed',
   unplanned_workout: 'Workout',
   planned: 'Planned',
+  rescheduled: 'Rescheduled',
   missed: 'Missed',
   rest: 'Rest day',
   cardio: 'Cardio',
@@ -20,7 +21,8 @@ export const STATUS_LABEL: Record<DayStatus, string> = {
 };
 
 /**
- * Month grid of training days (done, planned, rest, missed, cardio). `mode="week"` shows only
+ * Month grid of training days (done, planned, rescheduled, rest, missed, cardio; "×2" on a day
+ * with two workouts). `mode="week"` shows only
  * the week containing `weekOf` (the compact view on phones). Day cells stay at least 44 pt.
  */
 export function MonthCalendar({
@@ -90,14 +92,17 @@ export function MonthCalendar({
           const info = days.get(d);
           const st = info?.status ?? 'none';
           const filled = st === 'completed' || st === 'unplanned_workout';
+          // A workout moved here: the planned outline, dashed (the day it left shows nothing).
+          const upcoming = st === 'planned' || st === 'rescheduled';
           const isToday = d === t;
           const sel = selected === d;
+          const workouts = info ? info.scheduled.filter((s) => s.kind === 'workout').length : 0;
           return (
             <Pressable
               key={d}
               onPress={() => onSelect(d)}
               accessibilityRole="button"
-              accessibilityLabel={`${formatDay(d, 'long')}${STATUS_LABEL[st] ? `, ${STATUS_LABEL[st]}` : ''}${isToday ? ', today' : ''}`}
+              accessibilityLabel={`${formatDay(d, 'long')}${STATUS_LABEL[st] ? `, ${STATUS_LABEL[st]}` : ''}${workouts > 1 ? `, ${workouts} workouts` : ''}${isToday ? ', today' : ''}`}
               {...(Platform.OS === 'web' ? { 'aria-pressed': sel } : { 'aria-selected': sel })}
               style={{ width: `${100 / 7}%`, aspectRatio: 1, maxHeight: 56, padding: 3 }}
             >
@@ -108,11 +113,17 @@ export function MonthCalendar({
                   alignItems: 'center',
                   justifyContent: 'center',
                   backgroundColor: filled ? c.accent : sel ? c.surface3 : 'transparent',
-                  borderWidth: st === 'planned' || isToday ? 1.5 : 0,
-                  borderColor: st === 'planned' ? c.accent : c.textMuted,
+                  borderWidth: upcoming || isToday ? 1.5 : 0,
+                  borderStyle: st === 'rescheduled' ? 'dashed' : 'solid',
+                  borderColor: upcoming ? c.accent : c.textMuted,
                   opacity: inMonth ? 1 : 0.35,
                 }}
               >
+                {workouts > 1 && (
+                  <Text variant="caption" tabular style={{ position: 'absolute', top: 1, right: 4, fontSize: 9, lineHeight: 11, color: filled ? c.onAccent : c.textMuted }}>
+                    ×{workouts}
+                  </Text>
+                )}
                 <Text variant="smallStrong" tabular style={{ color: filled ? c.onAccent : st === 'rest' ? c.textFaint : c.text }}>
                   {Number(d.slice(8))}
                 </Text>
@@ -137,6 +148,7 @@ export function MonthCalendar({
         <Row gap={space.md} wrap>
           <Legend swatch={<View style={{ width: 12, height: 12, borderRadius: 4, backgroundColor: c.accent }} />} label="Done" />
           <Legend swatch={<View style={{ width: 12, height: 12, borderRadius: 4, borderWidth: 1.5, borderColor: c.accent }} />} label="Planned" />
+          <Legend swatch={<View style={{ width: 12, height: 12, borderRadius: 4, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.accent }} />} label="Rescheduled" />
           <Legend swatch={<View style={{ width: 10, height: 2, backgroundColor: c.textFaint }} />} label="Rest" />
           <Legend swatch={<View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.danger }} />} label="Missed" />
           <Legend swatch={<View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.info }} />} label="Cardio" />

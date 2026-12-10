@@ -5,9 +5,10 @@ export const PLANS_EXPLANATIONS = {
   plan_split: {
     title: 'Training splits',
     body: [
-      'A split is how a plan divides your body across the week: everything each session (full body), upper and lower days, or push, pull and legs.',
-      'Fewer days suit full-body sessions so each muscle still gets trained about twice a week. With more days, splitting the body lets each session go deeper on fewer muscles.',
-      'No split is magic. Pick the one that fits the days you can reliably train.',
+      'A split is how a plan divides your body across the week: everything each session (full body), upper and lower days, push, pull and legs, or one or two muscle groups a day.',
+      'Fewer days suit full-body sessions so each muscle is still trained often. With more days, splitting the body lets each session go deeper on fewer muscles. Seven free days become at most six hard sessions plus easy active-recovery days, never seven hard days.',
+      'No split is best for everyone. Forge builds every split that fits your days and marks the one that fits your answers best, with how often each muscle is trained, session length and weekly sets, so you can compare and pick another.',
+      'Pick the one you can reliably keep up: consistency matters more than the split.',
     ],
   },
   plan_rotation: {
@@ -29,7 +30,7 @@ export const PLANS_EXPLANATIONS = {
   plan_weekly_sets: {
     title: 'Weekly sets per muscle',
     body: [
-      'This counts hard working sets per muscle in a typical week of the plan. Sets where a muscle only helps count as half; warm-ups and cardio are not counted.',
+      'This counts hard working sets per muscle in a typical week of the plan. Sets where a muscle only helps count as half; warm-ups, cardio, mobility and stretching are not counted.',
       'Around 10–20 sets per muscle a week suits most people building muscle. Beginners grow well on less.',
       'For a rotation, the count is averaged over seven days.',
     ],
@@ -43,10 +44,42 @@ export const PLANS_EXPLANATIONS = {
     ],
   },
   plan_priority: {
-    title: 'Priority muscles',
+    title: 'Focus muscles',
     body: [
-      'Priority muscles get extra weekly sets and are trained earlier in a session, while you are fresh.',
-      'Pick one or two. Prioritising everything means prioritising nothing, and the extra sets have to come out of your recovery and session time.',
+      'Priority puts a muscle’s exercises earlier in the session, while you are fresh, and adds a few sets a week.',
+      'Extra emphasis adds the most sets and, where the split has room, another day a week for that muscle, within limits per session and per week. Muscles you mark as lagging are treated at least as a priority.',
+      'Every other major muscle keeps its usual weekly work. Pick a few: prioritising everything means prioritising nothing, and extra sets cost recovery and session time.',
+    ],
+  },
+  plan_volume_style: {
+    title: 'Volume style',
+    body: [
+      'Standard aims for the usual range of hard sets per muscle a week: about 10–20 for most people building muscle, fewer for beginners.',
+      'Low volume, high effort uses fewer sets (2–3 on main lifts, about 2 on the rest) taken close to failure: 0–1 reps in reserve on machines and isolation work. Heavy barbell lifts such as squats, deadlifts and bench press stop 1–2 reps short, for safety.',
+      'Higher volume adds sets toward the top of the range, never more than 25 working sets in one session, and still fits your time.',
+    ],
+  },
+  plan_extras: {
+    title: 'Cardio, mobility and conditioning',
+    body: [
+      'Mobility adds one or two short drills at the start of each session for the joints you are about to train.',
+      'Conditioning adds a short interval finisher (about 8 minutes) after the lifting once or twice a week, away from leg days where possible. Cardio adds 10–15 minutes at an easy to moderate pace at the end of up to three sessions a week.',
+      'All of it counts toward your session time. When time is tight, extras are shortened first and only left out as a last resort.',
+    ],
+  },
+  plan_active_recovery: {
+    title: 'Active recovery',
+    body: [
+      'Active-recovery days are easy on purpose: about 20 minutes of walking or easy cycling, then mobility drills and stretches, around 30 minutes in all with no hard sets.',
+      'They never count as hard training. With seven free days, Forge plans at most six hard sessions and fills the other days with active recovery, because seven hard days a week leave no time to recover.',
+      'Short on time? Skip one. It will not set your training back.',
+    ],
+  },
+  plan_avoid: {
+    title: 'Exercises you avoid',
+    body: [
+      'Exercises on your avoid list are never put in a plan. Forge takes the next exercise that trains the same thing with your equipment.',
+      'If every option for a movement is on the list, a similar movement takes its place (for example a split squat for a squat), or an optional exercise is left out. The plan’s notes say what changed.',
     ],
   },
   plan_equipment: {
@@ -61,6 +94,7 @@ export const PLANS_EXPLANATIONS = {
     body: [
       'The estimate includes warm-up sets, working sets, rest between sets and moving between exercises.',
       'If a session runs longer than your time, Forge first trims small accessory exercises, then sets, and keeps the main lifts.',
+      'Extras you asked for (mobility, cardio, a conditioning finisher) count toward the time too. They are shortened first and only left out as a last resort.',
     ],
   },
   plan_length: {

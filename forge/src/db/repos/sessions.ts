@@ -12,6 +12,7 @@ import { ALIVE, json, now, parseJson, placeholders } from '../helpers';
 import { effectiveSets, exerciseSeries, muscleLastTrained as lastTrainedByMuscle, muscleVolume, rangeTotals, sessionVolumes, weeklySeries, type ExercisePoint } from './analytics';
 import { getExercises } from './exercises';
 import { saveEquipmentSettings } from './gyms';
+import { rollRotation } from './programs';
 import { computeSessionPrs, recomputeExercisePrs } from './records';
 
 export interface SetRow {
@@ -159,13 +160,17 @@ export function previousPerformance(exerciseId: string, gymId?: string | null, b
 
 /**
  * Recent sessions for an exercise, most recent first (for progression). With a machine or gym,
- * history from that machine (then gym) is used when it exists, otherwise all history.
+ * history from that machine (then gym) is used when it exists, otherwise all history. With a
+ * load type, only sessions logged the same way count (a top weight entered per side isn't
+ * comparable with one entered as the total). Exercise and set notes come along (pain notes hold
+ * progression).
  */
-export function exerciseHistory(exerciseId: string, limit = 8, gymId?: string | null, equipmentId?: string | null, beforeMs?: number): SessionSets[] {
+export function exerciseHistory(exerciseId: string, limit = 8, gymId?: string | null, equipmentId?: string | null, beforeMs?: number, loadType?: LoadType | null): SessionSets[] {
+  const lt = loadType ? ' AND l.load_type = ?' : '';
   const pick = (clause: string, params: (string | number)[]) =>
-    db().all<{ id: string; performed_at: number }>(
-      `SELECT l.id, l.performed_at FROM exercise_logs l JOIN workout_sessions s ON s.id = l.session_id WHERE l.exercise_id = ? AND l.${ALIVE} AND s.${ALIVE} AND l.performed_at < ? ${clause} ORDER BY l.performed_at DESC LIMIT ?`,
-      [exerciseId, beforeMs ?? Number.MAX_SAFE_INTEGER, ...params, limit],
+    db().all<{ id: string; performed_at: number; notes: string | null }>(
+      `SELECT l.id, l.performed_at, l.notes FROM exercise_logs l JOIN workout_sessions s ON s.id = l.session_id WHERE l.exercise_id = ? AND l.${ALIVE} AND s.${ALIVE} AND l.performed_at < ?${lt} ${clause} ORDER BY l.performed_at DESC LIMIT ?`,
+      [exerciseId, beforeMs ?? Number.MAX_SAFE_INTEGER, ...(loadType ? [loadType] : []), ...params, limit],
     );
   let logs = equipmentId ? pick('AND l.equipment_id = ?', [equipmentId]) : [];
   if (!logs.length && gymId) logs = pick('AND l.gym_id = ?', [gymId]);
@@ -175,7 +180,7 @@ export function exerciseHistory(exerciseId: string, limit = 8, gymId?: string | 
     `SELECT * FROM sets WHERE exercise_log_id IN (${placeholders(logs.length)}) AND ${ALIVE} ORDER BY position`,
     logs.map((l) => l.id),
   );
-  return logs.map((l) => ({ at: l.performed_at, sets: sets.filter((s) => s.exercise_log_id === l.id).map(toSetLike) }));
+  return logs.map((l) => ({ at: l.performed_at, notes: l.notes, sets: sets.filter((s) => s.exercise_log_id === l.id).map((s) => ({ ...toSetLike(s), notes: s.notes })) }));
 }
 
 // ───────────── Save / finish ─────────────
@@ -303,6 +308,13 @@ export function saveWorkout(draft: WorkoutDraft, opts: { endedAt?: number; keepI
     // the weigh-ins around that day; the in-memory sum above can't for bodyweight exercises).
     result.volumeKg = sessionVolumes([draft.id]).get(draft.id) ?? result.volumeKg;
   });
+  // A rotation that waits for you moves on to the workout after this one. Never blocks the save.
+  if (draft.programId)
+    try {
+      batch(() => rollRotation(draft.programId!));
+    } catch {
+      /* the next visit to Training rolls it */
+    }
   batch(() => emit(['workout_sessions', 'exercise_logs', 'sets', 'personal_records', 'workout_templates', 'scheduled_workouts', 'equipment_settings']));
   return result;
 }

@@ -1,4 +1,5 @@
 import { uuid } from '@/core/ids';
+import type { ProgressionMethod } from '@/core/training/progression';
 import { rankSubstitutes, type Substitute, type SubstituteExercise } from '@/core/training/substitutes';
 import {
   EQUIPMENT,
@@ -58,7 +59,8 @@ export interface ExercisePrefs {
   rep_min: number | null;
   rep_max: number | null;
   load_type: LoadType | null;
-  progression: 'double' | 'linear' | 'percentage' | 'manual' | null;
+  /** Saved method; the workout fits it to how the exercise is tracked (`methodFor`). */
+  progression: ProgressionMethod | null;
   increment_kg: number | null;
   target_rir: number | null;
   notes: string | null;

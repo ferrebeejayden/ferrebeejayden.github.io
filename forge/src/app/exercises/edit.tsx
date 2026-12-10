@@ -20,7 +20,7 @@ import {
   type MuscleId,
   type TrackingMetric,
 } from '@/core/types';
-import type { ProgressionMethod } from '@/core/training/progression';
+import { methodFor } from '@/core/training/progression';
 import { isMachineLoad } from '@/core/training/prs';
 import { fromKg, toKg, trimNumber } from '@/core/units';
 import { familyMainId } from '@/data/exercises/library';
@@ -43,7 +43,7 @@ import { pickExercisePhoto } from '@/features/exercises/media';
 import { setExercisePhoto } from '@/features/exercises/photos';
 import { notifyExerciseCreated } from '@/features/exercises/picker';
 import { PATTERN_LABELS } from '@/features/exercises/pictograms';
-import { PROGRESSION_HELP, PROGRESSION_LABELS, PROGRESSION_METHODS } from '@/features/exercises/progressionPrefs';
+import { PROGRESSION_HELP, PROGRESSION_LABELS, progressionMethodsFor } from '@/features/exercises/progressionPrefs';
 import { useMuscleColors } from '@/features/exercises/useMuscleColors';
 import { usePrefs } from '@/hooks/usePrefs';
 import { InfoButton } from '@/ui/components';
@@ -178,6 +178,11 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
     target_rir: existing?.prefs?.target_rir ?? null,
   }));
   const [progDirty, setProgDirty] = useState(false);
+  // Only the methods that fit how this exercise is tracked (plus a saved one, so it can be cleared).
+  const track = { metric: f.metric, loadType: f.loadType };
+  const fitting = progressionMethodsFor(track);
+  const methodChoices = prog.progression && !fitting.includes(prog.progression) ? [...fitting, prog.progression] : fitting;
+  const defaultMethod = methodFor('double', track.metric ?? 'weight_reps', track.loadType ?? 'total');
   const setP = (patch: Partial<Progression>) => {
     setProg((x) => ({ ...x, ...patch }));
     setProgDirty(true);
@@ -473,12 +478,12 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
       <Section title="Progression" hint="How Forge suggests your next weight and reps for this exercise">
         <Row gap={space.xs} wrap accessibilityLabel="Progression method">
           <Chip label="Default" selected={!prog.progression} onPress={() => setP({ progression: null })} style={CHIP} />
-          {PROGRESSION_METHODS.map((m) => (
+          {methodChoices.map((m) => (
             <Chip key={m} label={PROGRESSION_LABELS[m]} selected={prog.progression === m} onPress={() => setP({ progression: m })} style={CHIP} />
           ))}
         </Row>
         <Text variant="caption" tone="muted">
-          {prog.progression ? PROGRESSION_HELP[prog.progression as ProgressionMethod] : `Default: ${PROGRESSION_HELP.double.charAt(0).toLowerCase()}${PROGRESSION_HELP.double.slice(1)}`}
+          {prog.progression ? PROGRESSION_HELP[prog.progression] : `Default: ${PROGRESSION_HELP[defaultMethod].charAt(0).toLowerCase()}${PROGRESSION_HELP[defaultMethod].slice(1)}`}
         </Text>
         <NumberField
           label={`Weight step (${unit})`}

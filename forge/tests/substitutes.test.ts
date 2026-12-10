@@ -21,7 +21,7 @@ import {
 import { gymEquipment, gymUnavailableEquipment, saveGym, setEquipmentUnavailable, setGymUnavailableEquipment } from '@/db/repos/gyms';
 import { bestRecords, exerciseHistory, listPrs } from '@/db/repos/sessions';
 import { updateProfile } from '@/db/repos/settings';
-import { progressionPrefsSummary } from '@/features/exercises/progressionPrefs';
+import { progressionMethodsFor, progressionPrefsSummary } from '@/features/exercises/progressionPrefs';
 
 import { freshDb } from './helpers/db';
 import { logSession } from './helpers/training';
@@ -288,6 +288,21 @@ describe('hidden exercises and notes (exercise_prefs)', () => {
     setExercisePrefs('plank', { progression: 'linear', increment_kg: 2.5, target_rir: 1 });
     expect(progressionPrefsSummary(getExercisePrefs('plank'), 'kg')).toEqual({ method: 'Linear', step: '2.5 kg steps', effort: '1 rep in reserve', custom: true });
     expect(progressionPrefsSummary({ progression: 'bogus', increment_kg: 2.26796, target_rir: 2 }, 'lb')).toMatchObject({ method: 'Double progression (default)', step: '5 lb steps', effort: '2 reps in reserve' });
+  });
+
+  it('offers the progression methods that fit how the exercise is tracked and names the one used', () => {
+    expect(progressionMethodsFor()).toEqual(['double', 'linear', 'percentage', 'manual']);
+    expect(progressionMethodsFor({ metric: 'reps_only' })).toEqual(['reps', 'bodyweight', 'manual']);
+    expect(progressionMethodsFor({ metric: 'weight_reps', loadType: 'none' })).toEqual(['reps', 'bodyweight', 'manual']);
+    expect(progressionMethodsFor({ metric: 'duration' })).toEqual(['time', 'manual']);
+    expect(progressionMethodsFor({ metric: 'distance_duration' })).toEqual(['distance', 'manual']);
+    // A timed plank: the default and a saved weight method both progress time, as the workout does.
+    expect(progressionPrefsSummary(null, 'kg', { metric: 'duration' }).method).toBe('Time (default)');
+    expect(progressionPrefsSummary({ progression: 'linear' }, 'kg', { metric: 'duration' }).method).toBe('Time');
+    expect(progressionPrefsSummary({ progression: 'manual' }, 'kg', { metric: 'duration' }).method).toBe('Manual');
+    // Every method the workout knows can be saved and read back.
+    setExercisePrefs('plank', { progression: 'bodyweight' });
+    expect(getExercisePrefs('plank')?.progression).toBe('bodyweight');
   });
 
   it('saves, trims and clears notes for built-in and custom exercises', () => {

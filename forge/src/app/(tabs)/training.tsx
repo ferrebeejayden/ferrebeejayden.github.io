@@ -15,6 +15,7 @@ import { BUILD_PLAN_HREF } from '@/features/training/PlanCard';
 import { newWorkout, SavedWorkouts } from '@/features/training/SavedWorkouts';
 import { TodayWorkoutCard } from '@/features/training/TodayWorkoutCard';
 import { WeekSection } from '@/features/training/WeekSection';
+import { TutorialAnchor, tutorialAnchor } from '@/features/tutorial/anchors';
 import { startEmptyFlow } from '@/features/workout/start';
 import { useLive } from '@/hooks/useLive';
 import { Group, Screen, Split } from '@/ui/layout';
@@ -60,9 +61,9 @@ export default function Training() {
   const actions: BarAction[] = [
     { key: 'free', label: 'Freestyle workout', icon: 'flash-outline', color: c.accent, onPress: startEmptyFlow, accessibilityHint: 'Start now and add exercises as you go' },
     { key: 'build', label: 'Build a workout', icon: 'construct-outline', color: c.category.strength, onPress: newWorkout, accessibilityHint: 'Pick exercises, sets and rest, and save it' },
-    { key: 'plan', label: 'Build a plan', icon: 'git-network-outline', color: c.category.mobility, onPress: () => router.push(BUILD_PLAN_HREF), accessibilityHint: 'Schedule workouts across the weeks' },
+    { key: 'plan', label: 'Build a plan', icon: 'git-network-outline', color: c.category.mobility, onPress: () => router.push(BUILD_PLAN_HREF), accessibilityHint: 'Schedule workouts across the weeks', anchor: tutorialAnchor('training.createPlan') },
   ];
-  const header = <HubHeader title="Training" />;
+  const header = <TutorialAnchor id="training.main"><HubHeader title="Training" /></TutorialAnchor>;
   const today = <TodayWorkoutCard hideShortcuts detail={desktop} />;
   const bar = <ActionBar actions={actions} />;
   const week = <WeekSection collapsible={phone} templates={templates} />;

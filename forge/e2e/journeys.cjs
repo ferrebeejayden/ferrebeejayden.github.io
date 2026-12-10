@@ -199,7 +199,7 @@ const report = {
     'Friends uses the in-memory social world shared by two browsers (stub build). The Supabase path is not exercised end to end; its row-level security is tested against PostgreSQL 16 by `npm run test:db`. Templates have no share path without the Friends backend; the backend-free share path is the plain-text workout summary (J6).',
     "Harness timing, not seen by people: typing into a sheet within about 0.4 s of picking a machine lets the closing picker's focus trap pull focus to its backdrop, so the keystrokes are lost. The suite waits for the picker to close (J4).",
     'Workout detail does not name the gym the workout was done at (sessions store it). J12 compares the restored workout by its sets, machine setup and volume, and the gym on the Gyms screen.',
-    'Training days picked in onboarding do not put planned workouts on the calendar, so finished workouts show as unplanned "Workout" days.',
+    'Without a training plan nothing is planned on the calendar, so finished workouts show as unplanned "Workout" days (setup no longer asks for training days; the plan builder schedules them).',
   ],
   manual: [
     {
@@ -580,39 +580,39 @@ async function onboard(page, j, p) {
     await page.getByLabel('Target weight (optional)').fill(String(p.targetLb));
   }
   await btn(page, 'Continue').click();
-  await vis(page.getByRole('tab', { name: 'Intermediate', exact: true })).click();
-  // Day toggles are named in full ("Monday"); the week can start on Sunday.
-  const DAY = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
-  for (const [d, full] of Object.entries(DAY)) {
-    const b = btn(page, full);
-    const pressed = (await b.getAttribute('aria-pressed')) === 'true';
-    if (pressed !== p.days.includes(d)) await b.click();
+  // Daily activity: what the calorie target reads. Training now (sessions, length, effort), a
+  // desk day, and steps (or "Not sure" and a level). Training days and equipment are not asked.
+  await text(page, 'Your daily activity');
+  const n = p.sessions ?? 0;
+  await vis(n === 0 ? btn(page, 'I don’t train yet') : btn(page, `${n} ${n === 1 ? 'session' : 'sessions'} a week`)).click();
+  if (n > 0) {
+    await vis(btn(page, `${p.minutes ?? 60} minutes`)).click();
+    await vis(page.getByRole('radio', { name: /^Moderate/ })).click();
   }
-  const gym = btn(page, 'Commercial gym');
-  if ((await gym.getAttribute('aria-pressed')) !== 'true') await gym.click();
-  await btn(page, 'Continue').click();
-  // Right now: a desk day; Forge suggests the activity level from it and the training done now.
   await vis(page.getByRole('button', { name: /^Desk:/ })).click();
-  if (p.steps) await page.getByLabel('Average daily steps (optional)').fill(String(p.steps));
-  await btn(page, 'Continue').click();
-  // Food & sleep (optional).
-  if (p.bed) {
-    await page.getByLabel('Usual bedtime').fill(p.bed);
-    await page.getByLabel('Usual wake time').fill(p.wake);
+  if (p.steps) await page.getByLabel('Average daily steps').fill(String(p.steps));
+  else {
+    await vis(btn(page, 'Not sure about my steps')).click();
+    await vis(page.getByRole('radio', { name: /^Lightly active/ })).click();
+  }
+  const kcalText = await text(page, /^[\d,]+ kcal$/);
+  const planKcal = kcalText ? Number(kcalText.replace(/[^\d]/g, '')) : null;
+  if (j) {
+    j.ok(planKcal != null && planKcal > 1500 && planKcal < 4500, 'daily activity step shows the starting daily target', `${planKcal} kcal`);
+    await j.shot(page, 'daily-activity', { key: true });
   }
   await btn(page, 'Continue').click();
-  // Appearance (optional): keep the default look.
+  // Appearance (optional, the last step): keep the default look. The caller taps "Get started".
   await text(page, 'Pick a look');
-  await btn(page, 'Continue').click();
-  await text(page, 'Your starting plan');
-  const kcalText = await page.evaluate(() => {
-    const t = document.body.innerText;
-    const m = /Daily target\s+([\d,]+)\s*kcal/i.exec(t);
-    return m ? m[1] : null;
-  });
-  const planKcal = kcalText ? Number(kcalText.replace(/,/g, '')) : null;
-  if (j) j.ok(planKcal != null && planKcal > 1500 && planKcal < 4500, 'plan step shows daily calories', `${planKcal} kcal`);
   return planKcal;
+}
+
+/** The app tour opens on Home after a first setup: close it with Skip (Esc does the same on the web). */
+async function skipTour(page) {
+  const skip = btn(page, 'Skip the tour');
+  await vis(skip).waitFor({ timeout: 15_000 });
+  await skip.click();
+  await skip.waitFor({ state: 'hidden', timeout: 5_000 });
 }
 
 async function startTemplate(page, name) {
@@ -763,10 +763,14 @@ J[1] = async (S, j) => {
   await page.waitForURL(/\/onboarding/, { timeout: 30_000 });
   j.ok(true, 'a fresh browser profile opens on onboarding');
   await j.shot(page, 'welcome');
-  const plan = await onboard(page, j, { ...USER, sex: 'Male', days: ['Mon', 'Wed', 'Fri'] });
-  await j.shot(page, 'plan', { key: true });
+  const plan = await onboard(page, j, { ...USER, sex: 'Male', sessions: 3 });
   await btn(page, 'Get started').click();
   await page.waitForURL((u) => !/onboarding/.test(u.pathname), { timeout: 30_000 });
+  // Setup goes straight to Home, where the app tour opens; Jordan skips it.
+  await vis(btn(page, 'Skip the tour')).waitFor({ timeout: 15_000 });
+  await j.shot(page, 'tour');
+  await skipTour(page);
+  j.ok(true, 'after setup, Home opens with the app tour; Skip closes it');
   await text(page, `Good morning, ${USER.name}`);
   j.ok(true, 'Home greets the user by name, in the morning of the story day', `Good morning, ${USER.name}`);
   const weight = await vis(page.getByRole('button', { name: /^Body weight \d/ })).getAttribute('aria-label');
@@ -778,7 +782,7 @@ J[1] = async (S, j) => {
   await tab(page, 'Training');
   await vis(btn(page, 'Gyms & equipment')).click();
   await text(page, /^My Gym/);
-  j.ok(true, 'choosing "Commercial gym" created a default gym ("My Gym")');
+  j.ok(true, 'setup created a default gym ("My Gym")');
   await waitSaved(page);
 };
 
@@ -1378,8 +1382,9 @@ J[13] = async (S, j) => {
   const sam = await launch(S, 'sam', at(11, '10:05'), { user: 'u-sam' });
   S.extra.push(sam.ctx);
   const sp = sam.page;
-  await onboard(sp, null, { name: 'Sam', sex: 'Male', age: 29, ft: 5, inch: 9, weightLb: 170, days: ['Tue', 'Thu', 'Sat'] });
+  await onboard(sp, null, { name: 'Sam', sex: 'Male', age: 29, ft: 5, inch: 9, weightLb: 170, sessions: 3 });
   await btn(sp, 'Get started').click();
+  await skipTour(sp);
   await text(sp, /Good morning, Sam/);
   await tab(sp, 'Profile');
   await vis(sp.getByRole('button', { name: /^Friends/ })).click();

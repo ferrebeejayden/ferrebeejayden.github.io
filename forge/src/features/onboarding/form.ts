@@ -3,50 +3,48 @@
  * saved) and per-step validation. No React and no database writes here (see save.ts).
  *
  * Steps: Welcome · About you (name, optional picture, units) · Body · Goals (up to three) ·
- * Training (plan) · Right now (what drives maintenance today) · Food & sleep (optional) ·
- * Appearance (optional, saved as you tap) · Your plan.
+ * Daily activity (what the calorie target reads: training now, its length and effort, the work
+ * day, and steps or "not sure" with an activity level the person picks) · Appearance (optional,
+ * saved as you tap).
+ *
+ * Training answers (experience, training days, equipment, injuries, training preferences) and
+ * food and sleep are not asked here: the plan builder and Profile › Goals ask them, and setup
+ * never changes what is saved for them. Nothing the calculation needs is filled in silently: on a
+ * first run each activity answer is given, or "not sure" with a visible choice.
  */
-import { addDays, ageFromBirthDate, birthDateFromAge, diffDays, sortWeekdays, today, type DayKey } from '@/core/dates';
+import { addDays, ageFromBirthDate, birthDateFromAge, diffDays, today, type DayKey } from '@/core/dates';
 import { OCCUPATION_ACTIVITY_LEVEL } from '@/core/nutrition/energy';
-import { normalizeGoals, suggestedTrainingPrefs, type GoalSelection } from '@/core/nutrition/goals';
+import { normalizeGoals, type GoalSelection } from '@/core/nutrition/goals';
 import { requiredRate, strategyForAdjustment, weeklyChange } from '@/core/nutrition/targetEditor';
 import { defaultStrategyForGoal, defaultStrategyForGoals, STRATEGY_ADJUST, type CalorieStrategy } from '@/core/nutrition/targets';
-import {
-  MAX_GOALS,
-  type ActivityLevel,
-  type AvatarConfig,
-  type Experience,
-  type FitnessGoal,
-  type OccupationType,
-  type Sex,
-  type StandardActivity,
-  type TdeeMethod,
-  type TrainingIntensity,
-  type TrainingPrefs,
-} from '@/core/types';
+import { MAX_GOALS, type ActivityLevel, type AvatarConfig, type FitnessGoal, type OccupationType, type Sex, type StandardActivity, type TdeeMethod, type TrainingIntensity } from '@/core/types';
 import type { DistanceUnit, FluidUnit, LengthUnit, WeightUnit } from '@/core/units';
 import type { Goal, Preferences, Profile } from '@/db/repos/settings';
 import type { PlanInput, TargetRow } from '@/features/nutrition/plan';
 import { deviceLocale, localeDefaults } from '@/features/profile/locale';
 
-export const ONBOARDING_STEPS = ['Welcome', 'About you', 'Body', 'Goals', 'Training', 'Right now', 'Food & sleep', 'Appearance', 'Your plan'] as const;
+export const ONBOARDING_STEPS = ['Welcome', 'About you', 'Body', 'Goals', 'Daily activity', 'Appearance'] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 
-/** Steps that can be skipped as a whole (Skip leaves them as they were when the step opened). */
-export const OPTIONAL_STEPS: readonly OnboardingStep[] = ['Food & sleep', 'Appearance'];
+/** Steps that can be skipped as a whole (Skip keeps the look as it was when the step opened). */
+export const OPTIONAL_STEPS: readonly OnboardingStep[] = ['Appearance'];
 
-/** Form fields each step edits (Skip restores these). */
-export const STEP_FIELDS: Partial<Record<OnboardingStep, readonly (keyof OnboardingForm)[]>> = {
-  'Food & sleep': ['diet', 'allergies', 'bedtime', 'wake'],
-};
-
-/** "Step 2 of 8": the welcome screen is not counted. */
+/** "Step 2 of 5": the welcome screen is not counted. */
 export function stepProgress(index: number): { current: number; total: number } | null {
   if (index <= 0) return null;
   return { current: index, total: ONBOARDING_STEPS.length - 1 };
 }
 
+/** Session lengths offered on the Daily activity step (minutes). */
+export const SESSION_MINUTE_CHOICES = [30, 45, 60, 75, 90, 120] as const;
+
+/** Sessions a week offered as chips; "7 or more" opens a stepper up to 14 (two a day). */
+export const SESSION_CHOICES = [0, 1, 2, 3, 4, 5, 6] as const;
+export const MAX_SESSIONS = 14;
+
 export interface OnboardingForm {
+  /** No setup was finished before. A redo accepts activity answers older versions left empty. */
+  firstRun: boolean;
   name: string;
   /** Profile picture (null: initials from the name on the accent colour). */
   avatar: AvatarConfig | null;
@@ -54,7 +52,7 @@ export interface OnboardingForm {
   unitLength: LengthUnit;
   unitDistance: DistanceUnit;
   unitFluid: FluidUnit;
-  /** First day of the week, as an ISO weekday (0 = Monday, 6 = Sunday). */
+  /** First day of the week, as an ISO weekday (0 = Monday, 6 = Sunday). Device default on a first run. */
   weekStart: number;
   sex: Sex | null;
   age: number | null;
@@ -72,35 +70,30 @@ export interface OnboardingForm {
   targetDate: DayKey | null;
   /** Preferred pace, % of body weight a week (negative = loss); null = the approach's default. */
   ratePct: number | null;
-  experience: Experience;
-  trainingDays: number[];
-  /** Sessions a week right now (null = same as the planned days). */
+  /** Sessions a week right now; 0 = "I don't train yet"; null = not answered yet. */
   currentSessions: number | null;
-  sessionMinutes: number;
-  /** Typical session effort (null = moderate). */
+  /** Typical length of those sessions in minutes (asked when training now); null = not answered. */
+  sessionMinutes: number | null;
+  /** Typical session effort (asked when training now); null = not answered. */
   intensity: TrainingIntensity | null;
-  equipment: string[];
-  prefs: TrainingPrefs;
-  /** Older non-training activity answer; follows the work day when that is answered. */
+  /** Older non-training activity answer; follows the work day. */
   activity: ActivityLevel;
-  /** Kind of work or study day (null = not answered: the older activity answer is used). */
+  /** Kind of work or study day (null = not answered). */
   occupation: OccupationType | null;
+  /** Average daily steps now (null = not given). */
   avgSteps: number | null;
-  stepGoal: number;
-  diet: string[];
-  allergies: string[];
+  /** "Not sure" about steps: the person picks an activity level instead (`standardActivity`). */
+  stepsUnsure: boolean;
+  /** Calorie approach: the default for the chosen goals (changed later in Nutrition › Targets). */
   strategy: CalorieStrategy;
   customAdjust: number | null;
-  /** Maintenance estimate method (null = standard). */
+  /** Maintenance estimate method (null = standard). Not asked here; kept as saved. */
   method: TdeeMethod | null;
-  /** Activity level chosen by hand for the standard method (null = Forge's suggestion). */
+  /** Activity level the person picked (null = Forge's suggestion). Asked when steps are "not sure". */
   standardActivity: StandardActivity | null;
-  bedtime: string;
-  wake: string;
-  injuries: string;
   /**
-   * Whether saving replaces the nutrition targets with this plan: null = automatic (first run,
-   * no saved targets, or anything that changes the plan was changed), else the person's choice.
+   * Whether saving replaces the nutrition targets: null = automatic (first run, no saved
+   * targets, or an answer changed the plan), else the person's choice (redo only).
    */
   applyTargets: boolean | null;
 }
@@ -121,13 +114,15 @@ export const selectionOf = (f: Pick<OnboardingForm, 'goal' | 'secondaryGoals'>):
 /** Every selected goal, main goal first (none until one is picked). */
 export const chosenGoals = (f: Pick<OnboardingForm, 'goal' | 'secondaryGoals' | 'goalsChosen'>): FitnessGoal[] => (f.goalsChosen ? [selectionOf(f).primary, ...selectionOf(f).secondary] : []);
 
-/** Default planned training days on a first run: Mon, Tue, Thu, Fri. */
-export const DEFAULT_TRAINING_DAYS = [0, 1, 3, 4];
+/** Trains now, so the session length and effort count. */
+export const trainsNow = (f: Pick<OnboardingForm, 'currentSessions'>): boolean => (f.currentSessions ?? 0) > 0;
 
 /**
- * First run: units and week start from the device locale. Redoing setup: every answer starts
- * from what is saved (units, goals, latest weigh-in, even an empty list), so nothing silently
- * resets.
+ * First run: units and week start from the device locale; every activity answer is empty until
+ * the person gives it. Redoing setup: every answer starts from what is saved (units, goals, latest
+ * weigh-in, even an empty list). Activity answers an older version left empty show what the
+ * calculation already uses (sessions follow the planned days, effort is moderate), and saving
+ * keeps them as they were unless they are changed.
  */
 export function initialForm(s: OnboardingStart, locale = deviceLocale()): OnboardingForm {
   const { profile: p, prefs, goal } = s;
@@ -136,6 +131,7 @@ export function initialForm(s: OnboardingStart, locale = deviceLocale()): Onboar
   const goalType: FitnessGoal = goal?.type ?? 'muscle_building';
   const selection = normalizeGoals(goalType, p.secondary_goals ?? []);
   return {
+    firstRun: !redo,
     name: p.display_name ?? '',
     avatar: p.avatar ?? null,
     unitWeight: redo ? prefs.unit_weight : loc.unitWeight,
@@ -155,32 +151,28 @@ export function initialForm(s: OnboardingStart, locale = deviceLocale()): Onboar
     targetWeightKg: goal?.target_weight_kg ?? null,
     targetDate: goal?.target_date ?? null,
     ratePct: goal?.rate_pct_per_week ?? null,
-    experience: p.experience,
-    trainingDays: redo ? [...p.training_days] : p.training_days.length ? [...p.training_days] : DEFAULT_TRAINING_DAYS,
-    currentSessions: p.current_sessions_per_week ?? null,
-    sessionMinutes: p.session_minutes || 60,
-    intensity: p.training_intensity ?? null,
-    equipment: redo ? [...p.equipment_access] : p.equipment_access.length ? [...p.equipment_access] : ['commercial_gym'],
-    prefs: p.training_prefs ?? {},
+    currentSessions: p.current_sessions_per_week ?? (redo ? p.training_days.length : null),
+    // The column always holds a number (60 by default), so a first run asks for it.
+    sessionMinutes: redo ? p.session_minutes || 60 : null,
+    intensity: p.training_intensity ?? (redo ? 'moderate' : null),
     activity: p.activity_level,
     occupation: p.occupation ?? null,
     avgSteps: p.avg_steps,
-    stepGoal: prefs.step_goal || 10000,
-    diet: p.diet_prefs,
-    allergies: p.allergies,
+    stepsUnsure: p.avg_steps == null && p.standard_activity != null,
     strategy: goal?.calorie_strategy ?? defaultStrategyForGoal(goalType),
     customAdjust: goal?.custom_adjust_kcal ?? null,
     method: p.tdee_method ?? null,
     standardActivity: p.standard_activity ?? null,
-    bedtime: p.sleep_bedtime ?? '',
-    wake: p.sleep_wake ?? '',
-    injuries: p.injuries ?? '',
     applyTargets: null,
   };
 }
 
-/** The profile as it would be saved (used for the live plan preview and by save.ts). */
+/**
+ * The profile as it would be saved (the plan is computed from it, and save.ts writes it).
+ * Training settings (experience, days, equipment, injuries, preferences) are never part of it.
+ */
 export function profileDraft(existing: Profile, f: OnboardingForm): Profile {
+  const trains = trainsNow(f);
   return {
     ...existing,
     display_name: f.name.trim() || null,
@@ -190,31 +182,17 @@ export function profileDraft(existing: Profile, f: OnboardingForm): Profile {
     height_cm: f.heightCm,
     activity_level: f.activity,
     occupation: f.occupation,
-    avg_steps: f.avgSteps,
-    experience: f.experience,
-    training_days: f.trainingDays,
-    session_minutes: f.sessionMinutes,
-    current_sessions_per_week: f.currentSessions,
-    training_intensity: f.intensity,
+    avg_steps: f.stepsUnsure ? null : f.avgSteps,
+    current_sessions_per_week: f.currentSessions ?? existing.current_sessions_per_week,
+    session_minutes: trains && f.sessionMinutes != null ? f.sessionMinutes : existing.session_minutes,
+    training_intensity: trains && f.intensity != null ? f.intensity : existing.training_intensity,
     tdee_method: f.method,
     standard_activity: f.standardActivity,
     secondary_goals: selectionOf(f).secondary,
-    training_prefs: trainingPrefsFor(f),
   };
 }
 
-/** Saved training preferences: what the person chose, else the suggestion for their goals. */
-export function trainingPrefsFor(f: Pick<OnboardingForm, 'goal' | 'secondaryGoals' | 'experience' | 'prefs'>): TrainingPrefs {
-  const suggested = suggestedTrainingPrefs(selectionOf(f), f.experience);
-  return {
-    ...f.prefs,
-    style: f.prefs.style ?? suggested.style,
-    workingSets: f.prefs.workingSets ?? suggested.workingSets,
-    repRange: f.prefs.repRange ?? suggested.repRange,
-  };
-}
-
-/** The plan input onboarding shows and saves: all goals, the chosen method and activity level. */
+/** The plan input onboarding saves: all goals, their default approach, the activity answers. */
 export function planInputFor(f: OnboardingForm, profile: Profile, maintenanceOverride: number | null = null): PlanInput | null {
   if (!f.weightKg) return null;
   return {
@@ -237,8 +215,8 @@ export function planInputFor(f: OnboardingForm, profile: Profile, maintenanceOve
 export const adjustmentOf = (f: Pick<OnboardingForm, 'strategy' | 'customAdjust'>): number => (f.strategy === 'custom' ? (f.customAdjust ?? 0) : STRATEGY_ADJUST[f.strategy]);
 
 /**
- * A target option chosen on the plan step: a named approach when it matches, else a custom
- * adjustment with its weekly rate (% of body weight).
+ * A target option: a named approach when it matches, else a custom adjustment with its weekly
+ * rate (% of body weight).
  */
 export function withAdjustment<F extends OnboardingForm>(f: F, adjustment: number, ratePct?: number | null): F {
   const s = strategyForAdjustment(adjustment, f.strategy);
@@ -280,24 +258,20 @@ export function toggleGoal(s: GoalSelection | null, goal: FitnessGoal): { select
 /** No goal picked any more (the last one was removed). */
 export const withoutGoals = <F extends OnboardingForm>(f: F): F => ({ ...f, goalsChosen: false, secondaryGoals: [], targetWeightKg: null, targetDate: null });
 
-/** Toggles a planned training day, keeping the list in Monday-first order (as stored). */
-export function toggleDay(days: readonly number[], day: number): number[] {
-  return sortWeekdays(days.includes(day) ? days.filter((d) => d !== day) : [...days, day], 0);
-}
-
-/** Sessions a week now: null when it equals the planned days (follows the plan if that changes). */
-export const sessionsNowFor = (n: number, plannedDays: number): number | null => (n === plannedDays ? null : n);
-
 /** The work day answered: the older activity answer follows it (both estimates read one answer). */
 export const withOccupation = <F extends OnboardingForm>(f: F, o: OccupationType): F => ({ ...f, occupation: o, activity: OCCUPATION_ACTIVITY_LEVEL[o] });
 
-/** A diet chip: "No preference" clears the others; any other diet clears "No preference". */
-export function toggleDiet(diet: readonly string[], d: string): string[] {
-  if (d === 'No preference') return ['No preference'];
-  return diet.includes(d) ? diet.filter((x) => x !== d) : [...diet.filter((x) => x !== 'No preference'), d];
-}
+/** Sessions a week now (0 = "I don't train yet"), within 0–14. */
+export const withSessions = <F extends OnboardingForm>(f: F, n: number): F => ({ ...f, currentSessions: Math.max(0, Math.min(MAX_SESSIONS, Math.round(n))) });
 
-export const validTime = (t: string) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(t.trim());
+/**
+ * Steps typed (or cleared): they count again, and a level picked under "not sure" goes back to
+ * `level` (what was saved before setup opened; null = Forge's suggestion).
+ */
+export const withSteps = <F extends OnboardingForm>(f: F, steps: number | null, level: StandardActivity | null): F => ({ ...f, avgSteps: steps, stepsUnsure: false, standardActivity: f.stepsUnsure ? level : f.standardActivity });
+
+/** "Not sure" about steps: steps are not counted and the person picks a level (none until they do). */
+export const withStepsUnsure = <F extends OnboardingForm>(f: F, level: StandardActivity | null = null): F => ({ ...f, avgSteps: null, stepsUnsure: true, standardActivity: level });
 
 /** Goals where a target weight makes sense. */
 export const WEIGHT_TARGET_GOALS: readonly FitnessGoal[] = ['fat_loss', 'muscle_building', 'recomposition'];
@@ -323,6 +297,26 @@ export function targetPace(currentKg: number | null, targetKg: number | null, da
   return { ...r, level, days };
 }
 
+/**
+ * Which Daily activity answers are still missing (none: the step can continue). A first run
+ * needs every answer the calorie target reads; a redo accepts the empty work day and steps an
+ * older version allowed (the calculation already handles those the documented way).
+ */
+export function missingActivity(f: OnboardingForm): ('sessions' | 'minutes' | 'intensity' | 'work' | 'steps' | 'level')[] {
+  const out: ('sessions' | 'minutes' | 'intensity' | 'work' | 'steps' | 'level')[] = [];
+  const s = f.currentSessions;
+  if (s == null || s < 0 || s > MAX_SESSIONS) out.push('sessions');
+  if (trainsNow(f)) {
+    if (f.sessionMinutes == null || f.sessionMinutes < 10 || f.sessionMinutes > 300) out.push('minutes');
+    if (f.intensity == null) out.push('intensity');
+  }
+  if (f.occupation == null && f.firstRun) out.push('work');
+  if (f.stepsUnsure) {
+    if (f.standardActivity == null) out.push('level');
+  } else if (f.avgSteps != null ? f.avgSteps < 0 || f.avgSteps > 60000 : f.firstRun) out.push('steps');
+  return out;
+}
+
 export function canContinue(step: OnboardingStep, f: OnboardingForm): boolean {
   switch (step) {
     case 'Body':
@@ -341,12 +335,8 @@ export function canContinue(step: OnboardingStep, f: OnboardingForm): boolean {
       );
     case 'Goals':
       return f.goalsChosen && (f.targetWeightKg == null || (f.targetWeightKg > 30 && f.targetWeightKg < 350));
-    case 'Training':
-      return f.sessionMinutes >= 10 && f.sessionMinutes <= 300;
-    case 'Right now':
-      return (f.currentSessions == null || (f.currentSessions >= 0 && f.currentSessions <= 14)) && (f.avgSteps == null || (f.avgSteps >= 0 && f.avgSteps <= 60000));
-    case 'Food & sleep':
-      return (!f.bedtime || validTime(f.bedtime)) && (!f.wake || validTime(f.wake));
+    case 'Daily activity':
+      return missingActivity(f).length === 0;
     default:
       return true;
   }

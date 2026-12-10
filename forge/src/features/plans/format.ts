@@ -18,6 +18,7 @@ export const SPLIT_ICONS: Record<PlanSplit, IconName> = {
   ppl_upper: 'add-circle-outline',
   pairs_ul: 'albums-outline',
   custom: 'create-outline',
+  priority: 'star-outline',
 };
 
 export const EQUIPMENT_ICONS: Record<PlanEquipment, IconName> = {
