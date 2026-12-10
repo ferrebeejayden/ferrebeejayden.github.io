@@ -54,9 +54,22 @@ function extend(backup) {
   const bench = logsOf(EX.bench.id);
   for (const l of [bench[0], bench[2]]) for (const s of T.sets) if (s.exercise_log_id === l.id && s.set_type !== 'warmup') s.reps = 4;
 
-  // Load-type change: shoulder press logged as total weight until 6 weeks ago.
+  // The demo's steady climb overshoots over 100 sessions (a 250 kg dumbbell press): keep the two
+  // lifts the Charts tab shows in a believable range. Their records aren't shown here.
+  const gentler = (ex) => {
+    const ids = new Set(logsOf(ex.id).map((l) => l.id));
+    for (const s of T.sets) if (ids.has(s.exercise_log_id) && s.weight_kg != null) s.weight_kg = Math.round((ex.start + (s.weight_kg - ex.start) * 0.15) / ex.inc) * ex.inc;
+  };
+  gentler(EX.ohp);
+  gentler(EX.pulldown);
+
+  // Load-type change: shoulder press logged as total weight (both dumbbells) until 6 weeks ago.
   const cut = NOW - 42 * DAY;
-  for (const l of logsOf(EX.ohp.id)) if (sessions.get(l.session_id).started_at < cut) l.load_type = 'total';
+  for (const l of logsOf(EX.ohp.id)) {
+    if (sessions.get(l.session_id).started_at >= cut) continue;
+    l.load_type = 'total';
+    for (const s of T.sets) if (s.exercise_log_id === l.id && s.weight_kg != null) s.weight_kg *= 2;
+  }
 
   // A second gym for three recent Upper B sessions (machine weights differ between gyms).
   const gym2 = 'b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e';
@@ -140,10 +153,13 @@ async function run(browser, server, scheme) {
   await go(page, server, `exercises/${EX.ohp.id}?tab=charts`);
   check(`${scheme}: Charts tab says Best est. 1RM`, (await page.getByText('Best est. 1RM', { exact: true }).count()) > 0);
   check(`${scheme}: Charts tab flags the load-type change`, (await page.getByText(/Logged as total weight until/).count()) > 0);
+  // The tab bar near the top, the chart and its notes below it.
+  await scrollToText(page, 'Charts', 40);
   await shot(page, 'exercise-charts', scheme);
   await go(page, server, `exercises/${EX.pulldown.id}?tab=charts`);
   check(`${scheme}: Charts tab warns about gyms`, (await page.getByText(/machine weights differ between gyms/).count()) > 0);
   await page.getByText('12W', { exact: true }).first().click();
+  await scrollToText(page, 'Charts', 40);
   await shot(page, 'exercise-charts-machine', scheme);
 
   // Coach: repeated struggle and the missed weekday.
