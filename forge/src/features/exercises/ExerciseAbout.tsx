@@ -207,7 +207,8 @@ function TipList({ title, items, icon, color }: { title: string; items: string[]
 /** Other names, kind of training and movement pattern. */
 function FactsCard({ ex }: { ex: Ex }) {
   const rows: [string, string][] = [];
-  if (ex.aliases.length) rows.push(['Also called', ex.aliases.join(', ')]);
+  // The library lists many spellings; the first few are the useful ones.
+  if (ex.aliases.length) rows.push(['Also called', ex.aliases.length > 4 ? `${ex.aliases.slice(0, 4).join(', ')} and ${ex.aliases.length - 4} more` : ex.aliases.join(', ')]);
   rows.push(['Category', CATEGORY_LABELS[ex.category] ?? ex.category]);
   rows.push(['Movement', PATTERN_LABELS[ex.pattern]]);
   return (

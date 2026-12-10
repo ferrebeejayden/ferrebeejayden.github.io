@@ -83,6 +83,15 @@ describe('rankSubstitutes (pure)', () => {
     for (const s of subs) for (const r of s.reasons) expect(r.length).toBeLessThanOrEqual(70);
   });
 
+  it('does not repeat the kind of equipment in the equipment note', () => {
+    const subs = rankSubstitutes(TARGET, POOL);
+    // "on a machine" already says machine, so the note is just what changes.
+    expect(subs.find((s) => s.id === 'incline-machine')!.reasons).toEqual(['Same incline press on a machine', 'Fixed path']);
+    expect(subs.find((s) => s.id === 'incline-smith')!.reasons).toContain('Fixed bar path, safety stops');
+    // A fly reason doesn't name the equipment, so the note keeps its label.
+    expect(subs.find((s) => s.id === 'pec-deck')!.reasons).toContain('Machine: fixed path');
+  });
+
   it('leaves out or flags unavailable equipment', () => {
     const available = new Set(['dumbbell', 'barbell', 'smith_machine'] as const);
     const out = rankSubstitutes(TARGET, POOL, { available }).map((s) => s.id);

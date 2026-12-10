@@ -214,13 +214,32 @@ const EQUIPMENT_CLASS: Record<EquipmentType, EquipmentClass> = {
 };
 
 const CLASS_NOTE: Partial<Record<EquipmentClass, string>> = {
-  machine: 'Machine: fixed path, easy to push hard',
-  smith: 'Smith machine: fixed bar path with safety stops',
-  free: 'Free weight: you balance and steady the load',
-  cable: 'Cable: steady tension through the whole movement',
-  bodyweight: 'Bodyweight: no equipment needed',
-  band: 'Band: light and portable; it gets harder as it stretches',
+  machine: 'Machine: fixed path',
+  smith: 'Smith: fixed bar path, safety stops',
+  free: 'Free weight: you steady the load',
+  cable: 'Cable: even tension',
+  bodyweight: 'Bodyweight: no kit needed',
+  band: 'Band: harder as it stretches',
 };
+
+/** When an earlier reason already names the kind of equipment, the note drops its prefix. */
+const CLASS_WORD: Partial<Record<EquipmentClass, RegExp>> = {
+  machine: /machine/i,
+  smith: /smith/i,
+  free: /barbell|dumbbell|kettlebell|ez bar|trap bar/i,
+  cable: /cable/i,
+  bodyweight: /bodyweight/i,
+  band: /band/i,
+};
+
+function classNote(cls: EquipmentClass, earlier: readonly string[]): string | null {
+  const note = CLASS_NOTE[cls];
+  if (!note) return null;
+  const word = CLASS_WORD[cls];
+  if (!word || !earlier.some((r) => word.test(r))) return note;
+  const rest = note.slice(note.indexOf(': ') + 2);
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
 
 const WITH: Record<EquipmentType, string> = {
   barbell: 'with a barbell',
@@ -440,7 +459,8 @@ export function rankSubstitutes(target: SubstituteExercise, candidates: readonly
     }
 
     const cEquip = EQUIPMENT_CLASS[c.equipment];
-    if (cEquip !== tEquip && CLASS_NOTE[cEquip]) reasons.push(CLASS_NOTE[cEquip]!);
+    const note = cEquip !== tEquip ? classNote(cEquip, reasons) : null;
+    if (note) reasons.push(note);
 
     if (ctx.favorites?.has(c.id)) {
       score += 12;
