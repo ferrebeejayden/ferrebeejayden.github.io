@@ -2,8 +2,8 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { CATEGORY_LABELS, type CoachPriority, type Recommendation } from '@/core/coach/types';
-import { Badge, Card, Icon, Row, Stack, Text, type IconName } from '@/ui/primitives';
+import { CATEGORY_LABELS, type CoachDestination, type CoachPriority, type Recommendation } from '@/core/coach/types';
+import { Badge, Button, Card, Icon, Row, Stack, Text, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { inlineTarget, space, type as typography } from '@/ui/tokens';
 
@@ -23,9 +23,32 @@ const ICON: Record<Recommendation['category'], IconName> = {
   substitution: 'swap-horizontal-outline',
   recovery: 'bed-outline',
   plateau: 'pause-circle-outline',
+  struggle: 'barbell-outline',
+  schedule: 'calendar-clear-outline',
   goal: 'flag-outline',
   nutrition: 'restaurant-outline',
 };
+
+const DEST_ICON: Record<CoachDestination['kind'], IconName> = {
+  exercise: 'barbell-outline',
+  plan: 'create-outline',
+  muscle: 'body-outline',
+  training: 'calendar-outline',
+};
+
+/** Opens the screen a suggestion points to. Nothing is changed until the user does it there. */
+export function openCoachDestination(to: CoachDestination) {
+  switch (to.kind) {
+    case 'exercise':
+      return router.push({ pathname: '/exercises/[id]', params: { id: to.id } });
+    case 'plan':
+      return router.push({ pathname: '/programs/edit', params: { id: to.id } });
+    case 'muscle':
+      return router.push({ pathname: '/progress/muscles', params: { muscle: to.muscle } });
+    case 'training':
+      return router.push('/training');
+  }
+}
 
 function Bullet({ children, tone = 'default' }: { children: string; tone?: 'default' | 'muted' }) {
   return (
@@ -105,7 +128,18 @@ export function RecommendationCard({ r, defaultOpen = false }: { r: Recommendati
             )}
           </Stack>
         )}
-        {r.exerciseId && (
+        {r.action && (
+          <Button
+            title={r.action.label}
+            icon={DEST_ICON[r.action.to.kind]}
+            size="sm"
+            variant="tonal"
+            accessibilityHint="Opens the screen. Nothing changes until you change it there."
+            onPress={() => openCoachDestination(r.action!.to)}
+            style={{ alignSelf: 'flex-start' }}
+          />
+        )}
+        {r.exerciseId && r.action?.to.kind !== 'exercise' && (
           <Pressable onPress={() => router.push({ pathname: '/exercises/[id]', params: { id: r.exerciseId! } })} accessibilityRole="link" style={inlineTarget(typography.caption.lineHeight)}>
             <Text variant="caption" tone="accent">
               Open exercise history

@@ -2,6 +2,7 @@
  * Runs every coaching rule over the gathered data and returns recommendations, most important
  * first. Pure and deterministic: the same data always gives the same list.
  */
+import { missedWeekdayAdvice, recoveryReview, struggleAdvice } from './patterns';
 import { nextSessionAdvice, plateauAdvice, restAdvice, substitutionAdvice } from './training';
 import { volumeAdvice, weeklySummary } from './summary';
 import type { CoachCategory, CoachData, CoachPriority, Recommendation } from './types';
@@ -10,7 +11,7 @@ import { bodyweightGoalAdvice, nutritionAdvice, recoveryAdvice, trainingGoalAdvi
 export * from './types';
 
 const PRIORITY_ORDER: Record<CoachPriority, number> = { high: 0, medium: 1, low: 2, info: 3 };
-const CATEGORY_ORDER: CoachCategory[] = ['recovery', 'plateau', 'substitution', 'overload', 'rep_range', 'nutrition', 'volume', 'goal', 'rest', 'weekly'];
+const CATEGORY_ORDER: CoachCategory[] = ['recovery', 'struggle', 'plateau', 'substitution', 'schedule', 'overload', 'rep_range', 'nutrition', 'volume', 'goal', 'rest', 'weekly'];
 
 /** How many exercises get next-session / rest / plateau cards (most-trained first). */
 export const COACH_EXERCISE_LIMIT = 6;
@@ -18,12 +19,19 @@ export const COACH_EXERCISE_LIMIT = 6;
 export function runCoach(d: CoachData): Recommendation[] {
   const out: Recommendation[] = [];
   out.push(recoveryAdvice(d.recovery));
+  const review = recoveryReview(d);
+  if (review) out.push(review);
   out.push(weeklySummary(d.week, d.plan, d.unit));
+  const missed = missedWeekdayAdvice(d.plannedDays, d.today);
+  if (missed) out.push(missed);
   const sleepShort = d.recovery.sleepNights >= 3 && d.recovery.sleepAvgMin != null && d.recovery.sleepAvgMin < d.recovery.sleepGoalMin - 45;
   for (const ex of d.exercises.slice(0, COACH_EXERCISE_LIMIT)) {
     const next = nextSessionAdvice(ex, { unit: d.unit, readiness: d.readinessScore });
     if (next) out.push(next);
-    const plateau = plateauAdvice(ex, { unit: d.unit, available: d.gym?.available ?? null, sleepShort });
+    // A repeated struggle already offers the plateau's options for this exercise: one card, not two.
+    const struggle = struggleAdvice(ex, { unit: d.unit, available: d.gym?.available ?? null, readiness: d.readinessScore });
+    if (struggle) out.push(struggle);
+    const plateau = struggle ? null : plateauAdvice(ex, { unit: d.unit, available: d.gym?.available ?? null, sleepShort });
     if (plateau) out.push(plateau);
     const rest = restAdvice(ex, { goal: d.goal, defaultSec: d.defaultRestSec, warmupSec: d.warmupRestSec });
     if (rest) out.push(rest);

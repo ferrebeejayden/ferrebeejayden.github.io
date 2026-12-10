@@ -2,13 +2,13 @@
  * Gathers the user's own logs into `CoachData` for the pure coaching engine (core/coach).
  * Only reads — nothing here writes or calls the network.
  */
-import { addDays, diffDays, startOfWeek, today as todayKey, type DayKey } from '@/core/dates';
-import type { CoachData, CoachExercise, CoachNutrition, CoachSession } from '@/core/coach/types';
+import { addDays, dayKey, diffDays, startOfWeek, today as todayKey, type DayKey } from '@/core/dates';
+import type { CoachData, CoachExercise, CoachNutrition, CoachRecentMuscle, CoachSession } from '@/core/coach/types';
 import { goalProjection } from '@/core/health/weight';
 import type { ProgressionMethod } from '@/core/training/progression';
 import { plannedCompletion } from '@/core/training/stats';
-import { MUSCLE_LABELS, MUSCLES, type EquipmentType } from '@/core/types';
-import { averageRest, equipmentUsedAtGym, exerciseSeriesMany, muscleVolume, recentExerciseSets, trainedExercises, weeklySeries } from '@/db/repos/analytics';
+import { MUSCLE_LABELS, MUSCLES, type EquipmentType, type MuscleId } from '@/core/types';
+import { averageRest, equipmentUsedAtGym, exerciseSeriesMany, muscleLastTrained, muscleSetsByDay, muscleVolume, plannedWorkoutDays, recentExerciseSets, SECONDARY_SET_WEIGHT, trainedExercises, weeklySeries } from '@/db/repos/analytics';
 import { latestWeightKg, weighIns, weightTrendThrough } from '@/db/repos/body';
 import { alternativesFor, getEffectiveExercise, getExercises } from '@/db/repos/exercises';
 import { getEquipment, getEquipmentSettings, getGym, listEquipment } from '@/db/repos/gyms';
@@ -16,6 +16,7 @@ import { HEALTH_TABLES, readinessFor, sleepNights } from '@/db/repos/health';
 import { listScheduled } from '@/db/repos/programs';
 import { getActiveGoal, getPreferences, getProfile } from '@/db/repos/settings';
 import { getTemplate } from '@/db/repos/templates';
+import { classifyPlanned } from '@/features/analytics/adherence';
 import { checkinStatus, previewCheckin } from '@/features/nutrition/checkin';
 import { targetsFor } from '@/features/nutrition/plan';
 import { defaultIncrementFor } from '@/features/workout/build';
@@ -42,6 +43,8 @@ export const COACH_TABLES = [
 
 const LOOKBACK_DAYS = 56;
 const MUSCLE_WEEKS = 4;
+/** Planned days the missed-weekday rule looks at (6 whole weeks before today). */
+const PLAN_LOOKBACK_DAYS = 42;
 
 const safe = <T>(fn: () => T, fallback: T): T => {
   try {
@@ -101,10 +104,41 @@ function gatherExercises(t: DayKey, unit: 'kg' | 'lb', gymId: string | null): Co
       avgRestSec: r?.avgSec ?? null,
       restSamples: r?.samples ?? 0,
       customRestSec: p?.rest_sec ?? null,
+      // TODO(integrator): switch to substitutesFor(id, …) from the exercises stream (C) once it lands.
       alternatives: alternativesFor(id, 8).map((a) => ({ id: a.id, name: a.name, equipment: a.equipment })),
     });
   }
   return out;
+}
+
+/** Hard sets per muscle in the last 7 days (today included), with the exercises behind them. */
+export function gatherRecentMuscles(t: DayKey): CoachRecentMuscle[] {
+  const rows = muscleSetsByDay({ from: addDays(t, -6), to: t });
+  if (!rows.length) return [];
+  const byMuscle = new Map<MuscleId, { direct: number; secondary: number; ex: Map<string, number> }>();
+  for (const r of rows) {
+    const m = byMuscle.get(r.muscle) ?? { direct: 0, secondary: 0, ex: new Map<string, number>() };
+    const direct = r.role === 'primary';
+    if (direct) m.direct += r.sets;
+    else m.secondary += r.sets;
+    m.ex.set(r.exerciseId, (m.ex.get(r.exerciseId) ?? 0) + r.sets * (direct ? 1 : SECONDARY_SET_WEIGHT));
+    byMuscle.set(r.muscle, m);
+  }
+  const names = getExercises([...new Set(rows.map((r) => r.exerciseId))]);
+  return [...byMuscle].map(([muscle, m]) => ({
+    muscle,
+    label: MUSCLE_LABELS[muscle],
+    direct: m.direct,
+    secondary: m.secondary,
+    exercises: [...m.ex]
+      .map(([id, sets]) => ({ id, name: names.get(id)?.name ?? 'Exercise', sets }))
+      .sort((a, b) => b.sets - a.sets || a.name.localeCompare(b.name)),
+  }));
+}
+
+/** Planned workout days of the last 6 weeks (and today), classified done / missed / moved / break. */
+export function gatherPlannedDays(t: DayKey, breaks: readonly { from: DayKey; to: DayKey | null }[]) {
+  return classifyPlanned(safe(() => plannedWorkoutDays(addDays(t, -PLAN_LOOKBACK_DAYS), t), []), t, breaks);
 }
 
 function gatherNutrition(t: DayKey): CoachNutrition | null {
@@ -152,7 +186,17 @@ export function gatherCoachData(t: DayKey = todayKey()): CoachData {
   // Muscle volume: average per week over the last 4 weeks.
   const mFrom = addDays(t, -(MUSCLE_WEEKS * 7 - 1));
   const mv = muscleVolume({ from: mFrom, to: t });
-  const muscles = MUSCLES.map((m) => ({ muscle: m, label: MUSCLE_LABELS[m], directPerWeek: (mv.get(m)?.direct ?? 0) / MUSCLE_WEEKS, secondaryPerWeek: (mv.get(m)?.secondary ?? 0) / MUSCLE_WEEKS }));
+  const last = safe(() => muscleLastTrained({ to: t }), new Map<MuscleId, number>());
+  const muscles = MUSCLES.map((m) => {
+    const at = last.get(m);
+    return {
+      muscle: m,
+      label: MUSCLE_LABELS[m],
+      directPerWeek: (mv.get(m)?.direct ?? 0) / MUSCLE_WEEKS,
+      secondaryPerWeek: (mv.get(m)?.secondary ?? 0) / MUSCLE_WEEKS,
+      daysSinceDirect: at == null ? null : Math.max(0, diffDays(dayKey(at), t)),
+    };
+  });
   const trainedWeeks = weeklySeries({ from: mFrom, to: t }, ws).filter((w) => w.workouts > 0).length;
 
   // Recovery.
@@ -197,6 +241,7 @@ export function gatherCoachData(t: DayKey = todayKey()): CoachData {
         exercises: tpl.exercises
           .map((e) => exs.get(e.exerciseId))
           .filter((e): e is NonNullable<typeof e> => !!e)
+          // TODO(integrator): switch to substitutesFor(e.id, …) from the exercises stream (C) once it lands.
           .map((e) => ({ id: e.id, name: e.name, equipment: e.equipment, alternatives: alternativesFor(e.id, 10).map((a) => ({ id: a.id, name: a.name, equipment: a.equipment })) })),
       };
     }
@@ -216,6 +261,8 @@ export function gatherCoachData(t: DayKey = todayKey()): CoachData {
     muscleWeeks: MUSCLE_WEEKS,
     trainedWeeks,
     muscles,
+    recentMuscles: safe(() => gatherRecentMuscles(t), []),
+    plannedDays: gatherPlannedDays(t, prefs.progression.breaks),
     recovery: {
       score: rd?.score ?? null,
       adviceText: rd?.adviceText ?? null,
