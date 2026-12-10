@@ -143,7 +143,7 @@ export function PlanRow({ plan, saved, onPress }: { plan: PremadePlan; saved?: b
       iconColor={color}
       right={saved ? <Badge label="Saved" tone="success" /> : undefined}
       onPress={onPress}
-      accessibilityLabel={`${plan.name}. ${planMetaLabel(plan)}${saved ? '. Saved' : ''}`}
+      accessibilityLabel={`${plan.name}. ${planMetaLabel(plan)}${saved ? '. Saved' : ''}. ${plan.description}`}
     />
   );
 }

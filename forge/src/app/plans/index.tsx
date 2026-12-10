@@ -167,7 +167,7 @@ export default function PlansScreen() {
           <ListRow
             icon="construct-outline"
             title="Build a training plan"
-            subtitle="Tell Forge your days, time, goal and equipment. It picks the split, exercises and sets."
+            subtitle="Tell Forge your days, time, goal and equipment."
             onPress={() => router.push('/plans/build')}
             accessibilityLabel={`Build a training plan. ${CUSTOM_PLAN.description}`}
           />
