@@ -8,9 +8,9 @@ import { getPremadePlan, getPremadeSession, PREMADE_SESSION_MAP } from '@/data/p
 import { db } from '@/db/driver';
 import { seedExercises } from '@/db/repos/exercises';
 import { copiesOfSession, exerciseLookup, savedSources, savePlanCopy, saveSessionCopy, toTemplateExercises, uniqueName, userEquipmentContext } from '@/db/repos/premade';
-import { getProgram, isRotation, listScheduled, pauseProgram, programsFromSource, resumeTrainingPlan, startProgram } from '@/db/repos/programs';
+import { getProgram, isRotation, listPrograms, listScheduled, pauseProgram, programsFromSource, resumeTrainingPlan, startProgram } from '@/db/repos/programs';
 import { updateProfile } from '@/db/repos/settings';
-import { getTemplate, listFolders, listTemplates } from '@/db/repos/templates';
+import { getTemplate, listFolders, listTemplates, listVariants, saveTemplate } from '@/db/repos/templates';
 
 import { freshDb } from './helpers/db';
 
@@ -51,7 +51,10 @@ describe('saving premade plans', () => {
     const push = getTemplate(r.templateIds['push-a']!)!;
     expect(push.name).toBe('Push A');
     expect(push.sourceId).toBe('push-a');
-    expect(push.variantGroup).toBe('push');
+    // Push A and Push B share a group key of their own (not the bare premade group).
+    expect(push.variantGroup).toMatch(/^push-[0-9a-f]{6}$/);
+    expect(getTemplate(r.templateIds['push-b']!)!.variantGroup).toBe(push.variantGroup);
+    expect(getTemplate(r.templateIds['pull-a']!)!.variantGroup).not.toBe(push.variantGroup);
     expect(push.variantLabel).toBe('A');
     expect(push.folderId).toBe(r.folderId);
     for (const e of push.exercises) {
@@ -80,6 +83,51 @@ describe('saving premade plans', () => {
     expect(listTemplates()).toHaveLength(8);
     expect(exerciseRows()).toBe(before);
     expect(savedSources().plans.has('upper-lower-4')).toBe(true);
+  });
+
+  it('keeps each saved plan’s versions to itself (no shared group keys)', () => {
+    const lookup = exerciseLookup();
+    const ppl = savePlanCopy(resolvePlan(getPremadePlan('ppl-6')!, PREMADE_SESSION_MAP, {}, lookup), lookup, { weekStart: 0 });
+    const adv = savePlanCopy(resolvePlan(getPremadePlan('advanced-hypertrophy')!, PREMADE_SESSION_MAP, {}, lookup), lookup, { weekStart: 0 });
+    const groupOf = (id: string) => getTemplate(id)!.variantGroup!;
+    expect(groupOf(ppl.templateIds['push-a']!)).not.toBe(groupOf(adv.templateIds['push-a']!));
+    // Each plan's Push lists exactly its own A and B.
+    const versions = listVariants(groupOf(ppl.templateIds['push-a']!)).map((v) => v.id).sort();
+    expect(versions).toEqual([ppl.templateIds['push-a']!, ppl.templateIds['push-b']!].sort());
+    // A single saved workout starts its own group too.
+    const s = getPremadeSession('push-a')!;
+    const single = saveSessionCopy(resolveStandalone(s, contextForPlan(s.equipment), lookup), lookup);
+    expect(listVariants(groupOf(single)).map((v) => v.id)).toEqual([single]);
+  });
+
+  it('leaves 1.4 copies with the bare premade group as they are', () => {
+    const lookup = exerciseLookup();
+    // A copy saved by 1.4 used the premade group key directly.
+    const old = saveTemplate({ name: 'Push A', folderId: null, notes: null, warmupNotes: null, color: null, favorite: false, defaults: {}, sourceId: 'push-a', variantGroup: 'push', variantLabel: 'A', exercises: toTemplateExercises(resolveStandalone(getPremadeSession('push-a')!, {}, lookup), lookup) });
+    const r = savePlanCopy(resolvePlan(getPremadePlan('ppl-6')!, PREMADE_SESSION_MAP, {}, lookup), lookup, { weekStart: 0 });
+    expect(getTemplate(old)!.variantGroup).toBe('push');
+    expect(listVariants('push').map((v) => v.id)).toEqual([old]);
+    expect(getTemplate(r.templateIds['push-a']!)!.variantGroup).not.toBe('push');
+  });
+
+  it('saves recovery days as active recovery linked to their workout, not as workouts', () => {
+    const lookup = exerciseLookup();
+    const plan = getPremadePlan('ppl-7')!;
+    const draft = resolvePlan(plan, PREMADE_SESSION_MAP, {}, lookup);
+    const r = savePlanCopy(draft, lookup, { weekStart: 0 });
+    const p = getProgram(r.programId)!;
+    expect(p.days.filter((d) => d.kind === 'workout')).toHaveLength(6);
+    const rec = p.days.filter((d) => d.kind === 'active_recovery');
+    expect(rec).toHaveLength(1);
+    expect(rec[0]!.templateId).toBe(r.templateIds['active-recovery']);
+    expect(rec[0]!.label).toBe('Active recovery');
+    expect(getTemplate(rec[0]!.templateId!)!.sourceId).toBe('active-recovery');
+    // Counted as six workout days, not seven.
+    expect(listPrograms().find((x) => x.id === r.programId)!.workoutDays).toBe(6);
+    // Stretches and walks add nothing to the weekly targets.
+    const withRecovery = p.blocks[0]!.volumeTargets;
+    const six = savePlanCopy(resolvePlan(getPremadePlan('ppl-6')!, PREMADE_SESSION_MAP, {}, lookup), lookup, { weekStart: 0 });
+    expect(withRecovery).toEqual(getProgram(six.programId)!.blocks[0]!.volumeTargets);
   });
 
   it('maps a weekly plan onto the user’s week start', () => {
