@@ -279,7 +279,7 @@ export function isDeloadWeek(p: Pick<Program, 'blocks'>, week: number): boolean 
 }
 
 /** Week number (1-based) and cycle day for a date, or null outside the program. */
-export function programPosition(p: Program, date: DayKey): { week: number; dayIndex: number } | null {
+export function programPosition(p: Pick<Program, 'startDate' | 'cycleDays' | 'lengthWeeks'>, date: DayKey): { week: number; dayIndex: number } | null {
   if (!p.startDate) return null;
   const n = diffDays(p.startDate, date);
   if (n < 0) return null;

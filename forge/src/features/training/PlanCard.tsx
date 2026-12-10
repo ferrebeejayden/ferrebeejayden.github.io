@@ -1,7 +1,8 @@
 /**
  * The training plan rows under "This week" on the Training tab: the active plan (week of the
- * plan and the week's completed vs planned workouts) and any paused, draft or finished plans.
- * The library of ready-made plans and the plan builder live under Training plans (/plans).
+ * plan and the week's completed vs planned workouts), up to three paused, draft or finished plans
+ * and "See all plans" (My training plans, /programs). The library of ready-made plans and the plan
+ * builder live under Training plans (/plans).
  */
 import { router, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
@@ -32,12 +33,32 @@ export function planFacts(p: Pick<Program, 'cycleDays' | 'scheduleMode' | 'meta'
   return [split ? (/split$/i.test(split) ? split : `${split} split`) : null, freq].filter(Boolean).join(' · ');
 }
 
-/** Rows for the active plan and the user's other plans (none when there are no plans). */
+/** Other plans listed under "This week" before "See all plans". */
+const OTHERS_SHOWN = 3;
+/** Every plan the user made, by status (My training plans). */
+export const MY_PLANS_HREF = '/programs' as Href;
+
+/** Rows for the active plan, a few of the user's other plans and "See all plans" (none when there are no plans). */
 export function usePlanRows(): ReactNode[] {
-  const programs = useLive(listPrograms, [], TABLES);
+  const { c } = useTheme();
+  const programs = useLive(() => listPrograms({ includeArchived: true }), [], TABLES);
   const program = useLive(activeProgram, [], TABLES);
-  const others = programs.filter((p) => p.status !== 'active');
-  return [program && <ActivePlanRow key={program.id} program={program} />, ...others.map((p) => <OtherPlanRow key={p.id} p={p} />)].filter(Boolean);
+  const others = programs.filter((p) => p.status !== 'active' && !p.archivedAt);
+  const rows: ReactNode[] = [program && <ActivePlanRow key={program.id} program={program} />, ...others.slice(0, OTHERS_SHOWN).map((p) => <OtherPlanRow key={p.id} p={p} />)];
+  if (programs.length)
+    rows.push(
+      <ListRow
+        key="all-plans"
+        dense
+        icon="list-outline"
+        iconColor={c.textMuted}
+        title="See all plans"
+        value={String(programs.length)}
+        accessibilityLabel={`See all my training plans, ${programs.length}`}
+        onPress={() => router.push(MY_PLANS_HREF)}
+      />,
+    );
+  return rows.filter(Boolean);
 }
 
 function ActivePlanRow({ program: p }: { program: Program }) {

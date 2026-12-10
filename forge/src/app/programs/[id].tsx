@@ -2,24 +2,20 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { addDays, formatDay, relativeDay, WEEKDAY_SHORT, weekday } from '@/core/dates';
+import { addDays, formatDay, WEEKDAY_SHORT, weekday } from '@/core/dates';
 import { sessionMinutes, weeklyVolume } from '@/core/training/planResolve';
 import { durationLabel } from '@/core/training/templateStats';
 import {
+  advanceOf,
   completeProgram,
-  deleteProgram,
   getProgram,
   isDeloadWeek,
   isRotation,
-  pauseProgram,
-  pausedIndex,
-  programDayFor,
+  programDaysFor,
   programEnd,
   programPosition,
   resumeTrainingPlan,
   shiftSchedule,
-  startChoices,
-  startProgram,
   type ProgramBlock,
 } from '@/db/repos/programs';
 import { listTemplates } from '@/db/repos/templates';
@@ -29,12 +25,14 @@ import { programCycle } from '@/features/plans/programView';
 import { ScheduleStrip } from '@/features/plans/ScheduleStrip';
 import { VolumeSummary } from '@/features/plans/VolumeSummary';
 import { startTemplateFlow } from '@/features/workout/start';
+import { MY_PLANS_HREF } from '@/features/training/PlanCard';
+import { archivePlanFlow, deletePlanFlow, duplicatePlanFlow, pausePlanFlow, RenamePlanSheet, resumePoint, StartPlanSheet, unarchivePlanFlow } from '@/features/training/planManage';
 import { WorkoutPreviewSheet } from '@/features/training/WorkoutPreviewSheet';
 import { useLive, useTables } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
 import { FadeIn, HeroCard, InfoButton, MetaRow, TitleWithInfo } from '@/ui/components';
-import { confirm, Sheet, toast } from '@/ui/inputs';
+import { Sheet, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
 import { Badge, Button, Card, IconButton, ProgressBar, Row, Stack, Text } from '@/ui/primitives';
 import { useBreakpoint } from '@/ui/responsive';
@@ -86,6 +84,7 @@ export default function ProgramDetail() {
   const templates = useLive(listTemplates, [], ['workout_templates']);
   const [starting, setStarting] = useState(false);
   const [shifting, setShifting] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const pos = p && p.status === 'active' ? programPosition(p, t) : null;
   const week = pos?.week ?? 1;
@@ -107,28 +106,29 @@ export default function ProgramDetail() {
   const notYet = p.status === 'active' && !pos && !!p.startDate && t < p.startDate;
   const tname = (tid: string | null) => templates.find((x) => x.id === tid)?.name ?? 'Workout';
   const label = (i: number) => (rotation ? `Day ${i + 1}` : p.startDate ? WEEKDAY_SHORT[weekday(addDays(p.startDate, i))] : WEEKDAY_SHORT[(i + prefs.week_start) % 7]);
-  const resumeAt = p.status === 'paused' ? pausedIndex(p) : 0;
-  const resumeWeek = Math.floor(resumeAt / p.cycleDays) + 1;
-  const canResume = p.status === 'paused' && resumeAt > 0 && resumeWeek <= p.lengthWeeks;
-  const choices = startChoices(p, prefs.week_start, t);
+  const resume = resumePoint(p);
+  const archived = !!p.archivedAt;
+  const canResume = !!resume && !archived;
   const deloadNow = pos ? isDeloadWeek(p, week) : false;
-  const firstWorkout = (startDate: string, from: string) => {
-    for (let i = 0; i < p.lengthWeeks * p.cycleDays; i++) {
-      const d = addDays(startDate, i);
-      if (d < from) continue;
-      const day = programDayFor(p, Math.floor(i / p.cycleDays) + 1, i % p.cycleDays);
-      if (day?.kind === 'workout') return `First workout: ${tname(day.templateId)} · ${relativeDay(d, t)}`;
-    }
-    return undefined;
-  };
+  const waits = rotation && advanceOf(p) === 'on_complete';
   const sessionByKey = new Map(cycle?.sessions.map((s) => [s.key, s]) ?? []);
+  // A day can hold more than one workout ("Push + Run"); rest, cardio and recovery days hold one entry.
+  const dayAt = (i: number) => programDaysFor(p, week, i);
   const cells = Array.from({ length: p.cycleDays }, (_, i) => {
-    const d = programDayFor(p, week, i);
+    const ds = dayAt(i);
+    const work = ds.filter((d) => d.kind === 'workout');
+    const d = work[0] ?? ds[0];
     const s = d?.kind === 'workout' && d.templateId ? sessionByKey.get(d.templateId) : null;
-    const title = d?.kind === 'workout' ? tname(d.templateId) : d?.kind === 'cardio' ? (d.label ?? 'Cardio') : d?.kind === 'active_recovery' ? (d.label ?? 'Recovery') : null;
+    const title = work.length
+      ? work.map((w) => tname(w.templateId)).join(' + ')
+      : d?.kind === 'cardio'
+        ? (d.label ?? 'Cardio')
+        : d?.kind === 'active_recovery'
+          ? (d.label ?? 'Recovery')
+          : null;
     return { key: i, label: label(i)!, title, group: s && lookup ? sessionGroup(s, lookup) : null, today: pos?.dayIndex === i, muted: !!pos && i < pos.dayIndex };
   });
-  const workoutDays = Array.from({ length: p.cycleDays }, (_, i) => programDayFor(p, week, i)).filter((d) => d?.kind === 'workout').length;
+  const workoutDays = Array.from({ length: p.cycleDays }, (_, i) => dayAt(i)).filter((ds) => ds.some((d) => d.kind === 'workout')).length;
   const level = p.meta?.level;
 
   const status = (
@@ -144,7 +144,7 @@ export default function ProgramDetail() {
                   ? `Starts ${formatDay(p.startDate!, 'long')}`
                   : `${p.lengthWeeks} ${rotation ? (p.lengthWeeks === 1 ? 'cycle' : 'cycles') : 'weeks'} · ${rotation ? `${p.cycleDays}-day rotation` : 'fixed weekdays'}`}
           </Text>
-          <Badge label={finished ? 'Finished' : STATUS_TEXT[p.status]} tone={p.status === 'active' && !finished ? 'accent' : 'muted'} />
+          <Badge label={archived ? 'Archived' : finished ? 'Finished' : STATUS_TEXT[p.status]} tone={p.status === 'active' && !finished ? 'accent' : 'muted'} />
         </Row>
         {pos && <ProgressBar value={week / p.lengthWeeks} />}
         {deloadNow && <Badge label="Deload week" tone="info" />}
@@ -156,17 +156,23 @@ export default function ProgramDetail() {
             !!p.meta?.equipment && { icon: 'barbell-outline', label: p.meta.equipment },
           ]}
         />
-        {p.status === 'paused' && (
+        {archived ? (
           <Text variant="small" tone="muted">
-            {canResume ? `Paused in ${unit.toLowerCase()} ${resumeWeek}. Resume to carry on from there, or restart from the beginning.` : 'Paused. Nothing is scheduled while a training plan is paused.'}
+            Archived. It’s out of your lists; its completed workouts stay in your history. Unarchive it to use it again.
           </Text>
-        )}
-        {p.status === 'draft' && (
+        ) : p.status === 'paused' ? (
+          <Text variant="small" tone="muted">
+            {resume ? `Paused in ${resume.label}. Resume to carry on from there, or restart from the beginning.` : 'Paused. Nothing is scheduled while a training plan is paused.'}
+          </Text>
+        ) : null}
+        {p.status === 'draft' && !archived && (
           <Text variant="small" tone="muted">
             Not started yet. Starting adds its workouts to your calendar; you can pause, shift or edit it at any time.
           </Text>
         )}
-        {finished ? (
+        {archived ? (
+          <Button title="Unarchive" icon="arrow-undo-outline" variant="secondary" onPress={() => unarchivePlanFlow(p)} />
+        ) : finished ? (
           <Row gap={space.sm}>
             <Button title="Mark complete" icon="checkmark" onPress={() => (completeProgram(id), toast('Training plan completed'))} style={{ flex: 1 }} />
             <Button title="Run again" variant="secondary" onPress={() => setStarting(true)} />
@@ -175,11 +181,11 @@ export default function ProgramDetail() {
           canResume ? (
             <Row gap={space.sm}>
               <Button
-                title={`Resume ${unit.toLowerCase()} ${resumeWeek}`}
+                title={`Resume ${resume!.label}`}
                 icon="play"
                 onPress={() => {
                   resumeTrainingPlan(id, prefs.week_start, t);
-                  toast(`Resumed in ${unit.toLowerCase()} ${resumeWeek}`);
+                  toast(`Resumed in ${resume!.label}`);
                 }}
                 style={{ flex: 1 }}
               />
@@ -195,11 +201,7 @@ export default function ProgramDetail() {
               title="Pause"
               icon="pause"
               variant="ghost"
-              onPress={async () => {
-                if (!(await confirm({ title: 'Pause training plan?', message: 'Upcoming planned days are removed from your calendar. Completed workouts stay. You can resume where you left off.', confirm: 'Pause' }))) return;
-                pauseProgram(id);
-                toast('Training plan paused');
-              }}
+              onPress={() => void pausePlanFlow(p)}
             />
           </Row>
         )}
@@ -219,14 +221,16 @@ export default function ProgramDetail() {
           bleed={space.sm}
           action="Open"
           onPress={(i) => {
-            const d = programDayFor(p, week, i);
-            if (d?.kind === 'workout' && d.templateId) setPreview(d.templateId);
+            const d = dayAt(i).find((x) => x.kind === 'workout' && x.templateId);
+            if (d?.templateId) setPreview(d.templateId);
             else router.push({ pathname: '/programs/edit', params: { id } });
           }}
         />
         <Text variant="caption" tone="muted">
           {rotation
-            ? `Workouts run in order and the ${p.cycleDays}-day cycle repeats, whatever the weekday.`
+            ? waits
+              ? `Workouts run in order and the ${p.cycleDays}-day cycle repeats. If you miss a workout, the plan waits for you and it moves to the next day.`
+              : `Workouts run in order and the ${p.cycleDays}-day cycle repeats, whatever the weekday. A missed workout stays missed and the calendar keeps going.`
             : 'Each workout keeps its weekday, so Monday’s workout stays on Monday.'}{' '}
           Rest days are planned recovery and never count as missed. Tap a workout to preview it.
         </Text>
@@ -238,18 +242,17 @@ export default function ProgramDetail() {
     <Section title="Workouts">
       <Group>
         {Array.from({ length: p.cycleDays }, (_, i) => {
-          const d = programDayFor(p, week, i);
           const isToday = pos?.dayIndex === i;
-          if (d?.kind !== 'workout' && !d?.label) return null;
-          return (
+          const ds = dayAt(i).filter((d) => d.kind === 'workout' || d.label);
+          return ds.map((d, n) => (
             <ListRow
-              key={i}
-              icon={d?.kind === 'workout' ? 'barbell-outline' : d?.kind === 'cardio' ? 'bicycle-outline' : 'moon-outline'}
-              title={d?.kind === 'workout' ? tname(d.templateId) : (d?.label ?? (d?.kind === 'cardio' ? 'Cardio' : d?.kind === 'active_recovery' ? 'Active recovery' : 'Rest'))}
-              subtitle={`${label(i)}${isToday ? ' · Today' : ''}`}
-              onPress={d?.templateId ? () => setPreview(d.templateId!) : undefined}
+              key={d.id}
+              icon={d.kind === 'workout' ? 'barbell-outline' : d.kind === 'cardio' ? 'bicycle-outline' : 'moon-outline'}
+              title={d.kind === 'workout' ? tname(d.templateId) : (d.label ?? (d.kind === 'cardio' ? 'Cardio' : d.kind === 'active_recovery' ? 'Active recovery' : 'Rest'))}
+              subtitle={[label(i), ds.length > 1 ? `workout ${n + 1} of ${ds.length}` : null, d.kind === 'workout' && d.label ? d.label : null, isToday ? 'Today' : null].filter(Boolean).join(' · ')}
+              onPress={d.templateId ? () => setPreview(d.templateId!) : undefined}
             />
-          );
+          ));
         })}
       </Group>
     </Section>
@@ -292,15 +295,23 @@ export default function ProgramDetail() {
     <Stack gap={space.md}>
       <Button title="Share with friends" icon="people-outline" variant="secondary" onPress={() => router.push({ pathname: '/social/share', params: { kind: 'program', id } })} />
       <Group>
+        <ListRow icon="text-outline" title="Rename" onPress={() => setRenaming(true)} />
+        <ListRow icon="copy-outline" title="Duplicate" subtitle="Saves a copy as a draft." onPress={() => void duplicatePlanFlow(p)} />
+        {archived ? (
+          <ListRow icon="arrow-undo-outline" title="Unarchive" onPress={() => unarchivePlanFlow(p)} />
+        ) : (
+          <ListRow icon="archive-outline" title="Archive" subtitle="Hides it from your lists. History stays." onPress={() => void archivePlanFlow(p)} />
+        )}
+        <ListRow icon="list-outline" title="All my training plans" onPress={() => router.push(MY_PLANS_HREF)} />
+      </Group>
+      <Group>
         <ListRow
           icon="trash-outline"
           title="Delete training plan"
           subtitle="Completed workouts are kept."
           destructive
           onPress={async () => {
-            if (!(await confirm({ title: 'Delete training plan?', message: 'Planned days are removed; completed workouts are kept.', confirm: 'Delete', destructive: true }))) return;
-            deleteProgram(id);
-            toast('Training plan deleted');
+            if (!(await deletePlanFlow(p))) return;
             if (router.canGoBack()) router.back();
             else router.replace('/training');
           }}
@@ -367,30 +378,8 @@ export default function ProgramDetail() {
         onStart={p.status === 'active' && preview ? () => startTemplateFlow(preview, { programId: p.id, deload: deloadNow }) : undefined}
       />
 
-      <Sheet visible={starting} onClose={() => setStarting(false)} title={p.status === 'draft' ? 'Start training plan' : 'Start from the beginning'}>
-        <Stack gap={space.sm}>
-          <Text variant="small" tone="muted">
-            {rotation
-              ? 'Choose the day for day 1 of the rotation. The cycle carries on from there.'
-              : 'Weekly plans start on the first day of a week. Days already past this week are left empty, never marked as missed.'}{' '}
-            Starting pauses any other active training plan.
-          </Text>
-          <Group>
-            {choices.map((ch) => (
-              <ListRow
-                key={ch.startDate + ch.from}
-                title={ch.label ? `${ch.label} · ${formatDay(ch.startDate, 'short')}` : ch.from === t ? `Today · ${formatDay(ch.from, 'short')}` : formatDay(ch.from, 'long')}
-                subtitle={firstWorkout(ch.startDate, ch.from)}
-                onPress={() => {
-                  startProgram(id, ch.startDate, { from: ch.from });
-                  setStarting(false);
-                  toast('Training plan scheduled on your calendar');
-                }}
-              />
-            ))}
-          </Group>
-        </Stack>
-      </Sheet>
+      <StartPlanSheet program={p} visible={starting} onClose={() => setStarting(false)} restart={p.status !== 'draft'} />
+      <RenamePlanSheet plan={renaming ? p : null} onClose={() => setRenaming(false)} />
 
       <Sheet visible={shifting} onClose={() => setShifting(false)} title="Shift schedule">
         <Stack gap={space.sm}>
@@ -408,9 +397,9 @@ export default function ProgramDetail() {
                 icon="arrow-forward-outline"
                 title={o.title}
                 onPress={() => {
-                  shiftSchedule(id, t, o.n);
+                  const undo = shiftSchedule(id, t, o.n);
                   setShifting(false);
-                  toast(`Schedule moved ${o.n === 7 ? 'a week' : `${o.n} day${o.n > 1 ? 's' : ''}`} later`, { label: 'Undo', onPress: () => shiftSchedule(id, addDays(t, o.n), -o.n) });
+                  toast(`Schedule moved ${o.n === 7 ? 'a week' : `${o.n} day${o.n > 1 ? 's' : ''}`} later`, { label: 'Undo', onPress: undo });
                 }}
               />
             ))}
