@@ -76,7 +76,7 @@ export function StartPlanSheet({ program: p, visible, onClose, restart = false }
     toast(msg);
   };
   return (
-    <Sheet visible={visible} onClose={onClose} title={p.status === 'draft' ? 'Start training plan' : resume ? 'Make active' : 'Start from the beginning'}>
+    <Sheet visible={visible} onClose={onClose} title={p.status === 'draft' ? 'Start training plan' : restart ? 'Start from the beginning' : 'Make active'}>
       <Stack gap={space.sm}>
         {resume && (
           <Group>

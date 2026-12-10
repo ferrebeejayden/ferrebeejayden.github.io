@@ -194,9 +194,10 @@ export function DaySheet({ day, onClose, templates }: { day: CalendarDay | null;
             </Group>
           </Stack>
         ) : (
-          <Row gap={space.sm}>
-            <Button title={workouts ? 'Add a workout' : 'Plan something'} icon={workouts ? 'add' : 'calendar-outline'} variant="secondary" onPress={() => setAdding(true)} style={{ flex: 1 }} />
-            {day.date === t && <Button title="Freestyle workout" icon="flash-outline" onPress={() => (close(), startEmptyFlow())} style={{ flex: 1 }} />}
+          // Wraps rather than truncating (large text, or "Add a workout" beside "Freestyle workout").
+          <Row gap={space.sm} wrap>
+            <Button title={workouts ? 'Add a workout' : 'Plan something'} icon={workouts ? 'add' : 'calendar-outline'} variant="secondary" onPress={() => setAdding(true)} style={{ flexGrow: 1 }} />
+            {day.date === t && <Button title="Freestyle workout" icon="flash-outline" onPress={() => (close(), startEmptyFlow())} style={{ flexGrow: 1 }} />}
           </Row>
         )}
         {day.date < t && !day.sessions.length && (
