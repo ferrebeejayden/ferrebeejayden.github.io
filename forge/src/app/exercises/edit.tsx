@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Platform } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Platform, Pressable, View } from 'react-native';
 
 import {
   EQUIPMENT,
@@ -20,21 +20,39 @@ import {
   type MuscleId,
   type TrackingMetric,
 } from '@/core/types';
+import { methodFor } from '@/core/training/progression';
 import { isMachineLoad } from '@/core/training/prs';
-import { duplicateExercise, getEffectiveExercise, invalidateExerciseIndex, saveCustomExercise, setExercisePrefs, validateExerciseInput, type ExerciseInput } from '@/db/repos/exercises';
+import { fromKg, toKg, trimNumber } from '@/core/units';
+import { familyMainId } from '@/data/exercises/library';
+import {
+  duplicateExercise,
+  getEffectiveExercise,
+  getExercise,
+  invalidateExerciseIndex,
+  saveCustomExercise,
+  searchExercises,
+  setExercisePrefs,
+  validateExerciseInput,
+  type ExerciseIndexItem,
+  type ExerciseInput,
+  type ExercisePrefs,
+} from '@/db/repos/exercises';
 import { getEquipmentSettings, listGyms, saveEquipmentSettings, SETTING_FIELDS } from '@/db/repos/gyms';
 import { EquipmentGlyph, ExerciseThumb } from '@/features/exercises/ExerciseVisuals';
 import { pickExercisePhoto } from '@/features/exercises/media';
 import { setExercisePhoto } from '@/features/exercises/photos';
 import { notifyExerciseCreated } from '@/features/exercises/picker';
 import { PATTERN_LABELS } from '@/features/exercises/pictograms';
+import { PROGRESSION_HELP, PROGRESSION_LABELS, progressionMethodsFor } from '@/features/exercises/progressionPrefs';
 import { useMuscleColors } from '@/features/exercises/useMuscleColors';
+import { usePrefs } from '@/hooks/usePrefs';
 import { InfoButton } from '@/ui/components';
-import { Segmented, Stepper, SwitchRow, TextField, toast } from '@/ui/inputs';
+import { NumberField, Segmented, Sheet, Stepper, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { Screen, Section } from '@/ui/layout';
 import { MuscleMap } from '@/ui/MuscleMap';
-import { Button, Card, Chip, Row, Stack, Text } from '@/ui/primitives';
-import { space, touch } from '@/ui/tokens';
+import { Button, Card, Chip, Icon, Row, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
+import { radius, space, touch } from '@/ui/tokens';
 
 /** Machine setup fields shown first; the rest are behind "More settings". */
 const MAIN_SETTINGS = ['seat', 'backrest', 'pad', 'chest_pad', 'cable_height', 'attachment'];
@@ -61,6 +79,42 @@ const METRIC_LABELS: Record<TrackingMetric, string> = {
   weight_distance: 'Weight & distance',
 };
 const human = (s: string) => s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+type Progression = Pick<ExercisePrefs, 'progression' | 'increment_kg' | 'target_rir'>;
+const RIR_OPTIONS = [0, 1, 2, 3, 4];
+
+/** Picks the built-in a custom exercise is based on (its family), from a short searchable list. */
+function BasedOnSheet({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (it: ExerciseIndexItem) => void }) {
+  const { c } = useTheme();
+  const [q, setQ] = useState('');
+  const results = useMemo(() => (visible ? searchExercises({ query: q.trim(), excludeHidden: true, sort: q.trim() ? 'relevance' : 'frequent' }).filter((e) => e.isBuiltin).slice(0, 25) : []), [visible, q]);
+  return (
+    <Sheet visible={visible} onClose={onClose} title="Based on">
+      <Stack gap={space.sm}>
+        <TextField value={q} onChangeText={setQ} placeholder="Search built-in exercises" icon="search" autoCorrect={false} accessibilityLabel="Search built-in exercises" />
+        {results.map((e) => (
+          <Pressable
+            key={e.id}
+            accessibilityRole="button"
+            accessibilityLabel={`Based on ${e.name}`}
+            onPress={() => onPick(e)}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: touch.min + 8, paddingHorizontal: space.sm, borderRadius: radius.md, backgroundColor: pressed ? c.surface2 : 'transparent' })}
+          >
+            <ExerciseThumb pattern={e.pattern} primary={e.primary} size={36} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text variant="smallStrong" numberOfLines={2}>
+                {e.name}
+              </Text>
+              <Text variant="caption" tone="muted">
+                {PATTERN_LABELS[e.pattern]}
+              </Text>
+            </View>
+          </Pressable>
+        ))}
+      </Stack>
+    </Sheet>
+  );
+}
 
 export default function EditExercise() {
   const { id, from } = useLocalSearchParams<{ id?: string; from?: string }>();
@@ -116,6 +170,31 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
         },
   );
   const [role, setRole] = useState<'primary' | 'secondary'>('primary');
+  const unit = usePrefs().unit_weight;
+  // Progression settings live in exercise_prefs for built-ins and custom exercises alike.
+  const [prog, setProg] = useState<Progression>(() => ({
+    progression: existing?.prefs?.progression ?? null,
+    increment_kg: existing?.prefs?.increment_kg ?? null,
+    target_rir: existing?.prefs?.target_rir ?? null,
+  }));
+  const [progDirty, setProgDirty] = useState(false);
+  // Only the methods that fit how this exercise is tracked (plus a saved one, so it can be cleared).
+  const track = { metric: f.metric, loadType: f.loadType };
+  const fitting = progressionMethodsFor(track);
+  const methodChoices = prog.progression && !fitting.includes(prog.progression) ? [...fitting, prog.progression] : fitting;
+  const defaultMethod = methodFor('double', track.metric ?? 'weight_reps', track.loadType ?? 'total');
+  const setP = (patch: Partial<Progression>) => {
+    setProg((x) => ({ ...x, ...patch }));
+    setProgDirty(true);
+  };
+  // "Based on": the built-in family a custom exercise is a version of (substitutes and guidance use it).
+  const [family, setFamily] = useState<string | null>(() => (existing && !builtin ? existing.family : null));
+  const [familyDirty, setFamilyDirty] = useState(false);
+  const [basedOnOpen, setBasedOnOpen] = useState(false);
+  const basedOnName = useMemo(() => {
+    const main = familyMainId(family);
+    return main ? (getExercise(main)?.name ?? null) : null;
+  }, [family]);
   const [photo, setPhoto] = useState<string | null>(existing?.mediaUri ?? null);
   // Machine settings are saved for the default gym (or for any gym when there is none).
   const [gym] = useState(() => listGyms()[0] ?? null);
@@ -134,6 +213,7 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
   const saveExtras = (exerciseId: string) => {
     if (!builtin && photo !== (existing?.mediaUri ?? null)) setExercisePhoto(exerciseId, photo);
     if (machineDirty) saveEquipmentSettings(exerciseId, gym?.id ?? null, { values: machine });
+    if (progDirty) setExercisePrefs(exerciseId, prog);
   };
   const [texts, setTexts] = useState({ instructions: (f.instructions ?? []).join('\n'), cues: (f.cues ?? []).join('\n'), mistakes: (f.mistakes ?? []).join('\n'), aliases: (f.aliases ?? []).join(', ') });
   const set = <K extends keyof ExerciseInput>(k: K, v: ExerciseInput[K]) => setF((p) => ({ ...p, [k]: v }));
@@ -162,6 +242,7 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
         {
           ...f,
           name: f.name.trim(),
+          ...(familyDirty ? { family } : {}),
           aliases: texts.aliases
             .split(',')
             .map((a) => a.trim())
@@ -290,6 +371,50 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
               ))}
             </Row>
           </Section>
+          <Section title="Based on" hint="Optional: the library exercise this is a version of">
+            <Card style={{ gap: space.sm }}>
+              {basedOnName ? (
+                <Row gap={space.sm}>
+                  <Icon name="git-branch-outline" size={18} color={undefined} />
+                  <Text variant="bodyStrong" style={{ flex: 1 }}>
+                    {basedOnName}
+                  </Text>
+                  <Button
+                    title="Remove"
+                    size="sm"
+                    variant="ghost"
+                    accessibilityLabel="Remove based on"
+                    onPress={() => {
+                      setFamily(null);
+                      setFamilyDirty(true);
+                    }}
+                  />
+                </Row>
+              ) : null}
+              <Text variant="caption" tone="muted">
+                {basedOnName
+                  ? `Substitutes treat it as a version of ${basedOnName}, and the guide shows that movement’s breathing and safety notes.`
+                  : 'Pick a library exercise to get better substitutes and guidance. Your history stays with this exercise.'}
+              </Text>
+              <Button title={basedOnName ? 'Change' : 'Choose exercise'} icon="search" size="sm" variant="tonal" style={{ alignSelf: 'flex-start' }} onPress={() => setBasedOnOpen(true)} />
+            </Card>
+            <BasedOnSheet
+              visible={basedOnOpen}
+              onClose={() => setBasedOnOpen(false)}
+              onPick={(it) => {
+                setBasedOnOpen(false);
+                setFamily(it.family);
+                setFamilyDirty(true);
+                // Fill in what is still unset from the built-in.
+                setF((p) => ({
+                  ...p,
+                  pattern: p.pattern && p.pattern !== 'other' ? p.pattern : it.pattern,
+                  primary: p.primary.length ? p.primary : [...it.primary],
+                  secondary: p.primary.length ? p.secondary : [...it.secondary],
+                }));
+              }}
+            />
+          </Section>
           <Section title="Tracking">
             <Row gap={space.xs} wrap>
               {TRACKING_METRICS.map((m) => (
@@ -349,6 +474,33 @@ function EditExerciseForm({ id, fromPicker }: { id?: string; fromPicker: boolean
           </Stack>
         </Row>
         <Stepper label="Rest" value={f.restSec ?? 120} step={15} min={0} max={900} onChange={(v) => set('restSec', v)} format={(v) => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`} />
+      </Section>
+      <Section title="Progression" hint="How Forge suggests your next weight and reps for this exercise">
+        <Row gap={space.xs} wrap accessibilityLabel="Progression method">
+          <Chip label="Default" selected={!prog.progression} onPress={() => setP({ progression: null })} style={CHIP} />
+          {methodChoices.map((m) => (
+            <Chip key={m} label={PROGRESSION_LABELS[m]} selected={prog.progression === m} onPress={() => setP({ progression: m })} style={CHIP} />
+          ))}
+        </Row>
+        <Text variant="caption" tone="muted">
+          {prog.progression ? PROGRESSION_HELP[prog.progression] : `Default: ${PROGRESSION_HELP[defaultMethod].charAt(0).toLowerCase()}${PROGRESSION_HELP[defaultMethod].slice(1)}`}
+        </Text>
+        <NumberField
+          label={`Weight step (${unit})`}
+          value={prog.increment_kg ? Number(trimNumber(fromKg(prog.increment_kg, unit), 2)) : null}
+          onChangeValue={(v) => setP({ increment_kg: v == null || v <= 0 ? null : toKg(v, unit) })}
+          placeholder="Usual step for the equipment"
+          hint="Leave empty to use the machine’s or equipment’s usual step."
+        />
+        <Text variant="smallStrong" tone="muted">
+          Target effort (reps in reserve)
+        </Text>
+        <Row gap={space.xs} wrap accessibilityLabel="Target reps in reserve">
+          <Chip label="From workout" selected={prog.target_rir == null} onPress={() => setP({ target_rir: null })} style={CHIP} />
+          {RIR_OPTIONS.map((r) => (
+            <Chip key={r} label={`${r} RIR`} selected={prog.target_rir === r} onPress={() => setP({ target_rir: r })} style={CHIP} />
+          ))}
+        </Row>
       </Section>
       {!builtin && (
         <Section title="Notes">

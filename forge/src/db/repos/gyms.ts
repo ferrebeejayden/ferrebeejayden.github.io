@@ -1,14 +1,18 @@
+import { EQUIPMENT, type EquipmentType } from '@/core/types';
 import { validateVideoUrl } from '@/core/videoLinks';
 
 import { emit } from '../bus';
 import { db } from '../driver';
 import { ALIVE, insert, json, now, parseJson, remove, update } from '../helpers';
+import { equipmentUsedAtGym } from './analytics';
 
 export interface Gym {
   id: string;
   name: string;
   notes: string | null;
   is_default: number;
+  /** 1.5: equipment kinds (EquipmentType[], JSON) marked as not available at this gym. */
+  unavailable_json?: string | null;
 }
 
 export interface Equipment {
@@ -80,6 +84,42 @@ export function saveGym(g: { id?: string; name: string; notes?: string | null; i
 
 export function deleteGym(id: string): void {
   remove('gyms', id);
+}
+
+const KNOWN_EQUIPMENT = new Set<string>(EQUIPMENT);
+
+/** Equipment kinds marked as not available at a gym (never bodyweight; unknown kinds dropped). */
+export function gymUnavailableEquipment(gymId: string | null | undefined): EquipmentType[] {
+  if (!gymId) return [];
+  const r = db().get<{ unavailable_json: string | null }>(`SELECT unavailable_json FROM gyms WHERE id = ? AND ${ALIVE}`, [gymId]);
+  const list = parseJson<unknown>(r?.unavailable_json, []);
+  return Array.isArray(list) ? [...new Set(list.filter((k): k is EquipmentType => typeof k === 'string' && KNOWN_EQUIPMENT.has(k) && k !== 'bodyweight'))] : [];
+}
+
+/** Replaces the list of equipment kinds that are not available at a gym (bodyweight is ignored). */
+export function setGymUnavailableEquipment(gymId: string, kinds: readonly EquipmentType[]): void {
+  const clean = EQUIPMENT.filter((k) => k !== 'bodyweight' && kinds.includes(k));
+  update('gyms', gymId, { unavailable_json: clean.length ? json(clean) : null });
+}
+
+/** Marks one kind of equipment as not available (or available again) at a gym. */
+export function setEquipmentUnavailable(gymId: string, kind: EquipmentType, unavailable = true): void {
+  const current = gymUnavailableEquipment(gymId);
+  const next = unavailable ? [...current, kind] : current.filter((k) => k !== kind);
+  setGymUnavailableEquipment(gymId, next);
+}
+
+/**
+ * What you can use at a gym, for the library's "My gym" filter: equipment added to it,
+ * equipment you've logged there, and bodyweight (always), minus anything marked as not
+ * available there. Unknown equipment kinds are ignored.
+ */
+export function gymEquipment(gymId: string): EquipmentType[] {
+  const kinds = listEquipment(gymId)
+    .map((e) => e.kind)
+    .filter((k): k is EquipmentType => KNOWN_EQUIPMENT.has(k));
+  const unavailable = new Set(gymUnavailableEquipment(gymId));
+  return [...new Set<EquipmentType>([...kinds, ...equipmentUsedAtGym(gymId), 'bodyweight'])].filter((k) => !unavailable.has(k));
 }
 
 export function listEquipment(gymId?: string | null): Equipment[] {

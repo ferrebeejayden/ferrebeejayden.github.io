@@ -4,7 +4,7 @@
  * and resized; each exercise can be swapped for another one in the same movement (Swap keeps
  * sets and targets). Recommendations come from the movement slots, using canonical library IDs.
  */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { groupedSetLines, setLines, type BuilderDefaults } from '@/core/training/builder';
@@ -12,6 +12,7 @@ import { slotGroups, type SlotGroup } from '@/core/training/builderSlots';
 import { getSlot, pickForSlot, SLOT_IDS, SLOTS, type EquipmentFocus, type MovementSlot } from '@/core/training/slots';
 import { EQUIPMENT_LABELS, type EquipmentType, type LoadType } from '@/core/types';
 import type { WeightUnit } from '@/core/units';
+import { hiddenExerciseIds, substitutesFor } from '@/db/repos/exercises';
 import type { TemplateExercise } from '@/db/repos/templates';
 import { IconTile, InfoButton, useMuscleColor } from '@/ui/components';
 import { Segmented, Sheet, Stepper } from '@/ui/inputs';
@@ -260,7 +261,11 @@ export function AddMovementSheet({ visible, onClose, onAdd }: { visible: boolean
   );
 }
 
-/** Same-movement alternatives for one exercise; "Choose any exercise" opens the full library. */
+/**
+ * Same-movement alternatives for one exercise, each with a short reason from the substitution
+ * engine (core/training/substitutes.ts); hidden exercises are left out. "Choose any exercise"
+ * opens the full library.
+ */
 export function SwapSheet({
   exercise,
   name,
@@ -283,7 +288,17 @@ export function SwapSheet({
   const { c } = useTheme();
   const [focus, setFocus] = useState<EquipmentFocus>('mixed');
   const slot = getSlot(exercise?.slot);
-  const picks = slot ? pickForSlot(slot, equipmentOf, { focus }) : [];
+  const currentId = exercise?.exerciseId ?? null;
+  const slotPicks = slot ? pickForSlot(slot, equipmentOf, { focus }) : [];
+  const key = slotPicks.join(',');
+  // Reasons and hidden exercises are looked up once per exercise and list (not on every render).
+  const { picks, why } = useMemo(() => {
+    const ids = key ? key.split(',') : [];
+    const hidden = hiddenExerciseIds();
+    const visible = ids.filter((id) => id === currentId || !hidden.has(id));
+    const subs = currentId ? substitutesFor(currentId, { only: visible.filter((id) => id !== currentId) }) : [];
+    return { picks: visible, why: new Map(subs.map((x) => [x.id, x.reasons.slice(0, 2).join(' · ')])) };
+  }, [key, currentId]);
   return (
     <Sheet visible={!!exercise} onClose={onClose} title={`Swap ${name}`} maxHeight={0.9} footer={<Button title="Choose any exercise" icon="search" variant="secondary" full onPress={onChooseAny} />}>
       <Text variant="small" tone="muted">
@@ -314,7 +329,7 @@ export function SwapSheet({
               disabled={current}
               onPress={() => onPick(id)}
               accessibilityRole="button"
-              accessibilityLabel={`${nameOf(id) ?? id}${eq ? `, ${EQUIPMENT_LABELS[eq]}` : ''}${current ? ', current exercise' : used ? ', already in this workout' : ''}`}
+              accessibilityLabel={`${nameOf(id) ?? id}${eq ? `, ${EQUIPMENT_LABELS[eq]}` : ''}${current ? ', current exercise' : used ? ', already in this workout' : ''}${!current && why.get(id) ? `. ${why.get(id)}` : ''}`}
               style={({ pressed }) => ({
                 flexDirection: 'row',
                 alignItems: 'center',
@@ -332,6 +347,11 @@ export function SwapSheet({
                   {eq ? EQUIPMENT_LABELS[eq] : ''}
                   {used ? ' · already in this workout' : ''}
                 </Text>
+                {!current && why.get(id) ? (
+                  <Text variant="caption" tone="muted" numberOfLines={2}>
+                    {why.get(id)}
+                  </Text>
+                ) : null}
               </View>
               {current ? <Badge label="Current" /> : <Icon name="swap-horizontal" size={20} color={c.textMuted} />}
             </Pressable>

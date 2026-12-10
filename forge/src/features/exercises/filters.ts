@@ -1,13 +1,15 @@
 /**
  * The exercise library's discovery filters as plain data (pure; no React): which muscles,
- * equipment, exercise types and difficulty levels are picked, the quick scope (favourites,
- * recent, my gym…), sort order and archived switch. `ExerciseBrowser` keeps one of these in
+ * equipment, exercise types, movement patterns and difficulty levels are picked, the quick scope
+ * (favourites, recent, my gym…), sort order and the archived and hidden switches. `ExerciseBrowser` keeps one of these in
  * state; this module turns it into a search filter, counts what is active and lists removable
  * chips. Filters only narrow what is shown: resetting them never touches favourites, gyms or
  * saved machine settings.
  */
-import { MUSCLE_GROUPS, MUSCLE_LABELS, EQUIPMENT_LABELS, type Difficulty, type EquipmentType, type ExerciseCategory, type MuscleGroup, type MuscleId } from '@/core/types';
+import { MUSCLE_GROUPS, MUSCLE_LABELS, EQUIPMENT_LABELS, MOVEMENT_PATTERNS, type Difficulty, type EquipmentType, type ExerciseCategory, type MovementPattern, type MuscleGroup, type MuscleId } from '@/core/types';
 import type { ExerciseFilter, ExerciseIndexItem } from '@/db/repos/exercises';
+
+import { PATTERN_LABELS } from './pictograms';
 
 export type Scope = 'all' | 'favorites' | 'recent' | 'frequent' | 'custom' | 'gym';
 export type BrowserSort = 'relevance' | 'recent' | 'name';
@@ -19,13 +21,31 @@ export interface BrowserFilters {
   muscles: MuscleId[];
   equipment: EquipmentType[];
   categories: ExerciseCategory[];
+  /** Movement patterns (any of them): "Squat", "Hip hinge", "Row"… */
+  patterns: MovementPattern[];
   levels: Difficulty[];
   scope: Scope;
   sort: BrowserSort;
   showArchived: boolean;
+  /** Also list exercises the person hid (they are left out otherwise). */
+  showHidden: boolean;
 }
 
-export const EMPTY_FILTERS: BrowserFilters = { group: null, muscles: [], equipment: [], categories: [], levels: [], scope: 'all', sort: 'relevance', showArchived: false };
+export const EMPTY_FILTERS: BrowserFilters = {
+  group: null,
+  muscles: [],
+  equipment: [],
+  categories: [],
+  patterns: [],
+  levels: [],
+  scope: 'all',
+  sort: 'relevance',
+  showArchived: false,
+  showHidden: false,
+};
+
+/** Movement patterns in the filter sheet, in the library's order, with plain names. */
+export const PATTERN_OPTIONS: { value: MovementPattern; label: string }[] = MOVEMENT_PATTERNS.filter((p) => p !== 'other').map((p) => ({ value: p, label: PATTERN_LABELS[p] }));
 
 export const CATEGORY_LABELS: Record<ExerciseCategory, string> = {
   strength: 'Strength',
@@ -74,18 +94,20 @@ export function muscleFilter(f: BrowserFilters): MuscleId[] | undefined {
 
 /**
  * How many filters narrow or reorder the list (the number on the Filters button): each picked
- * muscle (or the group chip when none is picked), equipment, type and level, a scope other than
- * All, a sort other than the default, and showing archived exercises.
+ * muscle (or the group chip when none is picked), equipment, type, movement and level, a scope
+ * other than All, a sort other than the default, and showing archived or hidden exercises.
  */
 export function activeFilterCount(f: BrowserFilters): number {
   return (
     (f.muscles.length || (f.group ? 1 : 0)) +
     f.equipment.length +
     f.categories.length +
+    (f.patterns?.length ?? 0) +
     f.levels.length +
     (f.scope !== 'all' ? 1 : 0) +
     (f.sort !== 'relevance' ? 1 : 0) +
-    (f.showArchived ? 1 : 0)
+    (f.showArchived ? 1 : 0) +
+    (f.showHidden ? 1 : 0)
   );
 }
 
@@ -96,9 +118,11 @@ export function sheetChips(f: BrowserFilters): { key: string; label: string; rem
   for (const m of f.muscles) if (!f.group || groupOf(m) !== f.group) out.push({ key: `m:${m}`, label: MUSCLE_LABELS[m], remove: (x) => ({ ...x, muscles: x.muscles.filter((y) => y !== m) }) });
   for (const e of f.equipment) out.push({ key: `e:${e}`, label: EQUIPMENT_LABELS[e], remove: (x) => ({ ...x, equipment: x.equipment.filter((y) => y !== e) }) });
   for (const c of f.categories) out.push({ key: `c:${c}`, label: CATEGORY_LABELS[c], remove: (x) => ({ ...x, categories: x.categories.filter((y) => y !== c) }) });
+  for (const p of f.patterns ?? []) out.push({ key: `p:${p}`, label: PATTERN_LABELS[p], remove: (x) => ({ ...x, patterns: (x.patterns ?? []).filter((y) => y !== p) }) });
   for (const l of f.levels) out.push({ key: `l:${l}`, label: LEVEL_LABELS[l], remove: (x) => ({ ...x, levels: x.levels.filter((y) => y !== l) }) });
   if (f.sort !== 'relevance') out.push({ key: 'sort', label: `Sort: ${SORT_LABELS[f.sort]}`, remove: (x) => ({ ...x, sort: 'relevance' }) });
   if (f.showArchived) out.push({ key: 'archived', label: 'Showing archived', remove: (x) => ({ ...x, showArchived: false }) });
+  if (f.showHidden) out.push({ key: 'hidden', label: 'Showing hidden', remove: (x) => ({ ...x, showHidden: false }) });
   return out;
 }
 
@@ -117,10 +141,12 @@ export function toExerciseFilter(f: BrowserFilters, query: string, gymKit: reado
     // Picked equipment that the gym doesn't have leaves bodyweight, which every gym has.
     equipment: equipment.length ? equipment : gym ? ['bodyweight'] : undefined,
     categories: f.categories.length ? f.categories : undefined,
+    patterns: f.patterns?.length ? f.patterns : undefined,
     levels: f.levels.length ? f.levels : undefined,
     favoritesOnly: f.scope === 'favorites',
     customOnly: f.scope === 'custom',
     includeArchived: f.showArchived,
+    excludeHidden: !f.showHidden,
     sort: q ? 'relevance' : f.scope === 'recent' ? 'recent' : f.scope === 'frequent' ? 'frequent' : f.sort === 'relevance' ? 'frequent' : f.sort,
   };
 }

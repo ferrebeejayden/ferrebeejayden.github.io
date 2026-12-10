@@ -1,5 +1,5 @@
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,8 +15,18 @@ import { space, touch } from '@/ui/tokens';
 export default function PickExercise() {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const p = useLocalSearchParams<{ multi?: string; replacing?: string; title?: string }>();
+  // `preferred`: comma-separated exercise ids shown first as "From your workout" when replacing.
+  // `gym`: gym whose unavailable equipment is left out of the suggestions.
+  const p = useLocalSearchParams<{ multi?: string; replacing?: string; title?: string; preferred?: string; gym?: string }>();
   const multi = p.multi === '1';
+  const preferred = useMemo(
+    () =>
+      (p.preferred ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [p.preferred],
+  );
   const [sel, setSel] = useState<string[]>([]);
 
   useEffect(() => {
@@ -60,6 +70,8 @@ export default function PickExercise() {
         multi={multi}
         selected={sel}
         replacing={p.replacing || null}
+        preferred={preferred}
+        gymId={p.gym || null}
         onToggle={(id) => (multi ? setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id])) : done([id]))}
         onOpen={(id) => router.push({ pathname: '/exercises/[id]', params: { id } })}
       />

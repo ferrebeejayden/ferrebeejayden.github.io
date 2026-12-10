@@ -1,5 +1,8 @@
 import { uuid } from '@/core/ids';
+import type { ProgressionMethod } from '@/core/training/progression';
+import { rankSubstitutes, type Substitute, type SubstituteExercise } from '@/core/training/substitutes';
 import {
+  EQUIPMENT,
   EQUIPMENT_LABELS,
   MUSCLE_LABELS,
   type Difficulty,
@@ -13,13 +16,15 @@ import {
   type TrackingMetric,
 } from '@/core/types';
 import { validateVideoUrl } from '@/core/videoLinks';
-import { builtinMeta, hiddenDuplicatesOf } from '@/data/exercises/library';
+import { builtinMeta, hiddenDuplicatesOf, isBuiltinFamily, relatedFamilies } from '@/data/exercises/library';
 import { POPULAR_EXERCISE_IDS } from '@/data/exercises/popular';
 
 import { batch, emit, tableVersion } from '../bus';
 import { db } from '../driver';
 import { ALIVE, json, kvGet, kvSet, now, parseJson, remove, removeWhere, update, upsert } from '../helpers';
 import { buildSearchDoc, buildVocabulary, matchQuery, prepareQuery, type SearchDoc, type Vocabulary } from './exerciseSearch';
+import { getGym, gymEquipment, gymUnavailableEquipment } from './gyms';
+import { getProfile } from './settings';
 
 export interface Exercise {
   id: string;
@@ -54,12 +59,15 @@ export interface ExercisePrefs {
   rep_min: number | null;
   rep_max: number | null;
   load_type: LoadType | null;
-  progression: 'double' | 'linear' | 'percentage' | 'manual' | null;
+  /** Saved method; the workout fits it to how the exercise is tracked (`methodFor`). */
+  progression: ProgressionMethod | null;
   increment_kg: number | null;
   target_rir: number | null;
   notes: string | null;
   /** A video link the user attached (1.4); any https URL, shown as a link or embedded when allowed. */
   video_url?: string | null;
+  /** 1.5: 1 = hidden by the user (left out of pickers, search, suggestions and substitutes). */
+  hidden?: number | null;
 }
 
 type ExRow = Record<string, unknown>;
@@ -235,6 +243,11 @@ export interface ExerciseInput {
   restSec?: number;
   alternatives?: string[];
   notes?: string;
+  /**
+   * 1.5: the built-in family this exercise is based on ("Based on" in the editor), so it gets
+   * that family's substitutes. Only built-in family slugs are kept; undefined leaves it unchanged.
+   */
+  family?: string | null;
 }
 
 export function validateExerciseInput(i: ExerciseInput): string | null {
@@ -320,6 +333,8 @@ export function saveCustomExercise(i: ExerciseInput, id?: string): string {
         rep_max: i.repMax ?? 12,
         rest_sec: i.restSec ?? 120,
         alternatives_json: json(i.alternatives ?? []),
+        // Undefined keeps the saved family when editing; anything that isn't a built-in family is dropped.
+        family: i.family === undefined ? undefined : isBuiltinFamily(i.family) ? i.family : null,
         search_text: searchText(e),
         is_builtin: 0,
       },
@@ -360,7 +375,8 @@ function uniqueCustomName(base: string): string {
 export function duplicateExercise(id: string, overrides: Partial<ExerciseInput> = {}): string {
   const e = getEffectiveExercise(id);
   if (!e) throw new Error('Exercise not found');
-  const input: ExerciseInput = { ...exerciseToInput(e), aliases: [], alternatives: [id, ...e.alternatives.filter((x) => x !== id)].slice(0, 12), name: uniqueCustomName(`${e.name} copy`), ...overrides };
+  // The copy keeps the source's family, so it gets the same substitutes (history stays separate).
+  const input: ExerciseInput = { ...exerciseToInput(e), family: e.family, aliases: [], alternatives: [id, ...e.alternatives.filter((x) => x !== id)].slice(0, 12), name: uniqueCustomName(`${e.name} copy`), ...overrides };
   return saveCustomExercise(input);
 }
 
@@ -415,6 +431,43 @@ export function isFavorite(id: string): boolean {
   return !!db().get(`SELECT id FROM exercise_favorites WHERE id = ? AND ${ALIVE}`, [id]);
 }
 
+// ───────────── Hidden exercises (1.5) ─────────────
+
+let hiddenCache: { version: number; ids: Set<string> } | null = null;
+
+/**
+ * Exercises the person hid ("I don't want to do this one"). Generators, pickers, suggestions and
+ * substitutes leave them out; history, records and ranks are kept and still shown on the page.
+ * Cached until exercise preferences change.
+ */
+export function hiddenExerciseIds(): Set<string> {
+  const version = tableVersion('exercise_prefs');
+  if (!hiddenCache || hiddenCache.version !== version) {
+    const ids = db()
+      .all<{ id: string }>(`SELECT id FROM exercise_prefs WHERE hidden = 1 AND ${ALIVE}`)
+      .map((r) => r.id);
+    hiddenCache = { version, ids: new Set(ids) };
+  }
+  return new Set(hiddenCache.ids);
+}
+
+export function isExerciseHidden(id: string): boolean {
+  return !!getExercisePrefs(id)?.hidden;
+}
+
+/** Hides or unhides an exercise (built-in or custom). Only the preference changes; nothing logged is touched. */
+export function setExerciseHidden(id: string, hidden: boolean): void {
+  if (!hidden && !getExercisePrefs(id)) return;
+  setExercisePrefs(id, { hidden: hidden ? 1 : null });
+}
+
+/** Saves the person's own notes for an exercise (built-in or custom); empty text removes them. */
+export function setExerciseNotes(id: string, notes: string | null): void {
+  const text = notes?.trim() ? notes.trim().slice(0, 2000) : null;
+  if (!text && !getExercisePrefs(id)?.notes) return;
+  setExercisePrefs(id, { notes: text });
+}
+
 export function toggleFavorite(id: string): boolean {
   const fav = isFavorite(id);
   if (fav) {
@@ -440,8 +493,14 @@ export interface ExerciseIndexItem {
   level: Difficulty;
   primary: MuscleId[];
   secondary: MuscleId[];
+  mechanic: Mechanic;
+  metric: TrackingMetric;
+  unilateral: boolean;
+  family: string | null;
   isBuiltin: boolean;
   favorite: boolean;
+  /** 1.5: hidden by the person (see hiddenExerciseIds). */
+  hidden: boolean;
   uses: number;
   lastUsed: number | null;
   archived: boolean;
@@ -499,8 +558,9 @@ function searchDocFor(id: string, r: ExRow, source: Parameters<typeof buildSearc
  * `includeArchived` is set (hidden duplicates are never included).
  */
 export function exerciseIndex(opts: { includeArchived?: boolean } = {}): ExerciseIndexItem[] {
-  const key = `${tableVersion('exercises')}:${tableVersion('exercise_favorites')}:${tableVersion('exercise_logs')}`;
+  const key = `${tableVersion('exercises')}:${tableVersion('exercise_favorites')}:${tableVersion('exercise_logs')}:${tableVersion('exercise_prefs')}`;
   if (!cache || cache.key !== key) {
+    const hidden = hiddenExerciseIds();
     const usage = new Map<string, { n: number; last: number }>();
     for (const u of db().all<{ exercise_id: string; n: number; last: number }>(`SELECT exercise_id, COUNT(*) n, MAX(performed_at) last FROM exercise_logs WHERE ${ALIVE} GROUP BY exercise_id`))
       usage.set(u.exercise_id, { n: u.n, last: u.last });
@@ -510,7 +570,9 @@ export function exerciseIndex(opts: { includeArchived?: boolean } = {}): Exercis
         .map((r) => r.id),
     );
     const all = db()
-      .all<ExRow>(`SELECT id, name, aliases_json, search_text, equipment, category, pattern, level, primary_json, secondary_json, is_builtin, archived FROM exercises WHERE ${ALIVE}`)
+      .all<ExRow>(
+        `SELECT id, name, aliases_json, search_text, equipment, category, pattern, level, primary_json, secondary_json, mechanic, metric, unilateral, family, is_builtin, archived FROM exercises WHERE ${ALIVE}`,
+      )
       .filter((r) => !(r.is_builtin && isHiddenBuiltin(String(r.id))))
       .map((r): ExerciseIndexItem => {
         const id = String(r.id);
@@ -531,8 +593,13 @@ export function exerciseIndex(opts: { includeArchived?: boolean } = {}): Exercis
           aliases: rawAliases.map((a) => a.toLowerCase()),
           search: String(r.search_text),
           level: r.level as Difficulty,
+          mechanic: r.mechanic as Mechanic,
+          metric: r.metric as TrackingMetric,
+          unilateral: !!r.unilateral,
+          family: (r.family as string | null) ?? null,
           isBuiltin: !!r.is_builtin,
           favorite: favs.has(id),
+          hidden: hidden.has(id),
           uses: usage.get(id)?.n ?? 0,
           lastUsed: usage.get(id)?.last ?? null,
           archived: !!r.archived,
@@ -558,6 +625,8 @@ export interface ExerciseFilter {
   includeArchived?: boolean;
   /** Only archived custom exercises (pass an index built with `includeArchived`). */
   archivedOnly?: boolean;
+  /** 1.5: leave out exercises the person hid (pickers and the library do; imports and lookups don't). */
+  excludeHidden?: boolean;
   sort?: 'relevance' | 'name' | 'frequent' | 'recent';
 }
 
@@ -579,6 +648,7 @@ export function searchExercises(f: ExerciseFilter, items: readonly ExerciseIndex
   const out: { it: ExerciseIndexItem; score: number }[] = [];
   for (const it of items) {
     if (f.archivedOnly ? !it.archived : it.archived && !f.includeArchived) continue;
+    if (f.excludeHidden && it.hidden) continue;
     if (f.favoritesOnly && !it.favorite) continue;
     if (f.customOnly && it.isBuiltin) continue;
     if (f.equipment?.length && !f.equipment.includes(it.equipment)) continue;
@@ -605,38 +675,111 @@ export function searchExercises(f: ExerciseFilter, items: readonly ExerciseIndex
   return out.map((x) => x.it);
 }
 
-/** Resolves alternatives: explicit list, then same family, then same pattern + primary muscle. */
-export function alternativesFor(id: string, limit = 8): Exercise[] {
+export interface SubstituteOptions {
+  /** Gym whose "not available" equipment is left out (or flagged with includeUnavailable). */
+  gymId?: string | null;
+  /** Most results (default 12). */
+  limit?: number;
+  /** Most results in each tier (close matches, same muscle), applied before `limit`. */
+  limitPerTier?: number;
+  /** Keep substitutes whose equipment is not available at the gym, flagged. */
+  includeUnavailable?: boolean;
+  /** Keep hidden exercises, flagged (default: left out). */
+  includeHidden?: boolean;
+  /**
+   * Only describe these exercise ids (e.g. a workout's own alternatives or a movement's picks):
+   * no limit, and unavailable or hidden ones are kept, flagged. Ids that train none of the same
+   * muscles get no entry.
+   */
+  only?: readonly string[];
+}
+
+const RECENT_MS = 30 * DAY_MS;
+
+function asSubstituteExercise(it: ExerciseIndexItem): SubstituteExercise {
+  return {
+    id: it.id,
+    name: it.name,
+    primary: it.primary,
+    secondary: it.secondary,
+    equipment: it.equipment,
+    category: it.category,
+    pattern: it.pattern,
+    mechanic: it.mechanic,
+    level: it.level,
+    metric: it.metric,
+    unilateral: it.unilateral,
+    family: it.family,
+    related: relatedFamilies(it.family),
+    popularity: it.isBuiltin ? (POPULARITY.get(it.id) ?? 0) : 0,
+  };
+}
+
+/**
+ * Substitutes for an exercise, ranked by `rankSubstitutes` (core/training/substitutes.ts): close
+ * matches (the same movement) first, then exercises for the same muscle with a different
+ * movement, each with short reasons. Uses the library, the person's favourites, hidden
+ * exercises, recent workouts and level, and with `gymId` that gym's unavailable equipment.
+ * Archived custom exercises and hidden library duplicates are never suggested. Read-only:
+ * swapping exercises never moves logged sets, records or ranks between exercises.
+ */
+export function substitutesFor(id: string, opts: SubstituteOptions = {}): Substitute[] {
   const e = getExercise(id);
   if (!e) return [];
-  const ids = new Set<string>(e.alternatives.filter((x) => x !== id));
-  if (ids.size < limit && e.family) {
-    for (const r of db().all<{ id: string }>(`SELECT id FROM exercises WHERE family = ? AND id != ? AND archived = 0 AND ${ALIVE} LIMIT 12`, [e.family, id])) ids.add(r.id);
+  const items = exerciseIndex();
+  const only = opts.only ? new Set(opts.only) : null;
+  const pool = only ? items.filter((i) => only.has(i.id)) : items;
+  const at = now();
+  const gym = opts.gymId ? getGym(opts.gymId) : null;
+  const unavailable = gym ? new Set(gymUnavailableEquipment(gym.id)) : null;
+  const known = gym ? gymEquipment(gym.id) : null;
+  let level: Difficulty | null = null;
+  try {
+    level = getProfile().experience;
+  } catch {
+    level = null;
   }
-  if (ids.size < limit && e.primary[0]) {
-    // Same movement pattern and main muscle (common staples first), then, for custom exercises
-    // without a specific pattern, the common staples for that muscle.
-    const sameMuscle = new Set(
-      db()
-        .all<{ id: string }>(`SELECT exercise_id AS id FROM exercise_muscles WHERE role = 'primary' AND muscle = ?`, [e.primary[0]])
-        .map((r) => r.id),
-    );
-    sameMuscle.delete(id);
-    const specific = e.pattern !== 'other';
-    if (specific) for (const p of POPULAR_EXERCISE_IDS) if (sameMuscle.has(p) && builtinMeta(p)?.pattern === e.pattern) ids.add(p);
-    if (specific)
-      for (const r of db().all<{ id: string }>(
-        `SELECT e.id FROM exercises e JOIN exercise_muscles m ON m.exercise_id = e.id AND m.role = 'primary' AND m.muscle = ? WHERE e.pattern = ? AND e.id != ? AND e.archived = 0 AND e.${ALIVE} LIMIT 12`,
-        [e.primary[0], e.pattern, id],
-      ))
-        ids.add(r.id);
-    for (const p of POPULAR_EXERCISE_IDS) if (sameMuscle.has(p)) ids.add(p);
-  }
-  const map = getExercises([...ids]);
-  return [...ids]
-    .map((x) => map.get(x))
-    .filter((x): x is Exercise => !!x && !x.archived && !(x.isBuiltin && isHiddenBuiltin(x.id)))
-    .slice(0, limit);
+  const target: SubstituteExercise = {
+    id: e.id,
+    name: e.name,
+    primary: e.primary,
+    secondary: e.secondary,
+    equipment: e.equipment,
+    category: e.category,
+    pattern: e.pattern,
+    mechanic: e.mechanic,
+    level: e.level,
+    metric: e.metric,
+    unilateral: e.unilateral,
+    family: e.family,
+    related: relatedFamilies(e.family),
+    alternatives: e.alternatives,
+  };
+  return rankSubstitutes(target, pool.map(asSubstituteExercise), {
+    available: unavailable?.size ? new Set(EQUIPMENT.filter((k) => !unavailable.has(k))) : null,
+    // A gym with nothing but bodyweight recorded says nothing about what it has.
+    atGym: known && known.length > 1 ? new Set(known) : null,
+    gymName: gym?.name ?? null,
+    includeUnavailable: opts.includeUnavailable ?? !!only,
+    hidden: new Set(items.filter((i) => i.hidden).map((i) => i.id)),
+    includeHidden: opts.includeHidden ?? !!only,
+    favorites: new Set(items.filter((i) => i.favorite).map((i) => i.id)),
+    recent: new Set(items.filter((i) => i.lastUsed != null && at - i.lastUsed < RECENT_MS).map((i) => i.id)),
+    level,
+    limit: only ? undefined : (opts.limit ?? 12),
+    limitPerTier: only ? undefined : opts.limitPerTier,
+  });
+}
+
+/**
+ * Alternatives for an exercise as full records (detail page, coach): the substitutes from
+ * `substitutesFor`, close matches first, without a gym filter. Hidden and archived exercises
+ * are left out.
+ */
+export function alternativesFor(id: string, limit = 8): Exercise[] {
+  const subs = substitutesFor(id, { limit });
+  const map = getExercises(subs.map((s) => s.id));
+  return subs.map((s) => map.get(s.id)).filter((x): x is Exercise => !!x && !x.archived && !(x.isBuiltin && isHiddenBuiltin(x.id)));
 }
 
 export function invalidateExerciseIndex() {

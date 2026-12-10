@@ -1,21 +1,25 @@
 import { router } from 'expo-router';
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, TextInput, View } from 'react-native';
 
+import type { ExplanationKey } from '@/core/explanations';
+import { likeForLikeNote, TIER_LABELS, type Substitute } from '@/core/training/substitutes';
 import { EQUIPMENT, EQUIPMENT_LABELS, EXERCISE_CATEGORIES, MUSCLE_GROUPS, MUSCLE_LABELS, type MuscleId } from '@/core/types';
-import { alternativesFor, exerciseIndex, searchExercises, toggleFavorite, type ExerciseIndexItem } from '@/db/repos/exercises';
-import { listGyms } from '@/db/repos/gyms';
+import { exerciseIndex, getExercise, searchExercises, setExerciseHidden, substitutesFor, toggleFavorite, type ExerciseIndexItem } from '@/db/repos/exercises';
+import { gymUnavailableEquipment, listGyms, setEquipmentUnavailable } from '@/db/repos/gyms';
 import { useLive } from '@/hooks/useLive';
+import { usePrefs } from '@/hooks/usePrefs';
 import { haptic } from '@/services/haptics';
-import { OptionList, Segmented, Sheet, SwitchRow } from '@/ui/inputs';
-import { EmptyState } from '@/ui/layout';
+import { InfoButton } from '@/ui/components';
+import { OptionList, Segmented, Sheet, SwitchRow, toast } from '@/ui/inputs';
+import { EmptyState, ListRow } from '@/ui/layout';
 import { Badge, Button, Chip, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { radius, space, touch } from '@/ui/tokens';
 
 import { EquipmentGlyph, ExerciseThumb } from './ExerciseVisuals';
-import { activeFilterCount, applyScope, CATEGORY_LABELS, EMPTY_FILTERS, filtersForMuscle, groupOf, LEVEL_LABELS, LEVELS, MUSCLE_SECTIONS, sheetChips, SORT_LABELS, toExerciseFilter, toggle, type BrowserFilters, type BrowserSort, type Scope } from './filters';
+import { activeFilterCount, applyScope, CATEGORY_LABELS, EMPTY_FILTERS, filtersForMuscle, groupOf, LEVEL_LABELS, LEVELS, MUSCLE_SECTIONS, PATTERN_OPTIONS, sheetChips, SORT_LABELS, toExerciseFilter, toggle, type BrowserFilters, type BrowserSort, type Scope } from './filters';
 import { gymEquipment } from './gymEquipment';
 import { exercisePhotos } from './photos';
 
@@ -29,7 +33,12 @@ export interface ExerciseBrowserProps {
   selected?: string[];
   onToggle?: (id: string) => void;
   onOpen?: (id: string) => void;
+  /** Exercise being replaced: its substitutes are listed first, by tier, with reasons. */
   replacing?: string | null;
+  /** Exercises to offer first when replacing ("From your workout"), e.g. a plan's own alternatives. */
+  preferred?: readonly string[] | null;
+  /** Gym whose "not available" equipment is left out of substitutes (default: your main gym). */
+  gymId?: string | null;
   header?: React.ReactNode;
   footerPad?: number;
   /** Pre-select a muscle filter (e.g. tapped on a muscle map). */
@@ -48,10 +57,21 @@ const SCOPES: { value: Scope; label: string; icon: React.ComponentProps<typeof C
 ];
 
 const NONE: string[] = [];
+/** Tables whose changes can change substitutes (favourites, hidden, recent use, gym equipment). */
+const SUB_TABLES = ['exercises', 'exercise_favorites', 'exercise_logs', 'exercise_prefs', 'gyms', 'equipment'];
 
-export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, onOpen, replacing, header, footerPad = 120, initialMuscle }: ExerciseBrowserProps) {
+/** The reason line under a suggested exercise: the main reason and the next one. */
+const reasonLine = (s: Substitute | null) => (s ? s.reasons.slice(0, 2).join(' · ') : undefined);
+
+interface Suggestion {
+  item: ExerciseIndexItem;
+  sub: Substitute | null;
+}
+
+export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, onOpen, replacing, preferred, gymId: subGymParam, header, footerPad = 120, initialMuscle }: ExerciseBrowserProps) {
   const { c } = useTheme();
   const { wide } = useBreakpoint();
+  const activeGymId = usePrefs().active_gym_id;
   const [query, setQuery] = useState('');
   // Every filter in one value (see filters.ts); the search text is separate.
   const [f, setF] = useState<BrowserFilters>(() => filtersForMuscle(initialMuscle));
@@ -63,7 +83,7 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
   // The text field updates immediately; ranking runs on the deferred value so typing never waits for the list.
   const search = useDeferredValue(query.trim());
 
-  const index = useLive(() => exerciseIndex({ includeArchived: showArchived }), [showArchived], ['exercises', 'exercise_favorites', 'exercise_logs']);
+  const index = useLive(() => exerciseIndex({ includeArchived: showArchived }), [showArchived], ['exercises', 'exercise_favorites', 'exercise_logs', 'exercise_prefs']);
   const photos = useLive(() => exercisePhotos(), [], ['exercises']);
   const gyms = useLive(() => listGyms(), [], ['gyms']);
   const gym = gyms.find((g) => g.id === gymId) ?? gyms[0] ?? null;
@@ -76,16 +96,45 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
   useEffect(() => {
     list.current?.scrollToOffset({ offset: 0, animated: false });
   }, [search, f]);
-  const alternatives = useMemo(() => (replacing && !search ? alternativesFor(replacing, 8).map((e) => e.id) : []), [replacing, search]);
-  const altItems = useMemo(() => {
-    const m = new Map(index.map((i) => [i.id, i]));
-    return alternatives.map((id) => m.get(id)).filter((x): x is ExerciseIndexItem => !!x);
-  }, [alternatives, index]);
+  // Replacing: "From your workout", then close matches, then same muscle with a different movement.
+  const subGymId = [subGymParam, activeGymId].find((g) => g && gyms.some((x) => x.id === g)) ?? gyms[0]?.id ?? null;
+  const subGym = gyms.find((g) => g.id === subGymId) ?? null;
+  const target = useMemo(() => (replacing ? getExercise(replacing) : null), [replacing]);
+  const preferredKey = (preferred ?? []).join(',');
+  const subs = useLive(() => (replacing && !search ? substitutesFor(replacing, { gymId: subGymId, limit: 12, limitPerTier: 6 }) : []), [replacing, search, subGymId], SUB_TABLES);
+  const preferredSubs = useLive(() => (replacing && preferredKey ? substitutesFor(replacing, { gymId: subGymId, only: preferredKey.split(',') }) : []), [replacing, preferredKey, subGymId], SUB_TABLES);
+  const leftOut = useLive(() => (replacing && subGymId ? gymUnavailableEquipment(subGymId) : []), [replacing, subGymId], ['gyms']);
+  const byId = useMemo(() => new Map(index.map((i) => [i.id, i])), [index]);
+  const fromWorkout = useMemo<Suggestion[]>(() => {
+    if (search || !preferredKey) return [];
+    const why = new Map(preferredSubs.map((s) => [s.id, s]));
+    return [...new Set(preferredKey.split(','))]
+      .filter((id) => id && id !== replacing)
+      .map((id) => byId.get(id))
+      .filter((it): it is ExerciseIndexItem => !!it && !it.hidden)
+      .map((item) => ({ item, sub: why.get(item.id) ?? null }));
+  }, [search, preferredKey, preferredSubs, byId, replacing]);
+  const tiers = useMemo(() => {
+    const shown = new Set(fromWorkout.map((x) => x.item.id));
+    return (['close', 'same_muscle'] as const)
+      .map((tier) => ({
+        tier,
+        rows: subs
+          .filter((s) => s.tier === tier && !shown.has(s.id))
+          .flatMap((s): Suggestion[] => {
+            const item = byId.get(s.id);
+            return item ? [{ item, sub: s }] : [];
+          }),
+      }))
+      .filter((t) => t.rows.length > 0);
+  }, [subs, fromWorkout, byId]);
+  const [more, setMore] = useState<ExerciseIndexItem | null>(null);
+  const openMore = useCallback((id: string) => setMore(byId.get(id) ?? null), [byId]);
   const recent = useMemo(
     () =>
       !search && !active
         ? index
-            .filter((i) => i.lastUsed && !i.archived)
+            .filter((i) => i.lastUsed && !i.archived && !i.hidden)
             .sort((a, b) => (b.lastUsed ?? 0) - (a.lastUsed ?? 0))
             .slice(0, 10)
         : [],
@@ -102,6 +151,11 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
   const renderCell = ({ item }: { item: ExerciseIndexItem | null }) => (item ? renderItem({ item }) : <View style={{ flex: 1 }} />);
   const renderItem = ({ item }: { item: ExerciseIndexItem }) => (
     <ExerciseRow item={item} media={photos.get(item.id)} sel={selected.includes(item.id)} selectable={selectable} multi={multi} card={cols > 1} onPress={press} onLongPress={longPress} />
+  );
+  const renderSuggestion = ({ item, sub }: Suggestion) => (
+    <View key={item.id}>
+      <ExerciseRow item={item} media={photos.get(item.id)} sel={selected.includes(item.id)} selectable={selectable} multi={multi} onPress={press} onLongPress={longPress} reason={reasonLine(sub)} onMore={openMore} />
+    </View>
   );
 
   const filtered = !!(search || active);
@@ -187,14 +241,29 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
           )}
         </Row>
       )}
-      {altItems.length > 0 && (
-        <Stack gap={2}>
-          <Text variant="overline" tone="muted">
-            Suggested alternatives
-          </Text>
-          {altItems.map((it) => (
-            <View key={it.id}>{renderItem({ item: it })}</View>
+      {(fromWorkout.length > 0 || tiers.length > 0) && (
+        <Stack gap={space.xs} accessibilityLabel="Suggested alternatives">
+          {fromWorkout.length > 0 && (
+            <Stack gap={2}>
+              <SuggestionHeading title="From your workout" />
+              {fromWorkout.map(renderSuggestion)}
+            </Stack>
+          )}
+          {tiers.map((t) => (
+            <Stack key={t.tier} gap={2}>
+              <SuggestionHeading title={TIER_LABELS[t.tier]} info={t.tier === 'close' ? 'exercise_substitutes' : undefined} caption={t.tier === 'same_muscle' && target ? likeForLikeNote(target) : null} />
+              {t.rows.map(renderSuggestion)}
+            </Stack>
           ))}
+          {leftOut.length > 0 && subGym && (
+            <Row gap={space.sm} style={{ padding: space.sm, borderRadius: radius.md, backgroundColor: c.surface2 }}>
+              <Icon name="close-circle-outline" size={16} color={c.textMuted} />
+              <Text variant="caption" tone="muted" style={{ flex: 1 }}>
+                {`Leaving out equipment not at ${subGym.name}: ${leftOut.map((k) => EQUIPMENT_LABELS[k]).join(', ')}.`}
+              </Text>
+              <Button title="Edit" size="sm" variant="ghost" accessibilityLabel={`Edit equipment at ${subGym.name}`} onPress={() => router.push({ pathname: '/gyms/[id]', params: { id: subGym.id } })} />
+            </Row>
+          )}
         </Stack>
       )}
       {recent.length > 0 && (
@@ -280,6 +349,13 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
               ))}
             </Row>
           </FilterSection>
+          <FilterSection title="Movement" hint="The kind of movement, such as a squat, hip hinge or row.">
+            <Row gap={space.sm} wrap>
+              {PATTERN_OPTIONS.map((o) => (
+                <Chip key={o.value} label={o.label} selected={f.patterns.includes(o.value)} onPress={() => set({ patterns: toggle(f.patterns, o.value) })} />
+              ))}
+            </Row>
+          </FilterSection>
           <FilterSection title="Difficulty">
             <Row gap={space.sm} wrap>
               {LEVELS.map((l) => (
@@ -309,9 +385,87 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
             ))}
           </FilterSection>
           <SwitchRow label="Show archived exercises" hint="Archived custom exercises stay in your history but are hidden here." value={showArchived} onChange={(v) => set({ showArchived: v })} icon="archive-outline" />
+          <SwitchRow label="Show hidden exercises" hint="Exercises you hid are left out of search and suggestions. Their history is kept." value={f.showHidden} onChange={(v) => set({ showHidden: v })} icon="eye-off-outline" />
         </Stack>
       </Sheet>
+      <SuggestionActions item={more} gym={subGym} onOpen={onOpen} onClose={() => setMore(null)} />
     </>
+  );
+}
+
+function SuggestionHeading({ title, info, caption }: { title: string; info?: ExplanationKey; caption?: string | null }) {
+  return (
+    <Stack gap={0} style={{ paddingTop: space.xs }}>
+      <Row gap={space.xs}>
+        <Text variant="overline" tone="muted" accessibilityRole="header" style={{ flexShrink: 1 }}>
+          {title}
+        </Text>
+        {info ? <InfoButton topic={info} size={16} label="How substitutes are picked" /> : null}
+      </Row>
+      {caption ? (
+        <Text variant="caption" tone="muted">
+          {caption}
+        </Text>
+      ) : null}
+    </Stack>
+  );
+}
+
+/** "More" for a suggested exercise: open its guide, favourite it, mark its equipment as not at the gym, or hide it. */
+function SuggestionActions({ item, gym, onOpen, onClose }: { item: ExerciseIndexItem | null; gym: { id: string; name: string } | null; onOpen?: (id: string) => void; onClose: () => void }) {
+  const it = item;
+  const kit = it ? EQUIPMENT_LABELS[it.equipment] : '';
+  return (
+    <Sheet visible={!!it} onClose={onClose} title={it?.name}>
+      {it ? (
+        <Stack gap={0}>
+          {onOpen ? (
+            <ListRow
+              icon="book-outline"
+              title="Open guide"
+              subtitle="Steps, muscles, breathing and safety"
+              onPress={() => {
+                onClose();
+                onOpen(it.id);
+              }}
+            />
+          ) : null}
+          <ListRow
+            icon={it.favorite ? 'star' : 'star-outline'}
+            title={it.favorite ? 'Remove from favourites' : 'Add to favourites'}
+            subtitle="Favourites rank higher in suggestions"
+            onPress={() => {
+              haptic('selection');
+              toggleFavorite(it.id);
+              onClose();
+            }}
+          />
+          {gym && it.equipment !== 'bodyweight' ? (
+            <ListRow
+              icon="close-circle-outline"
+              title={`Not at ${gym.name}`}
+              subtitle={`Stop suggesting ${kit} exercises there. Change it any time in the gym’s equipment.`}
+              onPress={() => {
+                setEquipmentUnavailable(gym.id, it.equipment);
+                onClose();
+                toast(`${kit} marked as not at ${gym.name}`, { label: 'Undo', onPress: () => setEquipmentUnavailable(gym.id, it.equipment, false) });
+              }}
+            />
+          ) : null}
+          <ListRow
+            icon={it.hidden ? 'eye-outline' : 'eye-off-outline'}
+            title={it.hidden ? 'Unhide exercise' : 'Hide exercise'}
+            subtitle={it.hidden ? 'Show it in search and suggestions again' : 'Leave it out of search and suggestions. Its history is kept.'}
+            onPress={() => {
+              const hide = !it.hidden;
+              setExerciseHidden(it.id, hide);
+              onClose();
+              toast(hide ? `${it.name} hidden` : `${it.name} unhidden`, { label: 'Undo', onPress: () => setExerciseHidden(it.id, !hide) });
+            }}
+          />
+        </Stack>
+      ) : null}
+    </Sheet>
   );
 }
 
@@ -404,13 +558,17 @@ interface ExerciseRowProps {
   card?: boolean;
   onPress: (id: string) => void;
   onLongPress: (id: string) => void;
+  /** Why it is suggested (replaces the muscle line). */
+  reason?: string;
+  /** Shows a "More" button (instead of the star) that calls this. */
+  onMore?: (id: string) => void;
 }
 
 /**
  * One exercise in the list. Memoised: a keystroke re-renders the list, and rows whose exercise,
  * selection and handlers are unchanged are skipped instead of rebuilt.
  */
-const ExerciseRow = memo(function ExerciseRow({ item, media, sel, selectable, multi, card, onPress, onLongPress }: ExerciseRowProps) {
+const ExerciseRow = memo(function ExerciseRow({ item, media, sel, selectable, multi, card, onPress, onLongPress, reason, onMore }: ExerciseRowProps) {
   const { c } = useTheme();
   const primary = item.primary.map((m) => MUSCLE_LABELS[m]).join(', ');
   const secondary = item.secondary
@@ -423,7 +581,7 @@ const ExerciseRow = memo(function ExerciseRow({ item, media, sel, selectable, mu
       onLongPress={() => onLongPress(item.id)}
       accessibilityRole={selectable ? 'checkbox' : 'button'}
       aria-checked={selectable ? sel : undefined}
-      accessibilityLabel={`${item.name}, ${EQUIPMENT_LABELS[item.equipment]}, primary: ${primary || 'none'}${secondary ? `, secondary: ${secondary}` : ''}${item.favorite ? ', favourite' : ''}${item.archived ? ', archived' : ''}`}
+      accessibilityLabel={`${item.name}, ${EQUIPMENT_LABELS[item.equipment]}${reason ? `, ${reason}` : `, primary: ${primary || 'none'}${secondary ? `, secondary: ${secondary}` : ''}`}${item.favorite ? ', favourite' : ''}${item.hidden ? ', hidden' : ''}${item.archived ? ', archived' : ''}`}
       style={({ pressed }) => [
         {
           flexDirection: 'row',
@@ -434,7 +592,7 @@ const ExerciseRow = memo(function ExerciseRow({ item, media, sel, selectable, mu
           paddingLeft: space.sm,
           borderRadius: radius.lg,
           backgroundColor: sel ? c.accentDim : pressed ? c.surface2 : card ? c.surface : 'transparent',
-          opacity: item.archived ? 0.7 : 1,
+          opacity: item.archived || item.hidden ? 0.7 : 1,
         },
         card && { flex: 1, borderWidth: 1, borderColor: sel ? c.accent : c.border },
       ]}
@@ -445,37 +603,55 @@ const ExerciseRow = memo(function ExerciseRow({ item, media, sel, selectable, mu
         <Text variant="bodyStrong" numberOfLines={2}>
           {item.name}
         </Text>
-        <Row gap={6} style={{ minWidth: 0 }}>
-          <Text variant="caption" weight="600" color={c.textMuted} numberOfLines={1} style={{ flexShrink: 0, maxWidth: '65%' }}>
-            {primary || '—'}
+        {reason ? (
+          <Text variant="caption" weight="600" color={c.textMuted} numberOfLines={2}>
+            {reason}
           </Text>
-          {secondary ? (
-            <Text variant="caption" tone="faint" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
-              {`+${secondary}`}
+        ) : (
+          <Row gap={6} style={{ minWidth: 0 }}>
+            <Text variant="caption" weight="600" color={c.textMuted} numberOfLines={1} style={{ flexShrink: 0, maxWidth: '65%' }}>
+              {primary || '—'}
             </Text>
-          ) : null}
-        </Row>
+            {secondary ? (
+              <Text variant="caption" tone="faint" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+                {`+${secondary}`}
+              </Text>
+            ) : null}
+          </Row>
+        )}
         <Row gap={4}>
           <EquipmentGlyph equipment={item.equipment} size={13} color={c.textFaint} />
           <Text variant="caption" tone="faint" numberOfLines={1} style={{ flexShrink: 1 }}>
             {EQUIPMENT_LABELS[item.equipment]}
             {!item.isBuiltin ? ' · Custom' : ''}
+            {item.hidden ? ' · Hidden' : ''}
             {item.archived ? ' · Archived' : ''}
             {item.uses ? ` · done ${item.uses}×` : ''}
           </Text>
         </Row>
       </View>
-      <Pressable
-        onPress={() => {
-          haptic('selection');
-          toggleFavorite(item.id);
-        }}
-        accessibilityRole="button"
-        accessibilityLabel={item.favorite ? `Unfavourite ${item.name}` : `Favourite ${item.name}`}
-        style={({ pressed }) => ({ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center', borderRadius: touch.min / 2, opacity: pressed ? 0.6 : 1 })}
-      >
-        <Icon name={item.favorite ? 'star' : 'star-outline'} size={20} color={item.favorite ? c.accent : c.textFaint} />
-      </Pressable>
+      {onMore ? (
+        <Pressable
+          onPress={() => onMore(item.id)}
+          accessibilityRole="button"
+          accessibilityLabel={`More for ${item.name}: guide, favourite, not at my gym, hide`}
+          style={({ pressed }) => ({ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center', borderRadius: touch.min / 2, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Icon name="ellipsis-horizontal" size={20} color={c.textMuted} />
+        </Pressable>
+      ) : (
+        <Pressable
+          onPress={() => {
+            haptic('selection');
+            toggleFavorite(item.id);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={item.favorite ? `Unfavourite ${item.name}` : `Favourite ${item.name}`}
+          style={({ pressed }) => ({ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center', borderRadius: touch.min / 2, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Icon name={item.favorite ? 'star' : 'star-outline'} size={20} color={item.favorite ? c.accent : c.textFaint} />
+        </Pressable>
+      )}
       {selectable && <Icon name={sel ? 'checkmark-circle' : multi ? 'ellipse-outline' : 'add-circle-outline'} size={24} color={sel ? c.accent : c.textFaint} style={{ marginRight: space.sm }} />}
     </Pressable>
   );
