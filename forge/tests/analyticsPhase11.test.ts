@@ -115,6 +115,9 @@ describe('Progress additions on a real database', () => {
     expect(bar.workouts).toBe(3);
     expect(bar.minutes).toBe(60);
     expect(d.bars[0].minutes).toBeNull();
+    // Range totals: 2 timed of 3 workouts, averaging 60 minutes.
+    expect(d.length).toEqual({ avgMinutes: 60, timed: 2 });
+    expect(d.cur.workouts).toBe(3);
   });
 
   it('adherence: planned vs done per week; rest days, moved workouts, breaks and future days left out', () => {

@@ -35,7 +35,7 @@ import { useTheme } from '@/ui/theme';
 import { inlineTarget, MUSCLE_GROUP_KEYS, space, type as typography } from '@/ui/tokens';
 
 type StrengthMetric = 'e1rm' | 'top' | 'volume';
-type TrendMetric = 'hardSets' | 'volume' | 'workouts' | 'minutes';
+type TrendMetric = 'hardSets' | 'volume' | 'workouts';
 type MuscleWindow = 'week' | 'avg';
 
 const MAJOR: MuscleId[] = ['chest', 'lats', 'upper_back', 'front_delts', 'side_delts', 'rear_delts', 'biceps', 'triceps', 'quads', 'hamstrings', 'glutes', 'calves', 'abs'];
@@ -109,7 +109,7 @@ export default function Progress() {
     return { label: MUSCLE_LABELS[m], direct: muscles.get(m)?.direct ?? 0, secondary: muscles.get(m)?.secondary ?? 0, color: g ? c.muscle[g] : c.textMuted };
   });
   const intensities = Object.fromEntries(MUSCLES.map((m) => [m, Math.min(1, effectiveSets(muscles.get(m)) / GUIDE[1])])) as Partial<Record<MuscleId, number>>;
-  const exerciseFilter = !!(filters.equipment || filters.family || filters.exerciseId);
+  // The coach's under-trained rule (empty with exercise filters: they would skew it).
   const underTrained = data.underTrained;
 
   // One load type at a time (the latest unless picked), and a warning when machines or gyms mix.
@@ -130,14 +130,12 @@ export default function Progress() {
 
   const bars = data.bars.map((b, i) => ({
     label: data.bars.length > 10 && i % Math.ceil(data.bars.length / 8) !== 0 ? '' : b.label,
-    value: trendMetric === 'hardSets' ? b.hardSets : trendMetric === 'workouts' ? b.workouts : trendMetric === 'minutes' ? (b.minutes ?? 0) : fromKg(b.volumeKg, u),
+    value: trendMetric === 'hardSets' ? b.hardSets : trendMetric === 'workouts' ? b.workouts : fromKg(b.volumeKg, u),
   }));
   const bucketText = data.bucket === 'week' ? 'per week' : data.bucket === 'month' ? 'per week, averaged by month' : 'per week, averaged by quarter';
-  const timed = data.bars.some((b) => b.minutes != null);
-  const trendHint =
-    trendMetric === 'minutes'
-      ? `Average workout length, ${data.bucket === 'week' ? 'by week' : data.bucket === 'month' ? 'by month' : 'by quarter'}: workouts with a recorded time of 1 minute to 6 hours.`
-      : `Working sets only, ${bucketText}. Hard sets are an estimate.`;
+  // Workout length: bars with no timed workout stay empty (not zero minutes).
+  const lengthBars = data.bars.map((b, i) => ({ label: bars[i].label, value: b.minutes ?? 0, color: c.category.strength }));
+  const len = data.length;
   const adh = data.adherence;
   const cons = data.consistency;
 
@@ -199,33 +197,44 @@ export default function Progress() {
   );
 
   const cards = [
-    <PanelCard key="trend" title="Weekly trend" topic={trendMetric === 'minutes' ? 'progress_duration' : 'progress_hard_sets'} icon="bar-chart-outline" iconColor={c.category.strength} hint={trendHint}>
+    <PanelCard key="trend" title="Weekly trend" topic="progress_hard_sets" icon="bar-chart-outline" iconColor={c.category.strength} hint={`Working sets only, ${bucketText}. Hard sets are an estimate.`}>
       <Segmented
         size="sm"
         options={[
           { value: 'hardSets', label: 'Hard sets' },
           { value: 'volume', label: `Volume (${u})` },
           { value: 'workouts', label: 'Workouts' },
-          { value: 'minutes', label: 'Length' },
         ]}
         value={trendMetric}
         onChange={setTrendMetric}
         accessibilityLabel="Trend measure"
       />
-      {trendMetric === 'minutes' && !timed ? (
-        <Text variant="small" tone="muted">
-          No workouts with a recorded time in this range. Workouts timed with the in-app timer show up here.
-        </Text>
-      ) : (
-        <BarChart
-          bars={bars.map((b) => ({ ...b, color: c.category.strength }))}
-          height={150}
-          formatValue={(v) => (trendMetric === 'volume' ? compactVolume(v) : trendMetric === 'minutes' ? formatMinutes(v) : trimNumber(v, 1))}
-        />
-      )}
+      <BarChart bars={bars.map((b) => ({ ...b, color: c.category.strength }))} height={150} formatValue={(v) => (trendMetric === 'volume' ? compactVolume(v) : trimNumber(v, 1))} />
       <Text variant="caption" tone="faint">
         {dayLabel(range.from, t)} → {dayLabel(range.to, t)}
       </Text>
+    </PanelCard>,
+    <PanelCard
+      key="length"
+      title="Workout length"
+      topic="progress_duration"
+      icon="time-outline"
+      iconColor={c.info}
+      hint={`Average per workout, ${data.bucket === 'week' ? 'by week' : data.bucket === 'month' ? 'by month' : 'by quarter'}. Workouts timed from 1 minute to 6 hours.`}
+    >
+      {len.avgMinutes != null ? (
+        <>
+          <Row gap={space.sm}>
+            <StatTile label="Average" value={formatMinutes(len.avgMinutes)} sub="per workout" style={{ flex: 1 }} />
+            <StatTile label="Timed workouts" value={`${len.timed} of ${data.cur.workouts}`} sub="with a recorded time" style={{ flex: 1 }} />
+          </Row>
+          <BarChart bars={lengthBars} height={130} formatValue={(v) => formatMinutes(v)} />
+        </>
+      ) : (
+        <Text variant="small" tone="muted">
+          No workouts with a recorded time in this range. Workouts you time with the workout timer show up here.
+        </Text>
+      )}
     </PanelCard>,
     <PanelCard
       key="consistency"
@@ -262,7 +271,15 @@ export default function Progress() {
         <Stack gap={space.md}>
           <Row gap={space.xs} wrap>
             {data.exercises.slice(0, 8).map((e) => (
-              <Chip key={e.exerciseId} label={e.name} selected={e.exerciseId === exerciseId} onPress={() => setPicked(e.exerciseId)} />
+              <Chip
+                key={e.exerciseId}
+                label={e.name}
+                selected={e.exerciseId === exerciseId}
+                onPress={() => {
+                  setPicked(e.exerciseId);
+                  setPickedLoad(null);
+                }}
+              />
             ))}
           </Row>
           <Segmented

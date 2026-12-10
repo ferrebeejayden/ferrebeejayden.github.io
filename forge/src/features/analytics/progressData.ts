@@ -21,7 +21,7 @@ import {
   type WeekPoint,
 } from '@/db/repos/analytics';
 
-import { adherenceByWeek, bucketAdherence, classifyPlanned, consistency, type Adherence, type AdherenceWeek, type Consistency } from './adherence';
+import { adherenceByWeek, averageMinutes, bucketAdherence, classifyPlanned, consistency, type Adherence, type AdherenceWeek, type Consistency } from './adherence';
 import { dimensionFilters, resolveRange, toAnalytics, type ProgressFilters, type ResolvedRange } from './filters';
 import { underTrainedAt } from './underTrained';
 
@@ -66,6 +66,8 @@ export interface ProgressData {
   adherence: Adherence & { bars: AdherenceWeek[] };
   /** Under-trained muscles in the 4 weeks to the range end (gym and plan filters; none with exercise filters). */
   underTrained: UnderTrained[];
+  /** Workout length over the range: only workouts with a recorded time of 1 minute to 6 hours. */
+  length: { avgMinutes: number | null; timed: number };
 }
 
 export interface ProgressContext {
@@ -73,11 +75,6 @@ export interface ProgressContext {
   breaks?: readonly { from: DayKey; to: DayKey | null }[];
   experience?: Experience;
 }
-
-const minutesOf = (ws: readonly WeekPoint[]) => {
-  const n = ws.reduce((a, w) => a + (w.timedWorkouts ?? 0), 0);
-  return n ? ws.reduce((a, w) => a + (w.timedSeconds ?? 0), 0) / n / 60 : null;
-};
 
 /** Week → month/quarter buckets so long ranges stay readable on a phone. */
 export function bucketWeeks(weeks: WeekPoint[]): { bucket: BarBucket; bars: TrendBar[] } {
@@ -87,7 +84,7 @@ export function bucketWeeks(weeks: WeekPoint[]): { bucket: BarBucket; bars: Tren
       bucket,
       bars: weeks.map((w) => {
         const d = parseDay(w.week);
-        return { key: w.week, label: weeks.length > 8 ? `${d.getDate()}` : `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`, hardSets: w.hardSets, volumeKg: w.volumeKg, workouts: w.workouts, minutes: minutesOf([w]) };
+        return { key: w.week, label: weeks.length > 8 ? `${d.getDate()}` : `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`, hardSets: w.hardSets, volumeKg: w.volumeKg, workouts: w.workouts, minutes: averageMinutes([w]) };
       }),
     };
   }
@@ -106,7 +103,7 @@ export function bucketWeeks(weeks: WeekPoint[]): { bucket: BarBucket; bars: Tren
     bars: [...groups.entries()].map(([key, g]) => {
       const n = g.weeks.length;
       const sum = (k: 'hardSets' | 'volumeKg' | 'workouts') => g.weeks.reduce((a, w) => a + w[k], 0);
-      return { key, label: g.label, hardSets: sum('hardSets') / n, volumeKg: sum('volumeKg') / n, workouts: sum('workouts') / n, minutes: minutesOf(g.weeks) };
+      return { key, label: g.label, hardSets: sum('hardSets') / n, volumeKg: sum('volumeKg') / n, workouts: sum('workouts') / n, minutes: averageMinutes(g.weeks) };
     }),
   };
 }
@@ -154,5 +151,6 @@ export function loadProgress(f: ProgressFilters, todayKey: DayKey, weekStart = 0
   // Under-trained: the coach's rule on the 4 weeks to the range end (exercise filters hide it).
   const exerciseFilter = !!(dims.equipment || dims.family || dims.exerciseId);
   const underTrained = exerciseFilter ? [] : underTrainedAt(range.to, { experience: ctx.experience ?? 'intermediate', weekStart, dims: { gymId: dims.gymId, programId: dims.programId } });
-  return { range, firstDay, cur, prev, bucket, bars, muscles7, musclesAvg, weeksInRange, exercises, plateaus, consistency: cons, adherence, underTrained };
+  const length = { avgMinutes: averageMinutes(weeks), timed: weeks.reduce((a, w) => a + (w.timedWorkouts ?? 0), 0) };
+  return { range, firstDay, cur, prev, bucket, bars, muscles7, musclesAvg, weeksInRange, exercises, plateaus, consistency: cons, adherence, underTrained, length };
 }

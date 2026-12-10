@@ -9,6 +9,7 @@ import { Platform, View } from 'react-native';
 import Svg, { G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { Legend } from '@/ui/charts';
+import { mixColor } from '@/ui/color';
 import { Stack } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 
@@ -38,7 +39,8 @@ export function AdherenceBars({ weeks, height = 130, unit = 'Week of' }: { weeks
   const hi = hover ?? weeks.length - 1;
   const every = weeks.length > 10 ? Math.ceil(weeks.length / 8) : 1;
   const done = c.accent;
-  const missed = c.surface3;
+  // A neutral that reads against the card in light and dark themes (surface3 vanished in dark).
+  const missed = mixColor(c.surface, c.textMuted, 0.4);
   const label = weeks.map((b) => `${unit} ${b.label}: ${b.planned ? `${b.done} of ${b.planned} done` : 'nothing planned'}`).join('; ');
   return (
     <Stack gap={8}>
