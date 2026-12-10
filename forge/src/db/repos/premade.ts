@@ -14,6 +14,7 @@
  */
 import { uuid } from '@/core/ids';
 import { newVariantGroup } from '@/core/training/builderVariants';
+import { isRecoverySession } from '@/core/training/planGenerator';
 import { availableFromAccess, cyclesFor, dayIndexForWeekday, timedSetSec, weeklyVolume, type EquipmentContext } from '@/core/training/planResolve';
 import { usedSessions } from '@/core/training/planEdit';
 import { EQUIPMENT_PLAN_LABELS, GOAL_LABELS, SPLIT_LABELS, type ExerciseInfo, type ExerciseLookup, type PlanDraft, type PlanSession } from '@/core/training/planTypes';
@@ -129,9 +130,6 @@ export function copiesOfSession(sourceId: string): { id: string; name: string }[
   return db().all(`SELECT id, name FROM workout_templates WHERE source_id = ? AND archived = 0 AND ${ALIVE} ORDER BY created_at DESC`, [sourceId]);
 }
 
-/** Recovery sessions (walks, mobility, stretching) fill active-recovery days, not workout days. */
-export const isRecoveryPlanSession = (s: Pick<PlanSession, 'category'>): boolean => s.category === 'recovery';
-
 /**
  * Saves a session as one of the user's workouts and returns its ID. `group` is the variation
  * group key; by default a fresh one, so a copy never joins another copy's versions.
@@ -189,7 +187,7 @@ export function savePlanCopy(d: PlanDraft, lookup: ExerciseLookup, opts: { weekS
         return groups.get(g)!;
       };
       for (const s of sessions) templateIds[s.key] = saveSessionCopy(s, lookup, { folderId, taken, group: groupFor(s.group) });
-      const recovery = new Set(sessions.filter(isRecoveryPlanSession).map((s) => s.key));
+      const recovery = new Set(sessions.filter(isRecoverySession).map((s) => s.key));
       const nameOf = new Map(sessions.map((s) => [s.key, s.name]));
 
       const calendar = d.scheduleMode === 'calendar' && d.cycle.length === 7;

@@ -7,7 +7,7 @@ import { contextForPlan, resolveStandalone, sessionStats } from '@/core/training
 import { EQUIPMENT_PLAN_LABELS, LEVEL_LABELS, SESSION_KIND_LABELS, SESSION_TAG_LABELS, type PlanDraft, type PlanExercise, type PlanSession, type PremadeExercise } from '@/core/training/planTypes';
 import { durationLabel } from '@/core/training/templateStats';
 import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/core/types';
-import { emphasisLabel, getPremadeSession, isRecoverySession, sessionKindOf, substitutesFor, versionLabel, versionsOf } from '@/data/premade';
+import { emphasisLabel, getPremadeSession, isRecoverySession, premadeKindOf, substitutesFor, versionLabel, versionsOf } from '@/data/premade';
 import { copiesOfSession, saveSessionCopy } from '@/db/repos/premade';
 import { CopyExistsSheet } from '@/features/plans/CopyExistsSheet';
 import { sessionEquipment, sessionGroup, sessionMuscles } from '@/features/plans/format';
@@ -84,7 +84,7 @@ export default function PremadeSessionScreen() {
   const session = edited?.id === id ? edited.session : base;
   const stats = sessionStats(session, lookup);
   const versions = versionsOf(premade);
-  const kind = sessionKindOf(premade);
+  const kind = premadeKindOf(premade);
   const recovery = isRecoverySession(premade);
   const ctx = contextForPlan(premade.equipment, user);
   const muscles = sessionMuscles(session, lookup);

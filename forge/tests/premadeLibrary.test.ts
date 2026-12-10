@@ -12,7 +12,7 @@ import {
   PREMADE_SESSIONS,
   premadeSessionsByKind,
   rankVariations,
-  sessionKindOf,
+  premadeKindOf,
   sessionsInSection,
   substitutesFor,
   versionLabel,
@@ -26,12 +26,17 @@ const rankedIds = (kind: SessionKind, prefs: Parameters<typeof rankVariations>[1
 
 describe('premade library helpers', () => {
   it('know the kind of every session, with a fallback for saved data without one', () => {
-    for (const s of PREMADE_SESSIONS) expect(sessionKindOf(s), s.id).toBe(s.kind);
-    expect(sessionKindOf({ group: 'bro-arms', category: 'hypertrophy' })).toBe('arms');
-    expect(sessionKindOf({ group: 'unknown', category: 'recovery' })).toBe('active_recovery');
-    expect(sessionKindOf({ group: 'unknown', category: 'hypertrophy' })).toBe('full_body');
+    for (const s of PREMADE_SESSIONS) expect(premadeKindOf(s), s.id).toBe(s.kind);
+    expect(premadeKindOf({ group: 'bro-arms', category: 'hypertrophy' })).toBe('arms');
+    expect(premadeKindOf({ group: 'unknown', category: 'recovery' })).toBe('active_recovery');
+    expect(premadeKindOf({ group: 'unknown', category: 'hypertrophy' })).toBe('full_body');
+    // Generator group names come from the plan generator's own table.
+    expect(premadeKindOf({ group: 'chest_back', category: 'hypertrophy' })).toBe('chest_back');
+    expect(premadeKindOf({ group: 'active_recovery', category: 'recovery' })).toBe('active_recovery');
     expect(isRecoverySession(getPremadeSession('active-recovery')!)).toBe(true);
     expect(isRecoverySession(getPremadeSession('mobility-flow')!)).toBe(false);
+    // One test for easy days everywhere: every active-recovery workout passes it, nothing else does.
+    for (const s of PREMADE_SESSIONS) expect(isRecoverySession(s), s.id).toBe(s.kind === 'active_recovery');
   });
 
   it('list sessions by kind and filter by tags, level and equipment', () => {
@@ -52,7 +57,7 @@ describe('premade library helpers', () => {
   it('offer every version of a kind with distinct short labels', () => {
     const pushA = getPremadeSession('push-a')!;
     expect(ids(versionsOf(pushA))).toEqual(ids(premadeSessionsByKind('push')));
-    const kinds = new Set(PREMADE_SESSIONS.map(sessionKindOf));
+    const kinds = new Set(PREMADE_SESSIONS.map(premadeKindOf));
     for (const k of kinds) {
       const labels = premadeSessionsByKind(k).map(versionLabel);
       expect(new Set(labels).size, `${k}: ${labels.join(', ')}`).toBe(labels.length);

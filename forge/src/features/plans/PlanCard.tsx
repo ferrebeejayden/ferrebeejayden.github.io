@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { EQUIPMENT_PLAN_LABELS, GOAL_LABELS, LEVEL_LABELS, SPLIT_LABELS, type PremadePlan, type PremadeSession } from '@/core/training/planTypes';
-import { emphasisLabel, sessionKindOf } from '@/data/premade';
+import { emphasisLabel, premadeKindOf } from '@/data/premade';
 import { IconTile, MetaRow } from '@/ui/components';
 import { ListRow } from '@/ui/layout';
 import { mixColor } from '@/ui/color';
@@ -158,7 +158,7 @@ export function SessionRow({ session, meta, saved, onPress }: { session: Premade
       title={session.name}
       subtitle={`${what}\n${info}`}
       subtitleLines={3}
-      icon={KIND_ICONS[sessionKindOf(session)]}
+      icon={KIND_ICONS[premadeKindOf(session)]}
       iconColor={categoryColor(c, session.category)}
       right={saved ? <Badge label="Saved" tone="success" /> : undefined}
       onPress={onPress}

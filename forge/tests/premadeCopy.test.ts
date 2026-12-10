@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { addDays, today } from '@/core/dates';
-import { generatePlan } from '@/core/training/planGenerator';
+import { generatePlan, isRecoverySession } from '@/core/training/planGenerator';
 import { cyclesFor, resolvePlan, resolveStandalone, contextForPlan } from '@/core/training/planResolve';
 import { EXERCISES, EXERCISE_LIBRARY_VERSION } from '@/data/exercises';
 import { getPremadePlan, getPremadeSession, PREMADE_SESSION_MAP } from '@/data/premade';
@@ -179,6 +179,28 @@ describe('saving premade plans', () => {
     expect(Object.keys(r.templateIds)).toHaveLength(new Set(draft.cycle.filter(Boolean)).size);
     for (const tid of Object.values(r.templateIds)) expect(getTemplate(tid)!.exercises.every((e) => !!e.slot)).toBe(true);
     expect(exerciseRows()).toBe(before);
+  });
+
+  it('saves the active-recovery day of a generated seven-day plan as active recovery', () => {
+    const lookup = exerciseLookup();
+    for (const scheduleMode of ['calendar', 'rotation'] as const) {
+      const draft = generatePlan({ daysPerWeek: 7, sessionMinutes: 60, goal: 'hypertrophy', level: 'intermediate', equipment: 'gym', scheduleMode }, lookup);
+      const rec = draft.sessions.filter(isRecoverySession);
+      expect(rec, scheduleMode).toHaveLength(1);
+      const r = savePlanCopy(draft, lookup, { weekStart: 0 });
+      const p = getProgram(r.programId)!;
+      const recDays = p.days.filter((d) => d.kind === 'active_recovery');
+      expect(recDays.length, scheduleMode).toBe(draft.cycle.filter((k) => k === rec[0]!.key).length);
+      for (const d of recDays) {
+        expect(d.templateId, scheduleMode).toBe(r.templateIds[rec[0]!.key]);
+        expect(d.label).toBe(rec[0]!.name);
+      }
+      const hard = draft.cycle.filter((k) => k && k !== rec[0]!.key).length;
+      expect(p.days.filter((d) => d.kind === 'workout'), scheduleMode).toHaveLength(hard);
+      expect(listPrograms().find((x) => x.id === r.programId)!.workoutDays, scheduleMode).toBe(hard);
+      // Its saved workout keeps a variation group of its own.
+      expect(getTemplate(r.templateIds[rec[0]!.key]!)!.variantGroup ?? '').toMatch(/^active-recovery-[0-9a-f]{6}$/);
+    }
   });
 });
 

@@ -10,7 +10,7 @@ import { FOCUS_AREA_INFO, type ExerciseInfo, type PremadeExercise, type PremadeP
 import { getSlot } from '@/core/training/slots';
 import type { EquipmentType, MuscleId } from '@/core/types';
 import { exerciseLibrary } from '@/data/exercises';
-import { isRecoverySession, PREMADE_PLANS, PREMADE_SESSION_MAP, PREMADE_SESSIONS, sessionKindOf } from '@/data/premade';
+import { isRecoverySession, PREMADE_PLANS, PREMADE_SESSION_MAP, PREMADE_SESSIONS, premadeKindOf } from '@/data/premade';
 
 const defs = exerciseLibrary();
 const byId = new Map(defs.map((e) => [e.id, e]));
@@ -42,7 +42,7 @@ const share = (s: PremadeSession, ok: (eq: EquipmentType) => boolean, all = fals
   const l = all || !lifts(s).length ? s.exercises : lifts(s);
   return l.filter((e) => ok(def(e).equipment)).length / (l.length || 1);
 };
-const byKind = (kind: SessionKind) => PREMADE_SESSIONS.filter((s) => sessionKindOf(s) === kind);
+const byKind = (kind: SessionKind) => PREMADE_SESSIONS.filter((s) => premadeKindOf(s) === kind);
 
 const FREE: ReadonlySet<EquipmentType> = new Set(['barbell', 'dumbbell', 'ez_bar', 'trap_bar', 'kettlebell', 'landmine', 'bodyweight']);
 const HOME: ReadonlySet<EquipmentType> = new Set(['dumbbell', 'bodyweight', 'band', 'kettlebell']);
@@ -56,7 +56,7 @@ describe('premade library audit: every workout', () => {
     for (const s of PREMADE_SESSIONS) {
       if (!s.kind) problems.push(`${s.id}: no kind`);
       if (!s.tags) problems.push(`${s.id}: no tags`);
-      if (!s.emphasis?.length && !['conditioning', 'mobility', 'active_recovery'].includes(sessionKindOf(s))) problems.push(`${s.id}: no emphasis`);
+      if (!s.emphasis?.length && !['conditioning', 'mobility', 'active_recovery'].includes(premadeKindOf(s))) problems.push(`${s.id}: no emphasis`);
       // Warm-up guidance, unless the session opens with easy cardio; and one of the first two
       // loaded main lifts gets warm-up sets (bodyweight sessions warm up with the notes).
       const opensEasy = s.exercises[0]?.slot === 'cardio';
@@ -217,7 +217,7 @@ describe('premade library audit: variations', () => {
 
   it('versions of a kind differ by at least three exercises or half the workout', () => {
     const problems: string[] = [];
-    const kinds = new Set(PREMADE_SESSIONS.map(sessionKindOf));
+    const kinds = new Set(PREMADE_SESSIONS.map(premadeKindOf));
     for (const k of kinds) {
       const list = byKind(k);
       for (let i = 0; i < list.length; i++) {
@@ -249,7 +249,7 @@ describe('premade library audit: variations', () => {
     const firstPattern = (s: PremadeSession) => def(s.exercises.find((e) => isMain(e) || e.slot === 'glutes')!).pattern;
     for (const s of PREMADE_SESSIONS) {
       const lead = s.emphasis?.[0];
-      const kind = sessionKindOf(s);
+      const kind = premadeKindOf(s);
       if (lead === 'upper_chest' && !['incline_push'].includes(firstPattern(s))) problems.push(`${s.id}: upper chest but starts with ${firstPattern(s)}`);
       if (kind === 'pull' && lead === 'lats' && firstPattern(s) !== 'vertical_pull') problems.push(`${s.id}: lats but starts with ${firstPattern(s)}`);
       if (kind === 'pull' && lead === 'upper_back' && firstPattern(s) !== 'horizontal_pull') problems.push(`${s.id}: upper back but starts with ${firstPattern(s)}`);

@@ -3,6 +3,7 @@
  * the versions of a kind for a user's preferences (equipment, level, volume style, focus).
  * Pure functions over the typed data, shared by the library screens and the plan builder.
  */
+import { isRecoverySession, sessionKindOf } from '@/core/training/planGenerator';
 import { slotCandidates, type EquipmentContext } from '@/core/training/planResolve';
 import {
   FOCUS_AREA_INFO,
@@ -23,14 +24,12 @@ import { PREMADE_SESSIONS } from './sessions';
 
 // ── Kinds ───────────────────────────────────────────────────────────────────
 
-/** Kind by group, for sessions without a `kind` (every built-in session sets one; saved data may not). */
+/**
+ * Kind by premade group name, for sessions without a `kind` (every built-in session sets one;
+ * saved data may not). Generator groups (push, pull, legs, upper, lower, full-body, chest_back,
+ * active_recovery, ...) are mapped by the plan generator's `sessionKindOf`.
+ */
 export const DEFAULT_KIND_BY_GROUP: Readonly<Record<string, SessionKind>> = {
-  push: 'push',
-  pull: 'pull',
-  legs: 'legs',
-  upper: 'upper',
-  lower: 'lower',
-  'full-body': 'full_body',
   foundation: 'full_body',
   home: 'full_body',
   'chest-triceps': 'chest',
@@ -56,12 +55,13 @@ export const DEFAULT_KIND_BY_GROUP: Readonly<Record<string, SessionKind>> = {
   'minimal-lower': 'lower',
   'bw-upper': 'upper',
   'bw-lower': 'lower',
+  'active-recovery': 'active_recovery',
 };
 
-/** What a session trains: its `kind`, else a default from its group or category. */
-export function sessionKindOf(s: Pick<PremadeSession, 'kind' | 'group' | 'category'>): SessionKind {
+/** What a premade session trains: its `kind`, else a default from its group, else from its category. */
+export function premadeKindOf(s: Pick<PremadeSession, 'kind' | 'group' | 'category'>): SessionKind {
   if (s.kind) return s.kind;
-  const byGroup = DEFAULT_KIND_BY_GROUP[s.group];
+  const byGroup = DEFAULT_KIND_BY_GROUP[s.group] ?? sessionKindOf(s.group);
   if (byGroup) return byGroup;
   if (s.category === 'recovery') return 'active_recovery';
   if (s.category === 'mobility') return 'mobility';
@@ -70,9 +70,8 @@ export function sessionKindOf(s: Pick<PremadeSession, 'kind' | 'group' | 'catego
   return 'full_body';
 }
 
-/** True for easy days (active recovery): never a hard session, never counted as a workout. */
-export const isRecoverySession = (s: Pick<PremadeSession, 'kind' | 'group' | 'category'>): boolean =>
-  s.category === 'recovery' || sessionKindOf(s) === 'active_recovery';
+/** Easy days (active recovery): never a hard session, never counted as a workout. Shared with the plan generator. */
+export { isRecoverySession };
 
 // ── Filters ─────────────────────────────────────────────────────────────────
 
@@ -112,13 +111,13 @@ export function matchesSessionFilter(s: PremadeSession, f: SessionFilter = {}): 
 /** Built-in sessions of one or more kinds, in library order, optionally filtered. */
 export function premadeSessionsByKind(kind: SessionKind | readonly SessionKind[], filter: SessionFilter = {}, sessions: readonly PremadeSession[] = PREMADE_SESSIONS): PremadeSession[] {
   const kinds = new Set<SessionKind>(typeof kind === 'string' ? [kind] : kind);
-  return sessions.filter((s) => kinds.has(sessionKindOf(s)) && matchesSessionFilter(s, filter));
+  return sessions.filter((s) => kinds.has(premadeKindOf(s)) && matchesSessionFilter(s, filter));
 }
 
 /** Every version of the same kind, including `s` itself, in library order (the "Versions" switcher). */
 export function versionsOf(s: PremadeSession, sessions: readonly PremadeSession[] = PREMADE_SESSIONS): PremadeSession[] {
-  const kind = sessionKindOf(s);
-  return sessions.filter((x) => sessionKindOf(x) === kind);
+  const kind = premadeKindOf(s);
+  return sessions.filter((x) => premadeKindOf(x) === kind);
 }
 
 // ── Browsing ────────────────────────────────────────────────────────────────
@@ -158,7 +157,7 @@ export const libraryTagLabel = (t: SessionTag): string => SESSION_TAG_LABELS[t];
 
 export function sessionsInSection(section: LibrarySection, tags: readonly SessionTag[] = [], sessions: readonly PremadeSession[] = PREMADE_SESSIONS): PremadeSession[] {
   return sessions.filter((s) => {
-    const inSection = section.kinds.includes(sessionKindOf(s)) || !!section.anyTags?.some((t) => s.tags?.includes(t));
+    const inSection = section.kinds.includes(premadeKindOf(s)) || !!section.anyTags?.some((t) => s.tags?.includes(t));
     return inSection && tags.every((t) => s.tags?.includes(t));
   });
 }
@@ -364,7 +363,7 @@ function scoreSession(s: PremadeSession, p: VariationPrefs): RankedVariation {
 export function rankVariations(kind: SessionKind, prefs: VariationPrefs = {}, opts: { sessions?: readonly PremadeSession[]; diversity?: number } = {}): RankedVariation[] {
   const all = opts.sessions ?? PREMADE_SESSIONS;
   const exclude = new Set(prefs.exclude ?? []);
-  const ofKinds = (kinds: readonly SessionKind[]) => all.filter((s) => kinds.includes(sessionKindOf(s)) && !exclude.has(s.id));
+  const ofKinds = (kinds: readonly SessionKind[]) => all.filter((s) => kinds.includes(premadeKindOf(s)) && !exclude.has(s.id));
   const own = ofKinds([kind]);
   const fit = (list: PremadeSession[]) => (prefs.equipment ? list.filter((s) => fitsEquipment(s, prefs.equipment!)) : list);
   let pool = fit(own);
