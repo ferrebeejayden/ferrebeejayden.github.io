@@ -49,6 +49,8 @@ const STATE: Record<DayStatus, WeekDayState> = {
   completed: 'done',
   unplanned_workout: 'done',
   planned: 'planned',
+  // A workout moved to this day is still a planned workout on Home.
+  rescheduled: 'planned',
   missed: 'missed',
   rest: 'rest',
   cardio: 'cardio',

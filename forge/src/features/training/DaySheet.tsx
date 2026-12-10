@@ -1,25 +1,29 @@
 /**
- * What happened or is planned on one calendar day: logged workouts, planned sessions (start,
- * move, skip, remove), plan something new, start a freestyle workout today, or log a past
- * workout for an earlier day.
+ * What happened or is planned on one calendar day: logged workouts, every planned session (start,
+ * move to another day, skip, remove; a day can hold several), the choices for a missed workout
+ * (do it today, skip it, shift the plan), plan something new, start a freestyle workout today, or
+ * log a past workout for an earlier day.
  */
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { addDays, formatDay, relativeDay } from '@/core/dates';
+import { addDays, diffDays, formatDay, relativeDay, WEEKDAY_SHORT, weekday, type DayKey } from '@/core/dates';
+import { isMissed } from '@/core/training/stats';
 import { durationLabel } from '@/core/training/templateStats';
-import { deleteScheduled, moveScheduled, scheduleWorkout, skipScheduled, type CalendarDay } from '@/db/repos/programs';
+import { update } from '@/db/helpers';
+import { deleteScheduled, moveScheduled, scheduleWorkout, skipScheduled, type CalendarDay, type ScheduledWorkout } from '@/db/repos/programs';
 import { startEmptyFlow, startTemplateFlow } from '@/features/workout/start';
 import { useToday } from '@/hooks/useToday';
 import { useWorkout } from '@/state/workout';
 import { IconTile } from '@/ui/components';
 import { Sheet, toast } from '@/ui/inputs';
 import { Group, ListRow } from '@/ui/layout';
-import { Badge, Button, Card, Row, Stack, Text } from '@/ui/primitives';
+import { Badge, Button, Card, Chip, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
+import { missedChoices, missedName } from './missed';
 import { STATUS_LABEL } from './MonthCalendar';
 
 /** Starts a workout dated on an earlier day (finishing it saves it on that day). */
@@ -32,19 +36,55 @@ export function logPastWorkout(date: string) {
   router.push('/workout');
 }
 
+/** "Today", "Tomorrow", "Fri 11". */
+function shortDay(d: DayKey, today: DayKey): string {
+  const n = diffDays(today, d);
+  if (n === 0) return 'Today';
+  if (n === 1) return 'Tomorrow';
+  return `${WEEKDAY_SHORT[weekday(d)]} ${Number(d.slice(8))}`;
+}
+
+/** Days a planned row can move to: the coming week from today, except its own day. */
+export function moveTargets(date: DayKey, today: DayKey): DayKey[] {
+  return Array.from({ length: 8 }, (_, i) => addDays(today, i))
+    .filter((d) => d !== date)
+    .slice(0, 7);
+}
+
+const KIND_ORDER = { workout: 0, cardio: 1, active_recovery: 1, rest: 2 } as const;
+
 export function DaySheet({ day, onClose, templates }: { day: CalendarDay | null; onClose: () => void; templates: { id: string; name: string }[] }) {
   const { c } = useTheme();
   const [adding, setAdding] = useState(false);
+  const [moving, setMoving] = useState<string | null>(null);
   const t = useToday();
   if (!day) return null;
   const close = () => {
     setAdding(false);
+    setMoving(null);
     onClose();
+  };
+  const scheduled = [...day.scheduled].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind]);
+  const workouts = scheduled.filter((s) => s.kind === 'workout').length;
+  const move = (s: ScheduledWorkout, to: DayKey) => {
+    const undo = moveScheduled(s.id, to);
+    setMoving(null);
+    const when = shortDay(to, t);
+    toast(`${s.kind === 'rest' ? 'Rest day' : (s.template_name ?? s.title ?? 'Workout')} moved to ${when === 'Today' || when === 'Tomorrow' ? when.toLowerCase() : when}`, { label: 'Undo', onPress: undo });
+  };
+  const remove = (s: ScheduledWorkout) => {
+    deleteScheduled(s.id);
+    toast('Removed from the calendar', { label: 'Undo', onPress: () => update('scheduled_workouts', s.id, { deleted_at: null }) });
   };
   return (
     <Sheet visible={!!day} onClose={close} title={`${relativeDay(day.date, t)} · ${formatDay(day.date, 'short')}`}>
       <Stack gap={space.md}>
-        {STATUS_LABEL[day.status] ? <Badge label={STATUS_LABEL[day.status]} tone={day.status === 'missed' ? 'danger' : day.status === 'rest' ? 'muted' : 'accent'} style={{ alignSelf: 'flex-start' }} /> : null}
+        {STATUS_LABEL[day.status] ? (
+          <Row gap={space.xs} wrap>
+            <Badge label={STATUS_LABEL[day.status]} tone={day.status === 'missed' ? 'danger' : day.status === 'rest' ? 'muted' : 'accent'} />
+            {workouts > 1 && <Badge label={`${workouts} workouts`} tone="muted" />}
+          </Row>
+        ) : null}
         {day.sessions.length > 0 && (
           <Group>
             {day.sessions.map((s) => (
@@ -58,33 +98,85 @@ export function DaySheet({ day, onClose, templates }: { day: CalendarDay | null;
             ))}
           </Group>
         )}
-        {day.scheduled.map((s) => (
-          <Card key={s.id} level={2}>
-            <Stack gap={space.sm}>
-              <Row gap={space.md}>
-                <IconTile icon={s.kind === 'rest' ? 'moon-outline' : s.kind === 'cardio' ? 'bicycle-outline' : s.kind === 'active_recovery' ? 'leaf-outline' : 'barbell-outline'} color={s.kind === 'rest' ? c.textMuted : s.kind === 'cardio' ? c.info : c.accent} size={36} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text variant="bodyStrong">{s.kind === 'rest' ? 'Planned rest' : (s.template_name ?? s.title ?? s.kind)}</Text>
-                  <Text variant="caption" tone="muted">
-                    {s.status === 'completed' ? 'Completed' : s.status === 'skipped' ? 'Skipped' : 'Planned'}
-                    {s.program_id ? ' · Training plan' : ''}
-                    {s.is_deload ? ' · Deload week' : ''}
-                  </Text>
-                </View>
-              </Row>
-              {s.status !== 'completed' && (
-                <Row gap={space.xs} wrap>
-                  {s.kind === 'workout' && s.template_id && day.date <= t && s.status === 'planned' && (
-                    <Button size="sm" title="Start" icon="play" onPress={() => (close(), startTemplateFlow(s.template_id!, { scheduledId: s.id, programId: s.program_id, deload: !!s.is_deload }))} />
-                  )}
-                  <Button size="sm" variant="secondary" title="Move +1 day" onPress={() => (moveScheduled(s.id, addDays(s.date, 1)), toast('Moved to the next day'))} />
-                  {s.kind === 'workout' && <Button size="sm" variant="secondary" title={s.status === 'skipped' ? 'Unskip' : 'Skip'} onPress={() => skipScheduled(s.id, s.status !== 'skipped')} />}
-                  <Button size="sm" variant="ghost" title="Remove" onPress={() => deleteScheduled(s.id)} />
+        {scheduled.map((s) => {
+          const missed = isMissed(s, t, day.sessions.length > 0);
+          const name = s.kind === 'rest' ? 'Planned rest' : s.kind === 'workout' ? missedName(s) : (s.title ?? (s.kind === 'cardio' ? 'Cardio' : 'Active recovery'));
+          const moved = s.original_date && s.original_date !== s.date ? `Moved from ${formatDay(s.original_date, 'short')}` : null;
+          return (
+            <Card key={s.id} level={2}>
+              <Stack gap={space.sm}>
+                <Row gap={space.md}>
+                  <IconTile
+                    icon={s.kind === 'rest' ? 'moon-outline' : s.kind === 'cardio' ? 'bicycle-outline' : s.kind === 'active_recovery' ? 'leaf-outline' : 'barbell-outline'}
+                    color={s.kind === 'rest' ? c.textMuted : s.kind === 'cardio' ? c.info : missed ? c.warning : c.accent}
+                    size={36}
+                  />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text variant="bodyStrong">{name}</Text>
+                    <Text variant="caption" tone="muted">
+                      {[s.status === 'completed' ? 'Completed' : s.status === 'skipped' ? 'Skipped' : missed ? 'Missed' : 'Planned', s.program_id ? 'Training plan' : null, s.is_deload ? 'Deload week' : null, moved]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  </View>
                 </Row>
-              )}
-            </Stack>
-          </Card>
-        ))}
+                {missed && (
+                  <Stack gap={space.xs}>
+                    {missedChoices(s, t).map((ch) => (
+                      <Button
+                        key={ch.key}
+                        size="sm"
+                        variant={ch.key === 'today' ? 'primary' : 'secondary'}
+                        icon={ch.icon}
+                        title={ch.title}
+                        accessibilityLabel={`${ch.title}: ${ch.detail}`}
+                        style={{ alignSelf: 'stretch' }}
+                        onPress={() => {
+                          const undo = ch.run();
+                          toast(ch.done, { label: 'Undo', onPress: undo });
+                        }}
+                      />
+                    ))}
+                  </Stack>
+                )}
+                {s.status !== 'completed' && (
+                  <Row gap={space.xs} wrap>
+                    {s.kind === 'workout' && s.template_id && day.date <= t && s.status === 'planned' && !missed && (
+                      <Button size="sm" title="Start" icon="play" onPress={() => (close(), startTemplateFlow(s.template_id!, { scheduledId: s.id, programId: s.program_id, deload: !!s.is_deload }))} />
+                    )}
+                    {s.status === 'planned' && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        title="Move"
+                        icon="swap-horizontal"
+                        accessibilityLabel={`Move ${name} to another day`}
+                        aria-expanded={moving === s.id}
+                        onPress={() => setMoving(moving === s.id ? null : s.id)}
+                      />
+                    )}
+                    {s.kind === 'workout' && !missed && (
+                      <Button size="sm" variant="secondary" title={s.status === 'skipped' ? 'Unskip' : 'Skip'} onPress={() => skipScheduled(s.id, s.status !== 'skipped')} />
+                    )}
+                    <Button size="sm" variant="ghost" title="Remove" accessibilityLabel={`Remove ${name} from the calendar`} onPress={() => remove(s)} />
+                  </Row>
+                )}
+                {moving === s.id && (
+                  <Stack gap={space.xs}>
+                    <Text variant="caption" tone="muted">
+                      Move to
+                    </Text>
+                    <Row gap={space.xs} wrap>
+                      {moveTargets(s.date, t).map((d) => (
+                        <Chip key={d} label={shortDay(d, t)} accessibilityLabel={`Move to ${formatDay(d, 'long')}`} onPress={() => move(s, d)} />
+                      ))}
+                    </Row>
+                  </Stack>
+                )}
+              </Stack>
+            </Card>
+          );
+        })}
         {!day.sessions.length && !day.scheduled.length && (
           <Text tone="muted" variant="small">
             Nothing planned.
@@ -92,7 +184,7 @@ export function DaySheet({ day, onClose, templates }: { day: CalendarDay | null;
         )}
         {adding ? (
           <Stack gap={space.xs}>
-            <Text variant="smallStrong">Schedule a saved workout</Text>
+            <Text variant="smallStrong">{workouts ? 'Add another workout' : 'Schedule a saved workout'}</Text>
             <Group>
               {templates.map((tp) => (
                 <ListRow key={tp.id} dense icon="barbell-outline" title={tp.name} onPress={() => (scheduleWorkout({ date: day.date, templateId: tp.id }), setAdding(false))} />
@@ -102,9 +194,10 @@ export function DaySheet({ day, onClose, templates }: { day: CalendarDay | null;
             </Group>
           </Stack>
         ) : (
-          <Row gap={space.sm}>
-            <Button title="Plan something" icon="calendar-outline" variant="secondary" onPress={() => setAdding(true)} style={{ flex: 1 }} />
-            {day.date === t && <Button title="Freestyle workout" icon="flash-outline" onPress={() => (close(), startEmptyFlow())} style={{ flex: 1 }} />}
+          // Wraps rather than truncating (large text, or "Add a workout" beside "Freestyle workout").
+          <Row gap={space.sm} wrap>
+            <Button title={workouts ? 'Add a workout' : 'Plan something'} icon={workouts ? 'add' : 'calendar-outline'} variant="secondary" onPress={() => setAdding(true)} style={{ flexGrow: 1 }} />
+            {day.date === t && <Button title="Freestyle workout" icon="flash-outline" onPress={() => (close(), startEmptyFlow())} style={{ flexGrow: 1 }} />}
           </Row>
         )}
         {day.date < t && !day.sessions.length && (

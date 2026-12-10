@@ -1,7 +1,8 @@
 /**
  * "This week" on the Training tab, in one card: the calendar week (expands to the month on
  * phones), the week's workouts vs plan with the week streak and total, the training plan rows
- * and the next planned workouts. The week follows Settings › Units › Week starts on.
+ * and the next planned workouts. The week follows Settings › Units › Week starts on. A missed
+ * workout, if any, shows above it with its choices.
  */
 import { router } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -21,7 +22,9 @@ import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 import { CALENDAR_TABLES, CalendarCard } from './CalendarCard';
+import { MissedWorkoutCard } from './MissedWorkoutCard';
 import { usePlanRows } from './PlanCard';
+import { useRollingPlan } from './useRollingPlan';
 import { WorkoutPreviewSheet } from './WorkoutPreviewSheet';
 
 /** Planned workouts after today shown under the week. */
@@ -31,6 +34,7 @@ export function WeekSection({ collapsible, templates }: { collapsible: boolean; 
   const prefs = usePrefs();
   const profile = useProfile();
   const t = useToday();
+  useRollingPlan(t);
   const dates = useLive(allWorkoutDates, [], ['workout_sessions']);
   const total = useLive(() => sessionTotals().count, [], ['workout_sessions']);
   const weekFrom = startOfWeek(t, prefs.week_start);
@@ -75,7 +79,12 @@ export function WeekSection({ collapsible, templates }: { collapsible: boolean; 
       <WorkoutPreviewSheet templateId={preview} visible={!!preview} onClose={() => setPreview(null)} />
     </View>
   );
-  return <CalendarCard collapsible={collapsible} templates={templates} footer={footer} />;
+  return (
+    <View style={{ gap: space.md }}>
+      <MissedWorkoutCard />
+      <CalendarCard collapsible={collapsible} templates={templates} footer={footer} />
+    </View>
+  );
 }
 
 /** Hairlines above each row that is present (plan and upcoming rows are optional). */
