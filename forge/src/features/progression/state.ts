@@ -7,6 +7,10 @@
  * catch-up, shortly after and off the save path: the seen levels are stored silently if missing
  * (see seen.ts) and newly met achievements are stored. Saving, editing, deleting or importing a
  * workout all go through that, so no repository has to call it.
+ *
+ * With game features off (Settings → Progression) none of that background work runs: no
+ * catch-up and no warm-up computation. Nothing is lost: everything is worked out from the logs
+ * when they are switched on again (resumeGameFeatures).
  */
 import { today as todayKey, type DayKey } from '@/core/dates';
 import { achievementsEarnedBetween, type EarnedAchievement } from '@/core/progression/achievements';
@@ -16,8 +20,18 @@ import { subscribe, tableVersion } from '@/db/bus';
 import { db, hasDb, type Db } from '@/db/driver';
 import { syncAchievements } from '@/db/repos/achievements';
 import { loadProgressionData, PROGRESSION_TABLES, progressionSettings, type ProgressionSettings } from '@/db/repos/progression';
+import { getPreferences } from '@/db/repos/settings';
 
-import { ensureSeen } from './seen';
+import { ensureSeen, markSeen } from './seen';
+
+/** Settings → Progression → Game features (on unless switched off; on when it can't be read). */
+export function gameFeaturesOn(): boolean {
+  try {
+    return getPreferences().progression.gameFeatures !== false;
+  } catch {
+    return true;
+  }
+}
 
 /** Tables the settings come from; a write there only recomputes when a setting progression uses changed. */
 const SETTINGS_TABLES: readonly string[] = ['preferences', 'profile', 'programs', 'program_days'];
@@ -166,7 +180,8 @@ export function warmProgression(): void {
     warmTimer = null;
     warming = false;
     try {
-      getProgression();
+      // Game features off: nothing on screen shows progression, so it isn't worked out.
+      if (gameFeaturesOn()) getProgression();
     } catch {
       // The database may not be open yet; screens compute on demand once it is.
     }
@@ -197,6 +212,25 @@ export function syncProgression(day: DayKey = todayKey()): string[] {
   return syncAchievements(state, { seen: first });
 }
 
+/**
+ * Game features were just switched back on: the levels and ranks reached while they were off are
+ * stored as seen (silently, like the first run), so the next workout's summary doesn't announce
+ * months of level-ups as if that workout earned them. Achievements met meanwhile are stored by
+ * the catch-up as usual and show as new in the collection. Runs after the switch has drawn.
+ */
+export function resumeGameFeatures(day: DayKey = todayKey()): void {
+  setTimeout(() => {
+    try {
+      const state = getProgression(day);
+      if (!state) return;
+      markSeen(state);
+      syncAchievements(state, { seen: false });
+    } catch {
+      // Best effort: at worst the next summary lists those level-ups.
+    }
+  }, 0);
+}
+
 let started = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -208,7 +242,7 @@ function schedule() {
     // start-up (on a cold start Home is often not drawn 400 ms after the database opens).
     if (!ready) return whenReady(schedule);
     try {
-      syncProgression();
+      if (gameFeaturesOn()) syncProgression();
     } catch {
       // Best effort: the database may have closed (another tab took over); the next write retries.
     }

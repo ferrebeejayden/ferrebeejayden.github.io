@@ -101,6 +101,12 @@ export interface CompletionInput {
 const rankIndex = (r: Rank | null) => (r ? RANKS.indexOf(r) : -1);
 
 /**
+ * Whether the summary works out progression at all. Game features off (Settings → Progression):
+ * no, so the summary has no progression section and nothing is computed, read or marked seen.
+ */
+export const progressionEnabled = (p: Pick<ProgressionPrefs, 'gameFeatures'>): boolean => p.gameFeatures !== false;
+
+/**
  * Level-ups in order of significance: the overall level, then exercise ranks (highest rank
  * first, as levelUpsBetween orders them), then attributes; each kept only with its switch on.
  */

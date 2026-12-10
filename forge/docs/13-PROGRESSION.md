@@ -391,6 +391,20 @@ Every part can be switched off in Settings → Progression: levels, mastery, att
 achievements and level-up animations. Switching one off hides it everywhere. Nothing is
 deleted, and it comes back as it was when switched on again.
 
+**Game features (1.5).** One switch at the top of Settings → Progression turns every game part
+off at once: levels and XP, attributes, mastery and ranks, achievements, level-up animations,
+games while resting and progression on Friends. It is stored as `gameFeatures` in
+`preferences.progression_json` (missing means on, so older values read as before). Off, each
+part reads as off everywhere (`parseProgressionPrefs`), and the choice made for each part is
+kept in `chosen` and restored when game features are turned on again (`setGameFeatures`). With
+it off the workout summary doesn't work out progression at all (`useWorkoutProgression` is
+skipped) and has no progression section, Home hides the status window and progression widgets
+and the editor says why, and the background catch-up and warm-up don't run. Nothing is
+deleted: progression is worked out from the logs, so switching back on shows everything again.
+The levels reached while it was off are stored as seen at that moment (`resumeGameFeatures`),
+so the next summary doesn't announce them as if that workout earned them. Tested in
+`tests/gameFeatures.test.ts`.
+
 ### Where it shows (1.4)
 
 - **Home.** A new install's Home starts with the status window, then steps, sleep, water

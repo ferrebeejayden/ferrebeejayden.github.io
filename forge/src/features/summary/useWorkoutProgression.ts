@@ -23,8 +23,11 @@ export interface WorkoutProgression {
  * marked as seen straight away (whatever is switched on), so the celebration plays once and
  * never again for the same level, even if the summary is reopened. Achievements the section
  * shows are marked as seen too.
+ *
+ * `enabled` false (game features off, see `progressionEnabled`): nothing is worked out, read or
+ * marked, and the result stays null, so the summary has no progression section.
  */
-export function useWorkoutProgression(sessionId: string | undefined, date: string | undefined, showAchievements: boolean): WorkoutProgression | null {
+export function useWorkoutProgression(sessionId: string | undefined, date: string | undefined, showAchievements: boolean, enabled = true): WorkoutProgression | null {
   'use no memo';
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -34,16 +37,16 @@ export function useWorkoutProgression(sessionId: string | undefined, date: strin
   const version = useTables(PROGRESSION_TABLES);
   const achievementsVersion = useTables(['achievements']);
   const progress = useMemo(() => {
-    if (!ready || !sessionId) return null;
+    if (!enabled || !ready || !sessionId) return null;
     try {
       return getWorkoutProgress(sessionId);
     } catch {
       return null;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, sessionId, version]);
+  }, [enabled, ready, sessionId, version]);
   const storedBefore = useMemo(() => {
-    if (!ready || !date) return new Set<string>();
+    if (!enabled || !ready || !date) return new Set<string>();
     try {
       return new Set(
         listAchievements()
@@ -55,7 +58,7 @@ export function useWorkoutProgression(sessionId: string | undefined, date: strin
     }
     // Read once with the numbers: what is stored later (this workout's own) must not hide it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, date]);
+  }, [enabled, ready, date]);
 
   const [ups, setUps] = useState<LevelUp[] | null>(null);
   const once = useRef(false);
@@ -82,6 +85,6 @@ export function useWorkoutProgression(sessionId: string | undefined, date: strin
     }
   }, [earnedKey, achievementsVersion]);
 
-  if (!progress || !ups) return null;
+  if (!enabled || !progress || !ups) return null;
   return { progress, levelUps: ups, storedBefore };
 }

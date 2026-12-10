@@ -8,7 +8,7 @@ import { upcomingAchievements } from '@/db/repos/achievements';
 import { updateSessionMeta } from '@/db/repos/sessions';
 import { loadSummaryComparison, loadSummaryCore } from '@/features/summary/data';
 import { heatFills } from '@/features/summary/muscles';
-import { completionModel, overlayProps } from '@/features/summary/progression';
+import { completionModel, overlayProps, progressionEnabled } from '@/features/summary/progression';
 import { ProgressionSection } from '@/features/summary/ProgressionSection';
 import { normalizeRating } from '@/features/summary/rating';
 import { SaveOptionsCard } from '@/features/summary/SaveOptionsCard';
@@ -51,7 +51,8 @@ export default function WorkoutSummary() {
   const notes = notesEdit ?? s?.notes ?? '';
 
   // Progression: worked out after the summary is on screen (the workout is already saved), each part per its switch.
-  const wp = useWorkoutProgression(id, s?.date, pp.achievements);
+  // Game features off: not worked out at all, and the summary has no progression section.
+  const wp = useWorkoutProgression(id, s?.date, pp.achievements, progressionEnabled(pp));
   const model = useMemo(
     () => (wp ? completionModel({ xp: wp.progress.xp, after: wp.progress.after, earned: wp.progress.earned, levelUps: wp.levelUps, prefs: pp, motion, storedBefore: wp.storedBefore }) : null),
     [wp, pp, motion],

@@ -19,6 +19,8 @@ import { WIDGET_LABELS, type WidgetConfig, type WidgetId } from '@/db/repos/sett
 export type ProgressionNeed = 'any' | 'levels' | 'attributes' | 'mastery' | 'achievements' | 'avatar';
 
 export type ProgressionSwitches = Pick<ProgressionPrefs, 'levels' | 'attributes' | 'mastery' | 'achievements' | 'showAvatar'>;
+/** The switches plus the master switch, when the caller has it (it only changes the wording). */
+type WithMaster = ProgressionSwitches & { gameFeatures?: boolean };
 
 /** The widget for each attribute. */
 export const ATTRIBUTE_WIDGETS: Record<Attribute, WidgetId> = {
@@ -80,12 +82,15 @@ export const SWITCH_LABELS: Record<keyof ProgressionSwitches, string> = {
 };
 
 const ALL_OFF = '“Level and XP”, “Attributes”, “Exercise mastery” and “Achievements” are all off in Settings → Progression.';
+const GAMES_OFF = '“Game features” is off in Settings → Progression.';
+/** Why every progression widget is hidden: the master switch, or the four parts. */
+const allOff = (p: WithMaster) => (p.gameFeatures === false ? GAMES_OFF : ALL_OFF);
 
 /** Why a widget is hidden, in one sentence, or null when it can show. */
-export function whyUnavailable(id: WidgetId, p: ProgressionSwitches): string | null {
+export function whyUnavailable(id: WidgetId, p: WithMaster): string | null {
   const need = PROGRESSION_NEEDS[id];
   if (!need || needMet(need, p)) return null;
-  if (!anyProgression(p)) return ALL_OFF;
+  if (!anyProgression(p)) return allOff(p);
   const key: keyof ProgressionSwitches = need === 'avatar' ? 'showAvatar' : (need as keyof ProgressionSwitches);
   return `“${SWITCH_LABELS[key]}” is off in Settings → Progression.`;
 }
@@ -106,7 +111,8 @@ const joinAnd = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(
  * The editor's explanation when progression widgets are hidden, or null when none are: every one
  * (all four parts off) or the ones whose switch is off.
  */
-export function catalogNote(p: ProgressionSwitches): string | null {
+export function catalogNote(p: WithMaster): string | null {
+  if (p.gameFeatures === false) return `The status window and the progression widgets are hidden because ${GAMES_OFF} Switch it back on and they return as they were.`;
   if (!anyProgression(p)) return `The status window and the progression widgets are hidden because ${ALL_OFF} Switch any of them back on and they return as they were.`;
   // Each of these switches hides at least one widget (Level and XP: XP this week; Show my avatar: Avatar…).
   const off = (['levels', 'attributes', 'mastery', 'achievements', 'showAvatar'] as const).filter((k) => !p[k]);
@@ -124,10 +130,10 @@ const needSwitch = (need: ProgressionNeed): keyof ProgressionSwitches | null => 
  * The editor's note about widgets on Home that the switches are hiding ("Status window is on your
  * Home but hidden: …"), or null when none are.
  */
-export function hiddenNote(list: readonly WidgetConfig[], p: ProgressionSwitches): string | null {
+export function hiddenNote(list: readonly WidgetConfig[], p: WithMaster): string | null {
   const hidden = hiddenBySwitches(list, p);
   if (!hidden.length) return null;
-  let why = ALL_OFF;
+  let why = allOff(p);
   if (anyProgression(p)) {
     const off = new Set<keyof ProgressionSwitches>();
     for (const w of hidden) {
