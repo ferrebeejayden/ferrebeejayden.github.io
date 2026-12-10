@@ -11,7 +11,7 @@ import { updatePreferences } from '@/db/repos/settings';
 import { getTemplate, saveTemplate } from '@/db/repos/templates';
 import { quickLog } from '@/features/workout/quickLog';
 import { useRestTimer } from '@/state/timer';
-import { useWorkout } from '@/state/workout';
+import { filledSet, useWorkout } from '@/state/workout';
 
 import { freshDb } from './helpers/db';
 
@@ -94,14 +94,20 @@ describe('finishing, history integrity and progression', () => {
     expect(prev?.sets).toHaveLength(2);
     expect(prev?.sessionName).toBe('Upper A');
 
-    // Session 2: suggestion is an increase (never forced — it is only a target).
+    // Session 2: suggestion is an increase, shown but never applied by itself: the sets still
+    // default to last time's 70 until "Use" is tapped.
     saveTemplate({ ...t, id: tplId });
     useWorkout.getState().startTemplate(tplId);
     ex = useWorkout.getState().draft!.exercises[0];
     expect(ex.suggestion?.action).toBe('increase');
     expect(Math.round(ex.suggestion!.weightKg! / 0.45359237)).toBe(75);
     expect(ex.sets[0].weightKg).toBeNull();
+    expect(ex.sets[0].targetWeightKg).toBeNull();
+    expect(Math.round(filledSet(ex, 0).weightKg! / 0.45359237)).toBe(70);
+    useWorkout.getState().acceptSuggestion(ex.id);
+    ex = useWorkout.getState().draft!.exercises[0];
     expect(ex.sets[0].targetWeightKg).toBeCloseTo(ex.suggestion!.weightKg!, 5);
+    expect(Math.round(filledSet(ex, 0).weightKg! / 0.45359237)).toBe(75);
     useWorkout.getState().discard();
     expect(listPrs({ exerciseId: mts }).length).toBe(0); // first session establishes baselines, no PR spam
   });

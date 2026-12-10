@@ -13,6 +13,8 @@ export interface PickRequest {
   title?: string;
   /** Exercise being replaced (alternatives are suggested first). */
   replacing?: string | null;
+  /** Exercises to show first ("From your workout"): the saved workout's own alternatives. */
+  preferred?: readonly string[] | null;
   onPick: (r: PickResult) => void;
 }
 
@@ -20,7 +22,7 @@ let pending: PickRequest | null = null;
 
 export function openExercisePicker(req: PickRequest) {
   pending = req;
-  router.push({ pathname: '/exercises/pick', params: { multi: req.multi ? '1' : '0', replacing: req.replacing ?? '', title: req.title ?? '' } });
+  router.push({ pathname: '/exercises/pick', params: { multi: req.multi ? '1' : '0', replacing: req.replacing ?? '', title: req.title ?? '', ...(req.preferred?.length ? { preferred: req.preferred.join(',') } : null) } });
 }
 
 export function resolvePick(r: PickResult) {

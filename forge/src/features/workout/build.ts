@@ -2,9 +2,13 @@
  * Builds draft exercises for the active workout from the library, the user's per-exercise
  * preferences, the template (if any), previous performance (same machine → same gym →
  * anywhere), saved equipment settings and the progression engine.
+ *
+ * The progression suggestion is shown on the card only: working sets default to last time's
+ * numbers (or what the saved workout planned) until the lifter taps "Use" (core/workout
+ * applySuggestion). Nothing here raises a weight by itself.
  */
 import { uuid } from '@/core/ids';
-import { suggestProgression, type ProgressionMethod } from '@/core/training/progression';
+import { methodFor, suggestProgression, type ProgressionMethod } from '@/core/training/progression';
 import { recommendRest } from '@/core/training/rest';
 import type { LoadType } from '@/core/types';
 import { KG_PER_LB } from '@/core/units';
@@ -12,6 +16,7 @@ import { emptyDraft, newSet, type DraftExercise, type DraftSet, type PreviousSna
 import { latestWeightKg } from '@/db/repos/body';
 import { getEffectiveExercise } from '@/db/repos/exercises';
 import { getEquipment, getEquipmentSettings, machineSettings, type Equipment } from '@/db/repos/gyms';
+import { todayReadiness } from '@/db/repos/health';
 import { exerciseHistory, previousPerformance, type PreviousPerformance } from '@/db/repos/sessions';
 import { getActiveGoal, getPreferences, type Preferences } from '@/db/repos/settings';
 import { getTemplate, type TemplateExercise } from '@/db/repos/templates';
@@ -75,7 +80,7 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
   const repMin = tpl?.repMin ?? p?.rep_min ?? ex.repMin;
   const repMax = tpl?.repMax ?? p?.rep_max ?? ex.repMax;
   const targetRir = tpl?.targetRir ?? p?.target_rir ?? null;
-  const method = (tpl?.progression as ProgressionMethod | null) ?? p?.progression ?? 'double';
+  const method = methodFor((tpl?.progression as ProgressionMethod | null) ?? p?.progression ?? 'double', ex.metric, loadType);
 
   // Machine: explicit → saved for this exercise at this gym → the one used here last time.
   const saved = getEquipmentSettings(exerciseId, ctx.gymId);
@@ -118,6 +123,8 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
         targetRepMax: s.repMax ?? null,
         targetRir: s.targetRir ?? null,
         targetRpe: s.targetRpe ?? null,
+        targetDurationSec: s.targetDurationSec ?? null,
+        targetDistanceM: s.targetDistanceM ?? null,
       }),
     );
   } else if (prev?.sets.length) {
@@ -128,43 +135,52 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
 
   const working = sets.filter((s) => s.setType !== 'warmup').length;
   let suggestion: DraftExercise['suggestion'] = null;
-  if (ex.metric === 'weight_reps' && method !== 'manual') {
+  if (method !== 'manual') {
     const s = suggestProgression({
       method,
       repMin,
       repMax,
       targetRir,
       incrementKg,
-      history: exerciseHistory(exerciseId, 6, ctx.gymId, equipmentId, opts.before).filter((h) => h.sets.some((x) => x.completed)),
+      // Only sessions logged the same way: a per-side top weight isn't comparable with a total.
+      history: exerciseHistory(exerciseId, 6, ctx.gymId, equipmentId, opts.before, loadType).filter((h) => h.sets.some((x) => x.completed)),
       plannedSets: working,
       readiness: ctx.readiness ?? null,
       deload: ctx.deload,
       loadType,
+      metric: ex.metric,
+      mechanic: ex.mechanic,
+      category: ex.category,
+      standingNotes: tpl?.notes ?? p?.notes ?? null,
       // Same load rules as analytics/PRs: bodyweight for bodyweight-based types, and the
       // machine's base weight (else the bar for a barbell) for plates-per-side.
       bodyweightKg: loadType === 'bodyweight_added' || loadType === 'assisted' || loadType === 'none' ? latestWeightKg() : null,
       baseWeightKg: loadType === 'per_side' ? (equipment?.base_weight_kg ?? (ex.equipment === 'barbell' ? ctx.prefs.bar_weight_kg : 0)) : null,
     });
-    if (s.action !== 'none') suggestion = { weightKg: s.weightKg, targetReps: s.targetReps, reason: s.reason, action: s.action };
+    if (s.action !== 'none')
+      suggestion = {
+        weightKg: s.weightKg,
+        targetReps: s.targetReps,
+        reason: s.reason,
+        action: s.action,
+        durationSec: s.durationSec ?? null,
+        distanceM: s.distanceM ?? null,
+        hold: s.hold ?? null,
+        alternatives: !!s.alternatives,
+        method: s.method,
+      };
   }
 
-  // Targets: warm-ups copy the previous session's warm-ups; working sets use the suggestion.
-  // Anything left empty falls back to the previous session when completed (see setDefaults).
+  // Targets: warm-ups copy the previous session's warm-ups. Working sets keep only what the
+  // saved workout planned: the suggestion is not written in (that needs "Use"), so empty fields
+  // fall back to last time's numbers when ticked (see setDefaults).
   const prevWarm = prev?.sets.filter((s) => s.set_type === 'warmup') ?? [];
   let wi = 0;
   for (const s of sets) {
-    if (s.setType === 'warmup') {
-      const pw = prevWarm[wi++];
-      s.targetWeightKg ??= pw?.weight_kg ?? null;
-      s.targetReps ??= pw?.reps ?? null;
-    } else if (suggestion) {
-      s.targetWeightKg ??= suggestion.weightKg;
-      // A set with its own planned range keeps the suggestion inside that range.
-      const lo = s.targetRepMin ?? null;
-      const hi = s.targetRepMax ?? null;
-      const r = suggestion.targetReps;
-      s.targetReps ??= r == null ? null : Math.min(hi ?? r, Math.max(lo ?? r, r));
-    }
+    if (s.setType !== 'warmup') continue;
+    const pw = prevWarm[wi++];
+    s.targetWeightKg ??= pw?.weight_kg ?? null;
+    s.targetReps ??= pw?.reps ?? null;
   }
 
   const previous = previousSnapshot(prev);
@@ -193,9 +209,59 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
     targetRpe: tpl?.targetRpe ?? null,
     sets,
     suggestion,
+    suggestionStatus: null,
     previous,
     // Logged per side last time → keep doing so.
     splitSides: ex.unilateral && !!previous?.sets.some((s) => s.leftReps != null || s.rightReps != null),
+    // Where it sits in the saved workout, so a swap keeps its place and settings.
+    templateExerciseId: tpl?.id || null,
+    slot: tpl?.slot ?? null,
+    alternatives: tpl?.alternatives?.filter((a) => a !== exerciseId) ?? [],
+  };
+}
+
+/**
+ * The saved-workout settings an exercise brings to its place, shaped like a saved workout's
+ * exercise: rep range, effort, rest (when it was set), notes, tempo and the sets still to do
+ * with their planned ranges. Weights are left out: a substitute has its own history and never
+ * takes another exercise's loads. Null when the exercise didn't come from a saved workout.
+ */
+export function slotSettings(e: DraftExercise): TemplateExercise | null {
+  if (!e.templateExerciseId) return null;
+  const rest = e.sets.filter((s) => !s.completed);
+  return {
+    id: e.templateExerciseId,
+    exerciseId: e.exerciseId,
+    name: e.name,
+    supersetGroup: e.supersetGroup,
+    repMin: e.repMin,
+    repMax: e.repMax,
+    targetRir: e.targetRir,
+    restSec: e.customRest ? e.restSec : null,
+    loadType: null,
+    progression: null,
+    notes: e.notes,
+    alternatives: e.alternatives ?? [],
+    tempo: e.tempo ?? null,
+    targetRpe: e.targetRpe ?? null,
+    slot: e.slot ?? null,
+    equipmentId: null,
+    sets: (rest.length ? rest : [newSet()]).map((s) => {
+      const planned = s.targetRepMin != null || s.targetRepMax != null;
+      return {
+        id: '',
+        setType: s.setType,
+        // A rep target filled in with "Use" belonged to the old exercise's suggestion; a planned one stays.
+        targetReps: planned || e.suggestionStatus !== 'used' ? s.targetReps : null,
+        targetWeightKg: null,
+        targetRir: s.targetRir ?? null,
+        targetDurationSec: null,
+        targetDistanceM: null,
+        repMin: s.targetRepMin ?? null,
+        repMax: s.targetRepMax ?? null,
+        targetRpe: s.targetRpe ?? null,
+      };
+    }),
   };
 }
 
@@ -205,10 +271,17 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
  * sets are kept; planned targets refresh.
  */
 export function withEquipment(e: DraftExercise, equipmentId: string | null | undefined, ctx: BuildContext, before?: number): DraftExercise {
-  const b = buildDraftExercise(e.exerciseId, ctx, null, { equipmentId, before });
+  const b = buildDraftExercise(e.exerciseId, ctx, slotSettings(e), { equipmentId, before });
   if (!b) return e;
-  const sets = e.sets.map((s) => (s.completed || s.setType === 'warmup' ? s : { ...s, targetWeightKg: b.suggestion?.weightKg ?? null, targetReps: b.suggestion?.targetReps ?? s.targetReps }));
-  return { ...e, equipmentId: b.equipmentId, equipmentName: b.equipmentName, incrementKg: b.incrementKg, settings: b.settings, previous: b.previous, suggestion: b.suggestion, sets };
+  // Another machine's loads aren't comparable: planned weights clear (last time on this machine
+  // fills in), a suggestion that was used is taken back, and this machine's suggestion shows.
+  const undone = e.suggestionStatus === 'used' ? new Map((e.suggestionUndo ?? []).map((u) => [u.setId, u])) : null;
+  const sets = e.sets.map((s) => {
+    if (s.completed || s.setType === 'warmup') return s;
+    const u = undone?.get(s.id);
+    return { ...s, targetWeightKg: null, targetReps: u ? u.targetReps : s.targetReps, targetDurationSec: u ? u.targetDurationSec : (s.targetDurationSec ?? null), targetDistanceM: u ? u.targetDistanceM : (s.targetDistanceM ?? null) };
+  });
+  return { ...e, equipmentId: b.equipmentId, equipmentName: b.equipmentName, incrementKg: b.incrementKg, settings: b.settings, previous: b.previous, suggestion: b.suggestion, suggestionStatus: null, suggestionUndo: null, sets };
 }
 
 /** Refreshes every exercise's previous-performance snapshot (older drafts, gym changes, edits). */
@@ -238,8 +311,17 @@ export function draftFromTemplate(templateId: string, ctx: Omit<BuildContext, 'p
   return d;
 }
 
-/** Context for the current moment (active gym, preferences). */
+/** Today's readiness score (0–100), or null when there isn't enough to go on. Never throws. */
+export function readinessToday(): number | null {
+  try {
+    return todayReadiness()?.score ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Context for the current moment (active gym, preferences, today's readiness). */
 export function currentBuildContext(extra: Partial<BuildContext> = {}): BuildContext {
   const prefs = getPreferences();
-  return { gymId: prefs.active_gym_id, prefs, ...extra };
+  return { gymId: prefs.active_gym_id, prefs, ...extra, readiness: extra.readiness != null ? extra.readiness : readinessToday() };
 }
