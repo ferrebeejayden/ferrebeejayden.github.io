@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { MUSCLE_GROUPS, MUSCLES, type MuscleId } from '@/core/types';
 import { EXERCISES, EXERCISE_LIBRARY_VERSION } from '@/data/exercises';
-import { exerciseIndex, invalidateExerciseIndex, isFavorite, searchExercises, seedExercises, toggleFavorite } from '@/db/repos/exercises';
+import { exerciseIndex, invalidateExerciseIndex, isFavorite, searchExercises, seedExercises, setExerciseHidden, toggleFavorite } from '@/db/repos/exercises';
 import {
   activeFilterCount,
   applyScope,
@@ -11,6 +11,7 @@ import {
   groupOf,
   muscleFilter,
   MUSCLE_SECTIONS,
+  PATTERN_OPTIONS,
   sheetChips,
   toExerciseFilter,
   toggle,
@@ -35,6 +36,7 @@ describe('filter state', () => {
       favoritesOnly: false,
       customOnly: false,
       includeArchived: false,
+      excludeHidden: true,
       sort: 'frequent',
     });
   });
@@ -85,6 +87,23 @@ describe('filter state', () => {
     let x = f;
     for (const c of sheetChips(f)) x = c.remove(x);
     expect(x).toEqual(F({ group: 'Legs', muscles: ['quads'] }));
+  });
+
+  it('counts and chips movement patterns and the hidden switch', () => {
+    const f = F({ patterns: ['squat', 'hinge'], showHidden: true });
+    expect(activeFilterCount(f)).toBe(3);
+    const chips = sheetChips(f);
+    expect(chips.map((c) => c.label)).toEqual(['Squat', 'Hip hinge', 'Showing hidden']);
+    expect(chips[0].remove(f).patterns).toEqual(['hinge']);
+    expect(chips[2].remove(f).showHidden).toBe(false);
+    expect(toExerciseFilter(f, '', null)).toMatchObject({ patterns: ['squat', 'hinge'], excludeHidden: false });
+    expect(PATTERN_OPTIONS.length).toBeGreaterThan(30);
+    expect(PATTERN_OPTIONS.some((o) => o.value === 'other')).toBe(false);
+    // Filters saved before patterns existed still work.
+    const old = { ...EMPTY_FILTERS } as Partial<BrowserFilters>;
+    delete old.patterns;
+    expect(activeFilterCount(old as BrowserFilters)).toBe(0);
+    expect(toExerciseFilter(old as BrowserFilters, '', null).patterns).toBeUndefined();
   });
 
   it('maps scope and sort onto the search', () => {
@@ -170,6 +189,23 @@ describe('filters on the real library', () => {
     expect(at.every((e) => e.equipment === 'dumbbell' || e.equipment === 'bodyweight')).toBe(true);
     const missing = run(F({ scope: 'gym', equipment: ['barbell'] }), '', kit);
     expect(missing.every((e) => e.equipment === 'bodyweight')).toBe(true);
+  });
+
+  it('narrows by movement pattern and keeps search ranking', () => {
+    const squats = run(F({ patterns: ['squat'] }));
+    expect(squats.length).toBeGreaterThan(20);
+    expect(squats.every((e) => e.pattern === 'squat')).toBe(true);
+    const hits = run(F({ patterns: ['squat'] }), 'back squat');
+    expect(hits[0].id).toBe('back-squat-barbell');
+    expect(hits.every((e) => e.pattern === 'squat')).toBe(true);
+  });
+
+  it('leaves hidden exercises out unless Show hidden is on', () => {
+    setExerciseHidden('back-squat-barbell', true);
+    expect(run(EMPTY_FILTERS, 'back squat').map((e) => e.id)).not.toContain('back-squat-barbell');
+    expect(run(F({ showHidden: true }), 'back squat').map((e) => e.id)).toContain('back-squat-barbell');
+    setExerciseHidden('back-squat-barbell', false);
+    expect(run(EMPTY_FILTERS, 'back squat')[0].id).toBe('back-squat-barbell');
   });
 
   it('filters the whole library quickly', () => {

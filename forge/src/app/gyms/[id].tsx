@@ -3,9 +3,22 @@ import { useState } from 'react';
 
 import { validateVideoUrl } from '@/core/videoLinks';
 
-import { EQUIPMENT_LABELS, type EquipmentType } from '@/core/types';
+import { EQUIPMENT, EQUIPMENT_LABELS, type EquipmentType } from '@/core/types';
 import { fromKg, toKg, trimNumber } from '@/core/units';
-import { deleteEquipment, deleteGym, getGym, listEquipment, listSettingsForGym, saveEquipment, saveGym, setEquipmentVideoUrl, settingLabel, type Equipment } from '@/db/repos/gyms';
+import {
+  deleteEquipment,
+  deleteGym,
+  getGym,
+  gymUnavailableEquipment,
+  listEquipment,
+  listSettingsForGym,
+  saveEquipment,
+  saveGym,
+  setEquipmentUnavailable,
+  setEquipmentVideoUrl,
+  settingLabel,
+  type Equipment,
+} from '@/db/repos/gyms';
 import { VideoLinkCard } from '@/features/exercises/ExerciseVideos';
 import { updatePreferences } from '@/db/repos/settings';
 import { useLive } from '@/hooks/useLive';
@@ -16,9 +29,11 @@ import { confirm, NumberField, Sheet, TextField, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
 import { Button, Chip, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { space } from '@/ui/tokens';
+import { space, touch } from '@/ui/tokens';
 
 const KINDS: EquipmentType[] = ['machine_plate', 'machine_selectorized', 'hammer_strength', 'mts', 'cable', 'smith_machine', 'barbell', 'dumbbell', 'other'];
+/** Kinds that can be marked as not at a gym (bodyweight is always available). */
+const MARKABLE: EquipmentType[] = EQUIPMENT.filter((k) => k !== 'bodyweight' && k !== 'other');
 
 export default function GymDetail() {
   const { id, machine } = useLocalSearchParams<{ id: string; machine?: string }>();
@@ -29,6 +44,7 @@ export default function GymDetail() {
   const gym = useLive(() => getGym(id), [id], ['gyms']);
   const equipment = useLive(() => listEquipment(id), [id], ['equipment']);
   const settings = useLive(() => listSettingsForGym(id), [id], ['equipment_settings']);
+  const unavailable = useLive(() => gymUnavailableEquipment(id), [id], ['gyms']);
   const [edit, setEdit] = useState<Partial<Equipment> | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [name, setName] = useState(gym?.name ?? '');
@@ -93,6 +109,30 @@ export default function GymDetail() {
             Optional: add machines with their weight increments and starting resistance, so progression suggestions use steps that actually exist on that machine.
           </Text>
         )}
+      </InfoSection>
+
+      <InfoSection title="Not available here" icon="close-circle-outline" iconColor={tone} topic="gym_unavailable_equipment">
+        <Text variant="small" tone="muted">
+          {unavailable.length
+            ? `Exercises that need ${unavailable.length === 1 ? 'this' : 'these'} aren’t suggested at ${gym.name}. Tap again to bring them back.`
+            : `Tap equipment ${gym.name} doesn’t have, so substitutes and suggestions leave it out here.`}
+        </Text>
+        <Row gap={space.xs} wrap accessibilityLabel={`Equipment not available at ${gym.name}`}>
+          {MARKABLE.map((k) => {
+            const off = unavailable.includes(k);
+            return (
+              <Chip
+                key={k}
+                label={EQUIPMENT_LABELS[k]}
+                icon={off ? 'close' : undefined}
+                selected={off}
+                accessibilityLabel={`${EQUIPMENT_LABELS[k]}: ${off ? 'not available here' : 'available'}`}
+                onPress={() => setEquipmentUnavailable(id, k, !off)}
+                style={{ minHeight: touch.min }}
+              />
+            );
+          })}
+        </Row>
       </InfoSection>
 
       <InfoSection title="Saved exercise settings" icon="options-outline" iconColor={tone}>

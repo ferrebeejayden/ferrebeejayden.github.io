@@ -14,12 +14,14 @@ import {
   seedExercises,
   setExerciseHidden,
   setExerciseNotes,
+  setExercisePrefs,
   substitutesFor,
   toggleFavorite,
 } from '@/db/repos/exercises';
 import { gymEquipment, gymUnavailableEquipment, saveGym, setEquipmentUnavailable, setGymUnavailableEquipment } from '@/db/repos/gyms';
 import { bestRecords, exerciseHistory, listPrs } from '@/db/repos/sessions';
 import { updateProfile } from '@/db/repos/settings';
+import { progressionPrefsSummary } from '@/features/exercises/progressionPrefs';
 
 import { freshDb } from './helpers/db';
 import { logSession } from './helpers/training';
@@ -270,6 +272,13 @@ describe('hidden exercises and notes (exercise_prefs)', () => {
     setExerciseHidden('plank', true);
     expect(searchExercises({ query: 'plank', excludeHidden: true }).map((e) => e.id)).not.toContain('plank');
     expect(searchExercises({ query: 'plank' }).map((e) => e.id)).toContain('plank');
+  });
+
+  it('summarises progression settings, with defaults when nothing is set', () => {
+    expect(progressionPrefsSummary(null, 'kg')).toEqual({ method: 'Double progression (default)', step: 'Usual step for the equipment', effort: 'Set by the workout or plan', custom: false });
+    setExercisePrefs('plank', { progression: 'linear', increment_kg: 2.5, target_rir: 1 });
+    expect(progressionPrefsSummary(getExercisePrefs('plank'), 'kg')).toEqual({ method: 'Linear', step: '2.5 kg steps', effort: '1 rep in reserve', custom: true });
+    expect(progressionPrefsSummary({ progression: 'bogus', increment_kg: 2.26796, target_rir: 2 }, 'lb')).toMatchObject({ method: 'Double progression (default)', step: '5 lb steps', effort: '2 reps in reserve' });
   });
 
   it('saves, trims and clears notes for built-in and custom exercises', () => {

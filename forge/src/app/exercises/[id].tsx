@@ -6,10 +6,23 @@ import { dayKey, formatDay } from '@/core/dates';
 import { PR_LABELS, type PrKind } from '@/core/training/prs';
 import { EQUIPMENT_LABELS, LOAD_TYPE_LABELS } from '@/core/types';
 import { fromKg, trimNumber } from '@/core/units';
-import { alternativesFor, archiveExercise, deleteCustomExercise, duplicateExercise, exerciseUsage, getEffectiveExercise, isFavorite, setExerciseVideoUrl, toggleFavorite } from '@/db/repos/exercises';
-import { listSettingsForExercise, machineVideosForExercise } from '@/db/repos/gyms';
+import {
+  archiveExercise,
+  deleteCustomExercise,
+  duplicateExercise,
+  exerciseUsage,
+  getEffectiveExercise,
+  getExercises,
+  isFavorite,
+  setExerciseHidden,
+  setExerciseNotes,
+  setExerciseVideoUrl,
+  substitutesFor,
+  toggleFavorite,
+} from '@/db/repos/exercises';
+import { listGyms, listSettingsForExercise, machineVideosForExercise } from '@/db/repos/gyms';
 import { bestRecords, exerciseHistory, exerciseProgress, previousPerformance } from '@/db/repos/sessions';
-import { AboutTab, ExerciseHero } from '@/features/exercises/ExerciseAbout';
+import { AboutTab, ExerciseHero, type AltRow } from '@/features/exercises/ExerciseAbout';
 import { exerciseShareText } from '@/features/exercises/share';
 import { MasteryCard } from '@/features/progression/MasteryCard';
 import { prValueText } from '@/features/workout/format';
@@ -83,7 +96,24 @@ export default function ExerciseDetail() {
   const settings = useLive(() => listSettingsForExercise(id), [id], ['equipment_settings']);
   const last = useLive(() => previousPerformance(id), [id], ['sets']);
   const machineVideos = useLive(() => machineVideosForExercise(id), [id], ['equipment', 'equipment_settings', 'exercise_logs']);
-  const alts = useMemo(() => (ex ? alternativesFor(id, 6) : []), [ex, id]);
+  // Substitutes at the active gym: unavailable ones are kept, flagged, so the reason is visible.
+  const gymId = useLive(
+    () => {
+      const gyms = listGyms();
+      return (gyms.find((g) => g.id === prefs.active_gym_id) ?? gyms[0])?.id ?? null;
+    },
+    [prefs.active_gym_id],
+    ['gyms'],
+  );
+  const subs = useLive(() => (ex ? substitutesFor(id, { gymId, includeUnavailable: true, limit: 8, limitPerTier: 5 }) : []), [id, gymId, !!ex], ['exercises', 'exercise_favorites', 'exercise_logs', 'exercise_prefs', 'gyms']);
+  const alts = useMemo<AltRow[]>(() => {
+    const map = getExercises(subs.map((s) => s.id));
+    return subs.flatMap((sub) => {
+      const a = map.get(sub.id);
+      return a ? [{ ex: a, sub }] : [];
+    });
+  }, [subs]);
+  const hidden = !!ex?.prefs?.hidden;
 
   if (!ex)
     return (
@@ -103,7 +133,7 @@ export default function ExerciseDetail() {
       back
       width="wide"
       title={ex.name}
-      subtitle={`${EQUIPMENT_LABELS[ex.equipment]} · ${LOAD_TYPE_LABELS[ex.loadType]}${ex.isBuiltin ? '' : ' · Custom'}${ex.archived ? ' · Archived' : ''}`}
+      subtitle={`${EQUIPMENT_LABELS[ex.equipment]} · ${LOAD_TYPE_LABELS[ex.loadType]}${ex.isBuiltin ? '' : ' · Custom'}${ex.archived ? ' · Archived' : ''}${hidden ? ' · Hidden' : ''}`}
       right={
         <>
           <IconButton name={fav ? 'star' : 'star-outline'} color={fav ? c.accent : undefined} label={fav ? 'Unfavourite' : 'Favourite'} onPress={() => toggleFavorite(id)} />
@@ -118,6 +148,16 @@ export default function ExerciseDetail() {
               Archived: hidden from search and pickers. History, charts and records are kept.
             </Text>
             <Button title="Restore" size="sm" variant="tonal" style={{ height: 44 }} onPress={() => (archiveExercise(id, false), toast(`${ex.name} restored`))} />
+          </Row>
+        </Card>
+      )}
+      {hidden && (
+        <Card level={2}>
+          <Row gap={space.md}>
+            <Text variant="small" tone="muted" style={{ flex: 1 }}>
+              Hidden: left out of search, pickers and suggestions. History, charts and records are kept.
+            </Text>
+            <Button title="Unhide" size="sm" variant="tonal" style={{ height: 44 }} accessibilityLabel={`Unhide ${ex.name}`} onPress={() => (setExerciseHidden(id, false), toast(`${ex.name} unhidden`))} />
           </Row>
         </Card>
       )}
@@ -150,9 +190,23 @@ export default function ExerciseDetail() {
               toast(e instanceof Error ? e.message : 'Couldn’t save that link.');
             }
           }}
+          onSaveNotes={(notes) => {
+            setExerciseNotes(id, notes);
+            toast(notes ? 'Notes saved' : 'Notes removed');
+          }}
           manage={
             <Section title="Manage">
               <Group>
+                <ListRow
+                  icon={hidden ? 'eye-outline' : 'eye-off-outline'}
+                  title={hidden ? 'Unhide exercise' : 'Hide exercise'}
+                  subtitle={hidden ? 'Show it in search, pickers and suggestions again.' : 'Leave it out of search, pickers and suggestions. History and records are kept.'}
+                  subtitleLines={3}
+                  onPress={() => {
+                    setExerciseHidden(id, !hidden);
+                    toast(hidden ? `${ex.name} unhidden` : `${ex.name} hidden`, { label: 'Undo', onPress: () => setExerciseHidden(id, hidden) });
+                  }}
+                />
                 <ListRow icon="share-outline" title="Share exercise" subtitle="Send it to a friend or another device. They can import it in Exercises." subtitleLines={3} onPress={() => void shareExercise(id, ex.name)} />
                 <ListRow
                   icon="copy-outline"

@@ -1,16 +1,19 @@
 /**
  * The exercise detail's hero and "About" tab: a demonstration (animated drawing or pictogram),
- * a muscle map in group colours (primary solid, secondary light), equipment and setup, the
- * steps, cues, common mistakes, videos, saved machine settings and alternatives. Two columns
- * on tablets and desktop.
+ * a muscle map in group colours (primary solid, secondary light), names and type, equipment
+ * and setup, the steps, cues, common mistakes, breathing and safety, the person's own notes,
+ * progression settings, videos, saved machine settings and substitutes by tier. Two columns on
+ * tablets and desktop.
  */
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 
 import { dayKey, formatDay } from '@/core/dates';
+import { likeForLikeNote, TIER_LABELS, type Substitute } from '@/core/training/substitutes';
 import { EQUIPMENT_LABELS, LOAD_TYPE_LABELS, MUSCLE_LABELS, type LoadType, type MuscleId } from '@/core/types';
 import type { WeightUnit } from '@/core/units';
+import { guidanceFor } from '@/data/exercises/guidance';
 import type { Exercise, ExercisePrefs } from '@/db/repos/exercises';
 import { settingLabel, type EquipmentSettings, type MachineVideo } from '@/db/repos/gyms';
 import type { PreviousPerformance } from '@/db/repos/sessions';
@@ -18,9 +21,10 @@ import { GROUP_OF } from '@/features/summary/muscles';
 import { compactSets } from '@/features/summary/setsText';
 import { mixColor } from '@/ui/color';
 import { HeroCard, InfoButton } from '@/ui/components';
+import { TextField } from '@/ui/inputs';
 import { Group, ListRow, Section } from '@/ui/layout';
 import { MuscleMap } from '@/ui/MuscleMap';
-import { Badge, Card, Icon, Row, Stack, Text, type IconName } from '@/ui/primitives';
+import { Badge, Button, Card, Icon, Row, Stack, Text, type IconName } from '@/ui/primitives';
 import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { radius, space, type MuscleGroupKey } from '@/ui/tokens';
@@ -28,10 +32,18 @@ import { radius, space, type MuscleGroupKey } from '@/ui/tokens';
 import { splitInstructions } from './education';
 import { ExerciseVideos } from './ExerciseVideos';
 import { EquipmentGlyph, ExerciseThumb, MuscleRoleList } from './ExerciseVisuals';
+import { CATEGORY_LABELS } from './filters';
 import { MovementDemo } from './MovementDemo';
 import { PATTERN_LABELS } from './pictograms';
+import { progressionPrefsSummary } from './progressionPrefs';
 
 type Ex = Exercise & { prefs: ExercisePrefs | null };
+
+/** A substitute with its exercise record, for the Alternatives card. */
+export interface AltRow {
+  ex: Exercise;
+  sub: Substitute;
+}
 
 /** Muscle fills for one exercise: primary in its group colour, secondary at 40 %. */
 export function exerciseFills(primary: readonly MuscleId[], secondary: readonly MuscleId[], colorOf: (m: MuscleId) => string, base: string): Partial<Record<MuscleId, string>> {
@@ -192,6 +204,143 @@ function TipList({ title, items, icon, color }: { title: string; items: string[]
   );
 }
 
+/** Other names, kind of training and movement pattern. */
+function FactsCard({ ex }: { ex: Ex }) {
+  const rows: [string, string][] = [];
+  if (ex.aliases.length) rows.push(['Also called', ex.aliases.join(', ')]);
+  rows.push(['Category', CATEGORY_LABELS[ex.category] ?? ex.category]);
+  rows.push(['Movement', PATTERN_LABELS[ex.pattern]]);
+  return (
+    <Card style={{ gap: space.sm }}>
+      {rows.map(([k, v]) => (
+        <Row key={k} gap={space.md} align="flex-start">
+          <Text variant="small" tone="muted" style={{ width: 96 }}>
+            {k}
+          </Text>
+          <Text variant="smallStrong" style={{ flex: 1 }}>
+            {v}
+          </Text>
+        </Row>
+      ))}
+    </Card>
+  );
+}
+
+/** Breathing and safety, from the movement pattern (with family and equipment details). */
+function GuidanceCard({ ex }: { ex: Ex }) {
+  const { c } = useTheme();
+  const g = guidanceFor({ pattern: ex.pattern, category: ex.category, equipment: ex.equipment, family: ex.family, isBuiltin: ex.isBuiltin });
+  return (
+    <Card style={{ gap: space.sm, borderLeftWidth: 3, borderLeftColor: c.info }}>
+      <Row gap={space.sm}>
+        <Icon name="shield-checkmark-outline" size={18} color={c.info} />
+        <Text variant="h3" style={{ flex: 1 }}>
+          Breathing and safety
+        </Text>
+        <InfoButton topic="exercise_guidance" />
+      </Row>
+      {g.general && (
+        <Text variant="caption" tone="muted">
+          General guidance for this kind of movement.
+        </Text>
+      )}
+      <Row gap={space.sm} align="flex-start">
+        <Text variant="small" tone="muted" style={{ width: 72 }}>
+          Breathing
+        </Text>
+        <Text variant="small" style={{ flex: 1 }}>
+          {g.breathing}
+        </Text>
+      </Row>
+      <Row gap={space.sm} align="flex-start">
+        <Text variant="small" tone="muted" style={{ width: 72 }}>
+          Safety
+        </Text>
+        <Stack gap={4} style={{ flex: 1 }}>
+          {g.safety.map((t, i) => (
+            <Text key={i} variant="small">
+              {t}
+            </Text>
+          ))}
+        </Stack>
+      </Row>
+    </Card>
+  );
+}
+
+/** The person's own notes for this exercise (built-in or custom), edited in place. */
+function NotesCard({ notes, onSave }: { notes: string | null; onSave: (notes: string | null) => void }) {
+  const saved = notes ?? '';
+  const [text, setText] = useState(saved);
+  const [base, setBase] = useState(saved);
+  // Saved somewhere else (or by Save here): follow it unless there are unsaved edits.
+  if (saved !== base) {
+    setBase(saved);
+    if (text === base) setText(saved);
+  }
+  const dirty = text.trim() !== saved.trim();
+  return (
+    <Card style={{ gap: space.sm }}>
+      <Text variant="h3">My notes</Text>
+      <TextField
+        value={text}
+        onChangeText={setText}
+        multiline
+        maxLength={2000}
+        placeholder="Seat height, grip, how it felt… Only you see these."
+        accessibilityLabel="My notes for this exercise"
+      />
+      {dirty && (
+        <Row gap={space.sm} justify="flex-end">
+          <Button title="Cancel" variant="ghost" size="sm" onPress={() => setText(saved)} />
+          <Button title="Save notes" size="sm" onPress={() => onSave(text.trim() ? text : null)} />
+        </Row>
+      )}
+    </Card>
+  );
+}
+
+/** Method, weight step and target effort for this exercise, with a link to change them. */
+function ProgressionCard({ ex, unit }: { ex: Ex; unit: WeightUnit }) {
+  const s = progressionPrefsSummary(ex.prefs, unit);
+  const rows: [string, string][] = [
+    ['Method', s.method],
+    ['Weight step', s.step],
+    ['Effort', s.effort],
+  ];
+  return (
+    <Card style={{ gap: space.sm }}>
+      <Row gap={space.sm}>
+        <Text variant="h3" style={{ flex: 1 }}>
+          Progression
+        </Text>
+        <Button
+          title="Edit"
+          size="sm"
+          variant="ghost"
+          accessibilityLabel={`Edit progression settings for ${ex.name}`}
+          onPress={() => router.push({ pathname: '/exercises/edit', params: { id: ex.id } })}
+        />
+      </Row>
+      {rows.map(([k, v]) => (
+        <Row key={k} gap={space.md} align="flex-start">
+          <Text variant="small" tone="muted" style={{ width: 96 }}>
+            {k}
+          </Text>
+          <Text variant="smallStrong" style={{ flex: 1 }}>
+            {v}
+          </Text>
+        </Row>
+      ))}
+      {!s.custom && (
+        <Text variant="caption" tone="muted">
+          Forge’s defaults. Change them for this exercise with Edit.
+        </Text>
+      )}
+    </Card>
+  );
+}
+
 function LastTime({ last, unit, loadType }: { last: PreviousPerformance; unit: WeightUnit; loadType: LoadType }) {
   const done = last.sets.filter((s) => !!s.completed);
   const working = done.filter((s) => s.set_type !== 'warmup');
@@ -218,36 +367,55 @@ function LastTime({ last, unit, loadType }: { last: PreviousPerformance; unit: W
   );
 }
 
-function Alternatives({ alts }: { alts: Exercise[] }) {
+function Alternatives({ ex, alts }: { ex: Ex; alts: AltRow[] }) {
   const { c } = useTheme();
+  const tiers = (['close', 'same_muscle'] as const).map((tier) => ({ tier, rows: alts.filter((a) => a.sub.tier === tier) })).filter((t) => t.rows.length > 0);
   return (
     <Card style={{ gap: space.xs }}>
-      <Text variant="h3">Alternatives</Text>
+      <Row gap={space.sm}>
+        <Text variant="h3" style={{ flex: 1 }}>
+          Alternatives
+        </Text>
+        <InfoButton topic="exercise_substitutes" />
+      </Row>
       <Text variant="caption" tone="muted">
-        Similar movement and muscles, for a busy gym or different equipment.
+        For a busy gym or different equipment. Each exercise keeps its own history and records.
       </Text>
-      {alts.map((a) => (
-        <Pressable
-          key={a.id}
-          accessibilityRole="button"
-          accessibilityLabel={`${a.name}, ${EQUIPMENT_LABELS[a.equipment]}`}
-          onPress={() => router.push({ pathname: '/exercises/[id]', params: { id: a.id } })}
-          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingVertical: space.xs, borderRadius: radius.md, opacity: pressed ? 0.8 : 1 })}
-        >
-          <ExerciseThumb pattern={a.pattern} primary={a.primary} mediaUri={a.mediaUri} size={40} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text variant="smallStrong" numberOfLines={2}>
-              {a.name}
+      {tiers.map((t) => (
+        <Stack key={t.tier} gap={0} style={{ marginTop: space.xs }}>
+          <Text variant="overline" tone="muted" accessibilityRole="header">
+            {TIER_LABELS[t.tier]}
+          </Text>
+          {t.tier === 'same_muscle' && likeForLikeNote(ex) ? (
+            <Text variant="caption" tone="muted">
+              {likeForLikeNote(ex)}
             </Text>
-            <Row gap={4}>
-              <EquipmentGlyph equipment={a.equipment} size={12} color={c.textFaint} />
-              <Text variant="caption" tone="muted" numberOfLines={1}>
-                {EQUIPMENT_LABELS[a.equipment]}
-              </Text>
-            </Row>
-          </View>
-          <Icon name="chevron-forward" size={18} color={c.textFaint} />
-        </Pressable>
+          ) : null}
+          {t.rows.map(({ ex: a, sub }) => {
+            const why = sub.reasons.slice(0, 2).join(' · ');
+            const off = sub.flags?.includes('unavailable');
+            return (
+              <Pressable
+                key={a.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${a.name}, ${EQUIPMENT_LABELS[a.equipment]}. ${why}`}
+                onPress={() => router.push({ pathname: '/exercises/[id]', params: { id: a.id } })}
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingVertical: space.xs, borderRadius: radius.md, opacity: pressed ? 0.8 : off ? 0.7 : 1 })}
+              >
+                <ExerciseThumb pattern={a.pattern} primary={a.primary} mediaUri={a.mediaUri} size={40} />
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <Text variant="smallStrong" numberOfLines={2}>
+                    {a.name}
+                  </Text>
+                  <Text variant="caption" tone="muted" numberOfLines={2}>
+                    {why}
+                  </Text>
+                </View>
+                <Icon name="chevron-forward" size={18} color={c.textFaint} />
+              </Pressable>
+            );
+          })}
+        </Stack>
       ))}
     </Card>
   );
@@ -262,17 +430,21 @@ export function AboutTab({
   manage,
   machineVideos,
   onSaveVideo,
+  onSaveNotes,
 }: {
   ex: Ex;
   last: PreviousPerformance | null;
   settings: (EquipmentSettings & { gym_name: string | null })[];
-  alts: Exercise[];
+  /** Substitutes with their exercise records, close matches first. */
+  alts: AltRow[];
   unit: WeightUnit;
   manage: ReactNode;
   /** Machines this exercise is done on that have a video link. */
   machineVideos: MachineVideo[];
   /** Saves (or with null, removes) the person's own video link for this exercise. */
   onSaveVideo: (url: string | null) => void;
+  /** Saves (or with null, removes) the person's own notes for this exercise. */
+  onSaveNotes: (notes: string | null) => void;
 }) {
   const { c } = useTheme();
   const { wide } = useBreakpoint();
@@ -284,10 +456,12 @@ export function AboutTab({
       {last && <LastTime last={last} unit={unit} loadType={ex.prefs?.load_type ?? ex.loadType} />}
       {!wide && demo}
       {!wide && <MuscleCard ex={ex} />}
+      <FactsCard ex={ex} />
       <SetupCard ex={ex} setup={setup} />
       {steps.length > 0 && <Steps steps={steps} note={note} />}
       {ex.cues.length > 0 && <TipList title="Coaching cues" items={ex.cues} icon="checkmark-circle-outline" color={c.success} />}
       {ex.mistakes.length > 0 && <TipList title="Common mistakes" items={ex.mistakes} icon="alert-circle-outline" color={c.warning} />}
+      <GuidanceCard ex={ex} />
       {!ex.instructions.length && !ex.cues.length && !ex.mistakes.length && (
         <Card level={2}>
           <Text variant="small" tone="muted">
@@ -295,6 +469,8 @@ export function AboutTab({
           </Text>
         </Card>
       )}
+      <NotesCard notes={ex.prefs?.notes ?? null} onSave={onSaveNotes} />
+      <ProgressionCard ex={ex} unit={unit} />
       <ExerciseVideos ex={ex} userUrl={ex.prefs?.video_url ?? null} machines={machineVideos} onSave={onSaveVideo} />
       {settings.length > 0 && (
         <Section title="Saved machine settings">
@@ -321,7 +497,7 @@ export function AboutTab({
     <>
       {demo}
       <MuscleCard ex={ex} />
-      {alts.length > 0 && <Alternatives alts={alts} />}
+      {alts.length > 0 && <Alternatives ex={ex} alts={alts} />}
     </>
   );
   if (wide)
@@ -339,7 +515,7 @@ export function AboutTab({
   return (
     <Stack gap={space.md}>
       {howTo}
-      {alts.length > 0 && <Alternatives alts={alts} />}
+      {alts.length > 0 && <Alternatives ex={ex} alts={alts} />}
       {manage}
     </Stack>
   );
