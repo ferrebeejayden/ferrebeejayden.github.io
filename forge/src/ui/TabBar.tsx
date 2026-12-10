@@ -2,11 +2,13 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { Platform, Pressable, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { tutorialAnchor } from '@/features/tutorial/anchors';
+import { TAB_ANCHOR } from '@/features/tutorial/ids';
 import { ActiveWorkoutBar } from '@/features/workout/ActiveWorkoutBar';
 import { haptic } from '@/services/haptics';
 
 import { contentColumn, TAB_BAR_HEIGHT } from './layout';
-import { NAV_SECTIONS } from './nav';
+import { NAV_SECTIONS, type SectionKey } from './nav';
 import { Gradient } from './PanelSheen';
 import { glow, sheenColors } from './panels';
 import { Icon, Text, type IconName } from './primitives';
@@ -52,6 +54,7 @@ export function TabBar({ state, descriptors, navigateToTab, emitter }: BottomTab
             return (
               <Pressable
                 key={route.key}
+                {...(TAB_ANCHOR[route.name as SectionKey] ? tutorialAnchor(TAB_ANCHOR[route.name as SectionKey]) : null)}
                 accessibilityRole="tab"
                 aria-selected={focused}
                 accessibilityLabel={label}

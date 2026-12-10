@@ -364,6 +364,29 @@ async function onboard(page) {
   if (current) await vis(tile).click();
   else await vis(page.getByRole('radio', { name: /^Muscle building/ })).click();
   await btn(page, 'Continue').click();
+  // The short setup (daily activity, then the look; the app tour opens on Home afterwards).
+  const short = await vis(page.getByText('Your daily activity', { exact: true }))
+    .waitFor({ timeout: 5000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (short) {
+    await vis(btn(page, '3 sessions a week')).click();
+    await vis(btn(page, '60 minutes')).click();
+    await vis(page.getByRole('radio', { name: /^Moderate/ })).click();
+    await vis(page.getByRole('button', { name: /^Desk:/ })).click();
+    await page.getByLabel('Average daily steps').fill('7000');
+    await btn(page, 'Continue').click();
+    await text(page, 'Pick a look');
+    await btn(page, 'Get started').click();
+    await page.waitForURL((u) => !/onboarding/.test(u.pathname), { timeout: 30_000 });
+    const skip = btn(page, 'Skip the tour');
+    await vis(skip).waitFor({ timeout: 15_000 });
+    await skip.click();
+    await skip.waitFor({ state: 'hidden', timeout: 5_000 });
+    return;
+  }
   await vis(page.getByRole('tab', { name: 'Intermediate', exact: true })).click();
   if (current) {
     const gym = btn(page, 'Commercial gym');

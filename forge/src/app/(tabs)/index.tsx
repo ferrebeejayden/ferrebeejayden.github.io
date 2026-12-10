@@ -10,6 +10,7 @@ import { EditHeader, HomeHeader } from '@/features/home/HomeHeader';
 import { hiddenBySwitches, homeWidgets } from '@/features/home/progressionWidgets';
 import { ProgressionWaitsForPaint } from '@/features/progression/useProgression';
 import { useRollingPlan } from '@/features/training/useRollingPlan';
+import { TutorialAnchor } from '@/features/tutorial/anchors';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
 import { EmptyState, Screen } from '@/ui/layout';
@@ -71,7 +72,9 @@ export default function Home() {
           </>
         ) : (
           <>
-            <HomeHeader date={t} onEdit={startEditing} />
+            <TutorialAnchor id="home.main">
+              <HomeHeader date={t} onEdit={startEditing} />
+            </TutorialAnchor>
             <HomeNotices />
             {visible.length ? (
               <HomeGrid date={t} widgets={visible} context={{ readinessHint }} onLongPress={startEditing} />
