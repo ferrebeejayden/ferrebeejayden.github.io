@@ -104,6 +104,28 @@ export const PLANS_EXPLANATIONS = {
       'When a plan ends, you can start it again with heavier loads, change exercises, or try another plan.',
     ],
   },
+  premade_versions: {
+    title: 'Versions of a workout',
+    body: [
+      'Every premade workout comes in several versions that train the same day differently: a balanced one, versions that lean on one area (upper chest, lats, glutes), and versions for machines, free weights, home, beginners or low volume.',
+      'They are not better or worse, just different. Pick the one that fits your equipment, your experience and what you want to bring up, or rotate between two for variety.',
+      'In a plan, Push A and Push B are two versions used on different days of the week.',
+    ],
+  },
+  premade_tags: {
+    title: 'Workout tags',
+    body: [
+      'Machines: mostly machines and cables. Free weights: mostly barbells and dumbbells. Home gym: dumbbells, a bench, bands or bodyweight. Dumbbells only: nothing else needed.',
+      'Beginner friendly: simple exercises, fewer of them, and a few reps left in the tank. Low volume, high effort: one or two hard sets per exercise taken close to failure. Short: about 35 minutes or less.',
+    ],
+  },
+  premade_substitutes: {
+    title: 'Swapping exercises',
+    body: [
+      'Each exercise fills a movement, such as a horizontal press or a hip hinge. Any swap listed trains the same movement with equipment you have.',
+      'The first suggestions are the ones the workout was written with in mind. Swapping keeps the sets, reps and rest the same.',
+    ],
+  },
   plan_copy: {
     title: 'Your own copy',
     body: [

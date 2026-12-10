@@ -1,0 +1,163 @@
+/** Core, conditioning, mobility and active-recovery sessions. */
+import type { PremadeSession } from '@/core/training/planTypes';
+
+import { timed, x } from './shared';
+
+export const CORE_SESSIONS: PremadeSession[] = [
+  {
+    id: 'core',
+    name: 'Core',
+    group: 'core',
+    featured: true,
+    kind: 'core',
+    tags: ['short'],
+    emphasis: ['abs', 'obliques'],
+    description: 'Flexion, leg raises, anti-extension and anti-rotation work: a short add-on or a stand-alone session.',
+    focus: 'Abs & obliques',
+    category: 'hypertrophy',
+    level: 'beginner',
+    equipment: 'gym',
+    warmupNotes: 'Cat-cows and a few slow dead bugs.',
+    exercises: [
+      x('abs_flexion', 'crunch-cable', 3, [10, 15], 1, 60),
+      x('abs_flexion', 'leg-raise-hanging-knee', 3, [8, 15], 1, 60, { alts: ['leg-raise-captains-chair-knee', 'leg-raise-reverse-crunch'] }),
+      timed('core_stability', 'plank', 3, 45, 60),
+      x('core_stability', 'pallof-press-cable', 2, [10, 12], 2, 60),
+      x('obliques', 'woodchopper-cable', 2, [10, 15], 1, 60),
+    ],
+  },
+  {
+    id: 'core-home',
+    name: 'Core at home',
+    group: 'core-home',
+    kind: 'core',
+    tags: ['bodyweight', 'home', 'short'],
+    emphasis: ['abs', 'obliques'],
+    description: 'Twenty minutes on the floor: reverse crunches, dead bugs, side planks, windscreen wipers and bird dogs.',
+    focus: 'Abs, obliques & lower back',
+    category: 'hypertrophy',
+    level: 'beginner',
+    equipment: 'bodyweight',
+    warmupNotes: 'Cat-cows and a few slow, easy reverse crunches.',
+    exercises: [
+      x('abs_flexion', 'leg-raise-reverse-crunch', 3, [10, 15], 1, 45),
+      x('core_stability', 'dead-bug', 3, [8, 12], 2, 45),
+      timed('core_stability', 'side-plank', 2, 30, 30, { alts: ['side-plank-kneeling'], notes: 'Each side.' }),
+      x('obliques', 'windshield-wiper-lying', 2, [8, 12], 1, 45, { notes: 'Knees bent makes it easier.' }),
+      x('lower_back', 'bird-dog', 2, [8, 10], 2, 45, { notes: 'Each side, slow, with a pause at full reach.' }),
+    ],
+  },
+];
+
+export const CONDITIONING_SESSIONS: PremadeSession[] = [
+  {
+    id: 'conditioning',
+    name: 'Cardio & conditioning',
+    group: 'conditioning',
+    featured: true,
+    kind: 'conditioning',
+    tags: [],
+    description: 'An easy row, kettlebell swings, bike intervals and an incline walk to finish.',
+    focus: 'Heart, lungs & hips',
+    category: 'cardio',
+    level: 'beginner',
+    equipment: 'gym',
+    exercises: [
+      timed('cardio', 'rowing-machine', 1, 600, 60, { notes: 'Easy pace to warm up.' }),
+      x('hinge', 'kettlebell-swing', 4, [15, 20], 2, 60),
+      timed('cardio', 'stationary-bike-air-bike', 1, 600, 60, { notes: '30 s hard, 30 s easy, ten times.' }),
+      timed('cardio', 'treadmill-incline-walk', 1, 900, 60, { notes: 'Steady pace you could hold a conversation at.' }),
+    ],
+  },
+  {
+    id: 'conditioning-intervals',
+    name: 'Intervals & sled',
+    group: 'conditioning-intervals',
+    kind: 'conditioning',
+    tags: [],
+    description: 'An easy spin, rowing intervals, heavy sled pushes and battle ropes: hard work in short bursts.',
+    focus: 'Heart, lungs & legs',
+    category: 'cardio',
+    level: 'intermediate',
+    equipment: 'gym',
+    exercises: [
+      timed('cardio', 'stationary-bike', 1, 300, 60, { notes: 'Easy pace to warm up.' }),
+      timed('conditioning', 'rowing-machine-intervals', 1, 720, 90, { alts: ['rowing-machine'], notes: '12 rounds: 30 s hard, 30 s easy.' }),
+      timed('carry', 'sled-push', 4, 20, 90, { alts: ['farmers-carry-dumbbell'], notes: 'About 20 m, heavy enough to slow you down.' }),
+      timed('conditioning', 'hiit-battle-ropes', 1, 300, 60, { alts: ['mountain-climber'], notes: '10 rounds: 15 s hard, 15 s easy.' }),
+    ],
+  },
+  {
+    id: 'conditioning-bw',
+    name: 'Bodyweight conditioning',
+    group: 'conditioning-bw',
+    kind: 'conditioning',
+    tags: ['bodyweight', 'home', 'short'],
+    description: 'No equipment, about 30 minutes: jumping jacks, jump squats, burpees, mountain climbers, high knees and planks.',
+    focus: 'Heart, lungs & legs',
+    category: 'cardio',
+    level: 'beginner',
+    equipment: 'bodyweight',
+    warmupNotes: 'March on the spot, arm circles and an easy set of squats.',
+    exercises: [
+      timed('cardio', 'hiit-jumping-jacks', 1, 120, 30, { notes: 'Easy pace to warm up.' }),
+      x('power', 'jump-squat', 3, [6, 8], null, 60, { alts: ['countermovement-jump'], notes: 'Land softly and reset between reps.' }),
+      x('conditioning', 'hiit-burpee', 4, [8, 12], null, 60, { notes: 'Steady pace. Step back instead of jumping if you need to.' }),
+      timed('conditioning', 'mountain-climber', 4, 30, 30),
+      timed('conditioning', 'hiit-high-knees', 3, 30, 30),
+      timed('core_stability', 'plank', 2, 45, 45),
+    ],
+  },
+];
+
+export const MOBILITY_SESSIONS: PremadeSession[] = [
+  {
+    id: 'mobility-flow',
+    name: 'Mobility flow',
+    group: 'mobility-flow',
+    kind: 'mobility',
+    tags: ['bodyweight', 'home', 'short'],
+    description: 'Hips, upper back and shoulders through their full range: a good rest-day session or a long warm-up.',
+    focus: 'Hips, upper back & shoulders',
+    category: 'mobility',
+    level: 'beginner',
+    equipment: 'bodyweight',
+    warmupNotes: 'No warm-up needed: start slow and let each drill get a little deeper.',
+    exercises: [
+      x('mobility', 'cat-cow', 2, [8, 10], null, 30),
+      x('mobility', 'thoracic-rotation-open-book', 2, [6, 8], null, 30, { notes: 'Each side.' }),
+      x('mobility', 'spiderman-lunge-worlds-greatest', 2, [5, 6], null, 30, { notes: 'Each side.' }),
+      x('mobility', 'hip-90-90-switch', 2, [6, 8], null, 30),
+      timed('mobility', 'deep-squat-hold', 2, 45, 30, { alts: ['deep-squat-hold-assisted'], notes: 'Hold onto a door frame if you need to.' }),
+      x('mobility', 'controlled-articular-rotation-shoulder', 2, [3, 5], null, 30, { notes: 'Slow circles, each side.' }),
+      timed('stretch', 'downward-dog', 2, 30, 15),
+      timed('stretch', 'hip-flexor-stretch-couch', 2, 45, 15, { alts: ['hip-flexor-stretch-half-kneeling'], notes: 'Each side.' }),
+    ],
+  },
+];
+
+/** Active recovery: easy movement on a day off, no hard sets. Saved into plans as a recovery day. */
+export const RECOVERY_SESSIONS: PremadeSession[] = [
+  {
+    id: 'active-recovery',
+    name: 'Active recovery',
+    group: 'active-recovery',
+    kind: 'active_recovery',
+    tags: ['bodyweight', 'short'],
+    description: 'An easy walk or bike, gentle mobility and a few stretches. About 30 minutes, nothing hard: you should finish feeling better than you started.',
+    focus: 'Easy movement & mobility',
+    category: 'recovery',
+    level: 'beginner',
+    equipment: 'bodyweight',
+    warmupNotes: 'None needed: the walk is the warm-up.',
+    exercises: [
+      timed('cardio', 'walking', 1, 600, 60, { alts: ['stationary-bike', 'elliptical'], notes: 'Easy pace: you can talk in full sentences.' }),
+      x('mobility', 'cat-cow', 2, [8, 10], null, 30),
+      x('mobility', 'hip-90-90-switch', 2, [6, 8], null, 30),
+      x('mobility', 'thoracic-rotation-open-book', 2, [6, 8], null, 30, { notes: 'Each side.' }),
+      timed('stretch', 'hip-flexor-stretch-half-kneeling', 2, 45, 15, { notes: 'Each side.' }),
+      timed('stretch', 'hamstring-stretch-seated', 2, 45, 15),
+      timed('stretch', 'back-stretch-childs-pose', 1, 60, 15),
+    ],
+  },
+];

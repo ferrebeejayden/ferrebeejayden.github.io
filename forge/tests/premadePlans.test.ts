@@ -60,15 +60,17 @@ describe('premade workouts', () => {
       for (const e of s.exercises) {
         expect(e.sets, `${s.id} ${e.slot}`).toBeGreaterThanOrEqual(1);
         expect(e.sets, `${s.id} ${e.slot}`).toBeLessThanOrEqual(6);
-        expect(e.restSec, `${s.id} ${e.slot}`).toBeGreaterThanOrEqual(30);
+        // Stretches and mobility drills only need a breather; lifting rests at least 30 s.
+        expect(e.restSec, `${s.id} ${e.slot}`).toBeGreaterThanOrEqual(e.slot === 'stretch' || e.slot === 'mobility' ? 15 : 30);
         expect(e.restSec, `${s.id} ${e.slot}`).toBeLessThanOrEqual(300);
         if (e.repMin != null && e.repMax != null) expect(e.repMin, `${s.id} ${e.slot}`).toBeLessThanOrEqual(e.repMax);
         if (e.rir != null) expect(e.rir).toBeGreaterThanOrEqual(0);
       }
       const r = resolveStandalone(s, contextForPlan(s.equipment), lookup);
       const minutes = sessionStats(r, lookup).minutes;
-      expect(minutes, s.id).toBeGreaterThanOrEqual(20);
-      expect(minutes, s.id).toBeLessThanOrEqual(80);
+      // Short sessions (≤ 35 min) and the rest (30–90 min) are checked in premadeAudit.test.ts.
+      expect(minutes, s.id).toBeGreaterThanOrEqual(15);
+      expect(minutes, s.id).toBeLessThanOrEqual(90);
     }
   });
 
@@ -97,8 +99,13 @@ describe('premade workouts', () => {
 
 describe('premade training plans', () => {
   it('cover the library with a Custom entry for the builder', () => {
-    expect(PREMADE_PLANS).toHaveLength(17);
-    expect(new Set(PREMADE_PLANS.map((p) => p.id)).size).toBe(17);
+    expect(PREMADE_PLANS).toHaveLength(25);
+    expect(new Set(PREMADE_PLANS.map((p) => p.id)).size).toBe(25);
+    // 1.4 ids stay forever (saved copies point back at them).
+    for (const id of ['ppl-3', 'ppl-6', 'upper-lower-4', 'full-body-2', 'full-body-3', 'arnold', 'bro', 'ul-ppl', 'beginner-hypertrophy', 'intermediate-hypertrophy', 'advanced-hypertrophy', 'strength', 'powerlifting', 'home-dumbbell', 'machine-only', 'minimal', 'bodyweight'])
+      expect(PREMADE_PLAN_MAP.has(id), id).toBe(true);
+    // Every day count from 1 to 7 has a plan.
+    for (let n = 1; n <= 7; n++) expect(PREMADE_PLANS.some((p) => p.daysPerWeek === n), `${n} days`).toBe(true);
     expect(PREMADE_PLAN_MAP.has(CUSTOM_PLAN.id)).toBe(false);
   });
 
@@ -134,7 +141,9 @@ describe('premade training plans', () => {
     const minor: VolumeArea[] = ['shoulders', 'biceps', 'triceps'];
     const problems: string[] = [];
     for (const p of PREMADE_PLANS) {
-      const d = resolvePlan(p, PREMADE_SESSION_MAP, {}, lookup);
+      // Recovery days (walks, stretching) are not training volume.
+      const hard = { ...p, schedule: p.schedule.map((id) => (id && PREMADE_SESSION_MAP.get(id)?.category === 'recovery' ? null : id)) };
+      const d = resolvePlan(hard, PREMADE_SESSION_MAP, {}, lookup);
       const a = areaVolume(weeklyVolume(d, lookup).muscles);
       const check = (area: VolumeArea, lo: number, hi: number) => {
         if (a[area] < lo || a[area] > hi) problems.push(`${p.id} ${area} ${a[area]} not in ${lo}–${hi}`);
@@ -180,7 +189,10 @@ describe('premade training plans', () => {
     expect(ids('ppl')).toEqual(expect.arrayContaining(['ppl-3', 'ppl-6', 'ul-ppl']));
     expect(ids('upper_lower')).toEqual(expect.arrayContaining(['upper-lower-4', 'ul-ppl']));
     expect(ids('full_body')).toEqual(expect.arrayContaining(['full-body-2', 'full-body-3']));
-    expect(ids('home_dumbbell')).toEqual(['home-dumbbell']);
+    expect(ids('home_dumbbell')).toEqual(['home-dumbbell', 'dumbbell-only']);
+    expect(ids('ulf')).toEqual(['ulf-3']);
+    expect(ids('ppl')).toEqual(expect.arrayContaining(['ppl-upper-4', 'ppl-7']));
+    expect(ids('arnold')).toEqual(['arnold', 'pairs-ul-5']);
     expect(ids('strength')).toEqual(expect.arrayContaining(['strength', 'powerlifting']));
     expect(ids('nonsense')).toHaveLength(PREMADE_PLANS.length);
     expect(PREMADE_PLANS.filter((p) => matchesFilters(p, { days: 4, level: 'beginner' })).every((p) => p.daysPerWeek === 4 && p.level === 'beginner')).toBe(true);

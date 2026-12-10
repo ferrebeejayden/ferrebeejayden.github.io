@@ -1,8 +1,9 @@
 /** Labels and small helpers shared by the plan screens. */
 import { WEEKDAY_SHORT } from '@/core/dates';
 import { sessionStats, timedSetSec, weekOrder } from '@/core/training/planResolve';
-import type { ExerciseLookup, PlanDraft, PlanEquipment, PlanExercise, PlanGoal, PlanSession, PlanSplit } from '@/core/training/planTypes';
-import type { MuscleGroup } from '@/core/types';
+import { LEVEL_LABELS, type ExerciseLookup, type PlanDraft, type PlanEquipment, type PlanExercise, type PlanGoal, type PlanLevel, type PlanSession, type PlanSplit, type SessionKind } from '@/core/training/planTypes';
+import { durationLabel } from '@/core/training/templateStats';
+import type { EquipmentType, MuscleGroup, MuscleId } from '@/core/types';
 import type { IconName } from '@/ui/primitives';
 import type { Palette, TrainingCategory } from '@/ui/tokens';
 
@@ -28,6 +29,32 @@ export const EQUIPMENT_ICONS: Record<PlanEquipment, IconName> = {
   minimal: 'bandage-outline',
   bodyweight: 'accessibility-outline',
 };
+
+/** Icon per kind of workout (library rows and section chips). */
+export const KIND_ICONS: Record<SessionKind, IconName> = {
+  full_body: 'body-outline',
+  upper: 'arrow-up-circle-outline',
+  lower: 'arrow-down-circle-outline',
+  push: 'arrow-forward-circle-outline',
+  pull: 'arrow-back-circle-outline',
+  legs: 'footsteps-outline',
+  chest_back: 'git-compare-outline',
+  shoulders_arms: 'barbell-outline',
+  chest: 'shield-outline',
+  back: 'albums-outline',
+  shoulders: 'triangle-outline',
+  arms: 'fitness-outline',
+  core: 'disc-outline',
+  strength: 'trophy-outline',
+  conditioning: 'heart-outline',
+  mobility: 'leaf-outline',
+  active_recovery: 'walk-outline',
+};
+
+/** "~55 min · 6 exercises · Intermediate" for a library row. */
+export function sessionMetaLabel(meta: { minutes: number; exercises: number }, level?: PlanLevel): string {
+  return [meta.minutes > 0 ? `~${durationLabel(meta.minutes)}` : null, `${meta.exercises} exercise${meta.exercises === 1 ? '' : 's'}`, level ? LEVEL_LABELS[level] : null].filter(Boolean).join(' · ');
+}
 
 export const GOAL_ICONS: Record<PlanGoal, IconName> = {
   hypertrophy: 'fitness-outline',
@@ -96,4 +123,34 @@ export function daysOf(key: string, cells: readonly DayCell[]): string {
 export function perWeekLabel(n: number): string {
   const r = Math.round(n * 10) / 10;
   return Number.isInteger(r) ? `${r}` : `≈${r}`;
+}
+
+/**
+ * The muscles a workout trains, for the muscle map: primary = at least 3 direct working sets
+ * (or the most-trained muscle), secondary = everything else it works directly or as a helper.
+ */
+export function sessionMuscles(s: Pick<PlanSession, 'exercises'>, lookup: ExerciseLookup): { primary: MuscleId[]; secondary: MuscleId[] } {
+  const direct = new Map<MuscleId, number>();
+  const helper = new Map<MuscleId, number>();
+  for (const e of s.exercises) {
+    const info = lookup(e.exerciseId);
+    if (!info) continue;
+    for (const m of info.primary) direct.set(m, (direct.get(m) ?? 0) + e.sets);
+    for (const m of info.secondary) if (!info.primary.includes(m)) helper.set(m, (helper.get(m) ?? 0) + e.sets);
+  }
+  const byDirect = [...direct].sort((a, b) => b[1] - a[1]);
+  const primary = byDirect.filter(([, n]) => n >= 3).map(([m]) => m);
+  if (!primary.length && byDirect.length) primary.push(byDirect[0]![0]);
+  const secondary = [...new Set([...byDirect.map(([m]) => m), ...[...helper].sort((a, b) => b[1] - a[1]).map(([m]) => m)])].filter((m) => !primary.includes(m));
+  return { primary, secondary };
+}
+
+/** Equipment a workout needs, most used first. */
+export function sessionEquipment(s: Pick<PlanSession, 'exercises'>, lookup: ExerciseLookup): EquipmentType[] {
+  const n = new Map<EquipmentType, number>();
+  for (const e of s.exercises) {
+    const eq = lookup(e.exerciseId)?.equipment;
+    if (eq) n.set(eq, (n.get(eq) ?? 0) + 1);
+  }
+  return [...n].sort((a, b) => b[1] - a[1]).map(([eq]) => eq);
 }

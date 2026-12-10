@@ -6,8 +6,15 @@
  * second copy gets a distinct name ("Push A (2)"); the screens offer to open an existing copy
  * first. Copies remember where they came from (`sourceId`) and keep each exercise's movement
  * slot so it can be swapped like-for-like later.
+ *
+ * Variation groups: every copy gets its own group key (newVariantGroup), so the A/B versions of
+ * one saved plan link to each other and never to another plan's copies. Copies saved before 1.5
+ * used the premade group as is ("push") and are left as they are: rewriting saved workouts is
+ * not worth the risk, and their versions still list correctly within the user's own data.
  */
 import { uuid } from '@/core/ids';
+import { newVariantGroup } from '@/core/training/builderVariants';
+import { isRecoverySession } from '@/core/training/planGenerator';
 import { availableFromAccess, cyclesFor, dayIndexForWeekday, timedSetSec, weeklyVolume, type EquipmentContext } from '@/core/training/planResolve';
 import { usedSessions } from '@/core/training/planEdit';
 import { EQUIPMENT_PLAN_LABELS, GOAL_LABELS, SPLIT_LABELS, type ExerciseInfo, type ExerciseLookup, type PlanDraft, type PlanSession } from '@/core/training/planTypes';
@@ -123,8 +130,11 @@ export function copiesOfSession(sourceId: string): { id: string; name: string }[
   return db().all(`SELECT id, name FROM workout_templates WHERE source_id = ? AND archived = 0 AND ${ALIVE} ORDER BY created_at DESC`, [sourceId]);
 }
 
-/** Saves a session as one of the user's workouts and returns its ID. */
-export function saveSessionCopy(s: PlanSession, lookup: ExerciseLookup, opts: { folderId?: string | null; name?: string; taken?: Set<string> } = {}): string {
+/**
+ * Saves a session as one of the user's workouts and returns its ID. `group` is the variation
+ * group key; by default a fresh one, so a copy never joins another copy's versions.
+ */
+export function saveSessionCopy(s: PlanSession, lookup: ExerciseLookup, opts: { folderId?: string | null; name?: string; taken?: Set<string>; group?: string | null } = {}): string {
   const taken = opts.taken ?? templateNames();
   const name = uniqueName(opts.name ?? s.name, taken);
   taken.add(name);
@@ -139,7 +149,7 @@ export function saveSessionCopy(s: PlanSession, lookup: ExerciseLookup, opts: { 
     favorite: false,
     defaults: {},
     sourceId: s.sourceId,
-    variantGroup: s.group,
+    variantGroup: opts.group !== undefined ? opts.group : s.group ? newVariantGroup(s.group) : null,
     variantLabel: s.variant,
     exercises,
   });
@@ -157,7 +167,9 @@ export interface SavedPlan {
 /**
  * Saves a draft: one saved workout per session the cycle uses (in a workout collection named
  * after the plan) and a draft training plan scheduling them. Weekly plans map Monday-first days
- * onto the user's week; rotations keep their order.
+ * onto the user's week; rotations keep their order. Sessions of one premade group (Push A and
+ * Push B) share a group key that is new for this plan. Recovery sessions become
+ * active-recovery days linked to their saved workout, and add nothing to the volume targets.
  */
 export function savePlanCopy(d: PlanDraft, lookup: ExerciseLookup, opts: { weekStart: number; collection?: boolean }): SavedPlan {
   const sessions = usedSessions(d);
@@ -168,7 +180,15 @@ export function savePlanCopy(d: PlanDraft, lookup: ExerciseLookup, opts: { weekS
       const folderId = opts.collection === false ? null : saveFolder(name);
       const taken = templateNames();
       const templateIds: Record<string, string> = {};
-      for (const s of sessions) templateIds[s.key] = saveSessionCopy(s, lookup, { folderId, taken });
+      const groups = new Map<string, string>();
+      const groupFor = (g: string | null) => {
+        if (!g) return null;
+        if (!groups.has(g)) groups.set(g, newVariantGroup(g));
+        return groups.get(g)!;
+      };
+      for (const s of sessions) templateIds[s.key] = saveSessionCopy(s, lookup, { folderId, taken, group: groupFor(s.group) });
+      const recovery = new Set(sessions.filter(isRecoverySession).map((s) => s.key));
+      const nameOf = new Map(sessions.map((s) => [s.key, s.name]));
 
       const calendar = d.scheduleMode === 'calendar' && d.cycle.length === 7;
       const cycleDays = calendar ? 7 : d.cycle.length;
@@ -176,15 +196,17 @@ export function savePlanCopy(d: PlanDraft, lookup: ExerciseLookup, opts: { weekS
         id: uuid(),
         dayIndex: calendar ? dayIndexForWeekday(i, opts.weekStart) : i,
         week: null,
-        kind: key && templateIds[key] ? 'workout' : 'rest',
+        kind: key && templateIds[key] ? (recovery.has(key) ? 'active_recovery' : 'workout') : 'rest',
         templateId: key ? (templateIds[key] ?? null) : null,
-        label: null,
+        label: key && recovery.has(key) ? (nameOf.get(key) ?? null) : null,
         notes: null,
       }));
       days.sort((a, b) => a.dayIndex - b.dayIndex);
 
       const lengthWeeks = cyclesFor(d.lengthWeeks, cycleDays, calendar ? 'calendar' : 'rotation');
-      const targets = Object.fromEntries(weeklyVolume(d, lookup).groups.map((g) => [g.group, Math.round(g.sets)]));
+      // Recovery days (walks, stretches) are not training volume.
+      const hardCycle = { ...d, cycle: d.cycle.map((k) => (k && recovery.has(k) ? null : k)) };
+      const targets = Object.fromEntries(weeklyVolume(hardCycle, lookup).groups.map((g) => [g.group, Math.round(g.sets)]));
       const blocks: ProgramBlock[] =
         d.deload && lengthWeeks > 1
           ? [

@@ -1,5 +1,5 @@
 /**
- * Premade training plans. Each plan places premade sessions (./sessions.ts) on a weekly
+ * Premade training plans. Each plan places premade sessions (./sessions/) on a weekly
  * calendar (seven days from Monday) or in a rotation that repeats whatever the weekday.
  * Weekly volumes are checked by tests against evidence-informed ranges (about 10–20 hard sets
  * per muscle a week for muscle growth, less for beginners). Copying a plan creates the user's
@@ -91,8 +91,8 @@ export const PREMADE_PLANS: PremadePlan[] = [
   {
     id: 'arnold',
     name: 'Arnold split',
-    description: 'Chest & back, shoulders & arms, then legs, twice a week. High volume for experienced lifters.',
-    highlights: ['Opposing muscles trained together', 'Lots of arm and shoulder work', 'Six sessions a week'],
+    description: 'Chest & back, shoulders & arms, then legs, twice a week with A and B versions. High volume for experienced lifters.',
+    highlights: ['Opposing muscles trained together', 'Lots of arm and shoulder work', 'Six sessions a week, different exercises each half'],
     split: 'arnold',
     daysPerWeek: 6,
     level: 'advanced',
@@ -101,7 +101,7 @@ export const PREMADE_PLANS: PremadePlan[] = [
     category: 'hypertrophy',
     lengthWeeks: 6,
     scheduleMode: 'calendar',
-    schedule: ['arnold-chest-back', 'arnold-shoulders-arms', 'legs-a', 'arnold-chest-back', 'arnold-shoulders-arms', 'legs-b', null],
+    schedule: ['arnold-chest-back', 'arnold-shoulders-arms', 'legs-a', 'chest-back-b', 'shoulders-arms', 'legs-b', null],
     deload: DELOAD,
   },
   {
@@ -134,6 +134,117 @@ export const PREMADE_PLANS: PremadePlan[] = [
     lengthWeeks: 7,
     scheduleMode: 'calendar',
     schedule: ['upper-a', 'lower-a', null, 'push-b', 'pull-b', 'legs-b', null],
+    deload: DELOAD,
+  },
+  {
+    id: 'full-body-1',
+    name: 'Full Body · 1 day',
+    description: 'One longer whole-body session a week, with an extra set on every exercise. Enough to keep what you have when life is busy.',
+    highlights: ['One session a week', 'Every main movement covered', 'Holds on to strength and muscle'],
+    split: 'full_body',
+    daysPerWeek: 1,
+    level: 'beginner',
+    goal: 'general',
+    equipment: 'gym',
+    category: 'hypertrophy',
+    lengthWeeks: 8,
+    scheduleMode: 'calendar',
+    schedule: ['full-body-a', null, null, null, null, null, null],
+    adjust: { setDelta: 1, scope: 'all' },
+  },
+  {
+    id: 'ulf-3',
+    name: 'Upper / Lower / Full · 3 days',
+    description: 'Upper body Monday, lower body Wednesday and a full-body session Friday: every muscle twice a week in three sessions.',
+    highlights: ['Every muscle twice a week', 'Three different sessions', 'A step up from full body'],
+    split: 'ulf',
+    daysPerWeek: 3,
+    level: 'beginner',
+    goal: 'hypertrophy',
+    equipment: 'gym',
+    category: 'hypertrophy',
+    lengthWeeks: 8,
+    scheduleMode: 'calendar',
+    schedule: ['upper-a', null, 'lower-a', null, 'full-body-b', null, null],
+  },
+  {
+    id: 'ppl-upper-4',
+    name: 'Push Pull Legs + Upper · 4 days',
+    description: 'Push, pull and one big leg day, then an extra upper-body session so chest, back, shoulders and arms get trained twice.',
+    highlights: ['Upper body twice a week', 'One full leg day', 'Four sessions, weekends off'],
+    split: 'ppl_upper',
+    daysPerWeek: 4,
+    level: 'intermediate',
+    goal: 'hypertrophy',
+    equipment: 'gym',
+    category: 'hypertrophy',
+    lengthWeeks: 7,
+    scheduleMode: 'calendar',
+    schedule: ['push-a', 'pull-a', null, 'bro-legs', 'upper-b', null, null],
+    deload: DELOAD,
+  },
+  {
+    id: 'pairs-ul-5',
+    name: 'Pairs + Upper / Lower · 5 days',
+    description: 'Chest & back, shoulders & arms and legs early in the week, then upper and lower to train everything a second time.',
+    highlights: ['Every muscle twice a week', 'Extra shoulder and arm work', 'Five sessions with a mid-week break'],
+    split: 'pairs_ul',
+    daysPerWeek: 5,
+    level: 'intermediate',
+    goal: 'hypertrophy',
+    equipment: 'gym',
+    category: 'hypertrophy',
+    lengthWeeks: 7,
+    scheduleMode: 'calendar',
+    schedule: ['chest-back-b', 'shoulders-arms', 'legs-a', null, 'upper-b', 'lower-b', null],
+    deload: DELOAD,
+  },
+  {
+    id: 'upper-lower-6',
+    name: 'Upper / Lower · 6 days',
+    description: 'Upper and lower three times a week: two muscle-building days each and a heavier strength day, Sunday off.',
+    highlights: ['Each muscle three times a week', 'A heavy day for strength', 'For experienced lifters with time to train'],
+    split: 'upper_lower',
+    daysPerWeek: 6,
+    level: 'advanced',
+    goal: 'hypertrophy',
+    equipment: 'gym',
+    category: 'hypertrophy',
+    lengthWeeks: 6,
+    scheduleMode: 'calendar',
+    schedule: ['upper-a', 'lower-a', 'upper-b', 'lower-b', 'strength-upper', 'strength-lower', null],
+    deload: DELOAD,
+  },
+  {
+    id: 'ppl-7',
+    name: 'Push Pull Legs + recovery · 7 days',
+    description: 'Push, pull and legs twice, then an easy active-recovery day on Sunday: a walk, mobility and stretching, nothing hard.',
+    highlights: ['Something every day, six hard sessions', 'A recovery day keeps you moving', 'Every muscle twice a week'],
+    split: 'ppl',
+    daysPerWeek: 7,
+    level: 'intermediate',
+    goal: 'hypertrophy',
+    equipment: 'gym',
+    category: 'hypertrophy',
+    lengthWeeks: 7,
+    scheduleMode: 'calendar',
+    schedule: ['push-a', 'pull-a', 'legs-a', 'push-b', 'pull-b', 'legs-b', 'active-recovery'],
+    deload: DELOAD,
+  },
+  {
+    id: 'hybrid-7',
+    name: 'Upper / Lower + PPL · 7 days',
+    description: 'Five hard sessions and two easy recovery days: upper, lower, recovery, then push, pull, legs and another recovery day.',
+    highlights: ['Five hard sessions, two easy ones', 'Every muscle twice a week', 'A daily habit without overdoing it'],
+    split: 'ul_ppl',
+    daysPerWeek: 7,
+    level: 'intermediate',
+    goal: 'hypertrophy',
+    equipment: 'gym',
+    category: 'hypertrophy',
+    lengthWeeks: 7,
+    scheduleMode: 'calendar',
+    schedule: ['upper-a', 'lower-a', 'active-recovery', 'push-b', 'pull-b', 'legs-b', 'active-recovery'],
     deload: DELOAD,
   },
   {
@@ -232,6 +343,21 @@ export const PREMADE_PLANS: PremadePlan[] = [
     schedule: ['home-a', null, 'home-b', null, 'home-c', null, null],
   },
   {
+    id: 'dumbbell-only',
+    name: 'Dumbbell only · 4 days',
+    description: 'Upper and lower sessions with nothing but dumbbells and a bench: presses, rows, split squats and Romanian deadlifts.',
+    highlights: ['Just dumbbells and a bench', 'Each muscle twice a week', 'Four sessions at home or in a hotel gym'],
+    split: 'upper_lower',
+    daysPerWeek: 4,
+    level: 'intermediate',
+    goal: 'hypertrophy',
+    equipment: 'home_dumbbell',
+    category: 'hypertrophy',
+    lengthWeeks: 8,
+    scheduleMode: 'calendar',
+    schedule: ['upper-db', 'legs-home', null, 'upper-db', 'legs-home', null, null],
+  },
+  {
     id: 'machine-only',
     name: 'Machine-only Upper / Lower',
     description: 'The Upper / Lower plan with every exercise on a machine, cable or Smith machine.',
@@ -303,7 +429,23 @@ export interface PlanFilters {
 export function filtersForCategory(category: string | null | undefined): PlanFilters {
   if (!category) return {};
   const c = category.toLowerCase().replace(/-/g, '_');
-  const splits: Record<string, PlanSplit> = { ppl: 'ppl', push_pull_legs: 'ppl', upper_lower: 'upper_lower', full_body: 'full_body', arnold: 'arnold', bro: 'bro', body_part: 'bro', hybrid: 'ul_ppl', ul_ppl: 'ul_ppl', powerlifting: 'powerlifting' };
+  const splits: Record<string, PlanSplit> = {
+    ppl: 'ppl',
+    push_pull_legs: 'ppl',
+    upper_lower: 'upper_lower',
+    full_body: 'full_body',
+    arnold: 'arnold',
+    bro: 'bro',
+    body_part: 'bro',
+    hybrid: 'ul_ppl',
+    ul_ppl: 'ul_ppl',
+    powerlifting: 'powerlifting',
+    ulf: 'ulf',
+    upper_lower_full: 'ulf',
+    ppl_upper: 'ppl_upper',
+    pairs_ul: 'pairs_ul',
+    pairs: 'pairs_ul',
+  };
   if (splits[c]) return { split: splits[c] };
   if (c === 'home_dumbbell' || c === 'home' || c === 'dumbbell') return { equipment: 'home_dumbbell' };
   if (c === 'machines' || c === 'machine' || c === 'machine_only') return { equipment: 'machines' };
@@ -317,8 +459,16 @@ export function filtersForCategory(category: string | null | undefined): PlanFil
   return {};
 }
 
+/** Hybrid splits that also show under a simpler split's filter (Upper / Lower + PPL is both). */
+const RELATED_SPLITS: Partial<Record<PlanSplit, PlanSplit[]>> = {
+  ppl: ['ul_ppl', 'ppl_upper'],
+  upper_lower: ['ul_ppl', 'ulf', 'pairs_ul'],
+  full_body: ['ulf'],
+  arnold: ['pairs_ul'],
+};
+
 export function matchesFilters(p: PremadePlan, f: PlanFilters): boolean {
-  if (f.split && p.split !== f.split && !(f.split === 'upper_lower' && p.split === 'ul_ppl') && !(f.split === 'ppl' && p.split === 'ul_ppl')) return false;
+  if (f.split && p.split !== f.split && !RELATED_SPLITS[f.split]?.includes(p.split)) return false;
   if (f.days && p.daysPerWeek !== f.days) return false;
   if (f.level && p.level !== f.level) return false;
   if (f.equipment && p.equipment !== f.equipment) return false;

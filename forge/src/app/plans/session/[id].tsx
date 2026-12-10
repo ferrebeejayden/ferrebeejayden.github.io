@@ -1,22 +1,25 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
+import { ScrollView, View } from 'react-native';
 
 import { moveExercise, removeExercise, renameSession, setSets, swapExercise } from '@/core/training/planEdit';
 import { contextForPlan, resolveStandalone, sessionStats } from '@/core/training/planResolve';
-import { EQUIPMENT_PLAN_LABELS, LEVEL_LABELS, type PlanDraft, type PlanSession } from '@/core/training/planTypes';
+import { EQUIPMENT_PLAN_LABELS, LEVEL_LABELS, SESSION_KIND_LABELS, SESSION_TAG_LABELS, type PlanDraft, type PlanExercise, type PlanSession, type PremadeExercise } from '@/core/training/planTypes';
 import { durationLabel } from '@/core/training/templateStats';
-import { getPremadeSession, variantsOf } from '@/data/premade';
+import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/core/types';
+import { emphasisLabel, getPremadeSession, isRecoverySession, premadeKindOf, substitutesFor, versionLabel, versionsOf } from '@/data/premade';
 import { copiesOfSession, saveSessionCopy } from '@/db/repos/premade';
 import { CopyExistsSheet } from '@/features/plans/CopyExistsSheet';
-import { sessionGroup } from '@/features/plans/format';
+import { sessionEquipment, sessionGroup, sessionMuscles } from '@/features/plans/format';
 import { usePlanLookup, useUserEquipment } from '@/features/plans/hooks';
 import { SessionBlock } from '@/features/plans/SessionBlock';
 import { startPlanSession } from '@/features/plans/start';
 import { useLive } from '@/hooks/useLive';
-import { FadeIn, InfoButton, MuscleChip } from '@/ui/components';
-import { Segmented, toast } from '@/ui/inputs';
-import { EmptyState, Screen, Section } from '@/ui/layout';
-import { Badge, Button, Card, Icon, Row, Stack, Text } from '@/ui/primitives';
+import { FadeIn, InfoButton } from '@/ui/components';
+import { Sheet, toast } from '@/ui/inputs';
+import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
+import { MuscleMap } from '@/ui/MuscleMap';
+import { Badge, Button, Card, Chip, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
@@ -39,7 +42,24 @@ const asDraft = (s: PlanSession): PlanDraft => ({
   sessions: [s],
 });
 
-/** Preview of a premade workout: start it now, adjust it, or save it to My workouts. */
+/** The premade prescription an exercise came from (its listed alternatives), matched by slot. */
+function sourceOf(e: PlanExercise, premade: readonly PremadeExercise[]): Pick<PremadeExercise, 'slot' | 'exerciseId' | 'alts'> {
+  return premade.find((p) => p.slot === e.slot && (p.exerciseId === e.exerciseId || p.alts?.includes(e.exerciseId))) ?? premade.find((p) => p.slot === e.slot) ?? { slot: e.slot, exerciseId: e.exerciseId, alts: [] };
+}
+
+/** One labelled fact in the overview ("Equipment", "Emphasis"). */
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <Stack gap={1}>
+      <Text variant="caption" tone="muted">
+        {label}
+      </Text>
+      <Text variant="small">{value}</Text>
+    </Stack>
+  );
+}
+
+/** Preview of a premade workout: its versions, what it trains, the exercises and swaps; start it now or save a copy. */
 export default function PremadeSessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { c } = useTheme();
@@ -50,6 +70,8 @@ export default function PremadeSessionScreen() {
   const base = useMemo(() => (premade ? resolveStandalone(premade, contextForPlan(premade.equipment, user), lookup) : null), [premade, user, lookup]);
   const [edited, setEdited] = useState<{ id: string; session: PlanSession } | null>(null);
   const [asking, setAsking] = useState(false);
+  const [showSwaps, setShowSwaps] = useState(false);
+  const [swapping, setSwapping] = useState<number | null>(null);
   const copies = useLive(() => copiesOfSession(id), [id], ['workout_templates']);
 
   if (!premade || !base)
@@ -61,9 +83,21 @@ export default function PremadeSessionScreen() {
 
   const session = edited?.id === id ? edited.session : base;
   const stats = sessionStats(session, lookup);
-  const variants = [premade, ...variantsOf(premade)].filter((v) => v.variant).sort((a, b) => (a.variant ?? '').localeCompare(b.variant ?? ''));
+  const versions = versionsOf(premade);
+  const kind = premadeKindOf(premade);
+  const recovery = isRecoverySession(premade);
   const ctx = contextForPlan(premade.equipment, user);
+  const muscles = sessionMuscles(session, lookup);
+  const equipment = sessionEquipment(session, lookup);
+  const emphasis = emphasisLabel(premade);
+  const tags = (premade.tags ?? []).filter((t) => t !== 'hypertrophy');
   const apply = (fn: (d: PlanDraft) => PlanDraft) => setEdited({ id, session: fn(asDraft(session)).sessions[0]! });
+  const used = new Set(session.exercises.map((e) => e.exerciseId));
+  const swapsFor = (i: number) => {
+    const e = session.exercises[i]!;
+    return substitutesFor(sourceOf(e, premade.exercises), ctx, lookup, 6, e.exerciseId).filter((x) => !used.has(x));
+  };
+  const swapExerciseAt = swapping != null ? session.exercises[swapping] : null;
 
   const save = () => {
     setAsking(false);
@@ -76,12 +110,47 @@ export default function PremadeSessionScreen() {
     }
   };
 
+  const versionPicker = versions.length > 1 && (
+    <Stack gap={space.xs}>
+      <Row gap={4}>
+        <Text variant="smallStrong" accessibilityRole="header">
+          {versions.length} versions of {SESSION_KIND_LABELS[kind].toLowerCase()}
+        </Text>
+        <InfoButton topic="premade_versions" size={16} />
+      </Row>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingVertical: 4 }} accessibilityLabel="Versions">
+        {versions.map((v) => (
+          <Chip
+            key={v.id}
+            label={versionLabel(v)}
+            selected={v.id === premade.id}
+            accessibilityLabel={`${v.name}${v.id === premade.id ? ', shown' : ''}`}
+            onPress={() => v.id !== premade.id && router.replace({ pathname: '/plans/session/[id]', params: { id: v.id } })}
+          />
+        ))}
+      </ScrollView>
+    </Stack>
+  );
+
+  // Level, equipment and style tags, each label once ("Bodyweight" is both an equipment and a tag).
+  const badges = [...new Set([LEVEL_LABELS[premade.level], EQUIPMENT_PLAN_LABELS[premade.equipment], ...tags.map((t) => SESSION_TAG_LABELS[t])])];
+  const rirs = premade.exercises.map((e) => e.rir).filter((r): r is number => r != null);
+  const lo = rirs.length ? Math.min(...rirs) : null;
+  const hi = rirs.length ? Math.max(...rirs) : null;
+  const effort =
+    recovery || lo == null || hi == null
+      ? 'Easy: nothing hard, no sets to failure'
+      : lo === hi
+        ? `Stop each set ${lo === 0 ? 'at failure' : `${lo} rep${lo === 1 ? '' : 's'} short of failure`}`
+        : `Stop sets ${lo}–${hi} reps short of failure`;
+
   const overview = (
     <Card>
       <Stack gap={space.md}>
-        <Row gap={space.sm} wrap>
-          <Badge label={LEVEL_LABELS[premade.level]} tone="muted" />
-          <Badge label={EQUIPMENT_PLAN_LABELS[premade.equipment]} tone="muted" />
+        <Row gap={space.xs} wrap>
+          {badges.map((b) => (
+            <Badge key={b} label={b} tone="muted" />
+          ))}
           {copies.length > 0 && <Badge label="In My workouts" tone="success" />}
         </Row>
         <Row gap={space.lg} wrap>
@@ -94,7 +163,7 @@ export default function PremadeSessionScreen() {
           <Stack gap={0}>
             <Text variant="metric">{stats.workingSets}</Text>
             <Text variant="caption" tone="muted">
-              working sets
+              {recovery ? 'easy sets' : 'working sets'}
             </Text>
           </Stack>
           <Stack gap={0}>
@@ -107,38 +176,48 @@ export default function PremadeSessionScreen() {
             </Text>
           </Stack>
         </Row>
-        {stats.groups.length > 0 && (
-          <Stack gap={space.xs}>
-            <Text variant="smallStrong">Sets per muscle group</Text>
-            <Row gap={space.xs} wrap>
-              {stats.groups.map((g) => (
-                <MuscleChip key={g.group} group={g.group} sets={g.sets} />
-              ))}
-            </Row>
-          </Stack>
-        )}
+        {emphasis && <Fact label="Emphasis" value={emphasis} />}
+        {equipment.length > 0 && <Fact label="Equipment" value={equipment.map((e) => EQUIPMENT_LABELS[e]).join(', ')} />}
+        <Fact label="Effort" value={effort} />
         {premade.warmupNotes && (
           <Row gap={space.sm} align="flex-start">
             <Icon name="flame-outline" size={16} color={c.textMuted} />
-            <Text variant="small" tone="muted" style={{ flex: 1 }}>
-              {premade.warmupNotes}
-            </Text>
+            <Stack gap={1} style={{ flex: 1 }}>
+              <Text variant="smallStrong">Warm-up</Text>
+              <Text variant="small" tone="muted">
+                {premade.warmupNotes}
+                {session.exercises.some((e) => e.warmups) ? ' Warm-up sets are listed on the first lifts.' : ''}
+              </Text>
+            </Stack>
           </Row>
         )}
       </Stack>
     </Card>
   );
 
+  const muscleCard = muscles.primary.length > 0 && (
+    <Card>
+      <Stack gap={space.md}>
+        <Text variant="smallStrong" accessibilityRole="header">
+          Muscles worked
+        </Text>
+        <View style={{ alignItems: 'center' }}>
+          <MuscleMap
+            primary={muscles.primary}
+            secondary={muscles.secondary}
+            width={wide ? 280 : 260}
+            colors={{ base: c.surface3, outline: c.surface, accent: c.accent, background: c.surface, label: c.textMuted }}
+            accessibilityLabel={`Muscle map. Mainly: ${muscles.primary.map((m) => MUSCLE_LABELS[m]).join(', ')}. Also: ${muscles.secondary.map((m) => MUSCLE_LABELS[m]).join(', ') || 'none'}.`}
+          />
+        </View>
+        <Fact label="Mainly" value={muscles.primary.map((m) => MUSCLE_LABELS[m]).join(', ')} />
+        {muscles.secondary.length > 0 && <Fact label="Also" value={muscles.secondary.map((m) => MUSCLE_LABELS[m]).join(', ')} />}
+      </Stack>
+    </Card>
+  );
+
   const exercises = (
     <Stack gap={space.sm}>
-      {variants.length > 1 && (
-        <Segmented
-          accessibilityLabel="Version"
-          value={premade.id}
-          onChange={(v) => router.replace({ pathname: '/plans/session/[id]', params: { id: v } })}
-          options={variants.map((v) => ({ value: v.id, label: `Version ${v.variant}` }))}
-        />
-      )}
       <SessionBlock
         session={session}
         lookup={lookup}
@@ -152,13 +231,46 @@ export default function PremadeSessionScreen() {
           remove: (i) => apply((d) => removeExercise(d, session.key, i)),
         }}
       />
-      <Row gap={space.xs}>
-        <Text variant="caption" tone="muted" style={{ flex: 1 }}>
-          Tap an exercise to swap it, change its sets or move it. Changes apply to this workout only.
+      <Row gap={space.xs} wrap>
+        <Text variant="caption" tone="muted" style={{ flex: 1, minWidth: 200 }}>
+          Sets × reps · reps in reserve · rest. Tap an exercise to change its sets, move or swap it; changes apply to this workout only.
         </Text>
+        <InfoButton topic="rir" size={16} label="About reps in reserve" />
+        <InfoButton topic="rest" size={16} label="About rest between sets" />
         {edited?.id === id && <Button title="Reset" variant="ghost" size="sm" onPress={() => setEdited(null)} />}
       </Row>
     </Stack>
+  );
+
+  const swaps = (
+    <Section title="Swaps">
+      <Group>
+        <ListRow
+          icon="swap-horizontal-outline"
+          title={showSwaps ? 'Hide swaps' : 'Show swaps for each exercise'}
+          subtitle="Exercises that train the same movement with your equipment."
+          chevron={false}
+          right={<Icon name={showSwaps ? 'chevron-up' : 'chevron-down'} size={18} color={c.textFaint} />}
+          onPress={() => setShowSwaps((v) => !v)}
+          accessibilityLabel={showSwaps ? 'Hide swaps' : 'Show swaps for each exercise'}
+        />
+        {showSwaps &&
+          session.exercises.map((e, i) => {
+            const subs = swapsFor(i);
+            const name = lookup(e.exerciseId)?.name ?? 'Exercise';
+            return (
+              <ListRow
+                key={`${e.exerciseId}-${i}`}
+                dense
+                title={name}
+                subtitle={subs.length ? `Or: ${subs.slice(0, 3).map((x) => lookup(x)?.name ?? x).join(', ')}` : 'No other option with your equipment'}
+                onPress={subs.length ? () => setSwapping(i) : undefined}
+                accessibilityLabel={`${name}. ${subs.length} swaps. Choose a swap`}
+              />
+            );
+          })}
+      </Group>
+    </Section>
   );
 
   return (
@@ -166,28 +278,72 @@ export default function PremadeSessionScreen() {
       back
       title={session.name}
       subtitle={premade.description}
-      overline={premade.focus}
+      overline={`${SESSION_KIND_LABELS[kind]} · ${versionLabel(premade)}`}
       width="default"
       footer={
         <Row gap={space.sm}>
-          <Button title="Save for later" icon="bookmark-outline" variant="secondary" onPress={() => (copies.length ? setAsking(true) : save())} accessibilityLabel="Save to My workouts" />
-          <Button title="Start workout" icon="play" onPress={() => startPlanSession(session, lookup)} style={{ flex: 1 }} />
+          <Button title="Save a copy" icon="bookmark-outline" variant="secondary" onPress={() => (copies.length ? setAsking(true) : save())} accessibilityLabel="Save a copy to My workouts" />
+          <Button title="Start workout" icon="play" onPress={() => startPlanSession(session, lookup)} style={{ flex: 1 }} accessibilityLabel="Start this workout now" />
         </Row>
       }
     >
       <FadeIn>
         {wide ? (
-          <Row align="flex-start" gap={space.lg}>
-            <Stack style={{ flex: 1, minWidth: 0 }}>{exercises}</Stack>
-            <Stack style={{ width: 320 }}>{overview}</Stack>
-          </Row>
+          <Stack gap={space.lg}>
+            {versionPicker}
+            <Row align="flex-start" gap={space.lg}>
+              <Stack gap={space.lg} style={{ flex: 1, minWidth: 0 }}>
+                {exercises}
+                {swaps}
+              </Stack>
+              <Stack gap={space.lg} style={{ width: 320 }}>
+                {overview}
+                {muscleCard}
+              </Stack>
+            </Row>
+          </Stack>
         ) : (
           <Stack gap={space.lg}>
+            {versionPicker}
             {overview}
             <Section title="Exercises">{exercises}</Section>
+            {swaps}
+            {muscleCard}
           </Stack>
         )}
       </FadeIn>
+      <Sheet visible={swapExerciseAt != null} onClose={() => setSwapping(null)} title={swapExerciseAt ? `Swap ${lookup(swapExerciseAt.exerciseId)?.name ?? 'exercise'}` : ''}>
+        {swapExerciseAt && swapping != null && (
+          <Stack gap={space.sm}>
+            <Row gap={4}>
+              <Text variant="small" tone="muted" style={{ flex: 1 }}>
+                Same sets, reps and rest. The first options are the ones this workout was written with in mind.
+              </Text>
+              <InfoButton topic="premade_substitutes" size={16} />
+            </Row>
+            <Group>
+              {swapsFor(swapping).map((x) => {
+                const info = lookup(x);
+                if (!info) return null;
+                return (
+                  <ListRow
+                    key={x}
+                    dense
+                    title={info.name}
+                    subtitle={EQUIPMENT_LABELS[info.equipment]}
+                    chevron={false}
+                    onPress={() => {
+                      apply((d) => swapExercise(d, session.key, swapping, x));
+                      setSwapping(null);
+                    }}
+                    accessibilityLabel={`Swap for ${info.name}, ${EQUIPMENT_LABELS[info.equipment]}`}
+                  />
+                );
+              })}
+            </Group>
+          </Stack>
+        )}
+      </Sheet>
       <CopyExistsSheet
         visible={asking}
         onClose={() => setAsking(false)}
