@@ -296,6 +296,9 @@ export default function Progress() {
           />
           {comparable.loadTypes.length > 1 && (
             <Row gap={space.xs} wrap accessibilityLabel="Load type">
+              <Text variant="small" tone="muted">
+                Logged as
+              </Text>
               {comparable.loadTypes.map((lt) => (
                 <Chip key={lt} label={loadTypeChoice(lt)} selected={lt === comparable.loadType} onPress={() => setPickedLoad(lt)} />
               ))}

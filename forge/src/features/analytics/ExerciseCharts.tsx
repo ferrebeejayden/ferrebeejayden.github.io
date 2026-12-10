@@ -118,6 +118,9 @@ export function ExerciseCharts({ exerciseId, equipment, unit }: { exerciseId: st
       />
       {s.loadTypes.length > 1 && (
         <Row gap={space.xs} wrap accessibilityLabel="Load type">
+          <Text variant="small" tone="muted">
+            Logged as
+          </Text>
           {s.loadTypes.map((lt) => (
             <Chip key={lt} label={loadTypeChoice(lt)} selected={lt === s.loadType} onPress={() => setPickedLoad(lt)} />
           ))}
