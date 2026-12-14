@@ -289,7 +289,11 @@ export function sessionSeconds(s: Pick<PlanSession, 'exercises'>, lookup: Exerci
   return estimateSeconds(statsInput(s, lookup), defaultRestSec);
 }
 
-/** Training days per week the cycle averages (a rotation's count scaled to 7 days). */
+/**
+ * Scheduled sessions a week (a rotation scaled to 7 days). Counts every scheduled day,
+ * easy active-recovery days included; screens that talk about hard training days count
+ * non-recovery sessions instead (see isRecoverySession).
+ */
 export function sessionsPerWeek(d: Pick<PlanDraft, 'cycle' | 'scheduleMode'>): number {
   const n = d.cycle.filter(Boolean).length;
   if (d.scheduleMode === 'calendar' || !d.cycle.length) return n;

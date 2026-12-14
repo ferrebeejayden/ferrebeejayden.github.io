@@ -221,13 +221,17 @@ export default function Goals() {
             <InfoButton topic="current_vs_planned" size={16} />
           </Row>
           <Row gap={space.xs} wrap>
+            {/* Onboarding allows "7 or more" (two-a-days), so 7 reads as 7+ and keeps a higher count. */}
             {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
               <Chip
                 key={n}
-                label={String(n)}
-                accessibilityLabel={`${n} sessions a week right now`}
-                selected={sessionsNow === n}
-                onPress={() => set('current_sessions_per_week', n === p.training_days.length ? null : n)}
+                label={n === 7 ? '7+' : String(n)}
+                accessibilityLabel={n === 7 ? `7 or more sessions a week right now${sessionsNow > 7 ? ` (${sessionsNow})` : ''}` : `${n} sessions a week right now`}
+                selected={n === 7 ? sessionsNow >= 7 : sessionsNow === n}
+                onPress={() => {
+                  if (n === 7 && sessionsNow >= 7) return;
+                  set('current_sessions_per_week', n === p.training_days.length ? null : n);
+                }}
               />
             ))}
           </Row>
