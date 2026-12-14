@@ -85,7 +85,7 @@ describe('recommending a split', () => {
   it('explains the fit in plain words and never calls a split the best', () => {
     for (let days = 1; days <= 7; days++)
       for (const r of recs({ daysPerWeek: days })) {
-        expect(r.why[0], r.split).toMatch(r.recommended ? /^Fits you best because / : /^Suits you if /);
+        expect(r.why[0], r.split).toMatch(r.recommended ? /^Suggested for you because / : /^Suits you if /);
         for (const t of texts(r)) {
           expect(t, r.split).not.toMatch(/best split|the best\b|superior|optimal/i);
           expect(t).not.toMatch(/\{\{|\{%/);
@@ -130,5 +130,19 @@ describe('recommending a split', () => {
 
   it('is deterministic', () => {
     expect(JSON.stringify(recs({ daysPerWeek: 5, lagging: ['biceps'] }))).toBe(JSON.stringify(recs({ daysPerWeek: 5, lagging: ['biceps'] })));
+  });
+});
+
+describe('weekly set counts on the split cards', () => {
+  it('count each working set once, well below the per-group total, within the per-session cap', () => {
+    for (const days of [2, 4, 6]) {
+      for (const r of recommendSplits({ ...base, daysPerWeek: days }, lookup)) {
+        const perGroup = Object.values(r.weeklySets).reduce((n, v) => n + (v ?? 0), 0);
+        expect(r.workingSets, `${days} ${r.split}`).toBeGreaterThan(0);
+        // One press set counts for chest, shoulders and arms in the per-group numbers.
+        expect(r.workingSets, `${days} ${r.split}`).toBeLessThan(perGroup);
+        expect(r.workingSets / days, `${days} ${r.split}`).toBeLessThanOrEqual(25);
+      }
+    }
   });
 });

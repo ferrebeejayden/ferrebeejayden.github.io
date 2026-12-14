@@ -25,7 +25,8 @@ export function frequencySummary(f: Partial<Record<MuscleGroup, number>>): strin
   return `Each muscle group ${lo === 0 ? 'up to' : `${times(lo)} to`} ${times(hi)} a week`;
 }
 
-const totalSets = (r: SplitRecommendation) => round(Object.values(r.weeklySets).reduce((n, v) => n + (v ?? 0), 0));
+/** Working sets a week, each set once (the per-group numbers overlap: a press counts for chest, shoulders and arms). */
+const totalSets = (r: SplitRecommendation) => r.workingSets;
 
 function Bullets({ items, icon, color }: { items: readonly string[]; icon: 'add-circle-outline' | 'remove-circle-outline' | 'checkmark-circle-outline'; color: string }) {
   return (

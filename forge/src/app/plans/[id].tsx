@@ -14,7 +14,7 @@ import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { FadeIn, InfoButton } from '@/ui/components';
 import { confirm, TextField, toast } from '@/ui/inputs';
-import { EmptyState, Screen } from '@/ui/layout';
+import { EmptyState, Screen, TextAction } from '@/ui/layout';
 import { Badge, Button, Card, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
@@ -91,6 +91,15 @@ export default function PlanDetail() {
               Recovery days are easy: a walk, mobility and stretching, about 30 minutes. They don’t count as workouts.
             </Text>
             <InfoButton topic="recovery" size={16} />
+          </Row>
+        )}
+        {!custom && (
+          <Row gap={space.xs}>
+            <Icon name="swap-horizontal-outline" size={16} color={c.textMuted} />
+            <Text variant="caption" tone="muted" style={{ flex: 1 }}>
+              Want a different version of a day, such as a machine or upper-chest push day?
+            </Text>
+            <TextAction label="Choose versions" accessibilityLabel="Choose workout versions for this plan in the plan builder" onPress={() => router.push({ pathname: '/plans/build', params: { plan: plan.id } })} />
           </Row>
         )}
         {limited && (
