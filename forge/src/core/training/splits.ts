@@ -13,7 +13,7 @@
 import { FOCUS_AREA_INFO, SPLIT_LABELS, type ExerciseLookup, type PlanDraft, type PlanGoal, type PlanLevel, type PlanScheduleMode, type PlanSession, type SplitRecommendation } from './planTypes';
 import { MUSCLE_GROUPS, MUSCLE_LABELS, type FocusArea, type MuscleGroup, type MuscleId } from '../types';
 import { chooseSplit, DAYS_RANGE, generatePlan, isRecoverySession, listJoin, resolveFocus, SPLITS_BY_DAYS, splitOptions, type GeneratedSplit, type GeneratorInput } from './planGenerator';
-import { isLightWork, sessionSeconds, weeklyGroupSets, weeklyVolume } from './planResolve';
+import { isLightWork, sessionSeconds, weeklyGroupSets, weeklyVolume, weeklyWorkingSets } from './planResolve';
 import { getSlot, type SlotId } from './slots';
 
 /** What a split is like for one number of days. */
@@ -413,7 +413,7 @@ export function recommendSplits(input: GeneratorInput, lookup: ExerciseLookup): 
     const sessions = draft.cycle.flatMap((k) => (k && byKey.has(k) ? [byKey.get(k)!.name] : []));
 
     const why: string[] = recommended
-      ? [`Fits you best because you can train ${numberWord(days)} day${days === 1 ? '' : 's'} a week for about ${minutes} minutes, ${GOAL_PHRASE[input.goal]} and ${LEVEL_PHRASE[input.level]}.`, choice.reason]
+      ? [`Suggested for you because you can train ${numberWord(days)} day${days === 1 ? '' : 's'} a week for about ${minutes} minutes, ${GOAL_PHRASE[input.goal]} and ${LEVEL_PHRASE[input.level]}.`, choice.reason]
       : [`Suits you if ${details.suits}.`];
     why.push(frequencyLine(frequency));
     if (focus.length) {
@@ -432,6 +432,7 @@ export function recommendSplits(input: GeneratorInput, lookup: ExerciseLookup): 
       frequency,
       sessionMinutes: averageMinutes(draft, lookup),
       weeklySets: weeklyGroupSets(draft, lookup),
+      workingSets: weeklyWorkingSets(draft, lookup),
       recovery: recoveryText(draft, lookup, details.recovery),
       advantages: [...details.advantages],
       tradeoffs: short ? [...details.tradeoffs, short] : [...details.tradeoffs],

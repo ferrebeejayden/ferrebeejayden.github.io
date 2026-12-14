@@ -1,345 +1,396 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { WEEKDAY_SHORT } from '@/core/dates';
-import type { ExplanationKey } from '@/core/explanations';
-import { renamePlan } from '@/core/training/planEdit';
-import { generatePlan, pickWeekdays, splitOptions, type GeneratorInput } from '@/core/training/planGenerator';
-import { availableFromAccess, contextForPlan, weekOrder } from '@/core/training/planResolve';
+import { renamePlan, usedSessions } from '@/core/training/planEdit';
+import { generatePlan, isRecoverySession, type GeneratedSplit } from '@/core/training/planGenerator';
+import { contextForPlan, resolvePlan } from '@/core/training/planResolve';
+import { EQUIPMENT_PLAN_LABELS, FOCUS_AREA_INFO, GOAL_LABELS, LEVEL_LABELS, type PlanDraft } from '@/core/training/planTypes';
+import { recommendSplits } from '@/core/training/splits';
+import type { FocusArea } from '@/core/types';
+import { getPremadePlan, PREMADE_PLANS, PREMADE_SESSION_MAP } from '@/data/premade';
+import { availableFor, inputKey, prefillAnswers, toGeneratorInput, type BuilderAnswers, type BuilderPath } from '@/features/plans/builder/answers';
+import { loadBuilderEnv, saveBuilderPlan, type BuilderEnv } from '@/features/plans/builder/env';
+import { MuscleFocusPicker } from '@/features/plans/builder/MuscleFocusPicker';
+import { PathPicker, PremadePicker } from '@/features/plans/builder/Paths';
+import { EquipmentStep, GoalStep, minutesLabel, StyleStep, WeekStep } from '@/features/plans/builder/Questions';
+import { SlotList, VersionSheet, type SlotRow } from '@/features/plans/builder/SlotPicker';
 import {
-  areasFromMuscles,
-  EQUIPMENT_PLAN_LABELS,
-  GOAL_LABELS,
-  LEVEL_LABELS,
-  PRIORITY_AREA_IDS,
-  PRIORITY_AREAS,
-  SPLIT_LABELS,
-  type PlanDraft,
-  type PlanEquipment,
-  type PlanGoal,
-  type PlanLevel,
-  type PlanScheduleMode,
-  type PlanSplit,
-  type PriorityArea,
-} from '@/core/training/planTypes';
-import type { EquipmentPreference, FitnessGoal, TrainingStyle } from '@/core/types';
-import { savePlanCopy } from '@/db/repos/premade';
-import { getActiveGoal, getProfile } from '@/db/repos/settings';
+  applyChoice,
+  builderContext,
+  choiceId,
+  draftWithoutAvoided,
+  emptySession,
+  fillAssignments,
+  planSlots,
+  sessionForChoice,
+  versionOptions,
+  versionRanker,
+  type ChoiceEnv,
+  type SlotChoice,
+} from '@/features/plans/builder/slots';
+import { SplitPicker } from '@/features/plans/builder/SplitPicker';
+import { dayCells, daysOf } from '@/features/plans/format';
 import { usePlanLookup } from '@/features/plans/hooks';
 import { PlanPreview } from '@/features/plans/PlanPreview';
+import { ScheduleStrip } from '@/features/plans/ScheduleStrip';
 import { usePrefs } from '@/hooks/usePrefs';
-import { FadeIn, InfoButton, TitleWithInfo } from '@/ui/components';
-import { confirm, OptionList, Segmented, TextField, toast } from '@/ui/inputs';
-import { ListRow, Screen } from '@/ui/layout';
-import { Button, Card, Chip, Icon, ProgressBar, Row, Stack, Text } from '@/ui/primitives';
+import { FadeIn, InfoButton } from '@/ui/components';
+import { confirm, SwitchRow, TextField, toast } from '@/ui/inputs';
+import { Group, ListRow, Screen } from '@/ui/layout';
+import { Button, Card, Icon, ProgressBar, Row, Stack, Text } from '@/ui/primitives';
 import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
-const STEPS = ['week', 'goal', 'equipment', 'focus', 'schedule', 'review'] as const;
-type Step = (typeof STEPS)[number];
-const STEP_TITLES: Record<Step, string> = { week: 'Your week', goal: 'Goal and experience', equipment: 'Equipment', focus: 'Focus', schedule: 'Schedule', review: 'Your plan' };
-
-const DAY_CHOICES = [2, 3, 4, 5, 6];
-const MINUTE_CHOICES = [30, 45, 60, 75, 90, 120];
-const SET_CHOICES = [2, 3, 4, 5];
-const REP_CHOICES: [number, number][] = [
-  [5, 8],
-  [6, 10],
-  [8, 12],
-  [10, 15],
-];
-const MAX_PRIORITIES = 2;
-
-const GOAL_HINTS: Record<PlanGoal, string> = {
-  hypertrophy: 'Moderate reps close to failure and plenty of weekly sets.',
-  strength: 'Heavier main lifts in low reps with longer rests, plus muscle-building accessories.',
-  powerlifting: 'Squat, bench press and deadlift first, practised often and heavy.',
-  general: 'Balanced full-body strength with moderate effort. Good alongside other sports.',
+type Step = 'path' | 'plans' | 'week' | 'goal' | 'equipment' | 'focus' | 'style' | 'split' | 'days' | 'review';
+const QUESTION_STEPS: readonly Step[] = ['path', 'week', 'goal', 'equipment', 'focus', 'style', 'split', 'days', 'review'];
+const PREMADE_STEPS: readonly Step[] = ['path', 'plans', 'days', 'review'];
+const STEP_TITLES: Record<Step, string> = {
+  path: 'How to build it',
+  plans: 'Premade plan',
+  week: 'Your week',
+  goal: 'Goal and experience',
+  equipment: 'Equipment',
+  focus: 'Focus muscles',
+  style: 'Volume and extras',
+  split: 'Split',
+  days: 'Your workouts',
+  review: 'Review and save',
 };
-const LEVEL_HINTS: Record<PlanLevel, string> = {
-  beginner: 'Less than a year of regular lifting.',
-  intermediate: '1–3 years: steady progress takes planning.',
-  advanced: '3+ years: more volume, more variety, regular deloads.',
-};
-const PLACE_HINTS: Record<PlanEquipment, string> = {
-  gym: 'Barbells, dumbbells, cables and machines.',
-  machines: 'Selectorised and plate-loaded machines and cables only.',
-  home_dumbbell: 'Adjustable dumbbells and a bench at home.',
-  minimal: 'A pair of dumbbells, a kettlebell or bands.',
-  bodyweight: 'No equipment: push-ups, squats, lunges and more.',
-};
-const STYLE_LABELS: Record<EquipmentPreference, string> = { mixed: 'Mix', machines: 'Machines', free_weights: 'Free weights', cables: 'Cables' };
+const VOLUME_LABELS = { standard: 'Standard volume', lvhe: 'Low volume, high effort', high: 'Higher volume' } as const;
+const PATHS: readonly BuilderPath[] = ['recommended', 'premade', 'scratch'];
 
-function goalFromProfile(style: TrainingStyle | undefined, goal: FitnessGoal | null | undefined): PlanGoal {
-  if (style === 'hypertrophy') return 'hypertrophy';
-  if (style === 'strength' || style === 'powerbuilding') return 'strength';
-  if (style === 'general' || style === 'athletic' || style === 'endurance') return 'general';
-  if (!goal || goal === 'muscle_building' || goal === 'recomposition' || goal === 'fat_loss') return 'hypertrophy';
-  if (goal === 'strength') return 'strength';
-  return 'general';
+/** The working plan: the draft being edited and what each slot holds, tied to the answers it was built from. */
+interface Work {
+  base: string;
+  draft: PlanDraft;
+  choices: Record<string, SlotChoice | null>;
 }
 
-function placeFromAccess(a: readonly string[]): PlanEquipment {
-  if (!a.length || a.includes('commercial_gym') || a.includes('home_gym')) return 'gym';
-  if (a.includes('machines') && !a.includes('dumbbells')) return 'machines';
-  if (a.includes('dumbbells')) return 'home_dumbbell';
-  if (a.includes('kettlebells') || a.includes('bands')) return 'minimal';
-  return 'bodyweight';
-}
+const envOf = (env: BuilderEnv) => ({ access: env.facts.equipment_access, hidden: env.hidden, unavailable: env.unavailable });
+/** The user's equipment for premade sessions: their kit (minus the active gym's gaps) and machine/free-weight preference. */
+const userContext = (a: BuilderAnswers, env: BuilderEnv) => ({ focus: a.place === 'gym' && a.style !== 'mixed' ? a.style : null, available: availableFor(a, envOf(env)) });
 
-const nearest = (v: number, list: readonly number[]) => list.reduce((b, x) => (Math.abs(x - v) < Math.abs(b - v) ? x : b), list[0]!);
-const clampDays = (n: number) => Math.max(2, Math.min(6, n || 3));
-
-interface Answers {
-  days: number;
-  minutes: number;
-  goal: PlanGoal;
-  level: PlanLevel;
-  place: PlanEquipment;
-  style: EquipmentPreference;
-  priorities: PriorityArea[];
-  workingSets: number | null;
-  repRange: [number, number] | null;
-  mode: PlanScheduleMode;
-  weekdays: number[];
-  restDays: number[];
-  split: PlanSplit | null;
-}
-
-/** Answers prefilled from the profile and training preferences set up during onboarding. */
-function initialAnswers(): Answers {
-  const p = getProfile();
-  const tp = p.training_prefs ?? {};
-  const days = clampDays(p.training_days.length);
-  // Training preferences store rest days with 0 = Sunday; plans use 0 = Monday.
-  const restDays = (tp.restDays ?? []).map((d) => (d + 6) % 7);
-  const repRange = tp.repRange && REP_CHOICES.some((r) => r[0] === tp.repRange![0] && r[1] === tp.repRange![1]) ? tp.repRange : null;
-  return {
-    days,
-    minutes: nearest(p.session_minutes || 60, MINUTE_CHOICES),
-    goal: goalFromProfile(tp.style, getActiveGoal()?.type),
-    level: p.experience ?? 'beginner',
-    place: placeFromAccess(p.equipment_access),
-    style: tp.equipmentPref ?? 'mixed',
-    priorities: areasFromMuscles(tp.priorityMuscles).slice(0, MAX_PRIORITIES),
-    workingSets: tp.workingSets && SET_CHOICES.includes(tp.workingSets) ? tp.workingSets : null,
-    repRange,
-    mode: tp.schedule === 'rotation' ? 'rotation' : 'calendar',
-    weekdays: pickWeekdays(days, { preferred: p.training_days, restDays }),
-    restDays,
-    split: null,
-  };
-}
-
-function Question({ title, topic, hint, children }: { title: string; topic?: ExplanationKey; hint?: string; children: ReactNode }) {
+/** The step's main heading (the screen title stays "Build a training plan"). */
+function StepTitle({ children, sub }: { children: ReactNode; sub?: string }) {
   return (
-    <Stack gap={space.sm}>
-      <TitleWithInfo title={title} topic={topic} />
-      {hint && (
+    <Stack gap={4}>
+      <Text variant="h2" accessibilityRole="header">
+        {children}
+      </Text>
+      {sub ? (
         <Text variant="small" tone="muted">
-          {hint}
+          {sub}
         </Text>
-      )}
-      {children}
+      ) : null}
     </Stack>
   );
 }
 
-/** Guided plan builder: six short steps, then a preview to customise and save. */
+/**
+ * Guided plan builder. Three ways in, all free, offline and deterministic: recommended (a short
+ * questionnaire, then every day filled for the answers), a premade plan to customise, or from
+ * scratch (the same questions, then the user fills each day). Known answers come prefilled
+ * from the profile and training preferences. Each workout slot can take another version; the
+ * preview edits exercises; saving creates the user's own workouts and a draft training plan.
+ */
 export default function PlanBuilder() {
+  const params = useLocalSearchParams<{ path?: string; plan?: string; step?: string }>();
   const { c } = useTheme();
-  const { wide } = useBreakpoint();
+  const { wide, desktop } = useBreakpoint();
   const prefs = usePrefs();
   const lookup = usePlanLookup();
-  const [a, setA] = useState<Answers>(initialAnswers);
-  const [profileAccess] = useState(() => getProfile().equipment_access);
-  const [step, setStep] = useState<Step>('week');
-  const [edited, setEdited] = useState<{ key: string; draft: PlanDraft } | null>(null);
-  const n = STEPS.indexOf(step);
-  const set = <K extends keyof Answers>(k: K, v: Answers[K]) => setA((x) => ({ ...x, [k]: v }));
+  const [env] = useState(loadBuilderEnv);
+  const [pre] = useState(() => prefillAnswers(env.facts, { goal: env.goal }));
+  const [a, setA] = useState<BuilderAnswers>(pre.answers);
+  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
+  const startPath = PATHS.includes(params.path as BuilderPath) ? (params.path as BuilderPath) : null;
+  const startPlan = params.plan && getPremadePlan(params.plan) ? params.plan : null;
+  const [path, setPath] = useState<BuilderPath | null>(startPlan ? 'premade' : startPath);
+  const [planId, setPlanId] = useState<string | null>(startPlan);
+  const [step, setStep] = useState<Step>(() => {
+    const p = startPlan ? 'premade' : startPath;
+    if (!p) return 'path';
+    const list = p === 'premade' ? PREMADE_STEPS : QUESTION_STEPS;
+    const wanted = params.step as Step | undefined;
+    if (wanted && list.includes(wanted) && (p !== 'premade' || startPlan || wanted === 'plans')) return wanted;
+    return p === 'premade' ? (startPlan ? 'days' : 'plans') : 'week';
+  });
+  const [work, setWork] = useState<Work | null>(null);
+  const [slotOpen, setSlotOpen] = useState<string | null>(null);
+  const [remember, setRemember] = useState(true);
+  const [whyOpen, setWhyOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  const input: GeneratorInput = useMemo(() => {
-    // The profile's equipment list applies to the place it describes; another place means its usual kit.
-    const available = a.place === placeFromAccess(profileAccess) ? availableFromAccess(profileAccess) : null;
-    return {
-      daysPerWeek: a.days,
-      sessionMinutes: a.minutes,
-      goal: a.goal,
-      level: a.level,
-      equipment: a.place,
-      style: a.place === 'gym' ? a.style : null,
-      available,
-      priorities: a.priorities,
-      workingSets: a.workingSets,
-      repRange: a.repRange,
-      scheduleMode: a.mode,
-      weekdays: a.mode === 'calendar' ? a.weekdays : null,
-      restDays: a.restDays,
-      split: a.split,
-    };
-  }, [a, profileAccess]);
-  const key = JSON.stringify({ ...input, available: input.available ? [...input.available] : null });
-  const generated = useMemo(() => (step === 'review' && lookup ? generatePlan(input, lookup) : null), [step, input, lookup]);
-  const draft = edited?.key === key ? edited.draft : generated;
-  const ctx = contextForPlan(a.place, { focus: a.place === 'gym' && a.style !== 'mixed' ? a.style : null, available: input.available });
-  const weekdaysOk = a.mode === 'rotation' || a.weekdays.length === a.days;
+  const steps = path === 'premade' ? PREMADE_STEPS : QUESTION_STEPS;
+  const n = Math.max(0, steps.indexOf(step));
+  const at = (s: Step) => steps.indexOf(s) >= 0 && n >= steps.indexOf(s);
+  const from = Object.fromEntries(Object.entries(pre.from).filter(([k]) => !touched.has(k))) as typeof pre.from;
+  const set = (patch: Partial<BuilderAnswers>) => {
+    setA((x) => ({ ...x, ...patch }));
+    setTouched((t) => new Set([...t, ...Object.keys(patch)]));
+  };
 
-  const go = (d: -1 | 1) => setStep(STEPS[Math.max(0, Math.min(STEPS.length - 1, n + d))]!);
+  // ── The plan engine ──────────────────────────────────────────────────────
+  // Everything below is rebuilt only when the answers change (`a` is replaced on every change).
+  const input = toGeneratorInput(a, envOf(env));
+  const key = inputKey(input);
+  const needSplits = path !== 'premade' && at('split');
+  const needPlan = path !== 'premade' && at('days');
+  const splitOptions = useMemo(() => (needSplits ? recommendSplits({ ...toGeneratorInput(a, envOf(env)), split: null }, lookup) : []), [needSplits, a, env, lookup]);
+  const suggested = (splitOptions.find((o) => o.recommended)?.split as GeneratedSplit | undefined) ?? null;
+  const generated = useMemo(() => (needPlan ? generatePlan(toGeneratorInput(a, envOf(env)), lookup) : null), [needPlan, a, env, lookup]);
+
+  const plan = path === 'premade' && planId ? getPremadePlan(planId) : null;
+  const ctx = plan ? contextForPlan(plan.equipment, userContext(a, env)) : builderContext(a, availableFor(a, envOf(env)));
+  const premadeBase = useMemo(() => {
+    if (!plan) return null;
+    const user = userContext(a, env);
+    return draftWithoutAvoided(resolvePlan(plan, PREMADE_SESSION_MAP, user, lookup), contextForPlan(plan.equipment, user), lookup, toGeneratorInput(a, envOf(env)).avoid ?? new Set());
+  }, [plan, a, env, lookup]);
+  const base = path === 'premade' ? premadeBase : generated;
+  // Edits belong to the answers they were made on: other answers mean another plan.
+  const baseKey = path === 'premade' ? `premade:${planId}:${key}` : `${path}:${key}`;
+  const slots = useMemo(() => (base ? planSlots(base) : []), [base]);
+  const rank = useMemo(() => {
+    const user = userContext(a, env);
+    if (plan) return versionRanker(plan.equipment !== 'gym' ? { ...a, place: plan.equipment } : a, contextForPlan(plan.equipment, user), lookup);
+    return versionRanker(a, builderContext(a, user.available), lookup);
+  }, [plan, a, env, lookup]);
+  const choiceEnv: ChoiceEnv = { ctx, lookup, avoid: input.avoid ?? new Set(), generated, adjust: plan?.adjust };
+
+  const initial = useMemo<Work | null>(() => {
+    if (!base) return null;
+    if (path === 'scratch') return { base: baseKey, draft: { ...base, name: 'My training plan', sessions: base.sessions.map(emptySession) }, choices: {} };
+    const choices: Record<string, SlotChoice> = {};
+    for (const s of slots) {
+      const src = base.sessions.find((x) => x.key === s.key)?.sourceId;
+      choices[s.key] = path === 'premade' && src ? { type: 'premade', id: src } : { type: 'generated' };
+    }
+    return { base: baseKey, draft: base, choices };
+  }, [base, baseKey, path, slots]);
+  const current = work?.base === baseKey ? work : initial;
+  const draft = current?.draft ?? null;
+  const update = (fn: (w: Work) => Work) => current && setWork(fn(current));
+  const edited = !!work && work.base === baseKey;
+
+  // ── Slots ────────────────────────────────────────────────────────────────
+  const cells = draft ? dayCells(draft, prefs.week_start) : [];
+  const optionsFor = (key: string) => {
+    const slot = slots.find((s) => s.key === key);
+    if (!slot || !base) return [];
+    return versionOptions(slot, {
+      ranked: slot.kind ? rank(slot.kind) : [],
+      generated: path !== 'premade' ? generated?.sessions.find((s) => s.key === key) : null,
+      planSourceId: path === 'premade' ? base.sessions.find((s) => s.key === key)?.sourceId : null,
+      allowOwn: !slot.recovery,
+    });
+  };
+  const labelOf = (key: string, choice: SlotChoice | null | undefined) => (choice ? (optionsFor(key).find((o) => choiceId(o.choice) === choiceId(choice))?.label ?? 'Edited') : null);
+  const rows: SlotRow[] = draft
+    ? slots.map((slot) => ({ slot, session: draft.sessions.find((s) => s.key === slot.key) ?? null, choice: current?.choices[slot.key] ?? null, label: labelOf(slot.key, current?.choices[slot.key]), days: daysOf(slot.key, cells) }))
+    : [];
+  const choose = (key: string, choice: SlotChoice) => {
+    const slot = slots.find((s) => s.key === key);
+    if (!slot) return;
+    update((w) => ({ ...w, draft: applyChoice(w.draft, slot, choice, choiceEnv), choices: { ...w.choices, [key]: choice } }));
+  };
+  const hasGenerated = (k: string) => !!generated?.sessions.some((s) => s.key === k);
+  /** The version "Fill every day for me" would give this slot: the sheet marks it as suggested. */
+  const suggestedFor = (key: string) => {
+    const slot = slots.find((s) => s.key === key);
+    return slot ? (fillAssignments([slot], rank, { hasGenerated })[key] ?? null) : null;
+  };
+  const fillAll = async () => {
+    if (!current) return;
+    const anyChosen = slots.some((s) => current.choices[s.key]);
+    if (anyChosen && !(await confirm({ title: 'Fill every day?', message: 'Forge picks a version for each workout. Versions you chose and any changes to them are replaced.', confirm: 'Fill every day', cancel: 'Keep mine' }))) return;
+    const fill = fillAssignments(slots, rank, { hasGenerated, current: current.choices });
+    update((w) => {
+      let d = w.draft;
+      for (const s of slots) if (fill[s.key]) d = applyChoice(d, s, fill[s.key]!, choiceEnv);
+      return { ...w, draft: d, choices: { ...w.choices, ...fill } };
+    });
+    toast('Every day is filled. Tap a workout to try another version.');
+  };
+  const allChosen = slots.length > 0 && slots.every((s) => current?.choices[s.key]);
+  const emptySessions = draft ? usedSessions(draft).filter((s) => !s.exercises.length) : [];
+
+  // ── Navigation ───────────────────────────────────────────────────────────
+  const weekdaysOk = a.mode === 'rotation' || a.days === 7 || a.weekdays.length === a.days;
+  const canNext = step === 'path' ? !!path : step === 'plans' ? !!planId : step === 'week' ? weekdaysOk : step === 'days' ? allChosen : true;
+  const go = (d: -1 | 1) => {
+    if (d === 1 && step === 'split' && !a.split && suggested) setA((x) => ({ ...x, split: suggested }));
+    const next = steps[Math.max(0, Math.min(steps.length - 1, n + d))]!;
+    setStep(next);
+  };
   const leave = async () => {
     if (n > 0 && !(await confirm({ title: 'Leave the plan builder?', message: 'Your answers and any changes to the plan will be lost.', confirm: 'Leave', cancel: 'Stay', destructive: true }))) return;
     if (router.canGoBack()) router.back();
     else router.replace('/plans');
   };
+  const pickPath = (p: BuilderPath) => {
+    setPath(p);
+    if (p !== 'premade') setPlanId(null);
+  };
   const save = () => {
-    if (!draft) return;
+    if (!draft || saving) return;
+    if (emptySessions.length) return toast(`Add exercises to ${emptySessions[0]!.name} first`);
+    setSaving(true);
     try {
-      const r = savePlanCopy(draft, lookup, { weekStart: prefs.week_start });
+      const r = saveBuilderPlan(draft, lookup, { weekStart: prefs.week_start, remember: remember && path !== 'premade' ? { ...a, split: a.split ?? (draft.split as GeneratedSplit) } : null });
       toast('Training plan saved. Start it when you’re ready.');
       router.replace({ pathname: '/programs/[id]', params: { id: r.programId } });
     } catch (e) {
+      setSaving(false);
       toast(e instanceof Error ? e.message : 'Could not save this plan');
     }
   };
-  const setDays = (d: number) => setA((x) => ({ ...x, days: d, weekdays: pickWeekdays(d, { preferred: x.weekdays, restDays: x.restDays }), split: null }));
-  const toggleWeekday = (iso: number) =>
-    setA((x) => {
-      const has = x.weekdays.includes(iso);
-      const next = has ? x.weekdays.filter((d) => d !== iso) : [...x.weekdays, iso].sort((p, q) => p - q);
-      return { ...x, weekdays: next };
-    });
-  const togglePriority = (p: PriorityArea) =>
-    setA((x) => {
-      if (x.priorities.includes(p)) return { ...x, priorities: x.priorities.filter((y) => y !== p) };
-      if (x.priorities.length >= MAX_PRIORITIES) return { ...x, priorities: [...x.priorities.slice(1), p] };
-      return { ...x, priorities: [...x.priorities, p] };
-    });
+
+  // ── Steps ────────────────────────────────────────────────────────────────
+  const focusNames = (Object.keys(a.focus) as FocusArea[]).map((x) => FOCUS_AREA_INFO[x].label);
+  const rebuildNote = edited && !at('days') ? (
+    <Card level={2}>
+      <Row gap={space.sm} align="flex-start">
+        <Icon name="alert-circle-outline" size={16} color={c.textMuted} style={{ marginTop: 2 }} />
+        <Text variant="small" tone="muted" style={{ flex: 1 }}>
+          Changing an answer rebuilds the plan and replaces your workout choices and edits.
+        </Text>
+      </Row>
+    </Card>
+  ) : null;
 
   const body = (() => {
     switch (step) {
+      case 'path':
+        return <PathPicker value={path} onChange={pickPath} a={a} from={pre.from} />;
+      case 'plans':
+        return (
+          <Stack gap={space.lg}>
+            <StepTitle>Choose a premade plan</StepTitle>
+            <PremadePicker
+              plans={PREMADE_PLANS}
+              a={a}
+              value={planId}
+              onPick={(id) => {
+                setPlanId(id);
+                setStep('days');
+              }}
+            />
+          </Stack>
+        );
       case 'week':
         return (
-          <Stack gap={space.xl}>
-            <Question title="How many days a week can you train?" topic="frequency" hint="Pick what you can keep up on a busy week. Consistency beats an ambitious plan.">
-              <Row gap={space.sm} wrap>
-                {DAY_CHOICES.map((d) => (
-                  <Chip key={d} label={`${d} days`} selected={a.days === d} onPress={() => setDays(d)} />
-                ))}
-              </Row>
-            </Question>
-            <Question title="How long is each session?" topic="plan_duration" hint="Including warm-up sets and rest. Forge fits every workout into this time.">
-              <Row gap={space.sm} wrap>
-                {MINUTE_CHOICES.map((m) => (
-                  <Chip key={m} label={m === 120 ? '2 h' : `${m} min`} selected={a.minutes === m} onPress={() => set('minutes', m)} />
-                ))}
-              </Row>
-            </Question>
+          <Stack gap={space.lg}>
+            {rebuildNote}
+            <WeekStep a={a} set={set} from={from} weekStart={prefs.week_start} />
           </Stack>
         );
       case 'goal':
         return (
-          <Stack gap={space.xl}>
-            <Question title="What is your main goal?">
-              <OptionList
-                options={(Object.keys(GOAL_LABELS) as PlanGoal[]).map((g) => ({ value: g, label: GOAL_LABELS[g], hint: GOAL_HINTS[g] }))}
-                value={a.goal}
-                onChange={(g) => setA((x) => ({ ...x, goal: g, split: null }))}
-              />
-            </Question>
-            <Question title="How experienced are you?" topic="volume" hint={LEVEL_HINTS[a.level]}>
-              <Segmented
-                accessibilityLabel="Experience"
-                value={a.level}
-                onChange={(l) => setA((x) => ({ ...x, level: l, split: null }))}
-                options={(Object.keys(LEVEL_LABELS) as PlanLevel[]).map((l) => ({ value: l, label: LEVEL_LABELS[l] }))}
-              />
-            </Question>
+          <Stack gap={space.lg}>
+            {rebuildNote}
+            <GoalStep a={a} set={set} from={from} />
           </Stack>
         );
       case 'equipment':
         return (
-          <Stack gap={space.xl}>
-            <Question title="Where do you train?" topic="plan_equipment">
-              <OptionList options={(Object.keys(EQUIPMENT_PLAN_LABELS) as PlanEquipment[]).map((p) => ({ value: p, label: EQUIPMENT_PLAN_LABELS[p], hint: PLACE_HINTS[p] }))} value={a.place} onChange={(p) => set('place', p)} />
-            </Question>
-            {a.place === 'gym' && (
-              <Question title="What do you prefer to train with?" hint="Forge favours these where there is a good option, and still uses others where they fit better.">
-                <Segmented
-                  accessibilityLabel="Equipment preference"
-                  value={a.style}
-                  onChange={(s) => set('style', s)}
-                  options={(['mixed', 'machines', 'free_weights', 'cables'] as EquipmentPreference[]).map((s) => ({ value: s, label: STYLE_LABELS[s] }))}
-                />
-              </Question>
-            )}
+          <Stack gap={space.lg}>
+            {rebuildNote}
+            <EquipmentStep a={a} set={set} from={from} lookup={lookup} gym={env.gymName ? { name: env.gymName, unavailable: env.unavailable } : null} hiddenCount={env.hidden.size} />
           </Stack>
         );
       case 'focus':
         return (
-          <Stack gap={space.xl}>
-            <Question title="Any muscles to prioritise?" topic="plan_priority" hint={`Optional. Pick up to ${MAX_PRIORITIES}. They get extra weekly sets and come early in a session.`}>
-              <Row gap={space.sm} wrap>
-                {PRIORITY_AREA_IDS.map((p) => (
-                  <Chip key={p} label={PRIORITY_AREAS[p].label} selected={a.priorities.includes(p)} onPress={() => togglePriority(p)} />
-                ))}
+          <Stack gap={space.lg}>
+            {rebuildNote}
+            <Stack gap={4}>
+              <Row gap={4}>
+                <Text variant="h2" accessibilityRole="header" style={{ flexShrink: 1 }}>
+                  Muscles to prioritise
+                </Text>
+                <InfoButton topic="plan_focus_map" />
               </Row>
-            </Question>
-            <Question title="Working sets per exercise" topic="working_sets" hint="Auto sets them by experience and exercise. Choose a number to use it for most exercises.">
-              <Row gap={space.sm} wrap>
-                <Chip label="Auto" selected={a.workingSets == null} onPress={() => set('workingSets', null)} />
-                {SET_CHOICES.map((s) => (
-                  <Chip key={s} label={`${s} sets`} selected={a.workingSets === s} onPress={() => set('workingSets', s)} />
-                ))}
-              </Row>
-            </Question>
-            <Question title="Rep range" topic="rep_ranges" hint="Auto uses lower reps on big lifts and higher reps on small ones.">
-              <Row gap={space.sm} wrap>
-                <Chip label="Auto" selected={a.repRange == null} onPress={() => set('repRange', null)} />
-                {REP_CHOICES.map((r) => (
-                  <Chip key={r.join('-')} label={`${r[0]}–${r[1]}`} selected={a.repRange?.[0] === r[0] && a.repRange?.[1] === r[1]} onPress={() => set('repRange', r)} />
-                ))}
-              </Row>
-            </Question>
-          </Stack>
-        );
-      case 'schedule':
-        return (
-          <Stack gap={space.xl}>
-            <Question title="Fixed weekdays or a rotation?" topic="plan_schedule">
-              <OptionList
-                options={[
-                  { value: 'calendar', label: 'Fixed weekdays', hint: 'Each workout has its day, like Push on Monday. Easy to plan around work.', icon: 'calendar-outline' },
-                  { value: 'rotation', label: 'Rotation', hint: 'Workouts run in order with rest days between, whatever the weekday. A missed day just waits.', icon: 'repeat-outline' },
-                ]}
-                value={a.mode}
-                onChange={(m) => setA((x) => ({ ...x, mode: m as PlanScheduleMode, split: null }))}
-              />
-            </Question>
-            {a.mode === 'calendar' ? (
-              <Question title={`Which ${a.days} days?`} hint={weekdaysOk ? 'The other days are rest days.' : `Choose ${a.days} days (${a.weekdays.length} chosen).`}>
-                <Row gap={space.xs} wrap>
-                  {weekOrder(prefs.week_start).map((iso) => (
-                    <Chip key={iso} label={WEEKDAY_SHORT[iso]!} selected={a.weekdays.includes(iso)} onPress={() => toggleWeekday(iso)} />
-                  ))}
-                </Row>
-                <Row>
-                  <Button title="Spread them out for me" variant="ghost" size="sm" icon="sparkles-outline" onPress={() => set('weekdays', pickWeekdays(a.days, { restDays: a.restDays }))} />
-                </Row>
-              </Question>
-            ) : (
-              <Card level={2}>
-                <Row gap={space.sm} align="flex-start">
-                  <Icon name="repeat-outline" size={18} color={c.accent} />
-                  <Text variant="small" tone="muted" style={{ flex: 1 }}>
-                    Forge spaces your {a.days} workouts a week with rest days in between and repeats the cycle. You can add or remove days on the next screen.
+              <Text variant="small" tone="muted">
+                Optional. Priority muscles come earlier in the session and get a few more sets; extra emphasis gets the most, and another day where the split has room.
+              </Text>
+              {from.focus ? (
+                <Row gap={4}>
+                  <Icon name="checkmark-circle-outline" size={14} color={c.success} />
+                  <Text variant="caption" tone="muted">
+                    From your training preferences. Change it if you like.
                   </Text>
-                  <InfoButton topic="plan_rotation" size={16} />
                 </Row>
-              </Card>
-            )}
+              ) : null}
+            </Stack>
+            <MuscleFocusPicker value={{ focus: a.focus, lagging: a.lagging }} onChange={(v) => set(v)} />
           </Stack>
         );
+      case 'style':
+        return (
+          <Stack gap={space.lg}>
+            {rebuildNote}
+            <StyleStep a={a} set={set} from={from} />
+          </Stack>
+        );
+      case 'split':
+        return (
+          <Stack gap={space.lg}>
+            {rebuildNote}
+            <Stack gap={4}>
+              <Row gap={4}>
+                <Text variant="h2" accessibilityRole="header" style={{ flexShrink: 1 }}>
+                  Splits for {a.days} day{a.days === 1 ? '' : 's'} a week
+                </Text>
+                <InfoButton topic="plan_split" />
+              </Row>
+              <Text variant="small" tone="muted">
+                Each one is built with your answers so you can compare real numbers. One is suggested for you; any of them can work if you can keep it up.
+              </Text>
+            </Stack>
+            {splitOptions.length ? <SplitPicker options={splitOptions} value={a.split} onChange={(s) => set({ split: s })} /> : null}
+          </Stack>
+        );
+      case 'days': {
+        if (!draft || !current) return null;
+        const open = slotOpen ? (slots.find((s) => s.key === slotOpen) ?? null) : null;
+        return (
+          <Stack gap={space.lg}>
+            <Stack gap={4}>
+              <Row gap={4}>
+                <Text variant="h2" accessibilityRole="header" style={{ flexShrink: 1 }}>
+                  {plan ? plan.name : `${slots.filter((s) => !s.recovery).length} workouts in your week`}
+                </Text>
+                <InfoButton topic="plan_slots" />
+              </Row>
+              <Text variant="small" tone="muted">
+                {path === 'scratch'
+                  ? 'Choose what goes in each workout: a premade version, the one built for your answers, or your own exercises.'
+                  : 'Each workout can take another version. Tap one to preview its versions; you can edit exercises in the next step.'}
+              </Text>
+            </Stack>
+            <ScheduleStrip
+              cells={cells.map((x) => ({ key: x.index, label: x.label, title: x.session?.name ?? null, recovery: !!x.session && isRecoverySession(x.session) }))}
+              selected={open ? cells.findIndex((x) => x.session?.key === open.key) : null}
+            />
+            <SlotList rows={rows} lookup={lookup} onOpen={setSlotOpen} onFill={() => void fillAll()} />
+            <VersionSheet
+              slot={open}
+              options={open ? optionsFor(open.key) : []}
+              current={open ? (current.choices[open.key] ?? null) : null}
+              suggested={open ? suggestedFor(open.key) : null}
+              preview={(choice) => {
+                const s = open ? draft.sessions.find((x) => x.key === open.key) : null;
+                return open && s ? sessionForChoice(choice, open, s, choiceEnv) : null;
+              }}
+              lookup={lookup}
+              onUse={(choice) => open && choose(open.key, choice)}
+              onClose={() => setSlotOpen(null)}
+            />
+          </Stack>
+        );
+      }
       case 'review':
         if (!draft) return null;
         return (
@@ -348,38 +399,70 @@ export default function PlanBuilder() {
             lookup={lookup}
             weekStart={prefs.week_start}
             ctx={ctx}
-            priorities={a.priorities}
-            onChange={(d) => setEdited({ key, draft: d })}
+            focus={a.focus}
+            onChange={(d) => update((w) => ({ ...w, draft: d }))}
             header={
               <Stack gap={space.md}>
-                <TextField label="Plan name" value={draft.name} onChangeText={(t) => setEdited({ key, draft: renamePlan(draft, t) })} maxLength={60} />
-                <Stack gap={space.xs}>
-                  <TitleWithInfo title="Split" topic="plan_split" variant="bodyStrong" />
-                  <Row gap={space.xs} wrap>
-                    {splitOptions(a.days, a.mode).map((s) => (
-                      <Chip key={s} label={SPLIT_LABELS[s]} selected={draft.split === s} onPress={() => setA((x) => ({ ...x, split: s }))} />
-                    ))}
-                  </Row>
-                </Stack>
-                {draft.reasons?.length ? (
-                  <Card level={2}>
-                    <Stack gap={space.sm}>
-                      <Text variant="smallStrong">Why this plan</Text>
-                      {draft.reasons.map((r) => (
-                        <Row key={r} gap={space.sm} align="flex-start">
-                          <Icon name="checkmark-circle-outline" size={16} color={c.success} />
-                          <Text variant="small" tone="muted" style={{ flex: 1 }}>
-                            {r}
-                          </Text>
-                        </Row>
-                      ))}
-                      <Text variant="caption" tone="faint">
-                        Tap any exercise to swap it or change its sets, and tap a day to move workouts.
-                      </Text>
-                    </Stack>
+                <TextField label="Plan name" value={draft.name} onChangeText={(t) => update((w) => ({ ...w, draft: renamePlan(w.draft, t) }))} maxLength={60} />
+                {plan ? (
+                  <Text variant="small" tone="muted">
+                    Your copy of {plan.name}. The library plan stays as it is.
+                  </Text>
+                ) : null}
+                {draft.reasons?.length && path !== 'premade' ? (
+                  <Card level={2} padded={false}>
+                    <Button
+                      title={whyOpen ? 'Hide why this plan' : 'Why this plan'}
+                      icon="bulb-outline"
+                      iconRight={whyOpen ? 'chevron-up' : 'chevron-down'}
+                      variant="ghost"
+                      aria-expanded={whyOpen}
+                      onPress={() => setWhyOpen(!whyOpen)}
+                      style={{ alignSelf: 'flex-start' }}
+                    />
+                    {whyOpen && (
+                      <Stack gap={space.sm} style={{ paddingHorizontal: space.lg, paddingBottom: space.md }}>
+                        {draft.reasons.map((r) => (
+                          <Row key={r} gap={space.sm} align="flex-start">
+                            <Icon name="checkmark-circle-outline" size={16} color={c.success} style={{ marginTop: 2 }} />
+                            <Text variant="small" tone="muted" style={{ flex: 1 }}>
+                              {r}
+                            </Text>
+                          </Row>
+                        ))}
+                      </Stack>
+                    )}
                   </Card>
                 ) : null}
+                {emptySessions.length ? (
+                  <Card level={2}>
+                    <Row gap={space.sm} align="flex-start">
+                      <Icon name="create-outline" size={16} color={c.accent} style={{ marginTop: 2 }} />
+                      <Text variant="small" style={{ flex: 1 }}>
+                        Add exercises to {emptySessions.map((s) => s.name).join(', ')} to save the plan.
+                      </Text>
+                    </Row>
+                  </Card>
+                ) : null}
+                <Text variant="caption" tone="muted">
+                  Tap an exercise to change its sets, reps, effort, rest, warm-ups or notes, swap or move it. Tap a day to move workouts.
+                </Text>
               </Stack>
+            }
+            footer={
+              path !== 'premade' ? (
+                <Stack gap={space.xs}>
+                  <Group>
+                    <SwitchRow icon="bookmark-outline" label="Remember these answers" hint="Saved to your training preferences for your next plan. Session length and training days in your profile stay as they are." value={remember} onChange={setRemember} />
+                  </Group>
+                  <Row gap={4} style={{ alignSelf: 'flex-start' }}>
+                    <Text variant="caption" tone="muted">
+                      What is remembered
+                    </Text>
+                    <InfoButton topic="plan_remember" size={16} label="About remembering your answers" />
+                  </Row>
+                </Stack>
+              ) : undefined
             }
           />
         );
@@ -394,11 +477,11 @@ export default function PlanBuilder() {
         </Text>
         {(
           [
-            ['week', 'calendar-outline', `${a.days} days · ${a.minutes} min`],
+            ['week', 'calendar-outline', `${a.days} day${a.days === 1 ? '' : 's'} · ${minutesLabel(a.minutes)}${a.mode === 'rotation' ? ' · rotation' : ''}`],
             ['goal', 'fitness-outline', `${GOAL_LABELS[a.goal]} · ${LEVEL_LABELS[a.level]}`],
-            ['equipment', 'barbell-outline', a.place === 'gym' ? `${EQUIPMENT_PLAN_LABELS[a.place]} · ${STYLE_LABELS[a.style]}` : EQUIPMENT_PLAN_LABELS[a.place]],
-            ['focus', 'star-outline', a.priorities.length ? a.priorities.map((p) => PRIORITY_AREAS[p].label).join(', ') : 'Balanced'],
-            ['schedule', 'repeat-outline', a.mode === 'rotation' ? 'Rotation' : a.weekdays.map((d) => WEEKDAY_SHORT[d]).join(', ')],
+            ['equipment', 'barbell-outline', `${EQUIPMENT_PLAN_LABELS[a.place]}${a.avoid.length ? ` · avoiding ${a.avoid.length}` : ''}`],
+            ['focus', 'star-outline', focusNames.length ? focusNames.join(', ') : 'Balanced'],
+            ['style', 'options-outline', VOLUME_LABELS[a.volumeStyle]],
           ] as const
         ).map(([s, icon, value]) => (
           <ListRow key={s} dense icon={icon} title={STEP_TITLES[s]} subtitle={value} onPress={() => setStep(s)} accessibilityLabel={`${STEP_TITLES[s]}: ${value}. Change`} />
@@ -408,27 +491,29 @@ export default function PlanBuilder() {
   );
 
   const review = step === 'review';
+  const side = desktop && path !== 'premade' && ['week', 'goal', 'equipment', 'style', 'split'].includes(step);
+  const nextTitle = step === 'days' ? 'Review plan' : step === 'split' ? 'Choose workouts' : 'Next';
   return (
     <Screen
       back
       onBack={() => void leave()}
       title="Build a training plan"
-      overline={`Step ${n + 1} of ${STEPS.length} · ${STEP_TITLES[step]}`}
-      width={review ? 'wide' : 'default'}
+      overline={`Step ${n + 1} of ${steps.length} · ${STEP_TITLES[step]}`}
+      width={review || (wide && step === 'focus') ? 'wide' : 'default'}
       footer={
         <Row gap={space.sm}>
           {n > 0 && <Button title="Back" variant="secondary" icon="arrow-back" onPress={() => go(-1)} />}
           {review ? (
-            <Button title="Save training plan" icon="bookmark-outline" onPress={save} disabled={!draft || !draft.name.trim()} style={{ flex: 1 }} />
+            <Button title="Save training plan" icon="bookmark-outline" onPress={save} loading={saving} disabled={!draft || !draft.name.trim() || emptySessions.length > 0} style={{ flex: 1 }} />
           ) : (
-            <Button title={step === 'schedule' ? 'Build my plan' : 'Next'} iconRight="arrow-forward" onPress={() => go(1)} disabled={step === 'schedule' && !weekdaysOk} style={{ flex: 1 }} />
+            <Button title={nextTitle} iconRight="arrow-forward" onPress={() => go(1)} disabled={!canNext} style={{ flex: 1 }} />
           )}
         </Row>
       }
     >
-      <ProgressBar value={(n + 1) / STEPS.length} />
+      <ProgressBar value={(n + 1) / steps.length} />
       <FadeIn key={step}>
-        {wide && !review ? (
+        {side ? (
           <Row align="flex-start" gap={space.xl}>
             <View style={{ flex: 1, minWidth: 0 }}>{body}</View>
             <View style={{ width: 300 }}>{summary}</View>

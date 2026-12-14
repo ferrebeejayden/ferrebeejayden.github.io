@@ -133,4 +133,36 @@ export const PLANS_EXPLANATIONS = {
       'Your copy is yours to edit: rename it, swap exercises or move days. The original stays in the library, and changing a saved workout never changes your workout history.',
     ],
   },
+  plan_paths: {
+    title: 'Three ways to build a plan',
+    body: [
+      'Recommended for me: answer a few questions and Forge builds a plan around your days, time, equipment and focus muscles. Every day is filled; change any of it before saving.',
+      'Start from a premade plan: pick one from the library, then swap the version of any day, edit exercises and move days. The library plan itself never changes.',
+      'Build from scratch: the same questions and split, but you choose what goes on each day, from premade versions or your own exercises.',
+      'All three are free, work offline and give the same answers every time.',
+    ],
+  },
+  plan_focus_map: {
+    title: 'Choosing focus muscles',
+    body: [
+      'Tap a muscle once for priority, twice for extra emphasis and a third time to clear it. The list below the figure does the same and works with a screen reader.',
+      'The figure has one chest. Upper chest is in the list: picking it favours incline pressing, and the chest on the figure shows the stronger of the two.',
+      'Mark a chosen muscle as lagging if it is behind the rest. It is treated at least as a priority and named in the plan’s notes.',
+    ],
+  },
+  plan_slots: {
+    title: 'Workouts and versions',
+    body: [
+      'Each workout in your week is a slot, such as Push A or Legs B. The days that use it follow any change.',
+      'Tap a slot to choose its version: the one built for your answers, a premade version, or your own exercises. Fill every day for me picks a version for each slot, with A and B days different from each other.',
+      'Whatever you choose becomes your own copy when you save. The premade versions in the library never change.',
+    ],
+  },
+  plan_remember: {
+    title: 'Remembering your answers',
+    body: [
+      'With this on, your focus muscles, exercises to avoid, volume style, extras, equipment preference, schedule type and experience are saved to your training preferences, and the next plan starts from them.',
+      'Your profile’s session length and training days are not changed, so your nutrition targets stay the same. You can change any of it in Settings.',
+    ],
+  },
 } as const satisfies Record<string, Explanation>;

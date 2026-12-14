@@ -56,7 +56,10 @@ export function quickLog(text: string): QuickLogResult {
   const inWorkout = new Set(d0.exercises.map((e) => e.exerciseId));
   const focus0 = focusExercise(d0);
   const actions = parseUtterance(text, {
-    exercises: exerciseIndex().map((e) => ({ id: e.id, name: e.name, aliases: e.aliases, inWorkout: inWorkout.has(e.id), uses: e.uses })),
+    // Hidden exercises stay out of matching (as in search) unless they are already in this workout.
+    exercises: exerciseIndex()
+      .filter((e) => !e.hidden || inWorkout.has(e.id))
+      .map((e) => ({ id: e.id, name: e.name, aliases: e.aliases, inWorkout: inWorkout.has(e.id), uses: e.uses })),
     hasFocus: !!focus0,
     hasPlanned: !!(focus0 && plannedSet(focus0)),
   });
