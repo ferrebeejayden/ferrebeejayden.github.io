@@ -603,8 +603,15 @@ export function moveScheduled(id: string, date: DayKey): () => void {
   const r = db().get<{ date: DayKey; original_date: DayKey | null }>(`SELECT date, original_date FROM scheduled_workouts WHERE id = ?`, [id]);
   if (!r) return () => {};
   const first = r.original_date ?? r.date;
+  // Moved by hand after a plan shift: from now on it is the user's own move.
+  const shifted = kvGet<string[]>(SHIFTED_KEY, []);
+  const wasShifted = shifted.includes(id);
   update('scheduled_workouts', id, { date, original_date: first === date ? null : first });
-  return () => update('scheduled_workouts', id, { date: r.date, original_date: r.original_date });
+  if (wasShifted) kvSet(SHIFTED_KEY, shifted.filter((x) => x !== id));
+  return () => {
+    update('scheduled_workouts', id, { date: r.date, original_date: r.original_date });
+    if (wasShifted) kvSet(SHIFTED_KEY, [...kvGet<string[]>(SHIFTED_KEY, []).filter((x) => x !== id), id]);
+  };
 }
 
 /**
@@ -624,27 +631,62 @@ export const deleteScheduled = (id: string) => remove('scheduled_workouts', id);
 
 /**
  * Shift all planned program days from `from` by n days (e.g. "I missed Monday, push the week").
- * Moved rows remember the day they were planned for. Returns an undo that puts every row back.
+ * Moved rows remember the day they were planned for, so a later plan edit keeps the shift.
+ * Returns an undo that puts every row back.
+ *
+ * A shift moves the whole plan, so it is not a reschedule by the user: rows it moves that the
+ * user hadn't moved by hand are listed as shifted (see `shiftedRows`) and the calendar shows them
+ * as planned, not rescheduled. A row the user had already moved stays a move.
  */
 export function shiftSchedule(programId: string, from: DayKey, n: number): () => void {
   const rows = db().all<{ id: string; date: DayKey; original_date: DayKey | null }>(
     `SELECT id, date, original_date FROM scheduled_workouts WHERE program_id = ? AND status = 'planned' AND date >= ? AND ${ALIVE}`,
     [programId, from],
   );
-  const apply = (fn: (r: (typeof rows)[number]) => Record<string, string | null>) => {
-    batch(() =>
+  const before = kvGet<string[]>(SHIFTED_KEY, []);
+  const was = new Set(before);
+  const apply = (fn: (r: (typeof rows)[number]) => Record<string, string | null>, shifted: string[]) => {
+    batch(() => {
       db().tx(() => {
         for (const r of rows) update('scheduled_workouts', r.id, fn(r), { emit: false });
-      }),
-    );
+      });
+      kvSet(SHIFTED_KEY, shifted);
+    });
     emit('scheduled_workouts');
   };
-  apply((r) => {
-    const date = addDays(r.date, n);
-    const first = r.original_date ?? r.date;
-    return { date, original_date: first === date ? null : first };
-  });
-  return () => apply((r) => ({ date: r.date, original_date: r.original_date }));
+  // Rows moved by hand (and not by an earlier shift) keep counting as the user's moves.
+  const byShift = rows.filter((r) => !r.original_date || was.has(r.id)).map((r) => r.id);
+  const touched = new Set(rows.map((r) => r.id));
+  apply(
+    (r) => {
+      const date = addDays(r.date, n);
+      const first = r.original_date ?? r.date;
+      return { date, original_date: first === date ? null : first };
+    },
+    [...before.filter((id) => !touched.has(id)), ...byShift].slice(-SHIFTED_MAX),
+  );
+  return () => apply((r) => ({ date: r.date, original_date: r.original_date }), before);
+}
+
+const SHIFTED_KEY = 'training.shifted_rows';
+/** kv table key to listen to for the shifted rows (useLive). */
+export const SHIFTED_TABLE = `kv:${SHIFTED_KEY}`;
+/** Newest shifted rows kept (a long plan shifted a few times stays well under this). */
+const SHIFTED_MAX = 2000;
+
+/**
+ * Planned rows that moved because the whole plan was shifted ("Shift my plan", "Shift
+ * schedule") rather than moved one by one. Display only: they keep `original_date` like any
+ * moved row (so plan edits keep them), but the calendar shows them as planned. Kept on this
+ * device; elsewhere (or after a restore) they read as rescheduled, as before 1.5.
+ */
+export function shiftedRows(): Set<string> {
+  return new Set(kvGet<string[]>(SHIFTED_KEY, []));
+}
+
+/** A planned row the user moved to this day by hand (a whole-plan shift doesn't count). */
+export function isRescheduled(r: Pick<ScheduledWorkout, 'id' | 'date' | 'original_date'>, shifted: ReadonlySet<string>): boolean {
+  return !!r.original_date && r.original_date !== r.date && !shifted.has(r.id);
 }
 
 const KIND_RANK: Record<DayKind, number> = { workout: 0, cardio: 1, active_recovery: 1, rest: 2 };
@@ -668,8 +710,11 @@ export function planFor(date: DayKey = today()): ScheduledWorkout | null {
 export interface CalendarDay {
   date: DayKey;
   status: DayStatus;
-  sessions: { id: string; name: string; duration_sec: number | null }[];
+  /** Workouts logged that day; `scheduled_id` links one started from a planned row. */
+  sessions: { id: string; name: string; duration_sec: number | null; scheduled_id?: string | null }[];
   scheduled: ScheduledWorkout[];
+  /** Planned rows moved by a whole-plan shift (shown as planned, not rescheduled). */
+  shifted?: string[];
 }
 
 /** The row that decides a day's status: its first unfinished workout, else its first workout, else whatever is planned. */
@@ -677,10 +722,14 @@ function primaryOf(plans: readonly ScheduledWorkout[]): ScheduledWorkout | undef
   return plans.find((p) => p.kind === 'workout' && p.status === 'planned') ?? plans.find((p) => p.kind === 'workout') ?? plans[0];
 }
 
-/** Status for every day in range, combining logged sessions, cardio and the plan. */
+/**
+ * Status for every day in range, combining logged sessions, cardio and the plan. The light
+ * session of an active-recovery (or cardio) day is not a workout: a day where only that was
+ * logged keeps its recovery state. Rows moved by a whole-plan shift read as planned.
+ */
 export function calendarRange(from: DayKey, to: DayKey): CalendarDay[] {
-  const sessions = db().all<{ id: string; name: string; date: string; duration_sec: number | null }>(
-    `SELECT id, name, date, duration_sec FROM workout_sessions WHERE date >= ? AND date <= ? AND ${ALIVE} ORDER BY started_at`,
+  const sessions = db().all<{ id: string; name: string; date: string; duration_sec: number | null; scheduled_id: string | null }>(
+    `SELECT id, name, date, duration_sec, scheduled_id FROM workout_sessions WHERE date >= ? AND date <= ? AND ${ALIVE} ORDER BY started_at`,
     [from, to],
   );
   const cardio = new Set(
@@ -689,14 +738,18 @@ export function calendarRange(from: DayKey, to: DayKey): CalendarDay[] {
       .map((r) => r.date),
   );
   const sched = listScheduled(from, to);
+  const light = new Set(sched.filter((s) => s.kind !== 'workout').map((s) => s.id));
+  const shifted = sched.some((s) => s.original_date) ? shiftedRows() : new Set<string>();
   const t = today();
   const out: CalendarDay[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) {
     const ss = sessions.filter((s) => s.date === d);
     const plans = sched.filter((s) => s.date === d);
     const primary = primaryOf(plans);
-    const plan: PlannedDay | undefined = primary ? { date: d, kind: primary.kind, status: primary.status, rescheduled: !!primary.original_date && primary.original_date !== d } : undefined;
-    out.push({ date: d, status: dayStatus(d, t, plan, ss.length > 0, cardio.has(d)), sessions: ss, scheduled: plans });
+    const plan: PlannedDay | undefined = primary ? { date: d, kind: primary.kind, status: primary.status, rescheduled: isRescheduled(primary, shifted) } : undefined;
+    const workedOut = ss.some((s) => !s.scheduled_id || !light.has(s.scheduled_id));
+    const moved = plans.filter((s) => s.original_date && shifted.has(s.id)).map((s) => s.id);
+    out.push({ date: d, status: dayStatus(d, t, plan, workedOut, cardio.has(d)), sessions: ss, scheduled: plans, ...(moved.length ? { shifted: moved } : null) });
   }
   return out;
 }

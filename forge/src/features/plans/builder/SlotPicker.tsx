@@ -160,13 +160,16 @@ export function VersionSheet({
               const sel = sameChoice(o.choice, shown);
               const using = sameChoice(o.choice, current);
               const isSuggested = o.choice.type !== 'own' && sameChoice(o.choice, pick);
+              // While the version built for the user's answers is in use, the ranked pick is
+              // only the closest ready-made one, so it is not called "Suggested" over it.
+              const suggestLabel = current?.type === 'generated' && o.choice.type !== 'generated' ? 'Closest ready-made' : 'Suggested';
               const detail = [o.emphasis ?? o.description, ...o.reasons.filter((r) => r !== o.label)].filter(Boolean).slice(0, 2).join(' · ');
               return (
                 <Pressable
                   key={choiceId(o.choice)}
                   accessibilityRole="radio"
                   aria-checked={sel}
-                  accessibilityLabel={`${o.label}${using ? ', in use' : ''}${isSuggested ? ', suggested' : ''}. ${detail}`}
+                  accessibilityLabel={`${o.label}${using ? ', in use' : ''}${isSuggested && !using ? `, ${suggestLabel.toLowerCase()}` : ''}. ${detail}`}
                   onPress={() => setPicked({ key, choice: o.choice })}
                   style={({ pressed }) => ({
                     flexDirection: 'row',
@@ -185,7 +188,7 @@ export function VersionSheet({
                     <Row gap={space.xs} wrap>
                       <Text variant="bodyStrong">{o.label}</Text>
                       {using && <Badge label="In use" tone="muted" />}
-                      {isSuggested && !using && <Badge label="Suggested" />}
+                      {isSuggested && !using && <Badge label={suggestLabel} />}
                     </Row>
                     {detail ? (
                       <Text variant="small" tone="muted" numberOfLines={2}>

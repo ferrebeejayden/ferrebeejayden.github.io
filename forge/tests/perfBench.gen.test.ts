@@ -38,6 +38,9 @@ const MODS = import.meta.glob(
     '../src/features/analytics/filters.ts',
     '../src/features/nutrition/checkin.ts',
     '../src/features/nutrition/plan.ts',
+    '../src/features/training/strength.ts',
+    '../src/features/training/today.ts',
+    '../src/features/training/weekProgress.ts',
     '../src/data/exercises/index.ts',
     '!../src/db/open*.ts',
     '!../src/db/bootstrap.ts',
@@ -420,6 +423,26 @@ describe.runIf(BACKUP && OUT)('database benchmark (opt-in)', () => {
         S.sessionTotals();
       }),
     );
+    // The 1.5 Training dashboard's own reads (today, the week's progress, strength progress for
+    // the automatic lifts, the three recent workouts with their working sets).
+    const TT = mod('db/repos/trainingTab');
+    const lifts = mod('features/training/strength');
+    const td = mod('features/training/today');
+    const wp = mod('features/training/weekProgress');
+    put(
+      'training.dashboard',
+      TT && lifts && td && wp
+        ? time('todayTraining + weekProgress + strengthData(automatic) + summarizeLifts + recent 3', () => {
+            td.todayTraining(T, false);
+            const from = D.startOfWeek(T, 0);
+            wp.weekProgress(P.calendarRange(from, D.addDays(from, 6)));
+            lifts.summarizeLifts(TT.strengthData(T), 'kg', T);
+            const recent = S.listSessions({ limit: 3 });
+            req('db/repos/analytics').sessionStats(recent.map((r: { id: string }) => r.id));
+          })
+        : 'n/a',
+    );
+    put('training.strength', TT && lifts ? time('strengthData(automatic) + summarizeLifts', () => lifts.summarizeLifts(TT.strengthData(T), 'kg', T)) : 'n/a');
 
     // ── Exercise search (per keystroke, as the browser does it) ──
     const E = req('db/repos/exercises');

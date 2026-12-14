@@ -1,0 +1,34 @@
+[
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "planned",
+    "height": 1792,
+    "screens": 2.12
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "rest",
+    "height": 1729,
+    "screens": 2.05
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "missed",
+    "height": 2108,
+    "screens": 2.5
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "no-plan",
+    "height": 1436,
+    "screens": 1.7
+  }
+]

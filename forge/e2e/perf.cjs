@@ -697,7 +697,8 @@ async function uiRun(b, server, profile) {
     await page.evaluate((m) => window.__perf.until(m), MARK.training);
 
     // Progress: open (default period), then 1Y and All (when the build has it).
-    r.progressOpen = await interact(page, button(page, 'Progress'), MARK.progress);
+    // "Training analytics" on the Training dashboard (1.5); "Progress" in earlier builds.
+    r.progressOpen = await interact(page, button(page, /^(Training analytics|Progress)$/), MARK.progress);
     r.progressSvgPaths = await page.evaluate(() => document.querySelectorAll('svg path, svg rect, svg circle, svg line').length);
     for (const p of ['1Y', 'All']) {
       const has = await page

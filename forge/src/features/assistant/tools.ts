@@ -57,7 +57,8 @@ const handlers: Record<string, (a: Args) => unknown> = {
   search_exercises(a) {
     const q = str(a.query, 'query')!;
     const limit = int(a.limit, 8, 1, 15);
-    return searchExercises({ query: q, sort: 'relevance' })
+    // Hidden exercises are left out, as in the app's own search; history lookups still find them.
+    return searchExercises({ query: q, sort: 'relevance', excludeHidden: true })
       .slice(0, limit)
       .map((e) => ({ id: e.id, name: e.name, equipment: e.equipment, primary: e.primary, custom: !e.isBuiltin, times_logged: e.uses }));
   },

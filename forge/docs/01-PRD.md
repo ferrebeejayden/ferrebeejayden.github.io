@@ -81,7 +81,7 @@ follow; implementation status is tracked in [`CHECKLIST.md`](../CHECKLIST.md).
 
 ### E7 Previous performance & progression
 - A "Previous" column lines up with set positions. Warm-ups are matched to warm-ups.
-- Progression engines: double progression, linear, percentage-based and manual. Suggestions respect equipment increments, RIR and recent trend, and can be accepted, edited or dismissed.
+- Progression engines: double progression, rep progression, linear (weight), percentage-based (strength), bodyweight, time, distance and manual. Suggestions respect equipment increments, RIR and recent trend, always show their reason, and can be accepted, edited or dismissed; nothing changes a routine or a target weight without the user's say-so (1.5.0).
 - PRs detected automatically: weight, reps at weight, estimated 1RM and session volume.
 
 ### E8 Rest timer

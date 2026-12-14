@@ -37,16 +37,16 @@ export function MissedWorkoutCard({ style, today }: { style?: StyleProp<ViewStyl
   const when = [missedWhen(row, t), row.program_name].filter(Boolean).join(' · ');
   return (
     <Card padded={false} style={[{ overflow: 'hidden' }, style]}>
-      <Row gap={space.md} align="flex-start" style={{ padding: space.lg, paddingBottom: space.md }}>
-        <IconTile icon="calendar-clear-outline" color={c.warning} size={40} />
+      <Row gap={space.md} align="flex-start" style={{ padding: space.lg, paddingBottom: space.sm }}>
+        <IconTile icon="calendar-clear-outline" color={c.warning} size={36} />
         <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
           <Text variant="overline" tone="muted">
             Missed workout
           </Text>
-          <Text variant="h3" numberOfLines={2}>
+          <Text variant="bodyStrong" numberOfLines={2}>
             {name}
           </Text>
-          <Text variant="small" tone="muted" numberOfLines={2}>
+          <Text variant="caption" tone="muted" numberOfLines={2}>
             {when}
             {others > 0 ? ` · ${others} more missed` : ''}
           </Text>
@@ -64,6 +64,8 @@ export function MissedWorkoutCard({ style, today }: { style?: StyleProp<ViewStyl
       {missedChoices(row, t).map((choice) => (
         <View key={choice.key} style={{ borderTopWidth: 1, borderTopColor: c.border }}>
           <ListRow
+            dense
+            subtitleLines={2}
             icon={choice.icon}
             iconColor={choice.key === 'today' ? c.accent : c.textMuted}
             title={choice.title}

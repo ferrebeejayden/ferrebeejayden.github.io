@@ -21,8 +21,9 @@ export const STATUS_LABEL: Record<DayStatus, string> = {
 };
 
 /**
- * Month grid of training days (done, planned, rescheduled, rest, missed, cardio; "×2" on a day
- * with two workouts). `mode="week"` shows only
+ * Month grid of training days (done, planned, rescheduled, rest, missed, cardio, active
+ * recovery; "×2" on a day with two workouts). Rows moved by a whole-plan shift count as planned,
+ * not rescheduled (calendarRange). `mode="week"` shows only
  * the week containing `weekOf` (the compact view on phones). Day cells stay at least 44 pt.
  */
 export function MonthCalendar({
@@ -112,7 +113,8 @@ export function MonthCalendar({
                   borderRadius: radius.md,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  backgroundColor: filled ? c.accent : sel ? c.surface3 : 'transparent',
+                  // Today: a tinted cell, so it reads apart from a planned day's ring.
+                  backgroundColor: filled ? c.accent : sel ? c.surface3 : isToday ? c.accentDim : 'transparent',
                   borderWidth: upcoming || isToday ? 1.5 : 0,
                   borderStyle: st === 'rescheduled' ? 'dashed' : 'solid',
                   borderColor: upcoming ? c.accent : c.textMuted,
@@ -124,7 +126,7 @@ export function MonthCalendar({
                     ×{workouts}
                   </Text>
                 )}
-                <Text variant="smallStrong" tabular style={{ color: filled ? c.onAccent : st === 'rest' ? c.textFaint : c.text }}>
+                <Text variant="smallStrong" tabular style={{ color: filled ? c.onAccent : isToday ? c.accent : st === 'rest' ? c.textFaint : c.text }}>
                   {Number(d.slice(8))}
                 </Text>
                 {(st === 'missed' || st === 'cardio' || st === 'rest' || st === 'active_recovery') && (
@@ -135,7 +137,7 @@ export function MonthCalendar({
                       width: st === 'rest' ? 10 : 5,
                       height: st === 'rest' ? 2 : 5,
                       borderRadius: 3,
-                      backgroundColor: st === 'missed' ? c.danger : st === 'cardio' ? c.info : c.textFaint,
+                      backgroundColor: st === 'missed' ? c.danger : st === 'cardio' ? c.info : st === 'active_recovery' ? c.category.recovery : c.textFaint,
                     }}
                   />
                 )}
@@ -152,6 +154,7 @@ export function MonthCalendar({
           <Legend swatch={<View style={{ width: 10, height: 2, backgroundColor: c.textFaint }} />} label="Rest" />
           <Legend swatch={<View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.danger }} />} label="Missed" />
           <Legend swatch={<View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.info }} />} label="Cardio" />
+          <Legend swatch={<View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.category.recovery }} />} label="Recovery" />
         </Row>
       )}
     </View>
