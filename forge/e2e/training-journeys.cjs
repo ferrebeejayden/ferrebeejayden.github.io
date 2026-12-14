@@ -24,10 +24,10 @@
  * Clock: Monday 14 Dec 2026, 09:30, Europe/London (en-GB), set with Playwright's clock API before
  * the page loads; journeys that need another day move it with clock.fastForward.
  *
- * Journeys 4–10 and 12 need the guided plan builder (/plans/build) and the new Training
- * dashboard, which are being rewritten; they are recorded as "pending" with a TODO. Journey 21
- * (update from 1.4) runs in e2e/upgrade.cjs against a real 1.4.0 profile; it is recorded as a
- * pointer here, not repeated.
+ * Journeys 4–10 and 12 drive the guided plan builder (/plans/build). Journeys 13–15 and 24 read
+ * the Training tab's calendar cells and day sheet ("Monday, Dec 14, Planned, today"), so they
+ * follow any change to how those are labelled. Journey 21 (update from 1.4) runs in
+ * e2e/upgrade.cjs against a real 1.4.0 profile; it is recorded as a pointer here, not repeated.
  */
 'use strict';
 
@@ -141,18 +141,8 @@ const NAMES = {
   29: 'Appearance changes',
   30: 'Gamification disabled',
 };
-const BUILDER_TODO =
-  'TODO: needs the guided plan builder (/plans/build) and the new Training dashboard, which are being rewritten in other streams. Add this journey once they are merged: build the plan through the builder, check the generated days, exercises and volume on screen, save, and check it on the plan screen and calendar.';
-const PENDING = {
-  4: `${BUILDER_TODO} Inputs: beginner, 3 days a week, full body, commercial gym. Expect three full-body days on non-consecutive weekdays.`,
-  5: `${BUILDER_TODO} Inputs: intermediate, 5 days a week. Expect a 5-day split with rest days placed by the builder.`,
-  6: `${BUILDER_TODO} Inputs: advanced, 6 days, push/pull/legs. Expect PPL twice a week with A/B days.`,
-  7: `${BUILDER_TODO} Check that Push A and Push B use different exercise variations (not the same list twice).`,
-  8: `${BUILDER_TODO} Inputs: priority muscles shoulders and arms. Expect more weekly sets for delts, biceps and triceps than without the priority.`,
-  9: `${BUILDER_TODO} Build every day by hand in the builder (custom split, own exercises), save and start it.`,
-  10: `${BUILDER_TODO} Inputs: home, dumbbells only. Expect no barbell, cable or machine exercises anywhere in the plan.`,
-  12: `${BUILDER_TODO} Edit sets, reps, RIR and rest of one exercise in the builder and check the plan's workout shows the new targets in a started workout.`,
-};
+/** Journeys that cannot run yet: { id: 'TODO …' }. None at the moment. */
+const PENDING = {};
 const EXTERNAL = {
   21: {
     pointer: 'e2e/upgrade.cjs',
@@ -633,6 +623,140 @@ async function historyCount(page) {
   await open(page, 'history');
   return Number((await text(page, /^\d+ workouts?$/)).replace(/\D/g, ''));
 }
+
+// ───────────────────────────── plan builder (/plans/build) ─────────────────────────────
+
+/** "Step 3 of 9 · Goal and experience" (the overline is uppercase on screen). */
+const builderStep = async (page) => (await text(page, /^Step \d+ of \d+ · /i)).replace(/\s+/g, ' ');
+async function builderNext(page, name = 'Next') {
+  const before = await builderStep(page);
+  // The footer's "Back" (a step back), not the header's back arrow (leave the builder), which is also "Back".
+  const b = btn(page, name).filter({ visible: true }).and(page.locator(':not([inert] *)'));
+  await (name === 'Back' ? b.last() : b.first()).click();
+  await page.waitForFunction((b) => {
+    const el = [...document.querySelectorAll('#root *')].find((e) => e.children.length === 0 && /^Step \d+ of \d+ · /i.test(e.textContent || '') && !e.closest('[inert]'));
+    return el && el.textContent.replace(/\s+/g, ' ') !== b;
+  }, before, { timeout: 15_000 });
+  await animationsDone(page);
+}
+async function builderBack(page, times = 1) {
+  for (let i = 0; i < times; i++) await builderNext(page, 'Back');
+}
+/** Opens the builder and picks a way in ("Recommended for me", "Build from scratch", "Start from a premade plan"). */
+async function builderStart(page, way) {
+  await open(page, 'plans/build');
+  await vis(page.getByRole('radio', { name: new RegExp(`^${esc(way)}\\.`) })).click();
+  await builderNext(page);
+}
+/** Week, goal, equipment steps. Leaves the builder on the focus step. */
+async function builderAnswers(j, page, { days, mode = 'Fixed weekdays', minutes = null, goal = 'Build muscle', level, place = 'Full gym' }) {
+  j.ok(/· Your week$/i.test(await builderStep(page)), 'Builder step 2 asks about the week', await builderStep(page));
+  await vis(btn(page, `${days} day${days === 1 ? '' : 's'} a week`)).click();
+  await vis(page.getByRole('tab', { name: mode, exact: true })).click();
+  if (minutes) await vis(page.getByLabel('Session length', { exact: true }).getByRole('button', { name: minutes, exact: true })).click();
+  const when = mode === 'Fixed weekdays' && days < 7 ? await text(page, /^Training on /) : null;
+  await builderNext(page);
+  await vis(page.getByRole('radio', { name: new RegExp(`^${esc(goal)}\\b`) })).click();
+  await vis(page.getByRole('tab', { name: level, exact: true })).click();
+  await builderNext(page);
+  await vis(page.getByRole('radio', { name: new RegExp(`^${esc(place)}\\b`) })).click();
+  await builderNext(page);
+  return when;
+}
+/** Split cards: [{ name, suggested, label }]. */
+async function splitCards(page) {
+  await vis(page.getByRole('radio', { name: /sets a week/ })).waitFor();
+  const labels = await page.getByRole('radio', { name: /sets a week/ }).evaluateAll((els) => els.filter((e) => !e.closest('[inert]')).map((e) => [e.getAttribute('aria-label'), e.getAttribute('aria-checked')]));
+  return labels.map(([label, checked]) => ({ name: label.split(/[,.] /)[0], suggested: /, suggested for you\./.test(label), checked: checked === 'true', label }));
+}
+/** Day slots on "Your workouts": [{ name, sub, chosen, label }]. */
+async function slotRows(page) {
+  const loc = page.getByRole('button', { name: /\. (Change|Choose) a? ?version$/ });
+  await vis(loc).waitFor();
+  const labels = await loc.evaluateAll((els) => els.filter((e) => !e.closest('[inert]')).map((e) => e.getAttribute('aria-label')));
+  return labels.map((label) => {
+    const m = /^(.+?): (.*)\. (Change version|Choose a version)$/.exec(label);
+    return { name: m[1], sub: m[2], chosen: m[3] === 'Change version', label };
+  });
+}
+/** Picks a version in a slot's sheet: the first option `pick` accepts; returns its label. */
+async function chooseVersion(page, slot, pick) {
+  await vis(page.getByRole('button', { name: new RegExp(`^${esc(slot)}: .*\\. (Change|Choose a) version$`) })).click();
+  const sh = sheetOf(page, `${slot}: versions`);
+  await sh.waitFor();
+  await animationsDone(page);
+  const more = sh.getByRole('button', { name: /^Show all \d+ versions$/ });
+  if (await more.count()) await more.click();
+  const options = await sh.getByRole('radio').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  const label = options.find(pick);
+  if (!label) throw new Error(`No version of ${slot} matched; options: ${options.join(' | ')}`);
+  await sh.getByRole('radio', { name: label, exact: true }).click();
+  const use = sh.getByRole('button', { name: /^(Use .+|Keep this version)$/ });
+  await use.click();
+  await sh.waitFor({ state: 'hidden' });
+  return label;
+}
+/** Review step: sessions in order with their exercise rows ("Bench Press (Barbell), 3 × 6–10 reps · 2 RIR · 2 warm-ups"). */
+async function reviewSessions(page) {
+  await vis(btn(page, 'Save training plan')).waitFor();
+  const labels = await page.getByRole('button', { name: /^Rename |\. Edit$/ }).evaluateAll((els) => els.filter((e) => !e.closest('[inert]') && e.getBoundingClientRect().width > 0).map((e) => e.getAttribute('aria-label')));
+  const out = [];
+  for (const l of labels) {
+    if (/^Rename /.test(l)) out.push({ name: l.slice(7), exercises: [] });
+    else if (out.length) out[out.length - 1].exercises.push(l.replace(/\. Edit$/, ''));
+  }
+  return out;
+}
+const exName = (row) => row.split(', ')[0];
+/** "Mon: Upper A" cells of a schedule strip (the builder's review and the plan screen). */
+async function stripCells(page) {
+  const labels = await page.locator('[aria-label]').evaluateAll((els) =>
+    els.filter((e) => !e.closest('[inert]') && e.getBoundingClientRect().width > 0).map((e) => e.getAttribute('aria-label')),
+  );
+  return labels
+    .map((l) => /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun|Day \d+): ([^.]+?)(, today)?(\. .*)?$/.exec(l))
+    .filter(Boolean)
+    .map((m) => ({ day: m[1], title: m[2] }));
+}
+/** "Side delts: 5.5 sets a week, priority. Typical range 10 to 20" rows → { 'Side delts': { sets, priority } }. */
+async function weeklySets(page) {
+  const labels = await page.locator('[aria-label*=" sets a week"]').evaluateAll((els) => els.filter((e) => !e.closest('[inert]')).map((e) => e.getAttribute('aria-label')));
+  return Object.fromEntries(
+    labels
+      .map((l) => /^([^:]+): ([\d.]+) sets a week(, priority)?/.exec(l))
+      .filter(Boolean)
+      .map((m) => [m[1], { sets: Number(m[2]), priority: !!m[3] }]),
+  );
+}
+const fact = (page, name) => vis(page.locator(`[aria-label^="${name}: "]`)).getAttribute('aria-label');
+/** Saves the plan on the review step; returns the new plan's id (the app opens its plan screen). */
+async function saveBuiltPlan(page) {
+  await vis(btn(page, 'Save training plan')).click();
+  await toast(page, /^Training plan saved\./);
+  await page.waitForURL(/\/programs\/[^/]+$/, { timeout: 20_000 });
+  await text(page, /^Not started yet\./);
+  await vis(page.locator('[aria-label^="Mon: "], [aria-label^="Day 1: "]')).waitFor();
+  return route(page).split('/').pop();
+}
+/**
+ * On a plan screen: opens a workout's preview, then its saved workout; returns the exercise rows.
+ * Saved workouts get a number when the name is taken ("Upper A (2)" next to the demo's "Upper A").
+ */
+async function savedWorkout(page, planId, title) {
+  await open(page, `programs/${planId}`);
+  const row = vis(page.getByRole('button', { name: new RegExp(`^${esc(title)}( \\(\\d+\\))?$`) }));
+  const shown = await row.getAttribute('aria-label');
+  await row.click();
+  const sh = sheetOf(page, shown);
+  await sh.waitFor();
+  await sh.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.waitForURL(/\/templates\/[^/]+$/);
+  const rows = page.getByRole('button', { name: /^\d+\. .+\. \d+ working sets?\./ });
+  await vis(rows).waitFor({ timeout: 20_000 });
+  return rows.evaluateAll((els) => els.filter((e) => !e.closest('[inert]')).map((e) => e.getAttribute('aria-label')));
+}
+/** Equipment in a library name: "Bench Press (Barbell)" → "Barbell"; none for bodyweight moves ("Pull-Up"). */
+const equipOf = (name) => (/\(([^)]+)\)\s*$/.exec(name) || [])[1] || null;
 
 // ───────────────────────────── journeys ─────────────────────────────
 
@@ -1352,6 +1476,755 @@ RUN[30] = async (j) => {
 };
 
 // ───────────────────────────── main ─────────────────────────────
+
+/** Rest days between training days on a 7-day strip: true when no two training days touch (wrapping Sun→Mon). */
+const spaced = (cells) => {
+  const on = cells.map((c) => c.title !== 'Rest');
+  return on.every((x, i) => !(x && on[(i + 1) % on.length]));
+};
+
+/** 4. Recommended plan for a beginner, 3 days: full body on three spaced weekdays. */
+RUN[4] = async (j) => {
+  const { page } = await j.open();
+  await seed(page, server, { now: T0 });
+  await builderStart(page, 'Recommended for me');
+  const when = await builderAnswers(j, page, { days: 3, level: 'Beginner' });
+  j.ok(/^Training on \w{3}, \w{3}, \w{3}\./.test(when), 'Week step picks three weekdays for 3 days', when);
+  await builderNext(page); // focus
+  await builderNext(page); // volume and extras
+  const splits = await splitCards(page);
+  const sug = splits.find((s) => s.suggested);
+  j.ok(!!sug && /^Full body/.test(sug.name), 'Split step: full body is suggested for a beginner on 3 days', splits.map((s) => `${s.name}${s.suggested ? ' (suggested)' : ''}`).join(' / '));
+  await j.shot(page, 'splits');
+  await builderNext(page, 'Choose workouts');
+  const slots = await slotRows(page);
+  j.ok(slots.length === 3 && slots.every((s) => s.chosen), 'Your workouts: three workouts, each filled', slots.map((s) => `${s.name}: ${s.sub}`).join(' / '));
+  await builderNext(page, 'Review plan');
+  const cells = await stripCells(page);
+  const training = cells.filter((c) => c.title !== 'Rest');
+  j.ok(cells.length === 7 && training.length === 3 && spaced(cells), 'Review: three training days with a rest day after each', cells.map((c) => `${c.day} ${c.title}`).join(', '));
+  j.ok((await fact(page, 'Workouts a week')) === 'Workouts a week: 3' && (await fact(page, 'Level')) === 'Level: Beginner', 'Review facts: 3 workouts a week, beginner');
+  const sessions = await reviewSessions(page);
+  const sets = await weeklySets(page);
+  const big = ['Chest', 'Back', 'Quads', 'Hamstrings', 'Glutes'];
+  j.ok(sessions.length === 3 && sessions.every((s) => s.exercises.length >= 4), 'Three full-body workouts with exercises', sessions.map((s) => `${s.name} (${s.exercises.length})`).join(', '));
+  j.ok(big.every((m) => sets[m] && sets[m].sets > 0), 'Every big muscle group is trained in the week', big.map((m) => `${m} ${sets[m] && sets[m].sets}`).join(', '));
+  await j.shot(page, 'review', { key: true });
+  const id = await saveBuiltPlan(page);
+  await text(page, /^Not started yet\./);
+  const saved = await stripCells(page);
+  j.ok(JSON.stringify(saved.map((c) => c.title)) === JSON.stringify(cells.map((c) => c.title)), 'Saved as a draft plan with the same week', saved.map((c) => `${c.day} ${c.title}`).join(', '));
+  const rows = await savedWorkout(page, id, sessions[0].name);
+  j.ok(JSON.stringify(rows.map((r) => /^\d+\. (.+?)\. \d+ working/.exec(r)[1])) === JSON.stringify(sessions[0].exercises.map(exName)), `Saved workout ${sessions[0].name} has the reviewed exercises in order`, rows.length);
+};
+
+/** 5. Recommended plan for an intermediate, 5 days a week. */
+RUN[5] = async (j) => {
+  const { page } = await j.open();
+  await seed(page, server, { now: T0 });
+  await builderStart(page, 'Recommended for me');
+  const when = await builderAnswers(j, page, { days: 5, level: 'Intermediate' });
+  j.ok(/^Training on (\w{3}, ){4}\w{3}\./.test(when), 'Week step picks five weekdays', when);
+  await builderNext(page);
+  await builderNext(page);
+  const splits = await splitCards(page);
+  const sug = splits.find((s) => s.suggested);
+  j.ok(!!sug && splits.every((s) => /About \d+ minutes a session/.test(s.label)), 'Split step: one 5-day split suggested, each card with time and weekly sets', splits.map((s) => `${s.name}${s.suggested ? ' (suggested)' : ''}`).join(' / '));
+  await builderNext(page, 'Choose workouts');
+  const slots = await slotRows(page);
+  await builderNext(page, 'Review plan');
+  const cells = await stripCells(page);
+  const training = cells.filter((c) => c.title !== 'Rest');
+  j.ok(training.length === 5 && cells.length === 7, 'Review: five training days and two rest days', cells.map((c) => `${c.day} ${c.title}`).join(', '));
+  j.ok((await fact(page, 'Workouts a week')) === 'Workouts a week: 5' && (await fact(page, 'Level')) === 'Level: Intermediate', 'Review facts: 5 workouts a week, intermediate');
+  const sessions = await reviewSessions(page);
+  const names = [...new Set(training.map((c) => c.title))];
+  j.ok(names.every((n) => sessions.some((s) => s.name === n)) && slots.length === sessions.length, 'Every training day has its workout in the plan', `${names.join(', ')} · slots ${slots.map((s) => s.name).join(', ')}`);
+  const sets = await weeklySets(page);
+  j.ok(Object.values(sets).every((v) => v.sets >= 4), 'Weekly sets per muscle: every listed muscle gets real work', Object.entries(sets).map(([k, v]) => `${k} ${v.sets}`).join(', '));
+  j.note(`Suggested split: ${sug.name}`);
+  await j.shot(page, 'review', { key: true });
+  const id = await saveBuiltPlan(page);
+  const saved = await stripCells(page);
+  j.ok(saved.filter((c) => c.title !== 'Rest').length === 5, 'Plan screen: five workouts a week', `${id}: ${saved.map((c) => `${c.day} ${c.title}`).join(', ')}`);
+};
+
+/** 6. Advanced, 6 days, push/pull/legs chosen on the split step: each workout twice a week as A and B days. */
+RUN[6] = async (j) => {
+  const { page } = await j.open();
+  await seed(page, server, { now: T0 });
+  await builderStart(page, 'Recommended for me');
+  await builderAnswers(j, page, { days: 6, level: 'Advanced' });
+  await builderNext(page);
+  await builderNext(page);
+  const splits = await splitCards(page);
+  const ppl = splits.find((s) => /^Push \/ Pull \/ Legs( ×2)?$/.test(s.name));
+  j.ok(!!ppl, 'Split step offers push/pull/legs for 6 days', splits.map((s) => s.name).join(' / '));
+  await vis(page.getByRole('radio', { name: ppl.label, exact: true })).click();
+  await builderNext(page, 'Choose workouts');
+  const slots = await slotRows(page);
+  const kinds = slots.map((s) => s.name.replace(/ [AB]$/, ''));
+  j.ok(slots.length === 6 && ['Push', 'Pull', 'Legs'].every((k) => kinds.filter((x) => x === k).length === 2), 'Six workouts: Push, Pull and Legs, each twice', slots.map((s) => s.name).join(', '));
+  await builderNext(page, 'Review plan');
+  const cells = await stripCells(page);
+  j.ok(cells.filter((c) => c.title !== 'Rest').length === 6, 'Review: six training days, one rest day', cells.map((c) => `${c.day} ${c.title}`).join(', '));
+  j.ok((await fact(page, 'Level')) === 'Level: Advanced', 'Review facts: advanced');
+  const sessions = await reviewSessions(page);
+  const pushA = sessions.find((s) => /^Push A$/.test(s.name));
+  const pushB = sessions.find((s) => /^Push B$/.test(s.name));
+  j.ok(!!pushA && !!pushB, 'A and B days: Push A and Push B are separate workouts', sessions.map((s) => s.name).join(', '));
+  await j.shot(page, 'review', { key: true });
+  const id = await saveBuiltPlan(page);
+  const saved = await stripCells(page);
+  j.ok(saved.filter((c) => c.title !== 'Rest').length === 6, 'Plan screen: six workouts a week', saved.map((c) => `${c.day} ${c.title}`).join(', '));
+  j.note(`Plan ${id}`);
+};
+
+/** 7. Premade PPL › "Choose versions": Push A and Push B get different versions and different exercises. */
+RUN[7] = async (j) => {
+  const { page } = await j.open();
+  await seed(page, server, { now: T0 });
+  await open(page, 'plans/ppl-6');
+  await vis(page.getByRole('button', { name: 'Choose workout versions for this plan in the plan builder' }).or(page.getByRole('link', { name: 'Choose workout versions for this plan in the plan builder' }))).click();
+  await page.waitForURL(/\/plans\/build/);
+  const step = await builderStep(page);
+  j.ok(/· Your workouts$/i.test(step), '"Choose versions" opens the builder on the plan’s workouts', step);
+  const slots = await slotRows(page);
+  j.ok(slots.some((s) => s.name === 'Push A') && slots.some((s) => s.name === 'Push B'), 'The plan has Push A and Push B', slots.map((s) => `${s.name}: ${s.sub}`).join(' / '));
+  const before = { A: slots.find((s) => s.name === 'Push A').sub, B: slots.find((s) => s.name === 'Push B').sub };
+  const vA = await chooseVersion(page, 'Push A', (l) => !/, in use/.test(l));
+  const nameA = vA.split(/[,.] /)[0];
+  const vB = await chooseVersion(page, 'Push B', (l) => !/, in use/.test(l) && l.split(/[,.] /)[0] !== nameA);
+  const nameB = vB.split(/[,.] /)[0];
+  const after = await slotRows(page);
+  const subA = after.find((s) => s.name === 'Push A').sub;
+  const subB = after.find((s) => s.name === 'Push B').sub;
+  j.ok(subA.startsWith(nameA) && subB.startsWith(nameB) && nameA !== nameB, 'Push A and Push B now use two different versions', `A: ${before.A} → ${subA} | B: ${before.B} → ${subB}`);
+  await j.shot(page, 'versions', { key: true });
+  await builderNext(page, 'Review plan');
+  const sessions = await reviewSessions(page);
+  const a = sessions.find((s) => s.name === 'Push A');
+  const b = sessions.find((s) => s.name === 'Push B');
+  const exA = a.exercises.map(exName);
+  const exB = b.exercises.map(exName);
+  j.ok(JSON.stringify(exA) !== JSON.stringify(exB), 'Review: Push A and Push B are not the same exercise list', `A: ${exA.join(', ')} | B: ${exB.join(', ')}`);
+  const id = await saveBuiltPlan(page);
+  const savedA = (await savedWorkout(page, id, 'Push A')).map((r) => /^\d+\. (.+?)\. \d+ working/.exec(r)[1]);
+  const savedB = (await savedWorkout(page, id, 'Push B')).map((r) => /^\d+\. (.+?)\. \d+ working/.exec(r)[1]);
+  j.ok(JSON.stringify(savedA) === JSON.stringify(exA) && JSON.stringify(savedB) === JSON.stringify(exB), 'Saved workouts Push A and Push B keep their own exercises');
+  await open(page, 'plans/ppl-6');
+  await text(page, 'Choose versions');
+  j.ok(true, 'The library plan is still there to start again from', route(page));
+};
+
+/** 8. Shoulders and arms as priority muscles: more weekly sets for them than the same plan without. */
+RUN[8] = async (j) => {
+  const { page } = await j.open();
+  await seed(page, server, { now: T0 });
+  await builderStart(page, 'Recommended for me');
+  await builderAnswers(j, page, { days: 4, level: 'Intermediate' });
+  await builderNext(page);
+  await builderNext(page);
+  await builderNext(page, 'Choose workouts');
+  await builderNext(page, 'Review plan');
+  const base = await weeklySets(page);
+  const AREAS = ['Side delts', 'Biceps', 'Triceps'];
+  j.ok(AREAS.every((m) => base[m]), 'Balanced plan: weekly sets shown for side delts, biceps and triceps', AREAS.map((m) => `${m} ${base[m] && base[m].sets}`).join(', '));
+  await builderBack(page, 4);
+  j.ok(/· Focus muscles$/i.test(await builderStep(page)), 'Back to the focus step', await builderStep(page));
+  for (const m of ['Side delts', 'Rear delts', 'Front delts']) await vis(page.getByRole('button', { name: new RegExp(`^${m}: not chosen\\.`) })).click();
+  for (const m of ['Biceps', 'Triceps']) {
+    await vis(page.getByRole('button', { name: new RegExp(`^${m}: not chosen\\.`) })).click();
+    await vis(page.getByRole('button', { name: new RegExp(`^${m}: priority\\.`) })).click();
+  }
+  const diagram = await vis(page.getByRole('img', { name: /^Body diagram, front and back\./ }).or(page.locator('[aria-label^="Body diagram, front and back."]'))).getAttribute('aria-label');
+  j.ok(/Side delts/.test(diagram) && /Biceps/.test(diagram) && /Triceps/.test(diagram), 'The body diagram lists the chosen focus muscles', diagram.replace(/\. The list below.*$/, ''));
+  await j.shot(page, 'focus');
+  await builderNext(page);
+  await builderNext(page);
+  await builderNext(page, 'Choose workouts');
+  await builderNext(page, 'Review plan');
+  const prio = await weeklySets(page);
+  j.ok(AREAS.every((m) => prio[m] && prio[m].sets > base[m].sets), 'With the priority: more weekly sets for side delts, biceps and triceps', AREAS.map((m) => `${m} ${base[m].sets} → ${prio[m].sets}`).join(', '));
+  j.ok(AREAS.every((m) => prio[m].priority), 'The weekly sets list marks them as priority');
+  const others = Object.keys(base).filter((m) => !AREAS.includes(m) && prio[m]);
+  j.note(`Other muscles: ${others.map((m) => `${m} ${base[m].sets} → ${prio[m].sets}`).join(', ')}`);
+  await j.shot(page, 'review', { key: true });
+  await saveBuiltPlan(page);
+  j.ok(true, 'Saved', route(page));
+};
+
+/** 9. From scratch: every day with the user's own exercises, renamed, saved. */
+RUN[9] = async (j) => {
+  const { page } = await j.open();
+  await seed(page, server, { now: T0 });
+  await builderStart(page, 'Build from scratch');
+  await builderAnswers(j, page, { days: 2, level: 'Intermediate' });
+  await builderNext(page);
+  await builderNext(page);
+  await builderNext(page, 'Choose workouts');
+  let slots = await slotRows(page);
+  j.ok(slots.length === 2 && slots.every((s) => !s.chosen), 'From scratch: two empty workouts to fill', slots.map((s) => s.label).join(' / '));
+  j.ok(await vis(btn(page, 'Review plan')).isDisabled(), '"Review plan" waits until every workout has a version');
+  for (const s of slots) await chooseVersion(page, s.name, (l) => /^Your own exercises/.test(l));
+  slots = await slotRows(page);
+  j.ok(slots.every((s) => s.chosen), 'Both workouts set to "Your own exercises"', slots.map((s) => s.sub).join(' / '));
+  await builderNext(page, 'Review plan');
+  j.ok(await vis(btn(page, 'Save training plan')).isDisabled(), 'Save waits until each workout has exercises');
+  await text(page, /^Add exercises to .+ to save the plan\.$/);
+  const WANT = [
+    ['Goblet Squat', 'Push-Up'],
+    ['Romanian Deadlift (Dumbbell)', 'Pull-Up'],
+  ];
+  let sessions = await reviewSessions(page);
+  for (const [i, s] of sessions.entries()) {
+    const adds = page.getByRole('button', { name: 'Add exercise', exact: true }).filter({ visible: true });
+    await adds.nth(i).click();
+    await page.waitForURL(/\/exercises\/pick/);
+    for (const q of WANT[i]) {
+      const search = vis(page.getByLabel('Search exercises', { exact: true }));
+      await search.fill(q);
+      const row = vis(page.getByRole('checkbox', { name: new RegExp(`^${esc(q)}( \\([^)]+\\))?, `) }));
+      await row.click();
+      await search.fill('');
+    }
+    await vis(page.getByRole('button', { name: /^Add 2$/ })).click();
+    await page.waitForURL(/\/plans\/build/);
+    j.ok(true, `Added ${WANT[i].join(' and ')} to ${s.name}`);
+  }
+  await vis(btn(page, `Rename ${sessions[0].name}`)).click();
+  const rn = sheetOf(page, 'Rename workout');
+  await rn.waitFor();
+  await rn.getByLabel('Name', { exact: true }).fill('Legs and push');
+  await rn.getByRole('button', { name: 'Save name', exact: true }).click();
+  await page.getByLabel('Plan name', { exact: true }).fill('My own routine');
+  sessions = await reviewSessions(page);
+  j.ok(sessions[0].name === 'Legs and push' && sessions.every((s, i) => s.exercises.length === 2 && WANT[i].every((w) => s.exercises.some((e) => exName(e).startsWith(w)))), 'Review: each workout has exactly the exercises added; the first is renamed', sessions.map((s) => `${s.name}: ${s.exercises.map(exName).join(', ')}`).join(' | '));
+  await j.shot(page, 'review', { key: true });
+  const id = await saveBuiltPlan(page);
+  await text(page, 'My own routine');
+  const rows = await savedWorkout(page, id, 'Legs and push');
+  j.ok(rows.length === 2 && rows.every((r, k) => r.startsWith(`${k + 1}. ${exName(sessions[0].exercises[k])}.`)), 'Saved: "My own routine" with the workout "Legs and push" as built', rows.map((r) => r.split('. ').slice(0, 3).join('. ')).join(' | '));
+  await vis(btn(page, 'Start workout')).click();
+  await page.waitForURL(/\/workout$/);
+  const names = await exerciseNames(page);
+  j.ok(JSON.stringify(names) === JSON.stringify(sessions[0].exercises.map(exName)), 'Starting it opens those exercises', names.join(', '));
+  await discardWorkout(page);
+};
+
+/** 10. Home dumbbells: no barbell, cable or machine exercise anywhere in the plan. */
+RUN[10] = async (j) => {
+  const { page } = await j.open();
+  await seed(page, server, { now: T0 });
+  await builderStart(page, 'Recommended for me');
+  await builderAnswers(j, page, { days: 3, level: 'Intermediate', place: 'Home dumbbells' });
+  await builderNext(page);
+  await builderNext(page);
+  await builderNext(page, 'Choose workouts');
+  await builderNext(page, 'Review plan');
+  const sessions = await reviewSessions(page);
+  const all = sessions.flatMap((s) => s.exercises.map(exName));
+  const NOT = /Barbell|Cable|Machine|Smith|Plate-Loaded|Selectorized|Hammer|EZ|Trap Bar|Landmine|Sled|Lever|Assisted/i;
+  const bad = all.filter((n) => NOT.test(equipOf(n) || ''));
+  const kit = [...new Set(all.map((n) => equipOf(n) || '(bodyweight)'))];
+  j.ok(all.length >= 9 && bad.length === 0, 'Every exercise uses dumbbells, a bench or bodyweight', `${all.length} exercises; equipment: ${kit.join(', ')}${bad.length ? `; not allowed: ${bad.join(', ')}` : ''}`);
+  j.ok((await fact(page, 'Workouts a week')) === 'Workouts a week: 3', 'Review facts: 3 workouts a week');
+  await j.shot(page, 'review', { key: true });
+  const id = await saveBuiltPlan(page);
+  const rows = await savedWorkout(page, id, sessions[0].name);
+  const savedBad = rows.map((r) => /^\d+\. (.+?)\. \d+ working/.exec(r)[1]).filter((n) => NOT.test(equipOf(n) || ''));
+  j.ok(savedBad.length === 0 && rows.length === sessions[0].exercises.length, `Saved workout ${sessions[0].name}: the same dumbbell exercises`, rows.length);
+};
+
+/** 12. Builder review: change sets, reps, RIR and rest of one exercise; the saved and started workout use them. */
+RUN[12] = async (j) => {
+  const { page } = await j.open();
+  await seed(page, server, { now: T0 });
+  await builderStart(page, 'Recommended for me');
+  await builderAnswers(j, page, { days: 4, level: 'Intermediate' });
+  await builderNext(page);
+  await builderNext(page);
+  await builderNext(page, 'Choose workouts');
+  await builderNext(page, 'Review plan');
+  const [first] = await reviewSessions(page);
+  const row = first.exercises[0];
+  const name = exName(row);
+  await vis(btn(page, `${row}. Edit`)).click();
+  const sh = sheetOf(page, name);
+  await sh.waitFor();
+  await animationsDone(page);
+  const val = async (label) => (await sh.locator(`[aria-label^="${label}: "]`).first().getAttribute('aria-label')).slice(label.length + 2);
+  const before = { sets: await val('Working sets'), lo: await val('Reps, low end'), hi: await val('Reps, high end'), rir: await val('Reps in reserve'), rest: await val('Rest between sets') };
+  const press = (l) => sh.getByRole('button', { name: l, exact: true }).click();
+  await press('Increase Working sets');
+  await press('Increase Reps, high end');
+  await press('Increase Reps, high end');
+  await press('Decrease Reps in reserve');
+  await press('Increase Rest between sets');
+  await press('Increase Rest between sets');
+  const after = { sets: await val('Working sets'), lo: await val('Reps, low end'), hi: await val('Reps, high end'), rir: await val('Reps in reserve'), rest: await val('Rest between sets') };
+  j.ok(Number(after.sets) === Number(before.sets) + 1 && Number(after.hi) === Number(before.hi) + 2 && Number(after.rir) === Number(before.rir) - 1 && after.rest !== before.rest, 'Exercise sheet: sets +1, top of the rep range +2, RIR −1, rest +30 s', `${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+  await j.shot(page, 'edit', { key: true });
+  await sh.getByRole('button', { name: 'Close', exact: true }).click();
+  await sh.waitFor({ state: 'hidden' });
+  const [edited] = await reviewSessions(page);
+  const line = edited.exercises[0];
+  j.ok(line.startsWith(`${name}, ${after.sets} × ${after.lo}–${after.hi} reps · ${after.rir} RIR`), 'Review row shows the new targets', line);
+  const id = await saveBuiltPlan(page);
+  const [saved] = await savedWorkout(page, id, first.name);
+  const restShown = after.rest.replace(/\s*rest$/i, '');
+  j.ok(saved.startsWith(`1. ${name}. ${after.sets} working sets.`) && saved.includes(`${after.lo}–${after.hi} reps`) && saved.includes(`${after.rir} RIR`) && saved.includes(`${restShown} rest`), 'Saved workout: the same sets, reps, RIR and rest', saved);
+  await vis(btn(page, 'Start workout')).click();
+  await page.waitForURL(/\/workout$/);
+  const c = card(page, name);
+  const n = Number(after.sets);
+  j.ok((await c.getByRole('checkbox', { name: `Complete Set ${n}`, exact: true }).count()) === 1 && (await c.getByRole('checkbox', { name: `Complete Set ${n + 1}`, exact: true }).count()) === 0, `Started workout: ${name} has ${n} working sets`);
+  // The card lists each set's target ("6–12 reps", "1 RIR") and says the rest in its target line.
+  const cardText = (await c.innerText()).replace(/\s+/g, ' ');
+  const target = await c.locator('[aria-label^="Target: "]').first().getAttribute('aria-label');
+  const [m, sec] = after.rest.split(':').map(Number);
+  const restWords = `${[m ? `${m} minute${m === 1 ? '' : 's'}` : '', sec ? `${sec} seconds` : ''].filter(Boolean).join(' ')} rest`;
+  j.ok(cardText.includes(`${after.lo}–${after.hi}`) && new RegExp(`(RIR ${after.rir}|${after.rir} RIR)\\b`).test(cardText), 'Started workout: the card shows the edited rep range and RIR', (cardText.match(new RegExp(`[^.]{0,40}(RIR ${after.rir}|${after.rir} RIR)\\b[^.]{0,20}`)) || [cardText.slice(0, 160)])[0]);
+  j.ok(target.includes(restWords), 'Started workout: the rest target is the edited one', target);
+  await discardWorkout(page);
+};
+
+/** Equipment a home gym has none of (dumbbells, bands, kettlebells and bodyweight stay). */
+const HOME_GYM_MISSING = ['barbell', 'ez_bar', 'trap_bar', 'cable', 'smith_machine', 'machine_plate', 'machine_selectorized', 'hammer_strength', 'mts', 'assisted_machine', 'landmine', 'sled', 'cardio_machine'];
+const HOME_GYM_MISSING_LABELS = ['Barbell', 'EZ bar', 'Trap bar', 'Cable', 'Smith machine', 'Plate-loaded machine', 'Selectorized machine', 'Hammer Strength', 'MTS', 'Assisted machine', 'Landmine', 'Sled', 'Cardio machine'];
+const cityGymOf = (b) => b.tables.gyms.find((g) => g.name === 'City Gym').id;
+async function openSwap(page, name) {
+  await vis(btn(page, `Swap ${name} for another exercise`)).click();
+  await page.waitForURL(/\/exercises\/pick/);
+  return pickerSuggestions(page);
+}
+async function backToWorkout(page) {
+  await page.goBack();
+  await page.waitForURL(/\/workout$/);
+  await exerciseNames(page);
+}
+/** Alternatives on an exercise's guide: "Bench Press (Smith Machine), Smith machine. Same movement · …". */
+async function guideAlternatives(page, id) {
+  await open(page, `exercises/${id}`);
+  await text(page, 'Alternatives');
+  return page.getByRole('button', { name: /^.+, [^,]+\. .+/ }).evaluateAll((els) => els.filter((e) => !e.closest('[inert]')).map((e) => e.getAttribute('aria-label')).filter((l) => !/^Search YouTube|^Load the|^Add a video/.test(l)));
+}
+async function setEquipment(page, gymId, label, available) {
+  await open(page, `gyms/${gymId}`);
+  const now = vis(page.getByRole('button', { name: new RegExp(`^${esc(label)}: (available|not available here)$`) }));
+  const state = await now.getAttribute('aria-label');
+  if (state.endsWith(available ? ': available' : ': not available here')) return;
+  await now.click();
+  await vis(btn(page, `${label}: ${available ? 'available' : 'not available here'}`)).waitFor();
+}
+
+/** 11. Substitutes follow the workout's gym: everything at City Gym, only home kit at Home gym. */
+RUN[11] = async (j) => {
+  const { page } = await j.open();
+  const meta = await seed(page, server, { now: T0, extend: (b) => addGym(b, 'Home gym', { unavailable: HOME_GYM_MISSING }) });
+  const [bench] = await startSaved(page, meta.templateIds.upperA);
+  const details = vis(page.getByRole('button', { name: /^Workout details, gym and notes/ }));
+  j.ok(/Gym: City Gym$/.test(await details.getAttribute('aria-label')), 'The workout is at City Gym (the active gym)', await details.getAttribute('aria-label'));
+  const city = await openSwap(page, bench);
+  const cityKit = [...new Set(city.map((s) => s.equipment))];
+  j.ok(city.some((s) => HOME_GYM_MISSING_LABELS.includes(s.equipment)), `City Gym: substitutes for ${bench} include barbell, cable or machine options`, cityKit.join(', '));
+  j.ok(!(await shows(vis(page.getByText(/^Leaving out equipment not at /)), 800)), 'City Gym: nothing is left out');
+  await backToWorkout(page);
+  await details.click();
+  const sh = sheetOf(page, 'Workout details');
+  await sh.waitFor();
+  await sh.getByRole('button', { name: 'Home gym', exact: true }).click();
+  await closeSheet(sh);
+  j.ok(/Gym: Home gym$/.test(await details.getAttribute('aria-label')), 'Workout details: the gym is now Home gym', await details.getAttribute('aria-label'));
+  const home = await openSwap(page, bench);
+  const homeKit = [...new Set(home.map((s) => s.equipment))];
+  const bad = home.filter((s) => HOME_GYM_MISSING_LABELS.includes(s.equipment));
+  j.ok(home.length > 0 && bad.length === 0, 'Home gym: every substitute uses equipment that is there', `${homeKit.join(', ')}${bad.length ? `; not there: ${bad.map((s) => s.name).join(', ')}` : ''}`);
+  const note = await text(page, /^Leaving out equipment not at Home gym: /);
+  j.ok(/Barbell/.test(note) && /Cable/.test(note), 'The picker says what it leaves out at Home gym', note);
+  await j.shot(page, 'home-gym-substitutes', { key: true });
+  const pick = home[0];
+  await vis(page.getByRole('checkbox', { name: pick.label, exact: true })).click();
+  const sw = sheetOf(page, `Swap to ${pick.name}`);
+  await sw.waitFor();
+  await sw.getByRole('button', { name: `Swap to ${pick.name} only today`, exact: true }).click();
+  await toast(page, `Swapped to ${pick.name} for today`);
+  const names = await exerciseNames(page);
+  j.ok(names[0] === pick.name, 'The swap puts the home substitute in place for today', `${names[0]} (in place of ${bench})`);
+  await discardWorkout(page);
+};
+
+/** 25. "Not available here" at a gym: the picker and the guide's alternatives leave it out; bringing it back restores it. */
+RUN[25] = async (j) => {
+  const { page } = await j.open();
+  let gymId;
+  const meta = await seed(page, server, { now: T0, extend: (b) => (gymId = cityGymOf(b)) });
+  const smithRow = (labels) => labels.find((l) => /, Smith machine\. /.test(l));
+  const before = smithRow(await guideAlternatives(page, 'bench-press-barbell'));
+  j.ok(!!before && !/Not available at/.test(before), 'Guide alternatives include a Smith machine option', before);
+  let [bench] = await startSaved(page, meta.templateIds.upperA);
+  let subs = await openSwap(page, bench);
+  j.ok(subs.some((s) => s.equipment === 'Smith machine'), 'Picker at City Gym offers a Smith machine substitute', subs.filter((s) => s.equipment === 'Smith machine').map((s) => s.name).join(', '));
+  await backToWorkout(page);
+  await discardWorkout(page);
+  await setEquipment(page, gymId, 'Smith machine', false);
+  await text(page, /^Exercises that need this aren’t suggested at City Gym\./);
+  j.ok(true, 'City Gym: Smith machine marked "not available here"');
+  await j.shot(page, 'gym-equipment', { key: true });
+  const after = smithRow(await guideAlternatives(page, 'bench-press-barbell'));
+  j.ok(!after || /Not available at City Gym/.test(after), 'Guide: the Smith machine alternative is flagged "Not available at City Gym" (or left out)', after || 'left out');
+  [bench] = await startSaved(page, meta.templateIds.upperA);
+  subs = await openSwap(page, bench);
+  j.ok(!subs.some((s) => s.equipment === 'Smith machine'), 'Picker: no Smith machine substitutes', [...new Set(subs.map((s) => s.equipment))].join(', '));
+  const note = await text(page, /^Leaving out equipment not at City Gym: /);
+  j.ok(note === 'Leaving out equipment not at City Gym: Smith machine.', 'Picker says it leaves out the Smith machine', note);
+  await vis(btn(page, 'Edit equipment at City Gym')).click();
+  await page.waitForURL(/\/gyms\//);
+  await vis(btn(page, 'Smith machine: not available here')).click();
+  await vis(btn(page, 'Smith machine: available')).waitFor();
+  await page.goBack();
+  await page.waitForURL(/\/exercises\/pick/);
+  await page.waitForFunction(() => !/Leaving out equipment not at/.test(document.body.innerText), null, { timeout: 10_000 });
+  subs = await pickerSuggestions(page);
+  j.ok(subs.some((s) => s.equipment === 'Smith machine'), '"Edit" › available again: the picker offers the Smith machine again', subs.filter((s) => s.equipment === 'Smith machine').map((s) => s.name).join(', '));
+  await backToWorkout(page);
+  await discardWorkout(page);
+};
+
+/** 22. A look, the Home layout and the history survive a reload. */
+RUN[22] = async (j) => {
+  const { page } = await j.open();
+  await seed(page, server, { now: T0 });
+  const n0 = await historyCount(page);
+  const list0 = (await bodyText(page)).slice(0, 600);
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const bg0 = await bg();
+  await open(page, 'settings/appearance');
+  const look = vis(page.getByRole('radio', { name: /^Midnight Blue\./ }));
+  await look.click();
+  await page.waitForFunction((b) => getComputedStyle(document.body).backgroundColor !== b, bg0, { timeout: 10_000 });
+  const bg1 = await bg();
+  j.ok((await look.getAttribute('aria-checked')) === 'true' && bg1 !== bg0, 'Appearance: Midnight Blue chosen; the background changes', `${bg0} → ${bg1}`);
+  await open(page, '');
+  const order = async () => {
+    await vis(btn(page, 'Customize dashboard')).click();
+    const loc = page.getByRole('button', { name: /\. Widget options$/ });
+    await vis(loc).waitFor();
+    return loc.evaluateAll((els) => els.filter((e) => !e.closest('[inert]')).map((e) => e.getAttribute('aria-label').split(', ')[0]));
+  };
+  const o0 = await order();
+  const moved = o0[1];
+  await vis(btn(page, `${moved}, ${(await vis(page.getByRole('button', { name: new RegExp(`^${esc(moved)}, \\w+\\. Widget options$`) })).getAttribute('aria-label')).split(', ')[1].replace('. Widget options', '')}. Widget options`)).click();
+  const ws = sheetOf(page, moved);
+  await ws.waitFor();
+  await ws.getByRole('button', { name: 'Move earlier', exact: true }).click();
+  await closeSheet(ws);
+  await vis(btn(page, 'Done editing Home')).click();
+  await vis(btn(page, 'Customize dashboard')).waitFor();
+  const want = [moved, o0[0], ...o0.slice(2)];
+  await reload(page);
+  const o1 = await order();
+  j.ok(JSON.stringify(o1) === JSON.stringify(want), `Home: "${moved}" moved first, still first after a reload`, o1.join(', '));
+  await vis(btn(page, 'Cancel editing Home')).click();
+  j.ok((await bg()) === bg1, 'After the reload: the Midnight Blue background', await bg());
+  await j.shot(page, 'home-after-reload', { key: true });
+  await open(page, 'settings/appearance');
+  j.ok((await vis(page.getByRole('radio', { name: /^Midnight Blue\./ })).getAttribute('aria-checked')) === 'true', 'After the reload: Appearance still shows Midnight Blue chosen');
+  const n1 = await historyCount(page);
+  const list1 = (await bodyText(page)).slice(0, 600);
+  j.ok(n1 === n0 && list1 === list0, 'History: the same workouts, unchanged', `${n0} → ${n1}`);
+};
+
+/** 23. Full backup with a second plan, a moved workout, a hidden exercise and missing equipment; restored into a new browser. */
+RUN[23] = async (j) => {
+  const { page } = await j.open();
+  let gymId;
+  await seed(page, server, { now: T0, extend: (b) => (gymId = cityGymOf(b)) });
+  const MON = '2026-12-14';
+  const WED = addDays(MON, 2);
+  const n0 = await historyCount(page);
+  const planId = await savePremade(page, 'full-body-2', 'Full Body · 2 days');
+  await open(page, 'training');
+  let sh = await openDay(page, MON, MON);
+  const moveBtn = sh.getByRole('button', { name: /^Move .+ to another day$/ }).first();
+  const what = (await moveBtn.getAttribute('aria-label')).replace(/^Move (.+) to another day$/, '$1');
+  await moveBtn.click();
+  await sh.getByRole('button', { name: new RegExp(`^Move to ${esc(longDay(WED))}`) }).click();
+  await shows(vis(page.getByText(/moved to|Moved/)), 3000);
+  await page.keyboard.press('Escape').catch(() => {});
+  await open(page, 'training');
+  const wed0 = await dayLabel(page, WED);
+  j.ok(/Rescheduled/.test(wed0), `${what} moved from Monday to Wednesday`, wed0);
+  await open(page, 'exercises/leg-extension');
+  const exTitle = await text(page, /^Leg Extension/);
+  await vis(btn(page, 'Hide exercise')).click();
+  await toast(page, /hidden$/);
+  await setEquipment(page, gymId, 'Smith machine', false);
+  j.ok(true, `Set up: plan "Full Body · 2 days" saved, ${what} moved, ${exTitle} hidden, Smith machine not at City Gym`);
+  await open(page, 'settings/data');
+  await waitSaved(page);
+  const dl = page.waitForEvent('download');
+  await vis(btn(page, 'Full backup (JSON)')).click();
+  const download = await dl;
+  const file = path.join(OUT, j.dev, `${j.nn}-${download.suggestedFilename()}`);
+  await download.saveAs(file);
+  const b = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const live = (t) => (b.tables[t] || []).filter((r) => r.deleted_at == null);
+  const inFile = {
+    plan: live('programs').some((p) => p.id === planId),
+    moved: live('scheduled_workouts').some((s) => s.date === WED && s.original_date === MON),
+    hidden: live('exercise_prefs').some((p) => p.hidden === 1 || p.hidden === true),
+    smith: JSON.parse(live('gyms').find((g) => g.id === gymId).unavailable_json || '[]').includes('smith_machine'),
+    workouts: live('workout_sessions').length,
+  };
+  j.ok(inFile.plan && inFile.moved && inFile.hidden && inFile.smith && inFile.workouts === n0, 'The backup file holds the plan, the move, the hidden exercise, the equipment and every workout', `${download.suggestedFilename()}: ${JSON.stringify(inFile)}`);
+  await j.close();
+  // A new browser profile: Welcome › "Restore from a backup".
+  const { page: p2 } = await j.open();
+  await go(p2, server, '');
+  await p2.waitForURL(/\/onboarding/, { timeout: 30_000 });
+  const chooser = p2.waitForEvent('filechooser');
+  await vis(btn(p2, 'Restore from a backup')).click();
+  await (await chooser).setFiles(file);
+  const rs = sheetOf(p2, 'Restore backup?');
+  await rs.waitFor();
+  await rs.getByRole('button', { name: 'Restore', exact: true }).click();
+  await toast(p2, /^Restored \d+ items/);
+  await p2.waitForURL((u) => !/onboarding/.test(u.pathname), { timeout: 20_000 });
+  await open(p2, 'programs');
+  const plans = await p2.getByRole('button', { name: /^Open / }).evaluateAll((els) => els.filter((e) => !e.closest('[inert]')).map((e) => e.getAttribute('aria-label').split(',')[0]));
+  j.ok(plans.includes('Open Full Body · 2 days') && plans.some((p) => /^Open Upper \/ Lower/.test(p)), 'Restored: both training plans', plans.join(' / '));
+  await open(p2, 'training');
+  const wed1 = await dayLabel(p2, WED);
+  sh = await openDay(p2, WED, MON);
+  const cards = await dayCards(sh);
+  j.ok(wed1 === wed0 && cards.includes(`Moved from ${shortDay(MON)}`), `Restored: ${what} is still on Wednesday, "Moved from ${shortDay(MON)}"`, `${wed1} · ${cards.slice(0, 120)}`);
+  await closeSheet(sh);
+  await open(p2, 'exercises/leg-extension');
+  j.ok(await shows(vis(p2.getByRole('button', { name: /^Unhide / })), 5000), `Restored: ${exTitle} is still hidden (the guide offers Unhide)`);
+  await open(p2, `gyms/${gymId}`);
+  j.ok(await shows(vis(btn(p2, 'Smith machine: not available here')), 5000), 'Restored: Smith machine still not available at City Gym');
+  await j.shot(p2, 'restored-gym', { key: true });
+  const n1 = await historyCount(p2);
+  j.ok(n1 === n0, 'Restored: every workout in history', `${n0} → ${n1}`);
+};
+
+/** Weights on a screen, in order: [[value, unit], …] ("10,750 kg", "135 lb"). */
+const weightsIn = (s) => [...s.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?(kg|lb)\b/g)].map((m) => [Number(m[1].replace(/,/g, '')), m[2]]);
+async function setUnit(page, label) {
+  await open(page, 'settings/units');
+  await vis(page.getByRole('tab', { name: label, exact: true })).click();
+  await page.waitForFunction((l) => [...document.querySelectorAll('[role=tab]')].some((t) => t.getAttribute('aria-label') === l && t.getAttribute('aria-selected') === 'true'), label);
+}
+
+/** 28. kg → lb → kg: converted numbers in lb, the originals exactly back in kg; a set typed in lb stays exact. */
+RUN[28] = async (j) => {
+  const { page } = await j.open();
+  const meta = await seed(page, server, { now: T0 });
+  const screens = [`history/${meta.lastSessionId}`, 'exercises/bench-press-barbell?tab=records', 'progress/records'];
+  const read = async () => {
+    const out = {};
+    for (const r of screens) {
+      await open(page, r);
+      await page.waitForFunction(() => /\d\s?(kg|lb)\b/.test(document.body.innerText), null, { timeout: 15_000 });
+      await page.waitForTimeout(400);
+      out[r] = await bodyText(page);
+    }
+    return out;
+  };
+  const kg0 = await read();
+  await setUnit(page, 'Pounds (lb)');
+  const lb = await read();
+  for (const r of screens) {
+    const a = weightsIn(kg0[r]).filter(([, u]) => u === 'kg');
+    const b = weightsIn(lb[r]);
+    const off = a.map(([v], i) => [v, b[i] && b[i][0], b[i] && b[i][1]]).filter(([v, w, u]) => u !== 'lb' || Math.abs(w - v / 0.45359237) > Math.max(0.6, w * 0.006));
+    j.ok(a.length > 0 && b.length === a.length && off.length === 0 && !/\d\s?kg\b/.test(lb[r]), `${r}: every weight shown in lb, converted from kg`, `${a.length} weights, e.g. ${a.slice(0, 3).map(([v], i) => `${v} kg → ${b[i][0]} lb`).join(', ')}${off.length ? `; off: ${JSON.stringify(off.slice(0, 3))}` : ''}`);
+  }
+  // A set typed in lb.
+  const [bench] = await startSaved(page, meta.templateIds.upperA);
+  const c = card(page, bench);
+  await c.getByLabel('Set 1 weight in lb', { exact: true }).fill('135');
+  await c.getByLabel('Set 1 reps', { exact: true }).fill('5');
+  await tick(c, 'Set 1');
+  await finishWorkout(page);
+  await saveSummary(page);
+  await open(page, 'history');
+  const newest = vis(page.getByRole('button', { name: /^Upper A/ }));
+  await newest.click();
+  await page.waitForURL(/\/history\/[^/]+$/);
+  const newId = route(page).split('/').pop();
+  const typedLb = await text(page, /^135 lb × 5 reps/);
+  j.ok(!!typedLb, 'A set typed as 135 lb shows as 135 lb', typedLb);
+  await setUnit(page, 'Kilograms (kg)');
+  const kg1 = await read();
+  // The new workout adds a set to bench press records; the workout screen and the all-time records list stay word for word.
+  for (const r of [screens[0], screens[2]]) j.ok(kg1[r] === kg0[r], `${r}: back in kg, the screen is exactly as before`, `${weightsIn(kg1[r]).length} weights`);
+  const a = weightsIn(kg0[screens[1]]).map(([v]) => v);
+  const b = weightsIn(kg1[screens[1]]).map(([v]) => v);
+  j.ok(a.every((v) => b.includes(v)), `${screens[1]}: back in kg, every earlier number is there again`, `${a.join(', ')} kg`);
+  await open(page, `history/${newId}`);
+  const asKg = await text(page, /^61\.2\d? kg × 5 reps/);
+  j.ok(!!asKg, '135 lb shows as 61.2 kg in kg', asKg);
+  await setUnit(page, 'Pounds (lb)');
+  await open(page, `history/${newId}`);
+  const again = await text(page, /^\d+(\.\d+)? lb × 5 reps/);
+  j.ok(/^135 lb × 5 reps/.test(again), 'Back in lb: exactly 135 lb (no rounding drift)', again);
+  await j.shot(page, 'lb-again', { key: true });
+};
+
+/** 29. Look, light mode, text size: applied at once, kept after a reload, and Reset brings the default back. */
+RUN[29] = async (j) => {
+  const { page } = await j.open();
+  await seed(page, server, { now: T0 });
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const lum = (rgb) => {
+    const [r, g, b] = rgb.match(/\d+/g).map(Number);
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  };
+  await open(page, 'settings/appearance');
+  const bg0 = await bg();
+  const titleSize = () => page.evaluate(() => {
+    const h = [...document.querySelectorAll('[role=heading]')].find((e) => e.textContent.trim() === 'Appearance' && !e.closest('[inert]'));
+    return h ? parseFloat(getComputedStyle(h).fontSize) : null;
+  });
+  const fs0 = await titleSize();
+  const match = vis(page.getByRole('switch', { name: 'Match device' }));
+  if ((await match.getAttribute('aria-checked')) === 'true') await match.click();
+  await vis(page.getByRole('tablist', { name: 'Light, dark or true black' })).waitFor();
+  await vis(page.getByRole('tab', { name: 'Light', exact: true })).click();
+  await page.waitForFunction((b) => getComputedStyle(document.body).backgroundColor !== b, bg0);
+  const bgLight = await bg();
+  j.ok(lum(bgLight) > 0.8 && lum(bg0) < 0.2, 'Match device off › Light: the app turns light at once', `${bg0} → ${bgLight}`);
+  const paper = vis(page.getByRole('radio', { name: /^Paper\./ }));
+  await paper.click();
+  await page.waitForFunction((b) => getComputedStyle(document.body).backgroundColor !== b, bgLight);
+  const bgPaper = await bg();
+  j.ok((await paper.getAttribute('aria-checked')) === 'true' && lum(bgPaper) > 0.8, 'Look "Paper" chosen: a warm light background', bgPaper);
+  const bgRow = await vis(page.getByRole('button', { name: /^Background, #/ })).getAttribute('aria-label');
+  j.ok(bgRow.toUpperCase().includes(rgbHex(bgPaper)), 'The Background row shows the colour in use', `${bgRow} / ${rgbHex(bgPaper)}`);
+  await vis(btn(page, 'Increase Text size')).click();
+  await vis(page.locator('[aria-label="Text size: 110%"]')).waitFor();
+  await page.waitForTimeout(300);
+  const fs1 = await titleSize();
+  j.ok(fs1 > fs0, 'Text size 110%: text is larger', `${fs0}px → ${fs1}px`);
+  await j.shot(page, 'paper-110', { key: true });
+  await reload(page);
+  await vis(paper).waitFor();
+  j.ok((await bg()) === bgPaper && (await paper.getAttribute('aria-checked')) === 'true' && (await titleSize()) === fs1 && (await vis(page.getByRole('switch', { name: 'Match device' })).getAttribute('aria-checked')) === 'false', 'After a reload: Paper, light, 110% and Match device off are all kept');
+  await open(page, 'training');
+  j.ok((await bg()) === bgPaper, 'Other screens use the look too (Training)');
+  await open(page, 'settings/appearance');
+  await vis(btn(page, 'Reset appearance to default')).click();
+  await vis(btn(page, 'Reset')).click();
+  await vis(page.locator('[aria-label="Text size: 100%"]')).waitFor();
+  await page.waitForTimeout(300);
+  const bgReset = await bg();
+  const graphite = vis(page.getByRole('radio', { name: /^Graphite\./ }));
+  j.ok((await graphite.getAttribute('aria-checked')) === 'true' && lum(bgReset) < 0.2 && (await titleSize()) === fs0, 'Reset: Graphite, dark, 100% text', `${bgReset}, ${await titleSize()}px`);
+};
+const rgbHex = (rgb) => `#${rgb.match(/\d+/g).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+
+/** 20. Offline: the installed app starts with no network and no server, a workout is logged and finished, and it is there after an offline reload. */
+RUN[20] = async (j) => {
+  const dir = freshProfile(j);
+  const local = await serve(path.resolve(DIST), { port: PORT + 1, base: '/forge/' });
+  let up = true;
+  try {
+    let { ctx, page } = await j.openPersistent(dir);
+    const meta = await seed(page, local, { now: T0 });
+    await go(page, local, '');
+    await appReady(page);
+    const sw = async () => page.evaluate(async () => {
+      const r = await navigator.serviceWorker.ready;
+      const keys = await caches.keys();
+      let n = 0;
+      for (const k of keys) n += (await (await caches.open(k)).keys()).length;
+      return { controlled: !!navigator.serviceWorker.controller, scope: new URL(r.scope).pathname, cached: n };
+    });
+    let s = await sw();
+    if (!s.controlled) {
+      await reload(page);
+      s = await sw();
+    }
+    j.ok(s.controlled && s.scope === '/forge/' && s.cached > 50, 'Online first: the service worker controls the app and has cached it', JSON.stringify(s));
+    // This journey has its own server (it is stopped below), so it navigates with `local`, not open().
+    const count = async () => {
+      await go(page, local, 'history');
+      await appReady(page);
+      return Number((await text(page, /^\d+ workouts?$/)).replace(/\D/g, ''));
+    };
+    const n0 = await count();
+    await waitSaved(page);
+    await ctx.close();
+    await local.close();
+    up = false;
+    ({ ctx, page } = await j.openPersistent(dir, { offline: true, time: T0 + 30 * 60_000 }));
+    const t = Date.now();
+    await go(page, local, '');
+    await appReady(page);
+    await text(page, /^Good (morning|afternoon|evening)/);
+    j.ok(true, 'Offline cold start (no network, server stopped): Home opens', `${((Date.now() - t) / 1000).toFixed(1)} s`);
+    await j.shot(page, 'offline-home');
+    await go(page, local, `templates/${meta.templateIds.upperA}`);
+    await appReady(page);
+    await vis(btn(page, 'Start workout')).click();
+    await page.waitForURL(/\/workout$/);
+    const [bench] = await exerciseNames(page);
+    await logSets(page, bench, [
+      [70, 8, 2],
+      [70, 7, 1],
+    ]);
+    await finishWorkout(page);
+    await saveSummary(page);
+    const n1 = await count();
+    j.ok(n1 === n0 + 1, 'Offline: the workout is finished and in history', `${n0} → ${n1}`);
+    await reload(page);
+    const n2 = Number((await text(page, /^\d+ workouts?$/)).replace(/\D/g, ''));
+    j.ok(n2 === n1, 'Offline reload: still there', `${n2} workouts`);
+    await j.shot(page, 'offline-history', { key: true });
+  } finally {
+    if (up) await local.close().catch(() => {});
+  }
+};
+
+/** 27. A long history (about 500 workouts over two years): key screens open in reasonable time. */
+RUN[27] = async (j) => {
+  const { page } = await j.open();
+  const t0 = Date.now();
+  const meta = await seed(page, server, { now: T0, weeks: 8, sessions: 500 });
+  const restoreMs = Date.now() - t0;
+  const timings = { restoreSeconds: Math.round(restoreMs / 100) / 10 };
+  const LIMIT = 8000;
+  const time = async (key, route, ready) => {
+    const t = Date.now();
+    await open(page, route);
+    await ready();
+    const ms = Date.now() - t;
+    timings[key] = ms;
+    return ms;
+  };
+  await time('home', '', () => text(page, /^Good (morning|afternoon|evening)/));
+  await time('training', 'training', () => dayLabel(page, '2026-12-14'));
+  let count = 0;
+  await time('history', 'history', async () => (count = Number((await text(page, /^\d[\d,]* workouts?$/)).replace(/\D/g, ''))));
+  await time('progress', 'progress', () => vis(page.getByRole('img', { name: /^Chart: \d+ points/ })).waitFor());
+  await time('records', 'progress/records', () => text(page, /\d\s?kg\b/));
+  await time('exerciseCharts', 'exercises/bench-press-barbell?tab=charts', () => text(page, 'Best est. 1RM'));
+  await time('workoutDetail', `history/${meta.lastSessionId}`, () => text(page, 'Compared with last time'));
+  // In-app: start a workout from a saved template (previous sets looked up over the whole history).
+  await time('startWorkout', `templates/${meta.templateIds.upperA}`, async () => {
+    await vis(btn(page, 'Start workout')).click();
+    await page.waitForURL(/\/workout$/);
+    await vis(page.getByRole('button', { name: /^Last time / })).waitFor();
+  });
+  j.timings = timings;
+  j.ok(count >= 450, 'History holds the long seed', `${count} workouts`);
+  const slow = Object.entries(timings).filter(([k, v]) => k !== 'restoreSeconds' && v > LIMIT);
+  j.ok(slow.length === 0, `Every screen is ready within ${LIMIT / 1000} s (full page load, Chromium emulation)`, Object.entries(timings).map(([k, v]) => `${k} ${k === 'restoreSeconds' ? `${v} s` : `${(v / 1000).toFixed(1)} s`}`).join(', '));
+  await j.shot(page, 'long-history', { key: true });
+  await discardWorkout(page);
+};
 
 async function main() {
   server = await serve(path.resolve(DIST), { port: PORT, base: '/forge/' });
