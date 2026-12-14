@@ -11,6 +11,7 @@ import {
   getProgram,
   isDeloadWeek,
   isRotation,
+  listScheduled,
   programDaysFor,
   programEnd,
   programPosition,
@@ -375,7 +376,16 @@ export default function ProgramDetail() {
         templateId={preview}
         visible={preview != null}
         onClose={() => setPreview(null)}
-        onStart={p.status === 'active' && preview ? () => startTemplateFlow(preview, { programId: p.id, deload: deloadNow }) : undefined}
+        onStart={
+          p.status === 'active' && preview
+            ? () => {
+                // Starting the workout planned for today completes that day, as Start on the calendar does,
+                // so a "wait for me" rotation moves on and the day shows as done.
+                const planned = listScheduled(t, t).find((s) => s.program_id === p.id && s.kind === 'workout' && s.template_id === preview && s.status === 'planned');
+                startTemplateFlow(preview, { scheduledId: planned?.id ?? null, programId: p.id, deload: planned ? !!planned.is_deload : deloadNow });
+              }
+            : undefined
+        }
       />
 
       <StartPlanSheet program={p} visible={starting} onClose={() => setStarting(false)} restart={p.status !== 'draft'} />
