@@ -380,6 +380,19 @@ export interface TrainingPrefs {
   volumeStyle?: VolumeStyle;
   /** 1.5: add short cardio, mobility or conditioning pieces to sessions. */
   extras?: { cardio?: boolean; mobility?: boolean; conditioning?: boolean };
+  /**
+   * 1.5: plan builder answers that have no other home, offered again on the next visit.
+   * Kept here (not in `session_minutes`/`training_days`) so building a plan never moves the
+   * nutrition estimate.
+   */
+  planBuilder?: {
+    days?: number;
+    minutes?: number;
+    goal?: 'hypertrophy' | 'strength' | 'powerlifting' | 'general';
+    place?: 'gym' | 'machines' | 'home_dumbbell' | 'minimal' | 'bodyweight';
+    /** Chosen training weekdays, Monday-first (0 = Monday). */
+    weekdays?: number[];
+  };
 }
 
 export type Experience = 'beginner' | 'intermediate' | 'advanced';

@@ -1,9 +1,12 @@
 /**
  * Changes a user can make to a plan before saving it (rename, swap an exercise for another in
- * the same slot, change sets, move days). Pure functions returning a new draft, so the builder
- * can undo by keeping the previous value.
+ * the same slot, change sets, reps, effort, rest, warm-ups and notes, add, remove and reorder
+ * exercises, put another version of a workout in a day's slot, move days). Pure functions
+ * returning a new draft, so the builder can undo by keeping the previous value. The input is
+ * never changed, so premade data passed in stays as it was.
  */
-import type { PlanDraft, PlanExercise, PlanSession } from './planTypes';
+import type { ExerciseLookup, PlanDraft, PlanExercise, PlanSession } from './planTypes';
+import { getSlot, slotForExercise } from './slots';
 
 const mapSession = (d: PlanDraft, key: string, fn: (s: PlanSession) => PlanSession): PlanDraft => ({ ...d, sessions: d.sessions.map((s) => (s.key === key ? fn(s) : s)) });
 
@@ -46,6 +49,101 @@ export function moveExercise(d: PlanDraft, key: string, index: number, dir: -1 |
 
 export function addExercise(d: PlanDraft, key: string, e: PlanExercise): PlanDraft {
   return mapSession(d, key, (s) => (s.exercises.some((x) => x.exerciseId === e.exerciseId) ? s : { ...s, exercises: [...s.exercises, e] }));
+}
+
+/** Adds several exercises at the end, in order, skipping any already in the session. */
+export function addExercises(d: PlanDraft, key: string, list: readonly PlanExercise[]): PlanDraft {
+  return list.reduce((acc, e) => addExercise(acc, key, e), d);
+}
+
+/** Moves an exercise to another position (the others keep their order). */
+export function moveExerciseTo(d: PlanDraft, key: string, from: number, to: number): PlanDraft {
+  return mapSession(d, key, (s) => {
+    if (from < 0 || from >= s.exercises.length) return s;
+    const j = Math.max(0, Math.min(s.exercises.length - 1, Math.round(to)));
+    if (j === from) return s;
+    const next = [...s.exercises];
+    const [e] = next.splice(from, 1);
+    next.splice(j, 0, e!);
+    return { ...s, exercises: next };
+  });
+}
+
+const clampInt = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(v)));
+
+/** Target reps (1–50 each; the lower end never above the upper). */
+export function setRepRange(d: PlanDraft, key: string, index: number, min: number, max: number): PlanDraft {
+  const lo = clampInt(min, 1, 50);
+  const hi = clampInt(max, 1, 50);
+  return updateExercise(d, key, index, { repMin: Math.min(lo, hi), repMax: Math.max(lo, hi) });
+}
+
+/** Reps in reserve on working sets (0–5; null = not set). */
+export function setRir(d: PlanDraft, key: string, index: number, rir: number | null): PlanDraft {
+  return updateExercise(d, key, index, { rir: rir == null ? null : clampInt(rir, 0, 5) });
+}
+
+/** Rest between sets, 0–10 minutes in 5-second steps. */
+export function setRest(d: PlanDraft, key: string, index: number, sec: number): PlanDraft {
+  return updateExercise(d, key, index, { restSec: Math.max(0, Math.min(600, Math.round(sec / 5) * 5)) });
+}
+
+/** Warm-up sets before the working sets (0–5). */
+export function setWarmups(d: PlanDraft, key: string, index: number, n: number): PlanDraft {
+  return updateExercise(d, key, index, { warmups: clampInt(n, 0, 5) });
+}
+
+/** Time per set for timed exercises (planks, cardio): 5 s to 2 h, in 5-second steps. */
+export function setDuration(d: PlanDraft, key: string, index: number, sec: number): PlanDraft {
+  return updateExercise(d, key, index, { durationSec: Math.max(5, Math.min(7200, Math.round(sec / 5) * 5)) });
+}
+
+/** A note on one exercise ("Pause at the bottom"); blank clears it. */
+export function setExerciseNotes(d: PlanDraft, key: string, index: number, notes: string): PlanDraft {
+  const t = notes.trim();
+  return updateExercise(d, key, index, { notes: t ? t.slice(0, 500) : null });
+}
+
+/**
+ * Puts another session (a premade version, or one built for the user's answers) in a day's slot.
+ * The slot keeps its key, so every day that uses it follows, and by default its name, group and
+ * variant ("Push A" stays "Push A" and stays linked to "Push B"). Nothing else changes.
+ */
+export function replaceSession(d: PlanDraft, key: string, s: PlanSession, opts: { keepName?: boolean } = {}): PlanDraft {
+  const keepName = opts.keepName ?? true;
+  return mapSession(d, key, (old) => ({
+    ...s,
+    exercises: s.exercises.map((e) => ({ ...e })),
+    key: old.key,
+    name: keepName ? old.name : s.name,
+    group: old.group ?? s.group,
+    variant: old.variant ?? s.variant,
+  }));
+}
+
+/**
+ * A new exercise for a plan session, with its movement slot's usual prescription (sets, reps,
+ * rest) and 2 reps in reserve; timed exercises (planks, cardio) get a time per set instead.
+ */
+export function newPlanExercise(exerciseId: string, lookup: ExerciseLookup): PlanExercise | null {
+  const info = lookup(exerciseId);
+  if (!info) return null;
+  const slotId = slotForExercise(info);
+  const slot = getSlot(slotId);
+  const timed = info.metric === 'duration' || info.metric === 'distance_duration' || info.metric === 'weight_duration';
+  const cardio = info.category === 'cardio';
+  return {
+    slot: cardio ? 'cardio' : (slotId ?? 'custom'),
+    exerciseId,
+    sets: cardio ? 1 : (slot?.sets ?? 3),
+    repMin: timed ? null : (slot?.repMin ?? 8),
+    repMax: timed ? null : (slot?.repMax ?? 12),
+    rir: timed ? null : 2,
+    restSec: cardio ? 0 : (slot?.restSec ?? 90),
+    durationSec: timed ? (cardio ? 900 : 45) : null,
+    warmups: 0,
+    notes: null,
+  };
 }
 
 /** Puts a session (or rest, null) on a day of the cycle. */

@@ -19,11 +19,14 @@ export interface StripCell {
   today?: boolean;
   /** Dimmed (days already past, not started yet). */
   muted?: boolean;
+  /** An easy active-recovery day: shown as "Easy" with a walking icon, never as a hard workout. */
+  recovery?: boolean;
 }
 
 /**
  * A week (or rotation) at a glance: one tile per day with the day, the workout name and a
  * muscle-group colour bar. Names are always written out, so colour is never the only signal.
+ * Active-recovery days read "Easy" with a walking icon (the full name does not fit a tile).
  */
 export function ScheduleStrip({ cells, onPress, selected, bleed = 0, action = 'Change' }: { cells: StripCell[]; onPress?: (i: number) => void; selected?: number | null; bleed?: number; action?: string }) {
   const { c } = useTheme();
@@ -44,7 +47,7 @@ export function ScheduleStrip({ cells, onPress, selected, bleed = 0, action = 'C
         <View key={r} style={{ flexDirection: 'row', gap }}>
           {row.map((cell, j) => {
             const i = r * perRow + j;
-            const color = cell.title ? (cell.group ? groupColor(cell.group) : c.accent) : c.textFaint;
+            const color = cell.recovery ? c.category.recovery : cell.title ? (cell.group ? groupColor(cell.group) : c.accent) : c.textFaint;
             const sel = selected === i;
             const body = (
               <View
@@ -66,7 +69,14 @@ export function ScheduleStrip({ cells, onPress, selected, bleed = 0, action = 'C
                   {cell.label}
                 </Text>
                 <View style={{ width: '70%', height: 3, borderRadius: 2, backgroundColor: cell.title ? color : c.border }} />
-                {cell.title ? (
+                {cell.title && cell.recovery ? (
+                  <View style={{ alignItems: 'center', gap: 2 }}>
+                    <Icon name="walk-outline" size={14} color={color} />
+                    <Text variant="caption" weight="600" center numberOfLines={1} style={{ fontSize: 11, lineHeight: 14 }}>
+                      Easy
+                    </Text>
+                  </View>
+                ) : cell.title ? (
                   <Text variant="caption" weight="600" center numberOfLines={2} style={{ fontSize: 11, lineHeight: 14 }}>
                     {cell.title}
                   </Text>
@@ -75,7 +85,7 @@ export function ScheduleStrip({ cells, onPress, selected, bleed = 0, action = 'C
                 )}
               </View>
             );
-            const a11y = `${cell.label}: ${cell.title ?? 'Rest'}${cell.today ? ', today' : ''}`;
+            const a11y = `${cell.label}: ${cell.recovery ? 'Active recovery, easy day' : (cell.title ?? 'Rest')}${cell.today ? ', today' : ''}`;
             return (
               <View key={cell.key} style={{ flex: 1, minWidth: 0 }} accessibilityRole={onPress ? undefined : 'text'} accessibilityLabel={onPress ? undefined : a11y}>
                 {onPress ? (
