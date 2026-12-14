@@ -236,23 +236,23 @@ explained in the report.
 |---|---|---|---|---|
 | 1 | Audit | Audit of 1.4.0 and baseline recorded | – | ☑ |
 | 2 | Data | Migration v11, tested; backups carry the new columns | – | ☑ |
-| 3 | Onboarding | Six screens; activity kept for nutrition; training answers moved | E | ☐ |
-| 4 | Tutorial | In-app, highlighted, Next/Back/Skip, progress, real navigation, replay, existing users exempt | E | ☐ |
-| 5 | Builder | Three paths; questionnaire; reuse saved answers | G | ☐ |
-| 6 | Builder | Muscle diagram front/back, priority vs extra emphasis | G (A for the engine) | ☐ |
-| 7 | Splits | 1–7 days, every listed split, explanations, nothing presented as best for everyone | A | ☐ |
-| 8 | Premade | Every listed variation, audited, meaningfully different | B | ☐ |
-| 9 | Customise | Slots, choose a version, preview, customise, own copies, auto-fill | G | ☐ |
-| 10 | Substitution | Tiers, reasons, temporary vs permanent, unavailable equipment, hidden, favourites, separate histories | C, F | ☐ |
-| 11 | Library | Guide sections, search and filters, custom exercises | C | ☐ |
-| 12 | Demonstrations | Licensing review, verified only, labelled fallback, coverage report | C | ☐ |
-| 13 | Schedule | Reorder, weekdays or rotation, rest days, duplicate, rename, replace, several a day, plans list, switch, pause, archive, missed workouts | D | ☐ |
-| 14 | Dashboard | Week strip, Today, rest-day state, strength progress, recent workouts, links | H | ☐ |
-| 15 | Workout | Card targets, swap scope, set types, autosave, no loss in guides or games, minimal taps | F | ☐ |
-| 16 | Overload | Opt-in suggestions with reasons; all methods; coach rules | F | ☐ |
-| 17 | Analytics | Ranges, adherence, duration, direct vs secondary, estimates labelled, no incompatible comparisons | F | ☐ |
-| 18 | Completion | Summary, XP, attributes, ranks, achievements, level-up, save improvised workouts, game features off | F | ☐ |
+| 3 | Onboarding | Six screens; activity kept for nutrition; training answers moved | E | ☑ |
+| 4 | Tutorial | In-app, highlighted, Next/Back/Skip, progress, real navigation, replay, existing users exempt | E | ☑ |
+| 5 | Builder | Three paths; questionnaire; reuse saved answers | G | ◐ |
+| 6 | Builder | Muscle diagram front/back, priority vs extra emphasis | G (A for the engine) | ◐ |
+| 7 | Splits | 1–7 days, every listed split, explanations, nothing presented as best for everyone | A | ☑ |
+| 8 | Premade | Every listed variation, audited, meaningfully different | B | ☑ |
+| 9 | Customise | Slots, choose a version, preview, customise, own copies, auto-fill | G | ◐ |
+| 10 | Substitution | Tiers, reasons, temporary vs permanent, unavailable equipment, hidden, favourites, separate histories | C, F | ☑ |
+| 11 | Library | Guide sections, search and filters, custom exercises | C | ☑ |
+| 12 | Demonstrations | Licensing review, verified only, labelled fallback, coverage report | C | ◇ |
+| 13 | Schedule | Reorder, weekdays or rotation, rest days, duplicate, rename, replace, several a day, plans list, switch, pause, archive, missed workouts | D | ☑ |
+| 14 | Dashboard | Week strip, Today, rest-day state, strength progress, recent workouts, links | H | ◐ |
+| 15 | Workout | Card targets, swap scope, set types, autosave, no loss in guides or games, minimal taps | F | ☑ |
+| 16 | Overload | Opt-in suggestions with reasons; all methods; coach rules | F | ☑ |
+| 17 | Analytics | Ranges, adherence, duration, direct vs secondary, estimates labelled, no incompatible comparisons | F | ☑ |
+| 18 | Completion | Summary, XP, attributes, ranks, achievements, level-up, save improvised workouts, game features off | F | ☑ |
 | 19 | Design | Themes kept; System keeps its RPG look; responsive; accessible | all | ☐ |
 | 20 | Offline and data | Everything but video works offline; nothing overwritten; backups complete | all | ☐ |
-| 21 | Testing | 30 journeys, unit tests for recommendations, substitutions, scheduling, progression, DB | all | ☐ |
+| 21 | Testing | 30 journeys, unit tests for recommendations, substitutions, scheduling, progression, DB | all | ◐ |
 | 22 | Deploy | Release 1.5.0, guarded deploy, live checks, report | – | ☐ |
