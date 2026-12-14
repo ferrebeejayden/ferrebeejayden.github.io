@@ -183,7 +183,8 @@ export interface VersionOption {
 /**
  * Versions for one slot: the session built for the answers (when there is one), the premade
  * plan's own session (premade path), then the premade versions ranked for the user, then "your
- * own exercises" (when allowed). The first is the one Forge would pick; none is "the best".
+ * own exercises" (when allowed). The sheet marks what "Fill every day for me" would pick as
+ * suggested; none is "the best".
  */
 export function versionOptions(slot: PlanSlot, opts: { ranked: readonly RankedVariation[]; generated?: PlanSession | null; planSourceId?: string | null; allowOwn?: boolean }): VersionOption[] {
   const out: VersionOption[] = [];

@@ -41,8 +41,14 @@ const settle = (page, ms = 600) => page.waitForTimeout(ms);
 const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
 
 /** Takes one screenshot (and a full-length one when asked and the page scrolls). */
-async function snap(run, name, { full = false } = {}) {
+async function snap(run, name, { full = false, top = false } = {}) {
   const { page, vp, theme, outdir, report } = run;
+  if (top) {
+    // Back to the top of the page (taps further down scroll it).
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll('#root *')) if (el.scrollTop > 0) el.scrollTop = 0;
+    });
+  }
   await settle(page, 500);
   const suffix = `${vp === 'iphone13' ? '' : `-${vp}`}-${theme}`;
   const file = `builder-${name}${suffix}.png`;
@@ -89,7 +95,7 @@ async function recommended(run) {
   await page.getByRole('button', { name: /^Side delts: not chosen/ }).click();
   await page.getByRole('button', { name: /^Calves: not chosen/ }).click();
   await button(page, 'Calves is lagging').click();
-  await snap(run, 'rec-05-focus', { full: true });
+  await snap(run, 'rec-05-focus', { full: true, top: true });
   await next(page);
   await snap(run, 'rec-06-style', { full: phone });
   await next(page);
@@ -137,7 +143,7 @@ async function premade(run) {
 async function scratch(run) {
   const { page } = run;
   await start(run, 'Build from scratch');
-  for (let i = 0; i < 5; i++) await next(page);
+  for (let i = 0; i < 6; i++) await next(page);
   await next(page, 'Choose workouts');
   await snap(run, 'scr-01-days-empty');
   await page.getByRole('button', { name: /Choose a version$/ }).first().click();

@@ -245,16 +245,24 @@ export function SessionBlock({
                 {getSlot(current.slot)?.label ?? 'Exercise'} · {exerciseLine(current, lookup)} · {restLabel(current.restSec)}
               </Text>
               <Stack gap={space.xs}>
-                <Row justify="space-between">
-                  <SheetLabel>Sets and reps</SheetLabel>
-                  {full && (
-                    <Row gap={0}>
+                <SheetLabel>Sets and reps</SheetLabel>
+                <Prescription e={current} index={open} edits={edits} timed={timed} />
+                {full && (
+                  <Row gap={space.md} wrap style={{ marginTop: space.xs }}>
+                    <Row gap={2}>
+                      <Text variant="caption" tone="muted">
+                        Reps in reserve
+                      </Text>
                       <InfoButton topic="rir" size={16} label="About reps in reserve" />
+                    </Row>
+                    <Row gap={2}>
+                      <Text variant="caption" tone="muted">
+                        Rest between sets
+                      </Text>
                       <InfoButton topic="rest" size={16} label="About rest between sets" />
                     </Row>
-                  )}
-                </Row>
-                <Prescription e={current} index={open} edits={edits} timed={timed} />
+                  </Row>
+                )}
               </Stack>
               {edits.notes && (
                 <TextField

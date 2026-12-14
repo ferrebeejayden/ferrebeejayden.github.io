@@ -95,6 +95,7 @@ export function VersionSheet({
   slot,
   options,
   current,
+  suggested,
   preview,
   lookup,
   onUse,
@@ -103,6 +104,8 @@ export function VersionSheet({
   slot: PlanSlot | null;
   options: readonly VersionOption[];
   current: SlotChoice | null;
+  /** What "Fill every day for me" would put here (defaults to the first option). */
+  suggested?: SlotChoice | null;
   preview: (choice: SlotChoice) => PlanSession | null;
   lookup: ExerciseLookup;
   onUse: (choice: SlotChoice) => void;
@@ -112,10 +115,12 @@ export function VersionSheet({
   const [picked, setPicked] = useState<{ key: string; choice: SlotChoice } | null>(null);
   const [all, setAll] = useState(false);
   const key = slot?.key ?? '';
-  const shown = picked?.key === key ? picked.choice : (current ?? options[0]?.choice ?? null);
+  const pick = suggested && options.some((o) => sameChoice(o.choice, suggested)) ? suggested : (options[0]?.choice ?? null);
+  const shown = picked?.key === key ? picked.choice : (current ?? pick);
   const session = shown ? preview(shown) : null;
   const index = options.findIndex((o) => sameChoice(o.choice, shown));
-  const list = all || index >= SHOWN ? options : options.slice(0, SHOWN);
+  // The first few, the one shown, and "your own exercises" stay in the short list.
+  const list = all ? options : options.filter((o, i) => i < SHOWN || i === index || sameChoice(o.choice, pick) || o.choice.type === 'own');
   const option = options[index] ?? null;
   const isCurrent = sameChoice(shown, current);
   const close = () => {
@@ -154,13 +159,14 @@ export function VersionSheet({
             {list.map((o, i) => {
               const sel = sameChoice(o.choice, shown);
               const using = sameChoice(o.choice, current);
+              const isSuggested = o.choice.type !== 'own' && sameChoice(o.choice, pick);
               const detail = [o.emphasis ?? o.description, ...o.reasons.filter((r) => r !== o.label)].filter(Boolean).slice(0, 2).join(' · ');
               return (
                 <Pressable
                   key={choiceId(o.choice)}
                   accessibilityRole="radio"
                   aria-checked={sel}
-                  accessibilityLabel={`${o.label}${using ? ', in use' : ''}${i === 0 && o.choice.type !== 'own' ? ', suggested' : ''}. ${detail}`}
+                  accessibilityLabel={`${o.label}${using ? ', in use' : ''}${isSuggested ? ', suggested' : ''}. ${detail}`}
                   onPress={() => setPicked({ key, choice: o.choice })}
                   style={({ pressed }) => ({
                     flexDirection: 'row',
@@ -179,7 +185,7 @@ export function VersionSheet({
                     <Row gap={space.xs} wrap>
                       <Text variant="bodyStrong">{o.label}</Text>
                       {using && <Badge label="In use" tone="muted" />}
-                      {i === 0 && o.choice.type !== 'own' && !using && <Badge label="Suggested" />}
+                      {isSuggested && !using && <Badge label="Suggested" />}
                     </Row>
                     {detail ? (
                       <Text variant="small" tone="muted" numberOfLines={2}>

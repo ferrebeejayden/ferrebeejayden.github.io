@@ -196,11 +196,17 @@ export default function PlanBuilder() {
     if (!slot) return;
     update((w) => ({ ...w, draft: applyChoice(w.draft, slot, choice, choiceEnv), choices: { ...w.choices, [key]: choice } }));
   };
+  const hasGenerated = (k: string) => !!generated?.sessions.some((s) => s.key === k);
+  /** The version "Fill every day for me" would give this slot: the sheet marks it as suggested. */
+  const suggestedFor = (key: string) => {
+    const slot = slots.find((s) => s.key === key);
+    return slot ? (fillAssignments([slot], rank, { hasGenerated })[key] ?? null) : null;
+  };
   const fillAll = async () => {
     if (!current) return;
     const anyChosen = slots.some((s) => current.choices[s.key]);
     if (anyChosen && !(await confirm({ title: 'Fill every day?', message: 'Forge picks a version for each workout. Versions you chose and any changes to them are replaced.', confirm: 'Fill every day', cancel: 'Keep mine' }))) return;
-    const fill = fillAssignments(slots, rank, { hasGenerated: (k) => !!generated?.sessions.some((s) => s.key === k), current: current.choices });
+    const fill = fillAssignments(slots, rank, { hasGenerated, current: current.choices });
     update((w) => {
       let d = w.draft;
       for (const s of slots) if (fill[s.key]) d = applyChoice(d, s, fill[s.key]!, choiceEnv);
@@ -373,6 +379,7 @@ export default function PlanBuilder() {
               slot={open}
               options={open ? optionsFor(open.key) : []}
               current={open ? (current.choices[open.key] ?? null) : null}
+              suggested={open ? suggestedFor(open.key) : null}
               preview={(choice) => {
                 const s = open ? draft.sessions.find((x) => x.key === open.key) : null;
                 return open && s ? sessionForChoice(choice, open, s, choiceEnv) : null;
@@ -437,23 +444,25 @@ export default function PlanBuilder() {
                     </Row>
                   </Card>
                 ) : null}
-                {path !== 'premade' && (
-                  <Stack gap={space.xs}>
-                    <Group>
-                      <SwitchRow icon="bookmark-outline" label="Remember these answers" hint="Saved to your training preferences for your next plan. Session length and training days in your profile stay as they are." value={remember} onChange={setRemember} />
-                    </Group>
-                    <Row gap={4} style={{ alignSelf: 'flex-start' }}>
-                      <Text variant="caption" tone="muted">
-                        What is remembered
-                      </Text>
-                      <InfoButton topic="plan_remember" size={16} label="About remembering your answers" />
-                    </Row>
-                  </Stack>
-                )}
                 <Text variant="caption" tone="muted">
                   Tap an exercise to change its sets, reps, effort, rest, warm-ups or notes, swap or move it. Tap a day to move workouts.
                 </Text>
               </Stack>
+            }
+            footer={
+              path !== 'premade' ? (
+                <Stack gap={space.xs}>
+                  <Group>
+                    <SwitchRow icon="bookmark-outline" label="Remember these answers" hint="Saved to your training preferences for your next plan. Session length and training days in your profile stay as they are." value={remember} onChange={setRemember} />
+                  </Group>
+                  <Row gap={4} style={{ alignSelf: 'flex-start' }}>
+                    <Text variant="caption" tone="muted">
+                      What is remembered
+                    </Text>
+                    <InfoButton topic="plan_remember" size={16} label="About remembering your answers" />
+                  </Row>
+                </Stack>
+              ) : undefined
             }
           />
         );

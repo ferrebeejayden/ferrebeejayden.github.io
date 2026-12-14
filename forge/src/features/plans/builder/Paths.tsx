@@ -102,7 +102,7 @@ export function PremadePicker({ plans, a, value, onPick }: { plans: readonly Pre
         key={p.id}
         title={p.name}
         subtitle={[planMetaLabel(p), why ?? p.description].join('\n')}
-        subtitleLines={3}
+        subtitleLines={withWhy ? 4 : 3}
         icon={p.equipment === 'gym' ? SPLIT_ICONS[p.split] : EQUIPMENT_ICONS[p.equipment]}
         iconColor={categoryColor(c, p.category)}
         chevron={false}

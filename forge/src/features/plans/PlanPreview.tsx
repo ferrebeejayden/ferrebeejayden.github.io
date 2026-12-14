@@ -105,6 +105,7 @@ export function PlanPreview({
   focus,
   sessionAction,
   header,
+  footer,
 }: {
   draft: PlanDraft;
   lookup: ExerciseLookup;
@@ -115,6 +116,8 @@ export function PlanPreview({
   focus?: Partial<Record<FocusArea, FocusLevel>> | null;
   sessionAction?: (key: string) => { label: string; icon?: 'play' | 'eye-outline'; onPress: () => void } | undefined;
   header?: ReactNode;
+  /** Shown after the workouts (and the volume card), full width. */
+  footer?: ReactNode;
 }) {
   const { wide } = useBreakpoint();
   const { c } = useTheme();
@@ -288,6 +291,7 @@ export function PlanPreview({
             {volumeCard}
           </Stack>
         </Row>
+        {footer}
         {dayPicker}
       </Stack>
     );
@@ -298,6 +302,7 @@ export function PlanPreview({
       {schedule}
       {volumeCard}
       {workouts}
+      {footer}
       {dayPicker}
     </Stack>
   );

@@ -144,9 +144,11 @@ function SplitOption({ r, selected, onSelect }: { r: SplitRecommendation; select
  */
 export function SplitPicker({ options, value, onChange }: { options: readonly SplitRecommendation[]; value: GeneratedSplit | null; onChange: (s: GeneratedSplit) => void }) {
   const selected = value ?? (options.find((o) => o.recommended)?.split as GeneratedSplit | undefined) ?? null;
+  // The suggested split first; the rest keep the engine's order.
+  const ordered = [...options].sort((x, y) => Number(!!y.recommended) - Number(!!x.recommended));
   return (
     <View accessibilityRole="radiogroup" style={{ gap: space.md }}>
-      {options.map((r) => (
+      {ordered.map((r) => (
         <SplitOption key={r.split} r={r} selected={r.split === selected} onSelect={() => onChange(r.split as GeneratedSplit)} />
       ))}
     </View>

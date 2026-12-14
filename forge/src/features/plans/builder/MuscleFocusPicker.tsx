@@ -8,7 +8,7 @@ import { mixColor } from '@/ui/color';
 import { InfoButton } from '@/ui/components';
 import { toast } from '@/ui/inputs';
 import { MuscleMap } from '@/ui/MuscleMap';
-import { Button, Card, Chip, Icon, Row, Stack, Text } from '@/ui/primitives';
+import { Button, Card, Chip, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
@@ -68,7 +68,7 @@ export function MuscleFocusPicker({ value, onChange }: { value: FocusState; onCh
   const [width, setWidth] = useState(0);
   const chosen = FOCUS_AREAS.filter((a) => value.focus[a]);
   const fills = focusFills(value.focus, colors);
-  const mapWidth = Math.max(220, Math.min(wide ? 360 : 340, width || 300));
+  const mapWidth = Math.max(220, Math.min(wide ? 360 : 300, width || 300));
 
   const tap = (m: MuscleId) => {
     if (!isArea(m)) {
@@ -162,26 +162,23 @@ export function MuscleFocusPicker({ value, onChange }: { value: FocusState; onCh
               const l = value.focus[a]!;
               const lag = value.lagging.includes(a);
               return (
-                <Row key={a} gap={space.sm} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.sm }}>
-                  <Icon name={l === 'emphasis' ? 'star' : 'star-half-outline'} size={16} color={c.accent} />
-                  <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
-                    <Text variant="smallStrong" numberOfLines={1}>
+                <Stack key={a} gap={space.xs} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.sm }}>
+                  <Row gap={space.sm}>
+                    <Icon name={l === 'emphasis' ? 'star' : 'star-half-outline'} size={16} color={c.accent} />
+                    <Text variant="smallStrong" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
                       {FOCUS_AREA_INFO[a].label}
+                      <Text variant="small" tone="muted">
+                        {`  ${LEVEL_LABEL[l]}${lag ? ' · lagging' : ''}`}
+                      </Text>
                     </Text>
-                    <Text variant="caption" tone="muted" numberOfLines={1}>
-                      {LEVEL_LABEL[l]}
-                      {lag ? ' · lagging' : ''}
-                    </Text>
-                  </Stack>
-                  <Chip label="Lagging" selected={lag} accessibilityLabel={`${FOCUS_AREA_INFO[a].label} is lagging`} onPress={() => toggleLagging(a)} />
-                  <Button
-                    title={l === 'emphasis' ? 'Priority' : 'Extra'}
-                    variant="secondary"
-                    size="sm"
-                    accessibilityLabel={l === 'emphasis' ? `Lower ${FOCUS_AREA_INFO[a].label} to priority` : `Give ${FOCUS_AREA_INFO[a].label} extra emphasis`}
-                    onPress={() => onChange(setFocusLevel(value, a, l === 'emphasis' ? 'priority' : 'emphasis'))}
-                  />
-                </Row>
+                    <IconButton name="close" size={18} color={c.textMuted} label={`Remove ${FOCUS_AREA_INFO[a].label} from your focus`} onPress={() => onChange(setFocusLevel(value, a, null))} />
+                  </Row>
+                  <Row gap={space.xs} wrap accessibilityLabel={`${FOCUS_AREA_INFO[a].label} focus`}>
+                    <Chip label="Priority" selected={l === 'priority'} accessibilityLabel={`Priority for ${FOCUS_AREA_INFO[a].label}`} onPress={() => onChange(setFocusLevel(value, a, 'priority'))} />
+                    <Chip label="Extra emphasis" selected={l === 'emphasis'} accessibilityLabel={`Extra emphasis for ${FOCUS_AREA_INFO[a].label}`} onPress={() => onChange(setFocusLevel(value, a, 'emphasis'))} />
+                    <Chip label="Lagging" icon={lag ? 'checkmark' : 'add'} selected={lag} accessibilityLabel={`${FOCUS_AREA_INFO[a].label} is lagging`} onPress={() => toggleLagging(a)} />
+                  </Row>
+                </Stack>
               );
             })}
             {chosen.length > FOCUS_SOFT_LIMIT && (

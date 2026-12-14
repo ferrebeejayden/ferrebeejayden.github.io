@@ -113,7 +113,7 @@ export function WeekStep({ a, set, from, weekStart }: { a: BuilderAnswers; set: 
             </Text>
             <Row gap={space.xs} wrap accessibilityLabel="Training days">
               {weekOrder(weekStart).map((d) => (
-                <Chip key={d} label={WEEKDAY_SHORT[d]!} selected={a.weekdays.includes(d)} onPress={() => toggleDay(d)} />
+                <Chip key={d} label={WEEKDAY_SHORT[d]!} selected={a.weekdays.includes(d)} onPress={() => toggleDay(d)} style={{ paddingHorizontal: 6 }} />
               ))}
             </Row>
             <Button title="Spread them out for me" variant="ghost" size="sm" icon="sparkles-outline" onPress={() => set({ weekdays: pickWeekdays(a.days, { restDays: a.restDays }) })} style={{ alignSelf: 'flex-start' }} />
