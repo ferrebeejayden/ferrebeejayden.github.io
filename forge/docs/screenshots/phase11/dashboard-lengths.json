@@ -1,0 +1,322 @@
+[
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "planned",
+    "height": 1667,
+    "screens": 1.98
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "planned",
+    "height": 1667,
+    "screens": 1.98
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "two-sessions",
+    "height": 1690,
+    "screens": 2
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "two-sessions",
+    "height": 1690,
+    "screens": 2
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "rest",
+    "height": 1665,
+    "screens": 1.97
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "rest",
+    "height": 1665,
+    "screens": 1.97
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "recovery",
+    "height": 1716,
+    "screens": 2.03
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "recovery",
+    "height": 1716,
+    "screens": 2.03
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "missed",
+    "height": 1961,
+    "screens": 2.32
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "missed",
+    "height": 1961,
+    "screens": 2.32
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "rescheduled",
+    "height": 1667,
+    "screens": 1.98
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "rescheduled",
+    "height": 1667,
+    "screens": 1.98
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "no-plan",
+    "height": 1680,
+    "screens": 1.99
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "no-plan",
+    "height": 1680,
+    "screens": 1.99
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "strength-games-off",
+    "height": 1667,
+    "screens": 1.98
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "strength-games-off",
+    "height": 1667,
+    "screens": 1.98
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "strength-games-on",
+    "height": 1667,
+    "screens": 1.98
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "strength-games-on",
+    "height": 1667,
+    "screens": 1.98
+  },
+  {
+    "viewport": "tablet",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "planned",
+    "height": 1189,
+    "screens": 1.01
+  },
+  {
+    "viewport": "tablet",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "planned",
+    "height": 1189,
+    "screens": 1.01
+  },
+  {
+    "viewport": "tablet",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "rest",
+    "height": 1189,
+    "screens": 1.01
+  },
+  {
+    "viewport": "tablet",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "rest",
+    "height": 1189,
+    "screens": 1.01
+  },
+  {
+    "viewport": "tablet",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "missed",
+    "height": 1180,
+    "screens": 1
+  },
+  {
+    "viewport": "tablet",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "missed",
+    "height": 1180,
+    "screens": 1
+  },
+  {
+    "viewport": "tablet",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "strength-games-on",
+    "height": 1189,
+    "screens": 1.01
+  },
+  {
+    "viewport": "tablet",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "strength-games-on",
+    "height": 1189,
+    "screens": 1.01
+  },
+  {
+    "viewport": "desktop",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "planned",
+    "height": 1197,
+    "screens": 1.5
+  },
+  {
+    "viewport": "desktop",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "planned",
+    "height": 1197,
+    "screens": 1.5
+  },
+  {
+    "viewport": "desktop",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "rest",
+    "height": 1102,
+    "screens": 1.38
+  },
+  {
+    "viewport": "desktop",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "rest",
+    "height": 1102,
+    "screens": 1.38
+  },
+  {
+    "viewport": "desktop",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "missed",
+    "height": 1197,
+    "screens": 1.5
+  },
+  {
+    "viewport": "desktop",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "missed",
+    "height": 1197,
+    "screens": 1.5
+  },
+  {
+    "viewport": "desktop",
+    "theme": "dark",
+    "look": "graphite",
+    "scenario": "strength-games-on",
+    "height": 1197,
+    "screens": 1.5
+  },
+  {
+    "viewport": "desktop",
+    "theme": "light",
+    "look": "graphite",
+    "scenario": "strength-games-on",
+    "height": 1197,
+    "screens": 1.5
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "look": "system",
+    "scenario": "planned",
+    "height": 1667,
+    "screens": 1.98
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "look": "system",
+    "scenario": "rest",
+    "height": 1665,
+    "screens": 1.97
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "look": "system",
+    "scenario": "missed",
+    "height": 1961,
+    "screens": 2.32
+  },
+  {
+    "viewport": "desktop",
+    "theme": "dark",
+    "look": "system",
+    "scenario": "planned",
+    "height": 1197,
+    "screens": 1.5
+  },
+  {
+    "viewport": "desktop",
+    "theme": "dark",
+    "look": "system",
+    "scenario": "rest",
+    "height": 1102,
+    "screens": 1.38
+  },
+  {
+    "viewport": "desktop",
+    "theme": "dark",
+    "look": "system",
+    "scenario": "missed",
+    "height": 1197,
+    "screens": 1.5
+  }
+]
