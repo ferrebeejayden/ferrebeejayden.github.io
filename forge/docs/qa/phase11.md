@@ -266,11 +266,47 @@ pain; planned rest days never break a streak.
 
 ## 11. Limitations and remaining work
 
-⟨pending⟩
+- **No physical-device testing.** Every browser check here is Chromium with device emulation;
+  Safari and WebKit were not run. Section 12 lists what to try on a real phone.
+- **Demonstrations (fallback).** No verified third-party videos (section 7). 668 exercises show a
+  still pictogram rather than an animation. To add verified videos later, follow the oEmbed
+  procedure in `docs/14-EXERCISE-EDUCATION.md`.
+- **Weekly volume on plan pages is per muscle group.** The builder's split cards and the plan
+  pages show six groups (chest, back, shoulders, arms, legs, core); legs includes calves, glutes,
+  adductors and so on. Per-muscle sets are on the muscle map (Training › Muscle map), not on the plan.
+- **"Shift my plan" marks are kept on this device only.** They make shifted days look planned
+  rather than moved. They are not in backups, so after a restore (or on another device) those
+  days show the dashed "rescheduled" ring, as in 1.4. The workouts and dates themselves are in the
+  backup; nothing is lost.
+- **Recommendations are rules, not AI.** Split suggestions, volume targets and substitutes follow
+  written rules from the training guide (sections 4–5); they are deterministic and offline, and
+  they say so. They do not learn from your results beyond the progression and coach rules.
+- **Rolling back to 1.4** keeps all data. 1.4 ignores the five new columns, so archived plans
+  show as paused plans, hidden exercises reappear in search, gym equipment marked "not available
+  right now" counts as available, and remembered builder answers are not used.
+- **Linting.** The project has no ESLint configuration, and `expo lint` would create one with
+  packages from a host this environment can't reach. The code checks are TypeScript (strict) and
+  the unit and SQL tests.
+- **Friends** was not changed in this phase and was not run against a real Supabase project.
 
 ## 12. On a physical phone
 
-⟨pending⟩
+**Nothing in this phase has been tested on a real phone, tablet or computer.** Profile › Check
+this device now has a **Training (1.5)** group with nine checks, also printed in
+`docs/11-DEVICE-TESTING.md`:
+
+1. Replay the app tour (highlights clear of the notch and home bar; screen reader).
+2. Build a plan with the muscle map (finger-sized muscles, readable split cards).
+3. Premade plan with your own versions (the library plan stays unchanged).
+4. Training dashboard (week strip fits; day states; rest-day recovery).
+5. Swap an exercise for today (the routine keeps the original; separate histories).
+6. A missed workout ("Do it today" or "Shift my plan"; rest days never missed).
+7. A progression suggestion (nothing changes until "Use suggestion").
+8. Close Forge mid-set (typed numbers survive the app being swiped away).
+9. One switch for game features.
+
+The earlier checks still apply, especially installing from Safari, the rest timer with the
+screen locked, offline use, and installing an update over existing data.
 
 ## 13. Screenshots
 
