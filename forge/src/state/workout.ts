@@ -1,9 +1,10 @@
 /**
  * Active workout store. The draft is written to the kv table (and, on web, mirrored to
  * localStorage and IndexedDB) so a crash, force-quit, tab close or phone restart never loses a
- * workout in progress: straight away for ticks and structural changes, and within 250 ms for
- * typing (`flushDraft` writes anything pending at once; it runs when the app goes to the
- * background and when the page is hidden, closed or reloaded). Every mutation pushes the
+ * workout in progress: straight away for ticks and structural changes; for typing, the browser
+ * copy straight away and the database within 250 ms (`flushDraft` writes anything pending at
+ * once; it runs when the app goes to the background and when the page is hidden, closed or
+ * reloaded). Every mutation pushes the
  * previous draft onto an undo stack.
  */
 import { create } from 'zustand';
@@ -148,12 +149,16 @@ function cancelPending() {
 }
 
 /**
- * Typing: remember the newest draft and write it once, at most PERSIST_DEBOUNCE_MS after the
- * first unsaved keystroke (the timer isn't pushed back, so steady typing still saves every
- * 250 ms). Serialising the whole draft on every keystroke made typing slow on long workouts.
+ * Typing: the browser copy (localStorage, then IndexedDB) is written on every keystroke, so a
+ * crash or a killed browser straight after typing still restores what was typed (the newer copy
+ * wins on restore, see chooseDraft). The database write waits: it happens once, at most
+ * PERSIST_DEBOUNCE_MS after the first unsaved keystroke (the timer isn't pushed back, so steady
+ * typing still saves every 250 ms). Writing the database on every keystroke as well made typing
+ * slow on long workouts.
  */
 function persistSoon(d: WorkoutDraft, mode: ActiveMeta['mode']) {
   pending = { draft: d, mode };
+  mirrorWrite<MirrorDoc>(DRAFT_MIRROR_KEY, { draft: d, mode, ended: null }, Date.now());
   if (!pendingTimer) pendingTimer = setTimeout(flushDraft, PERSIST_DEBOUNCE_MS);
 }
 
