@@ -30,7 +30,7 @@ const SHOTS = [
   { name: 'plan-builder', route: 'plans/build' },
   { name: 'my-workouts', route: 'templates' },
   { name: 'exercises', route: 'exercises' },
-  { name: 'exercise-detail', route: 'exercises/bench-press' },
+  { name: 'exercise-detail', route: 'exercises/bench-press-barbell' },
   { name: 'progress', route: 'progress' },
   { name: 'onboarding', route: 'onboarding', fresh: true },
 ];

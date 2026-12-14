@@ -11,7 +11,7 @@ import { MUSCLE_LABELS, type EquipmentType, type MuscleId } from '@/core/types';
 import { averageRest, equipmentUsedAtGym, exerciseLogNotes, exerciseSeriesMany, muscleSetsByDay, plannedWorkoutDays, recentExerciseSets, SECONDARY_SET_WEIGHT, trainedExercises, weeklySeries } from '@/db/repos/analytics';
 import { latestWeightKg, weighIns, weightTrendThrough } from '@/db/repos/body';
 import { alternativesFor, getEffectiveExercise, getExercises } from '@/db/repos/exercises';
-import { getEquipment, getEquipmentSettings, getGym, listEquipment } from '@/db/repos/gyms';
+import { getEquipment, getEquipmentSettings, getGym, gymUnavailableEquipment, listEquipment } from '@/db/repos/gyms';
 import { HEALTH_TABLES, readinessFor, sleepNights } from '@/db/repos/health';
 import { listScheduled } from '@/db/repos/programs';
 import { getActiveGoal, getPreferences, getProfile } from '@/db/repos/settings';
@@ -127,8 +127,9 @@ function gatherExercises(t: DayKey, unit: 'kg' | 'lb', gymId: string | null): Co
       avgRestSec: r?.avgSec ?? null,
       restSamples: r?.samples ?? 0,
       customRestSec: p?.rest_sec ?? null,
-      // TODO(integrator): switch to substitutesFor(id, …) from the exercises stream (C) once it lands.
-      alternatives: alternativesFor(id, 8).map((a) => ({ id: a.id, name: a.name, equipment: a.equipment })),
+      // Ranked by the substitution engine (close matches first), without hidden exercises or
+      // equipment marked unavailable at the gym.
+      alternatives: alternativesFor(id, 8, gymId).map((a) => ({ id: a.id, name: a.name, equipment: a.equipment })),
     });
   }
   return out;
@@ -235,7 +236,9 @@ export function gatherCoachData(t: DayKey = todayKey()): CoachData {
   const g = gymId ? safe(() => getGym(gymId), null) : null;
   let gym: CoachData['gym'] = null;
   if (g) {
-    const kinds = new Set<EquipmentType>([...listEquipment(g.id).map((e) => e.kind as EquipmentType), ...equipmentUsedAtGym(g.id)]);
+    // Equipment marked "Not available here" is left out even if it was used there before.
+    const unavailable = new Set(gymUnavailableEquipment(g.id));
+    const kinds = new Set<EquipmentType>([...listEquipment(g.id).map((e) => e.kind as EquipmentType), ...equipmentUsedAtGym(g.id)].filter((k) => !unavailable.has(k)));
     gym = { id: g.id, name: g.name, available: kinds.size ? [...kinds] : null };
   }
 
@@ -252,8 +255,7 @@ export function gatherCoachData(t: DayKey = todayKey()): CoachData {
         exercises: tpl.exercises
           .map((e) => exs.get(e.exerciseId))
           .filter((e): e is NonNullable<typeof e> => !!e)
-          // TODO(integrator): switch to substitutesFor(e.id, …) from the exercises stream (C) once it lands.
-          .map((e) => ({ id: e.id, name: e.name, equipment: e.equipment, alternatives: alternativesFor(e.id, 10).map((a) => ({ id: a.id, name: a.name, equipment: a.equipment })) })),
+          .map((e) => ({ id: e.id, name: e.name, equipment: e.equipment, alternatives: alternativesFor(e.id, 10, gymId).map((a) => ({ id: a.id, name: a.name, equipment: a.equipment })) })),
       };
     }
   }
