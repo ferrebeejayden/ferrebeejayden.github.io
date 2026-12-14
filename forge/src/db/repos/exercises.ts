@@ -776,8 +776,8 @@ export function substitutesFor(id: string, opts: SubstituteOptions = {}): Substi
  * `substitutesFor`, close matches first, without a gym filter. Hidden and archived exercises
  * are left out.
  */
-export function alternativesFor(id: string, limit = 8): Exercise[] {
-  const subs = substitutesFor(id, { limit });
+export function alternativesFor(id: string, limit = 8, gymId: string | null = null): Exercise[] {
+  const subs = substitutesFor(id, { limit, gymId });
   const map = getExercises(subs.map((s) => s.id));
   return subs.map((s) => map.get(s.id)).filter((x): x is Exercise => !!x && !x.archived && !(x.isBuiltin && isHiddenBuiltin(x.id)));
 }
