@@ -15,16 +15,27 @@ number of weeks, on fixed weekdays or as a rotation. Internally the tables are s
 templates and programs.
 
 ```
-/onboarding                     setup: welcome + 8 steps (you, body, goals, training, right now, food & sleep, look, plan)
+/onboarding                     setup: welcome + 5 steps (about you, body basics, goals, daily activity, look); ends on Home, where the tour starts
 (tabs)
 ├── /                Home       greeting, picture; status window, steps, sleep, water, weight; optional widgets (Edit Home in place)
-├── /training        Training   today's workout; action bar; This week; My workouts; Library rows
+├── /training        Training   week strip; today's workout (or rest / recovery); missed workout; action bar; strength progress; recent workouts; links
 ├── /nutrition       Nutrition  eaten vs target and macros; action bar; Food diary; Plan & cook
 ├── /health          Health     Today (readiness, steps, sleep, water, weight); habits; supplements; More health
 └── /profile         Profile    picture, name, logged stats; You, Preferences, Data & privacy, Help & about
 
 Each hub tab has the same structure: title, one main block, a short action bar, then lists
 (docs/qa/phase9.1.md, section 3, lists what moved where in 1.3.0).
+
+**Training tab links (1.5.0).** My training plan (the active plan, or `/programs`), My workouts
+(`/templates`), Explore plans (`/plans`), Exercise library (`/exercises`), Workout history
+(`/history`) and Training analytics (`/progress`), then Records, Muscle map and Gyms. On a tablet
+the tab has two columns; on a computer today's workout and progress sit in the main column and
+the action bar, missed workout and month in the side column.
+
+**App tour.** A first run ends on Home and starts a seven-step tour over Home, Home editing,
+Training, Nutrition, Health and Profile that ends on "Create your first plan" (`/plans/build`).
+It moves between the real tabs. Skip it at any point; replay it from Profile › Help & about › Show the app tour.
+People updating from 1.4 are not shown it.
 
 Training
   /workout              active workout (modal)      /workout/summary   post-workout summary (modal)
@@ -34,9 +45,11 @@ Training
   /templates            My workouts (collections, favourites, duplicate, move, share)
   /templates/[id]       workout builder (id "new")  /history, /history/[id]  workout history
   /plans                explore training plans (?category=push-pull-legs, upper-lower, full-body, home-dumbbell, …)
-  /plans/[id]           premade plan preview, customise, save
+  /plans/[id]           premade plan preview, customise, save; "Choose versions" opens it in the builder
   /plans/session/[id]   premade workout preview, save or start
-  /plans/build          guided training-plan builder (6 steps)
+  /plans/build          guided plan builder: three paths (built for your answers, premade then adjust ?plan=<id>, from scratch),
+                        questionnaire, muscle focus map, split cards, slots with versions, review and save
+  /programs             My training plans: active, paused, drafts, archived
   /programs/[id]        my training plan            /programs/edit      edit a training plan (weekdays or rotation)
   /progress             analytics                   /progress/records  personal records
   /progress/level       progression: level, XP by source, attributes, exercise ranks, achievements, how levels work

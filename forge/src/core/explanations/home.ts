@@ -13,7 +13,7 @@ export const HOME_EXPLANATIONS = {
   home_week: {
     title: 'This week',
     body: [
-      'The count is planned workouts done out of planned workouts this week. A workout on an unplanned day counts as extra.',
+      'The count is planned workouts done out of planned workouts this week, the same count as the Training tab. Two workouts on one day count as two; skipped workouts and easy active-recovery sessions are left out. A workout beyond the plan counts as extra.',
       'Without a training plan, the target is the number of training days set in Profile › Goals.',
       'Rest days are part of the plan and never count as missed. The streak counts weeks in a row where you met your weekly target (up to three workouts).',
     ],

@@ -110,8 +110,9 @@ describe('active workout after the browser process is killed right after a tap',
     w.updateSet(exId, ex().sets[0].id, { weightKg: 61.2, reps: 8 });
     w.completeSet(exId, ex().sets[0].id);
     w.updateSet(exId, ex().sets[1].id, { weightKg: 63.5, reps: 6 }); // typed, not ticked
-    // Typing is written within PERSIST_DEBOUNCE_MS (ticks at once); a kill inside that window loses only those keystrokes.
-    await new Promise((r) => setTimeout(r, PERSIST_DEBOUNCE_MS + 20));
+    // No waiting: the browser copy is written on every keystroke (the database write is batched,
+    // PERSIST_DEBOUNCE_MS), so a kill straight after typing keeps what was typed.
+    expect(PERSIST_DEBOUNCE_MS).toBeGreaterThan(0);
     const id = useWorkout.getState().draft!.id;
     const endsAt = useRestTimer.getState().timer!.endsAt;
     await mirrorSettled();

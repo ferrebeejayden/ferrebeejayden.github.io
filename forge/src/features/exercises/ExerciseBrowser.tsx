@@ -318,7 +318,8 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
         title={active ? `Filter exercises · ${active} active` : 'Filter exercises'}
         footer={
           <Row gap={space.sm}>
-            <Button title="Reset" variant="secondary" accessibilityLabel="Reset all filters (your search, favourites and gyms are kept)" onPress={() => setF(EMPTY_FILTERS)} style={{ flex: 1 }} />
+            {/* Reset takes its own width so "Show 978 results" fits on a 360 px phone. */}
+            <Button title="Reset" variant="secondary" accessibilityLabel="Reset all filters (your search, favourites and gyms are kept)" onPress={() => setF(EMPTY_FILTERS)} />
             <Button title={`Show ${results.length} ${results.length === 1 ? 'result' : 'results'}`} onPress={() => setFilters(false)} style={{ flex: 1 }} />
           </Row>
         }

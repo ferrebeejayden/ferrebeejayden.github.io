@@ -20,6 +20,7 @@ import type { WidgetSize } from '@/db/repos/settings';
 import { getTemplate, listTemplateCards, statsForTemplate } from '@/db/repos/templates';
 import { moreTodayText } from '@/features/training/today';
 import { useTodayTraining } from '@/features/training/useTodayTraining';
+import { weekProgress } from '@/features/training/weekProgress';
 import { WorkoutPreviewSheet } from '@/features/training/WorkoutPreviewSheet';
 import { prValueText } from '@/features/workout/format';
 import { startEmptyFlow, startTemplateFlow } from '@/features/workout/start';
@@ -120,15 +121,22 @@ function useWeek(date: DayKey) {
   const days = useLive(() => calendarRange(from, addDays(from, 6)), [from], TRAINING_TABLES);
   const dates = useLive(allWorkoutDates, [], ['workout_sessions']);
   const w = useMemo(() => weekOverview(days, date, profile.training_days.length), [days, date, profile.training_days.length]);
+  // The numbers count workouts the same way as the Training tab's "2 of 4 this week" (two sessions
+  // on one day are two; skipped and light recovery sessions don't count); the dots stay per day.
+  const count = useMemo(() => {
+    const p = weekProgress(days);
+    const target = p.planned || Math.max(0, Math.round(profile.training_days.length));
+    return { planned: p.planned, plannedDone: p.done, extra: p.extra, done: p.logged, target };
+  }, [days, profile.training_days.length]);
   const streak = useMemo(() => weeklyStreaks(dates, date, prefs.week_start, () => Math.max(1, Math.min(w.target, 3))), [dates, date, prefs.week_start, w.target]);
-  return { w, streak };
+  return { w, count, streak };
 }
 
 export function WeekWidget({ date, size, style }: Props) {
   const { c } = useTheme();
-  const { w, streak } = useWeek(date);
-  const shown = w.planned || w.target;
-  const done = w.planned ? w.plannedDone : w.done;
+  const { w, count, streak } = useWeek(date);
+  const shown = count.planned || count.target;
+  const done = count.planned ? count.plannedDone : count.done;
   const ratio = shown ? done / shown : 0;
   if (size === 'compact')
     return (
@@ -140,7 +148,7 @@ export function WeekWidget({ date, size, style }: Props) {
         unit={shown ? undefined : done === 1 ? 'workout' : 'workouts'}
         sub={streak.current > 0 ? `${streak.current}-week streak` : 'No streak yet'}
         onPress={() => router.push('/training')}
-        accessibilityLabel={`This week: ${weekHeadline(w)}. ${streak.current > 0 ? `${streak.current}-week streak` : 'No streak yet'}. Open training`}
+        accessibilityLabel={`This week: ${weekHeadline(count)}. ${streak.current > 0 ? `${streak.current}-week streak` : 'No streak yet'}. Open training`}
       >
         <Row justify="space-between" style={{ gap: 2 }}>
           {w.days.map((d) => (
@@ -163,7 +171,7 @@ export function WeekWidget({ date, size, style }: Props) {
             ) : null}
           </Text>
           <Text variant="small" tone="muted">
-            {weekHeadline(w)}
+            {weekHeadline(count)}
           </Text>
         </Stack>
         <Row gap={4} accessibilityLabel={`${streak.current}-week streak`}>

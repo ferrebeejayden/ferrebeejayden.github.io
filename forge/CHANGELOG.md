@@ -5,6 +5,64 @@ update. Every release gets an entry here and in `src/data/releases.ts` (tests/re
 checks that both match `package.json`). How to cut a release and how to roll one back:
 [docs/12-RELEASES-AND-ROLLBACK.md](docs/12-RELEASES-AND-ROLLBACK.md).
 
+## 1.5.0 (2026-12-14)
+
+Guided plan builder, a Training dashboard and smarter swaps.
+
+- A shorter setup: about you, body basics, goals, daily activity and an optional look, then
+  straight to Home. Your training plan is built later, from the Training tab, when you're ready.
+- A short app tour on first run dims the screen and highlights the real controls on Home,
+  Training, Nutrition, Health and Profile, then invites you to create your first plan. Skip it
+  any time and replay it from Profile › Help & about. Updating from 1.4 doesn't send you through
+  it.
+- A guided plan builder with three ways in: built for your answers, a premade plan you adjust,
+  or your own from scratch. It reuses answers you've already given and can remember new ones.
+- Tell it your days (1 to 7), session length, experience, goals, equipment, machines or free
+  weights, volume style, exercises to avoid and any cardio or mobility you want. A front and
+  back muscle map lets you mark 18 areas as a priority or for extra emphasis.
+- Split cards for every number of days compare real numbers built from your answers: sessions,
+  how often each muscle is trained, session length, weekly sets, recovery, advantages and
+  trade-offs. One is suggested for you, with the reasons; none is presented as best for
+  everyone. Seven days means training plus easy active-recovery days, never seven hard sessions.
+- Each day of a plan (Push A, Pull A…) has versions to choose from: preview them, swap
+  exercises, change sets, reps, effort, rest, warm-ups and notes, or let Forge fill every day.
+  Everything is saved as your own copy; the premade plans never change.
+- A bigger premade library: 84 workouts and 25 plans, including 10 Push, 12 Pull and 12 Legs
+  versions that are checked to be genuinely different, plus upper, lower, full body, single
+  muscle, strength, athletic, home and bodyweight options.
+- Smarter swaps: alternatives are split into close equivalents (the same movement on other
+  equipment) and same-muscle options (a different movement), each with a short reason. They
+  respect your gym's equipment, equipment marked as not available today, exercises you've hidden
+  and your favourites. Swap for today only or save it into the workout; each exercise keeps its
+  own history and records.
+- The exercise library gains breathing and safety notes for every exercise, your own notes, a
+  movement filter, and hide or unhide. Demonstrations are Forge's own drawings or a clearly
+  labelled YouTube search; no unverified video is presented as a demo.
+- Your week: moving a workout now survives plan edits and shows as rescheduled, missed workouts
+  offer do it today, skip and continue, or shift the plan, a rotation can wait for your next
+  workout, a day can hold two sessions, and plans can be duplicated or archived. Rest days are
+  never missed.
+- The Training tab is now a dashboard: a week strip, today's workout (or a rest or recovery
+  day), weekly progress, strength progress for lifts you choose, recent workouts, and links to
+  your plan, workouts, explore plans, the exercise library, history and analytics.
+- During a workout each exercise shows its rep range, effort (RIR) and rest, and suggestions for
+  next time are only applied when you tap Use. Every suggestion says why, for weight, reps,
+  bodyweight, time and distance.
+- The coach notices a lift that keeps going badly, high volume while recovery is low, muscles
+  that are under-trained and a weekday you keep missing, and suggests options. It never changes
+  your plan or weights for you.
+- Analytics: date ranges, plan adherence, workout length, direct and secondary sets per muscle,
+  estimated 1RM always labelled as an estimate, and charts that don't compare different machines
+  or load types as if they were the same.
+- One switch in Settings › Progression turns all game features (levels, ranks, achievements,
+  games) off. An improvised workout can be saved as a new workout or into an existing one.
+
+Data: Adds five optional fields: hidden exercises, equipment that isn't available at a gym,
+where a moved workout was first planned, archived plans and the plan builder answers you chose
+to remember. Workouts, history, records, saved workouts, plans, settings, achievements, your
+look and any Home layout you changed are kept exactly as they are. Nutrition calculations and
+calorie targets are unchanged.
+
 ## 1.4.0 (2026-12-08)
 
 Personal progression, the System look, avatars and exercise guides.

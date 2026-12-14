@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
+import { useWindowDimensions } from 'react-native';
 
 import { contextForPlan, resolvePlan } from '@/core/training/planResolve';
 import { EQUIPMENT_PLAN_LABELS, GOAL_LABELS, SPLIT_LABELS, type PlanDraft } from '@/core/training/planTypes';
@@ -24,6 +25,8 @@ export default function PlanDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { c } = useTheme();
   const prefs = usePrefs();
+  // On a 360 px phone the save button drops its icon so "Save to my plans" fits beside Customise.
+  const narrow = useWindowDimensions().width < 380;
   const lookup = usePlanLookup();
   const user = useUserEquipment();
   const plan = getPremadePlan(id);
@@ -140,7 +143,7 @@ export default function PlanDetail() {
       footer={
         <Row gap={space.sm}>
           {!custom && <Button title="Customise" icon="options-outline" variant="secondary" onPress={() => setCustom(base)} />}
-          <Button title={custom ? 'Save my version' : 'Save to my plans'} icon="bookmark-outline" onPress={() => (copies.length && !custom ? setAsking(true) : save())} disabled={!draft.name.trim()} style={{ flex: 1 }} />
+          <Button title={custom ? 'Save my version' : 'Save to my plans'} icon={narrow ? undefined : 'bookmark-outline'} onPress={() => (copies.length && !custom ? setAsking(true) : save())} disabled={!draft.name.trim()} style={{ flex: 1 }} />
         </Row>
       }
     >

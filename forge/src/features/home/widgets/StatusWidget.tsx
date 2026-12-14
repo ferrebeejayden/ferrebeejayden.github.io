@@ -23,6 +23,7 @@ import { useProgression, useProgressionPending } from '@/features/progression/us
 import { resolvedAvatar } from '@/features/profile/AvatarEditor';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { Avatar } from '@/ui/Avatar';
+import { readableOn } from '@/ui/color';
 import { AttributeMeter, LevelBadge, RankBadge, SystemPanel, XpBar } from '@/ui/progression';
 import { Button, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -138,7 +139,7 @@ function AttributeRow({ attributes }: { attributes: readonly StatusAttribute[] }
             {a.short}
           </Text>
           <Row gap={6}>
-            <Icon name={ATTRIBUTE_ICONS[a.key]} size={14} color={attributeColor(c, a.key)} />
+            <Icon name={ATTRIBUTE_ICONS[a.key]} size={14} color={readableOn(attributeColor(c, a.key), c.surface)} />
             <Text variant="metric" tabular style={{ fontSize: 18, lineHeight: 22 }}>
               {a.level}
             </Text>
