@@ -352,6 +352,18 @@ export function weeklyGroupSets(d: Pick<PlanDraft, 'cycle' | 'scheduleMode'> & {
   return out;
 }
 
+/** Working sets done in a week, each set counted once (warm-ups, mobility and recovery work left out; rotations scaled to 7 days). */
+export function weeklyWorkingSets(d: Pick<PlanDraft, 'cycle' | 'scheduleMode'> & { sessions: readonly Pick<PlanSession, 'key' | 'exercises'>[] }, lookup: ExerciseLookup): number {
+  const scale = d.scheduleMode === 'rotation' && d.cycle.length ? 7 / d.cycle.length : 1;
+  const byKey = new Map(d.sessions.map((s) => [s.key, s]));
+  let n = 0;
+  for (const k of d.cycle) {
+    const s = k ? byKey.get(k) : null;
+    if (s) for (const e of s.exercises) if (!isLightWork(e, lookup)) n += e.sets;
+  }
+  return Math.round(n * scale);
+}
+
 /** Areas whose weekly volume is judged against evidence-informed ranges (the larger of the listed muscles counts). */
 export const VOLUME_AREAS = {
   chest: ['chest'],

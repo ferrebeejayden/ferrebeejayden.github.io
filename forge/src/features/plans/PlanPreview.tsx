@@ -1,10 +1,30 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { appendDay, moveExercise, removeDay, removeExercise, renameSession, setDay, setScheduleMode, setSets, swapExercise, usedSessions } from '@/core/training/planEdit';
+import {
+  addExercises,
+  appendDay,
+  moveExercise,
+  newPlanExercise,
+  removeDay,
+  removeExercise,
+  renameSession,
+  setDay,
+  setDuration,
+  setExerciseNotes,
+  setRepRange,
+  setRest,
+  setRir,
+  setScheduleMode,
+  setSets,
+  setWarmups,
+  swapExercise,
+  usedSessions,
+} from '@/core/training/planEdit';
+import { isRecoverySession } from '@/core/training/planGenerator';
 import { sessionMinutes, weeklyVolume, type EquipmentContext, type VolumeArea } from '@/core/training/planResolve';
-import { LEVEL_LABELS, type ExerciseLookup, type PlanDraft, type PriorityArea } from '@/core/training/planTypes';
-import type { MuscleGroup } from '@/core/types';
+import { LEVEL_LABELS, type ExerciseLookup, type PlanDraft, type PlanExercise } from '@/core/training/planTypes';
+import type { FocusArea, FocusLevel, MuscleGroup } from '@/core/types';
 import { InfoButton, TitleWithInfo } from '@/ui/components';
 import { Segmented, Sheet } from '@/ui/inputs';
 import { Group, ListRow } from '@/ui/layout';
@@ -18,26 +38,53 @@ import { ScheduleStrip } from './ScheduleStrip';
 import { SessionBlock } from './SessionBlock';
 import { VolumeSummary } from './VolumeSummary';
 
-/** Volume bars to star for the builder's priority areas. */
-export function priorityVolumeAreas(areas: readonly PriorityArea[]): VolumeArea[] {
-  const out: VolumeArea[] = [];
-  for (const a of areas) {
-    if (a === 'arms') out.push('biceps', 'triceps');
-    else if (a === 'chest' || a === 'back' || a === 'shoulders' || a === 'quads' || a === 'hamstrings' || a === 'glutes') out.push(a);
-  }
-  return out;
+/** Volume bars to star for the builder's focus areas (the bars that stand for them). */
+const FOCUS_VOLUME: Partial<Record<FocusArea, VolumeArea>> = {
+  upper_chest: 'chest',
+  chest: 'chest',
+  lats: 'back',
+  upper_back: 'back',
+  side_delts: 'shoulders',
+  biceps: 'biceps',
+  triceps: 'triceps',
+  quads: 'quads',
+  hamstrings: 'hamstrings',
+  glutes: 'glutes',
+};
+export function focusVolumeAreas(focus: Partial<Record<FocusArea, FocusLevel>> | null | undefined): VolumeArea[] {
+  return [...new Set((Object.keys(focus ?? {}) as FocusArea[]).flatMap((a) => (FOCUS_VOLUME[a] ? [FOCUS_VOLUME[a]!] : [])))];
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+/** Hard sessions and active-recovery days a week (a rotation averaged over seven days). */
+export function weekLoad(d: Pick<PlanDraft, 'cycle' | 'scheduleMode' | 'sessions'>): { hard: number; recovery: number } {
+  const byKey = new Map(d.sessions.map((s) => [s.key, s]));
+  let hard = 0;
+  let recovery = 0;
+  for (const k of d.cycle) {
+    const s = k ? byKey.get(k) : null;
+    if (!s) continue;
+    if (isRecoverySession(s)) recovery++;
+    else hard++;
+  }
+  const scale = d.scheduleMode === 'rotation' && d.cycle.length ? 7 / d.cycle.length : 1;
+  return { hard: hard * scale, recovery: recovery * scale };
+}
+
+function Fact({ label, value, note }: { label: string; value: string; note?: string | null }) {
   const { c } = useTheme();
   return (
-    <View style={{ flexGrow: 1, flexBasis: 120, backgroundColor: c.surface2, borderRadius: 14, paddingVertical: space.sm, paddingHorizontal: space.md, gap: 2 }} accessible accessibilityLabel={`${label}: ${value}`}>
+    <View style={{ flexGrow: 1, flexBasis: 120, backgroundColor: c.surface2, borderRadius: 14, paddingVertical: space.sm, paddingHorizontal: space.md, gap: 2 }} accessible accessibilityLabel={`${label}: ${value}${note ? `, ${note}` : ''}`}>
       <Text variant="caption" tone="muted" numberOfLines={1}>
         {label}
       </Text>
       <Text variant="h3" tabular numberOfLines={1}>
         {value}
       </Text>
+      {note ? (
+        <Text variant="caption" tone="muted" numberOfLines={1}>
+          {note}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -45,8 +92,9 @@ function Fact({ label, value }: { label: string; value: string }) {
 /**
  * Everything about a plan before it is saved: key facts, the week (or rotation), weekly sets
  * per muscle and each workout with its exercises. With `onChange` it becomes the customise
- * view: swap exercises within their slot, change sets, rename workouts, move days and switch
- * between fixed weekdays and a rotation.
+ * view: swap, add, remove and reorder exercises, change sets, reps, effort, rest, warm-ups and
+ * notes, rename workouts, move days and switch between fixed weekdays and a rotation.
+ * "Workouts a week" counts hard sessions only; active-recovery days are noted separately.
  */
 export function PlanPreview({
   draft,
@@ -54,25 +102,31 @@ export function PlanPreview({
   weekStart,
   ctx,
   onChange,
-  priorities = [],
+  focus,
   sessionAction,
   header,
+  footer,
 }: {
   draft: PlanDraft;
   lookup: ExerciseLookup;
   weekStart: number;
   ctx?: EquipmentContext;
   onChange?: (d: PlanDraft) => void;
-  priorities?: readonly PriorityArea[];
+  /** The builder's focus areas: their volume bars are starred. */
+  focus?: Partial<Record<FocusArea, FocusLevel>> | null;
   sessionAction?: (key: string) => { label: string; icon?: 'play' | 'eye-outline'; onPress: () => void } | undefined;
   header?: ReactNode;
+  /** Shown after the workouts (and the volume card), full width. */
+  footer?: ReactNode;
 }) {
   const { wide } = useBreakpoint();
   const { c } = useTheme();
   const [day, setDayOpen] = useState<number | null>(null);
   const volume = useMemo(() => weeklyVolume(draft, lookup), [draft, lookup]);
   const minutes = useMemo(() => sessionMinutes({ sessions: usedSessions(draft) }, lookup), [draft, lookup]);
-  const groups = useMemo(() => new Map<string, MuscleGroup | null>(draft.sessions.map((s) => [s.key, sessionGroup(s, lookup)])), [draft, lookup]);
+  // Recovery days take the recovery colour, never the colour of the muscles their drills touch.
+  const groups = useMemo(() => new Map<string, MuscleGroup | null>(draft.sessions.map((s) => [s.key, isRecoverySession(s) ? null : sessionGroup(s, lookup)])), [draft, lookup]);
+  const load = weekLoad(draft);
   const cells = dayCells(draft, weekStart);
   const rotation = draft.scheduleMode === 'rotation';
   const used = usedSessions(draft);
@@ -81,7 +135,7 @@ export function PlanPreview({
 
   const facts = (
     <Row gap={space.sm} wrap>
-      <Fact label="Workouts a week" value={perWeekLabel(volume.sessionsPerWeek)} />
+      <Fact label="Workouts a week" value={perWeekLabel(load.hard)} note={load.recovery ? `+ ${perWeekLabel(load.recovery)} active recovery` : null} />
       <Fact label="Session length" value={minutes.average ? `~${minutes.average} min` : '—'} />
       <Fact label="Length" value={`${draft.lengthWeeks} weeks`} />
       <Fact label="Level" value={LEVEL_LABELS[draft.level]} />
@@ -115,7 +169,7 @@ export function PlanPreview({
           />
         )}
         <ScheduleStrip
-          cells={cells.map((x) => ({ key: x.index, label: x.label, title: x.session?.name ?? null, group: x.session ? groups.get(x.session.key) : null }))}
+          cells={cells.map((x) => ({ key: x.index, label: x.label, title: x.session?.name ?? null, group: x.session ? groups.get(x.session.key) : null, recovery: !!x.session && isRecoverySession(x.session) }))}
           onPress={edit ? (i) => setDayOpen(i) : undefined}
           bleed={space.sm}
         />
@@ -123,6 +177,7 @@ export function PlanPreview({
           {rotation
             ? 'Workouts run in this order and the cycle repeats. A missed day simply waits for you.'
             : 'Each workout stays on its weekday. Rest days are planned recovery and never count as missed.'}
+          {load.recovery ? ' Easy days are active recovery: a walk, mobility and stretching, no hard sets.' : ''}
           {edit ? ' Tap a day to change it.' : ''}
         </Text>
         {edit && rotation && draft.cycle.length < 28 && <Button title="Add a day" icon="add" variant="ghost" size="sm" onPress={() => edit(appendDay(draft))} />}
@@ -134,7 +189,7 @@ export function PlanPreview({
     <Card>
       <Stack gap={space.md}>
         <TitleWithInfo title="Weekly sets per muscle" topic="plan_weekly_sets" variant="bodyStrong" />
-        <VolumeSummary volume={volume} goal={draft.goal} level={draft.level} priorities={priorityVolumeAreas(priorities)} />
+        <VolumeSummary volume={volume} goal={draft.goal} level={draft.level} priorities={focusVolumeAreas(focus)} />
       </Stack>
     </Card>
   );
@@ -158,6 +213,13 @@ export function PlanPreview({
               sets: (i, n) => edit(setSets(draft, s.key, i, n)),
               move: (i, dir) => edit(moveExercise(draft, s.key, i, dir)),
               remove: (i) => edit(removeExercise(draft, s.key, i)),
+              reps: (i, lo, hi) => edit(setRepRange(draft, s.key, i, lo, hi)),
+              rir: (i, r) => edit(setRir(draft, s.key, i, r)),
+              rest: (i, sec) => edit(setRest(draft, s.key, i, sec)),
+              warmups: (i, n) => edit(setWarmups(draft, s.key, i, n)),
+              duration: (i, sec) => edit(setDuration(draft, s.key, i, sec)),
+              notes: (i, t) => edit(setExerciseNotes(draft, s.key, i, t)),
+              add: (ids) => edit(addExercises(draft, s.key, ids.map((id) => newPlanExercise(id, lookup)).filter((e): e is PlanExercise => !!e))),
             }
           }
         />
@@ -229,6 +291,7 @@ export function PlanPreview({
             {volumeCard}
           </Stack>
         </Row>
+        {footer}
         {dayPicker}
       </Stack>
     );
@@ -239,6 +302,7 @@ export function PlanPreview({
       {schedule}
       {volumeCard}
       {workouts}
+      {footer}
       {dayPicker}
     </Stack>
   );

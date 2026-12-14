@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { slotCandidates, sessionStats, type EquipmentContext } from '@/core/training/planResolve';
-import type { ExerciseLookup, PlanSession } from '@/core/training/planTypes';
+import { slotCandidates, sessionStats, timedSetSec, type EquipmentContext } from '@/core/training/planResolve';
+import type { ExerciseLookup, PlanExercise, PlanSession } from '@/core/training/planTypes';
 import { getSlot } from '@/core/training/slots';
 import { durationLabel, groupsLabel } from '@/core/training/templateStats';
 import { EQUIPMENT_LABELS, type MuscleGroup } from '@/core/types';
-import { MetaRow, useMuscleColor } from '@/ui/components';
-import { Sheet, Stepper, TextField } from '@/ui/inputs';
+import { hiddenExerciseIds, substitutesFor } from '@/db/repos/exercises';
+import { openExercisePicker } from '@/features/exercises/picker';
+import { useLive } from '@/hooks/useLive';
+import { InfoButton, MetaRow, useMuscleColor } from '@/ui/components';
+import { Sheet, Stepper, TextField, toast } from '@/ui/inputs';
 import { ListRow } from '@/ui/layout';
 import { Button, Card, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -21,12 +24,62 @@ export interface SessionEdits {
   sets: (index: number, sets: number) => void;
   move: (index: number, dir: -1 | 1) => void;
   remove: (index: number) => void;
+  /** 1.5 (optional, so older callers keep working): the rest of the prescription. */
+  reps?: (index: number, min: number, max: number) => void;
+  rir?: (index: number, rir: number | null) => void;
+  rest?: (index: number, sec: number) => void;
+  warmups?: (index: number, n: number) => void;
+  duration?: (index: number, sec: number) => void;
+  notes?: (index: number, text: string) => void;
+  /** Add exercises chosen in the exercise picker, at the end. */
+  add?: (exerciseIds: string[]) => void;
+}
+
+const NUMBER = 26;
+const restText = (sec: number) => (sec >= 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : `${sec} s`);
+const timeText = (sec: number) => (sec >= 120 ? `${Math.round(sec / 60)} min` : `${sec} s`);
+
+/** Small heading inside the exercise sheet. */
+function SheetLabel({ children }: { children: string }) {
+  return (
+    <Text variant="overline" tone="muted" accessibilityRole="header">
+      {children}
+    </Text>
+  );
+}
+
+/** The prescription controls for one exercise: sets, reps or time, effort, rest and warm-ups. */
+function Prescription({ e, index, edits, timed }: { e: PlanExercise; index: number; edits: SessionEdits; timed: number | null }) {
+  const { c } = useTheme();
+  const lo = e.repMin ?? e.repMax ?? 8;
+  const hi = e.repMax ?? e.repMin ?? 12;
+  return (
+    <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, paddingHorizontal: space.md }}>
+      <Stepper showLabel label="Working sets" value={e.sets} min={1} max={10} onChange={(v) => edits.sets(index, v)} />
+      {timed != null && edits.duration ? (
+        <Stepper showLabel label="Time per set" value={timed} min={5} max={7200} step={timed >= 300 ? 60 : timed >= 60 ? 15 : 5} format={timeText} onChange={(v) => edits.duration!(index, v)} />
+      ) : null}
+      {timed == null && edits.reps ? (
+        <>
+          <Stepper showLabel label="Reps, low end" value={lo} min={1} max={50} onChange={(v) => edits.reps!(index, v, Math.max(v, hi))} />
+          <Stepper showLabel label="Reps, high end" value={hi} min={1} max={50} onChange={(v) => edits.reps!(index, Math.min(lo, v), v)} />
+        </>
+      ) : null}
+      {timed == null && edits.rir ? (
+        <Stepper showLabel label="Reps in reserve" hint="Reps left in the tank on each working set" value={e.rir ?? 2} min={0} max={5} onChange={(v) => edits.rir!(index, v)} />
+      ) : null}
+      {edits.rest ? <Stepper showLabel label="Rest between sets" value={e.restSec} min={0} max={600} step={15} format={restText} onChange={(v) => edits.rest!(index, v)} /> : null}
+      {edits.warmups ? <Stepper showLabel label="Warm-up sets" hint="Lighter sets before the working sets" value={e.warmups ?? 0} min={0} max={5} onChange={(v) => edits.warmups!(index, v)} /> : null}
+    </View>
+  );
 }
 
 /**
  * One workout of a plan: header (name, focus, where it falls in the week, size) and its
- * exercises. With `edits`, tapping an exercise opens a sheet to swap it within its movement
- * slot, change its sets, move or remove it.
+ * exercises. With `edits`, tapping an exercise opens a sheet to change its sets, reps, effort,
+ * rest, warm-ups and notes, move it, swap it (same movement first, with reasons, or any
+ * exercise from the picker) or remove it; exercises can also be added. Hidden exercises are
+ * never offered.
  */
 export function SessionBlock({
   session,
@@ -48,13 +101,43 @@ export function SessionBlock({
   const { c } = useTheme();
   const groupColor = useMuscleColor();
   const stats = sessionStats(session, lookup);
+  const hidden = useLive(hiddenExerciseIds, [], ['exercise_prefs']);
   const [open, setOpen] = useState<number | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(session.name);
   const color = group ? groupColor(group) : c.accent;
   const current = open != null ? session.exercises[open] : null;
   const used = new Set(session.exercises.map((e) => e.exerciseId));
-  const options = current && ctx ? slotCandidates(current.slot, ctx, lookup).filter((id) => id === current.exerciseId || !used.has(id)) : [];
+  const options = current && ctx ? slotCandidates(current.slot, ctx, lookup).filter((id) => id === current.exerciseId || (!used.has(id) && !hidden.has(id))).slice(0, 8) : [];
+  const reasons = current && options.length > 1 ? new Map(substitutesFor(current.exerciseId, { only: options.filter((id) => id !== current.exerciseId) }).map((x) => [x.id, x.reasons.slice(0, 2).join(' · ')])) : new Map<string, string>();
+  const timed = current ? timedSetSec(current, lookup, current.exerciseId) : null;
+  const full = !!edits?.reps;
+
+  const pickAnother = (i: number, from: string) => {
+    setOpen(null);
+    openExercisePicker({
+      title: 'Swap exercise',
+      replacing: from,
+      onPick: ({ ids }) => {
+        const id = ids[0];
+        if (!id || id === from) return;
+        if (used.has(id)) toast('That exercise is already in this workout');
+        else edits?.swap(i, id);
+      },
+    });
+  };
+  const addExercises = () => {
+    if (!edits?.add) return;
+    openExercisePicker({
+      multi: true,
+      title: `Add to ${session.name}`,
+      onPick: ({ ids }) => {
+        const fresh = ids.filter((id) => !used.has(id));
+        if (fresh.length) edits.add!(fresh);
+        if (fresh.length < ids.length) toast('Exercises already in this workout were skipped');
+      },
+    });
+  };
 
   return (
     <Card padded={false} style={{ overflow: 'hidden' }}>
@@ -97,7 +180,7 @@ export function SessionBlock({
           const info = lookup(e.exerciseId);
           const row = (
             <Row gap={space.md} style={{ minHeight: touch.min + 8, paddingVertical: space.sm, paddingHorizontal: space.lg }}>
-              <View style={{ width: 26, height: 26, borderRadius: radius.pill, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: NUMBER, height: NUMBER, borderRadius: radius.pill, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
                 <Text variant="caption" tone="muted" tabular>
                   {i + 1}
                 </Text>
@@ -109,14 +192,26 @@ export function SessionBlock({
                 <Text variant="small" tone="muted" numberOfLines={2}>
                   {exerciseLine(e, lookup)} · {restLabel(e.restSec)}
                 </Text>
+                {e.notes ? (
+                  <Text variant="caption" tone="faint" numberOfLines={1}>
+                    {e.notes}
+                  </Text>
+                ) : null}
               </Stack>
               {edits && <Icon name="ellipsis-horizontal" size={18} color={c.textFaint} />}
             </Row>
           );
           return (
-            <View key={`${e.exerciseId}-${i}`} style={i > 0 ? { borderTopWidth: 1, borderTopColor: c.border, marginLeft: space.lg } : undefined}>
+            <View key={`${e.exerciseId}-${i}`}>
+              {/* The divider is inset to the text; the row itself keeps the full width. */}
+              {i > 0 && <View style={{ height: 1, backgroundColor: c.border, marginLeft: space.lg + NUMBER + space.md }} />}
               {edits ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={`${info?.name ?? 'Exercise'}, ${exerciseLine(e, lookup)}. Edit`} onPress={() => setOpen(i)} style={({ pressed }) => ({ backgroundColor: pressed ? c.surface2 : 'transparent' })}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${info?.name ?? 'Exercise'}, ${exerciseLine(e, lookup)}${e.notes ? `. Note: ${e.notes}` : ''}. Edit`}
+                  onPress={() => setOpen(i)}
+                  style={({ pressed }) => ({ backgroundColor: pressed ? c.surface2 : 'transparent' })}
+                >
                   {row}
                 </Pressable>
               ) : (
@@ -127,10 +222,15 @@ export function SessionBlock({
         })}
         {!session.exercises.length && (
           <Text variant="small" tone="muted" style={{ padding: space.lg }}>
-            No exercises left in this workout.
+            {edits?.add ? 'No exercises yet. Add some to finish this workout.' : 'No exercises left in this workout.'}
           </Text>
         )}
       </View>
+      {edits?.add && (
+        <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingHorizontal: space.sm, paddingVertical: space.xs }}>
+          <Button title="Add exercise" icon="add" variant="ghost" size="sm" onPress={addExercises} style={{ alignSelf: 'flex-start' }} />
+        </View>
+      )}
       {action && (
         <View style={{ padding: space.md, paddingTop: 0 }}>
           <Button title={action.label} icon={action.icon} variant="secondary" size="sm" onPress={action.onPress} full />
@@ -140,56 +240,97 @@ export function SessionBlock({
       {edits && (
         <Sheet visible={current != null} onClose={() => setOpen(null)} title={current ? (lookup(current.exerciseId)?.name ?? 'Exercise') : ''}>
           {current && open != null && (
-            <Stack gap={space.md}>
+            <Stack gap={space.lg}>
               <Text variant="small" tone="muted">
-                {getSlot(current.slot)?.label ?? 'Exercise'} · {exerciseLine(current, lookup)}
+                {getSlot(current.slot)?.label ?? 'Exercise'} · {exerciseLine(current, lookup)} · {restLabel(current.restSec)}
               </Text>
-              <Stepper showLabel label="Working sets" value={current.sets} min={1} max={10} onChange={(v) => edits.sets(open, v)} />
-              <Row gap={space.sm}>
-                <Button title="Move up" icon="arrow-up" variant="secondary" size="sm" disabled={open === 0} onPress={() => (edits.move(open, -1), setOpen(open - 1))} style={{ flex: 1 }} />
-                <Button
-                  title="Move down"
-                  icon="arrow-down"
-                  variant="secondary"
-                  size="sm"
-                  disabled={open === session.exercises.length - 1}
-                  onPress={() => (edits.move(open, 1), setOpen(open + 1))}
-                  style={{ flex: 1 }}
+              <Stack gap={space.xs}>
+                <SheetLabel>Sets and reps</SheetLabel>
+                <Prescription e={current} index={open} edits={edits} timed={timed} />
+                {full && (
+                  <Row gap={space.md} wrap style={{ marginTop: space.xs }}>
+                    <Row gap={2}>
+                      <Text variant="caption" tone="muted">
+                        Reps in reserve
+                      </Text>
+                      <InfoButton topic="rir" size={16} label="About reps in reserve" />
+                    </Row>
+                    <Row gap={2}>
+                      <Text variant="caption" tone="muted">
+                        Rest between sets
+                      </Text>
+                      <InfoButton topic="rest" size={16} label="About rest between sets" />
+                    </Row>
+                  </Row>
+                )}
+              </Stack>
+              {edits.notes && (
+                <TextField
+                  key={`${session.key}-${open}`}
+                  label="Note"
+                  hint="Shown during the workout, e.g. “Pause at the bottom”"
+                  defaultValue={current.notes ?? ''}
+                  onChangeText={(t) => edits.notes!(open, t)}
+                  maxLength={500}
+                  multiline
                 />
-              </Row>
-              {options.length > 1 && (
-                <Stack gap={space.xs}>
-                  <Text variant="smallStrong">Swap for</Text>
-                  <Text variant="caption" tone="muted">
-                    Exercises that train the same movement with your equipment.
-                  </Text>
-                  <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, overflow: 'hidden' }}>
-                    {options.slice(0, 10).map((id, k) => {
-                      const x = lookup(id);
-                      if (!x) return null;
-                      const sel = id === current.exerciseId;
-                      return (
-                        <View key={id} style={k > 0 ? { borderTopWidth: 1, borderTopColor: c.border } : undefined}>
-                          <ListRow
-                            dense
-                            title={x.name}
-                            subtitle={EQUIPMENT_LABELS[x.equipment]}
-                            chevron={false}
-                            right={sel ? <Icon name="checkmark-circle" size={20} color={c.accent} /> : undefined}
-                            accessibilityLabel={`${x.name}, ${EQUIPMENT_LABELS[x.equipment]}${sel ? ', current' : ''}`}
-                            onPress={sel ? undefined : () => (edits.swap(open, id), setOpen(null))}
-                          />
-                        </View>
-                      );
-                    })}
-                  </View>
-                </Stack>
               )}
+              <Stack gap={space.xs}>
+                <SheetLabel>Order</SheetLabel>
+                <Row gap={space.sm}>
+                  <Button title="Move up" icon="arrow-up" variant="secondary" size="sm" disabled={open === 0} onPress={() => (edits.move(open, -1), setOpen(open - 1))} style={{ flex: 1 }} />
+                  <Button
+                    title="Move down"
+                    icon="arrow-down"
+                    variant="secondary"
+                    size="sm"
+                    disabled={open === session.exercises.length - 1}
+                    onPress={() => (edits.move(open, 1), setOpen(open + 1))}
+                    style={{ flex: 1 }}
+                  />
+                </Row>
+              </Stack>
+              <Stack gap={space.xs}>
+                <Row gap={4}>
+                  <SheetLabel>Swap for</SheetLabel>
+                  <InfoButton topic="premade_substitutes" size={16} label="About swapping exercises" />
+                </Row>
+                {options.length > 1 && (
+                  <>
+                    <Text variant="caption" tone="muted">
+                      The same movement with your equipment. Sets, reps and rest stay the same.
+                    </Text>
+                    <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, overflow: 'hidden' }}>
+                      {options.map((id, k) => {
+                        const x = lookup(id);
+                        if (!x) return null;
+                        const sel = id === current.exerciseId;
+                        const why = reasons.get(id);
+                        const sub = sel ? `${EQUIPMENT_LABELS[x.equipment]} · current` : why ? `${EQUIPMENT_LABELS[x.equipment]} · ${why}` : EQUIPMENT_LABELS[x.equipment];
+                        return (
+                          <View key={id} style={k > 0 ? { borderTopWidth: 1, borderTopColor: c.border } : undefined}>
+                            <ListRow
+                              dense
+                              title={x.name}
+                              subtitle={sub}
+                              chevron={false}
+                              right={sel ? <Icon name="checkmark-circle" size={20} color={c.accent} /> : undefined}
+                              accessibilityLabel={`${x.name}, ${sub}`}
+                              onPress={sel ? undefined : () => (edits.swap(open, id), setOpen(null))}
+                            />
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </>
+                )}
+                <Button title="Choose another exercise" icon="search-outline" variant="secondary" size="sm" onPress={() => pickAnother(open, current.exerciseId)} style={{ alignSelf: 'flex-start' }} />
+              </Stack>
               <Button
                 title="Remove exercise"
                 icon="trash-outline"
                 variant="ghost"
-                disabled={session.exercises.length <= 1}
+                disabled={session.exercises.length <= 1 && !edits.add}
                 onPress={() => {
                   edits.remove(open);
                   setOpen(null);

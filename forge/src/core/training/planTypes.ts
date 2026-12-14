@@ -154,8 +154,10 @@ export interface SplitRecommendation {
   frequency: Partial<Record<MuscleGroup, number>>;
   /** Estimated minutes for a typical session. */
   sessionMinutes: number;
-  /** Estimated weekly working sets per muscle group (direct = 1, secondary = 0.5). */
+  /** Estimated weekly working sets per muscle group (direct = 1, secondary = 0.5). Not additive: one bench press set counts for chest, shoulders and arms. */
   weeklySets: Partial<Record<MuscleGroup, number>>;
+  /** Working sets actually done in a week (each set once; warm-ups, mobility and recovery work left out). */
+  workingSets: number;
   /** How recovery works between sessions ("each muscle gets at least 48 h…"). */
   recovery: string;
   advantages: string[];
