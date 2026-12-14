@@ -240,6 +240,57 @@ app.
   2. Look at Home and finish a short workout.
   *Should:* Home and the workout summary look like Forge 1.3 with no empty boxes, and turning the switches back on brings everything back.
 
+### Training (1.5)
+
+- [ ] **Replay the app tour**
+  1. Profile › Help & about › "Show the app tour".
+  2. Go forward with Next and back once with Back, then start it again and tap Skip.
+  3. If you use VoiceOver or TalkBack, go through two steps with it on.
+  *Should:* Each highlighted control is fully visible, never under the notch, the home bar or the tabs. The tour switches the real tabs, Skip ends it straight away, and a screen reader reads each step and reaches Next and Skip.
+
+- [ ] **Build a plan with the muscle map**
+  1. Training › Build a plan › "Recommended for me".
+  2. Answer the questions. On the muscle map, tap a muscle on the front and one on the back; make one Priority and one Extra emphasis.
+  3. Compare two split cards, pick one, and save the plan.
+  *Should:* Each muscle is easy to hit with a finger and the right one lights up. Split cards are readable without zooming, and after saving, Training shows this week from the new plan.
+
+- [ ] **Premade plan with your own versions**
+  1. Training › Build a plan › "Start from a premade plan", and pick a Push / Pull / Legs plan.
+  2. Tap Push A, preview two other versions in the sheet and choose one. Save the plan.
+  3. Open the same plan in the premade library again.
+  *Should:* The version sheet scrolls smoothly and shows each version's exercises. Your saved plan uses the version you chose, and the library plan is unchanged.
+
+- [ ] **Training dashboard**
+  1. Open the Training tab and tap a few days in the week strip, including a rest day.
+  2. Use Preview, then Edit, then Start workout on today's workout.
+  *Should:* The week strip fits the screen without sideways scrolling; done, missed, rest and moved days look different; on a rest day Training offers recovery instead of a workout; every button is easy to tap.
+
+- [ ] **Swap an exercise for today**
+  1. In a workout from a saved routine, tap ⋯ on an exercise › "Replace exercise".
+  2. Read the reasons, pick a close equivalent, then choose "Only today". Finish the workout.
+  3. Start the same routine again.
+  *Should:* Close equivalents and same-muscle options are listed separately, each with a reason. The routine still has the original exercise, and each exercise keeps its own history.
+
+- [ ] **A missed workout**
+  1. With a plan active, leave a planned workout undone until the next day.
+  2. Open Training and choose "Do it today" (or "Shift my plan").
+  *Should:* Only the missed workout is offered, never a rest day. The moved workout shows a dashed ring on its new day, and your streak is not broken by rest days.
+
+- [ ] **A progression suggestion**
+  1. Finish a workout where every working set of one exercise reaches the top of its rep range.
+  2. Start that exercise again, read its suggestion, then tap "Use suggestion".
+  *Should:* Your sets keep the last numbers until you tap Use; the suggestion says why. Nothing in your routine changes by itself.
+
+- [ ] **Close Forge mid-set**
+  1. During a workout, type a weight and reps for a set, then straight away swipe Forge away in the app switcher.
+  2. Open Forge again.
+  *Should:* The workout is still in progress with the numbers you typed, and the other sets are as you left them.
+
+- [ ] **One switch for game features**
+  1. Profile › Progression: turn off "Game features".
+  2. Look at Home and Training, and finish a short workout.
+  *Should:* No XP, levels, ranks or achievements appear anywhere, with no empty boxes. Turning it back on brings everything back as it was.
+
 ### Offline and data
 
 - [ ] **Use it without internet**
