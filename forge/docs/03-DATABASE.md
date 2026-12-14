@@ -27,11 +27,16 @@ conversation, sync cursor), `tombstones`, `sync_state`.
 **Training**
 - `exercises` (978 built-in, `is_builtin = 1`, plus custom ones), `exercise_muscles` (derived
   index, rebuilt from the JSON columns), `exercise_favorites`, `exercise_prefs` (per-user
-  overrides: rep range, rest, notes).
-- `gyms`, `equipment`, `equipment_settings` (seat, pin, handle per exercise × gym).
+  overrides: rep range, rest, progression method and step, notes, a video link, hidden).
+- `gyms` (with equipment marked "Not available here"), `equipment`, `equipment_settings`
+  (seat, pin, handle per exercise × gym).
 - `template_folders`, `workout_templates`, `template_exercises`, `template_sets`.
-- `programs`, `program_blocks`, `program_days`, `scheduled_workouts` (kind `workout` or
-  `rest`; status `planned`, `completed`, `skipped`, `missed`).
+- `programs` (status draft, active, paused or completed; archived separately),
+  `program_blocks`, `program_days` (kind `workout`, `rest`, `cardio` or `active_recovery`),
+  `scheduled_workouts` (one row per planned day and session, same kinds; status `planned`,
+  `completed` or `skipped`; `original_date` when the user moved it). Missed is worked out, not
+  stored: a planned workout row in the past with no workout logged. Rest, cardio and active
+  recovery rows are never missed.
 - `workout_sessions` → `exercise_logs` → `sets`; `personal_records`.
 
 **Nutrition:** `foods` (custom, scanned and used reference foods), `meal_slots`,
@@ -133,6 +138,26 @@ kept as it is, and the new widgets are added hidden. Restoring a 1.3 backup appl
 rule. Achievements that existing history already meets are stored as seen on first launch, and
 the current levels are stored as seen, so an upgrade shows no burst of celebrations.
 `tests/progressionMigration.test.ts` upgrades a v9 database to v10.
+
+Version 11 (training, 1.5.0) adds nullable columns only, so 1.4 opens a database that has been
+through v11 and ignores them:
+
+| Table | New columns | Used for |
+|---|---|---|
+| `exercise_prefs` | `hidden` | Exercises the user hid: left out of search, pickers, substitutes, plan suggestions and the builder's movement suggestions. History, records and ranks are untouched, and the exercise page can unhide it |
+| `gyms` | `unavailable_json` | Equipment marked "Not available here" at that gym: left out of pickers, substitutes and the coach's swaps for that gym |
+| `scheduled_workouts` | `original_date` | The day the plan put a row on before the user moved it. Moved rows show as rescheduled and survive edits to the plan (1.4 rebuilt every planned row from today when an active plan was saved) |
+| `programs` | `archived_at` | Archived plans: out of the plans list (shown in a collapsed group) but kept with their history |
+| `preferences` | `training_json` | Training tab settings, such as the lifts shown under Strength progress |
+
+Other 1.5 data needs no new column: the plan builder's answers (muscles to prioritise or
+emphasise, muscles lagging, exercises to avoid, low-volume or higher-volume training, cardio and
+mobility extras) are new keys in `profile.training_prefs_json`; the single switch for game
+features is a key in `preferences.progression_json` that remembers the separate switches; the
+app tour's state is `kv` `tutorial.v1`; a rotation plan's "wait for the next workout" setting is
+in `programs.meta_json`. Existing users are marked as having seen the tour, so an update never
+starts it. `tests/trainingMigration.test.ts` upgrades a v10 database to v11, checks it is
+idempotent, and that 1.4 and 1.5 backups restore.
 
 ## Backup, export and sync
 
