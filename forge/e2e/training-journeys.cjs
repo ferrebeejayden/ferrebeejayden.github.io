@@ -406,6 +406,26 @@ async function nav(j, page, name) {
  */
 const animationsDone = (page) => page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === 'running'), null, { timeout: 5000 }).catch(() => {});
 const tourDialog = (page, n, title) => page.getByRole('dialog', { name: n ? `Step ${n} of 7, ${title}` : /^Step \d of 7, / });
+/**
+ * A tour step's bubble is laid out at opacity 0 (centred) while it measures the part it points at,
+ * then moves next to it and fades in. Its title, and so the dialog's name, change at once, so wait
+ * until the bubble shows and has stopped moving before pressing anything, as a person would.
+ */
+const tourShown = (page) =>
+  page
+    .waitForFunction(
+      () => {
+        const d = [...document.querySelectorAll('[role="dialog"][aria-labelledby^="tour-title-"]')].pop();
+        const r = d && getComputedStyle(d).opacity === '1' ? d.getBoundingClientRect() : null;
+        const k = r ? `${d.getAttribute('aria-labelledby')} ${r.x},${r.y},${r.width},${r.height}` : '';
+        const same = !!k && window.__tourBox === k;
+        window.__tourBox = k;
+        return same;
+      },
+      null,
+      { polling: 120, timeout: 5000 },
+    )
+    .catch(() => {});
 const bodyText = (page) => page.evaluate(() => document.body.innerText);
 /** Presses and holds at a point (a finger on touch devices, the mouse otherwise); returns the release. */
 async function pressAt(j, page, x, y) {
@@ -820,6 +840,7 @@ RUN[1] = async (j) => {
   await btn(page, 'Get started').click();
   // The app tour opens on Home after a first setup.
   await tourDialog(page, 1, 'Home').waitFor({ timeout: 20_000 });
+  await tourShown(page);
   j.ok(true, 'Home opens with the app tour at step 1 of 7');
   await btn(page, 'Skip the tour').click();
   await tourDialog(page).waitFor({ state: 'hidden' });
@@ -860,6 +881,7 @@ RUN[2] = async (j) => {
     const [title, path_] = STEPS[i];
     const d = tourDialog(page, i + 1, title);
     await d.waitFor({ timeout: 20_000 });
+    await tourShown(page);
     await page.waitForFunction((p) => location.pathname.replace(/^\/forge/, '').replace(/\/$/, '') === p.replace(/\/$/, ''), path_, { timeout: 10_000 });
     // The cut-out ring around the highlighted part (an SVG rect with a stroke) once the step settles.
     const ring = page.locator('svg rect[stroke]');
@@ -870,9 +892,11 @@ RUN[2] = async (j) => {
     if (i === 2) {
       await btn(page, 'Back').click();
       await tourDialog(page, 2, 'Make Home yours').waitFor();
+      await tourShown(page);
       j.ok(true, 'Back from step 3 returns to step 2');
       await page.getByRole('button', { name: 'Next: step 3 of 7', exact: true }).click();
       await tourDialog(page, 3, 'Training').waitFor();
+      await tourShown(page);
       await j.shot(page, 'step-3', { key: true });
     }
     if (i < STEPS.length - 1) await page.getByRole('button', { name: `Next: step ${i + 2} of 7`, exact: true }).click();
@@ -896,8 +920,10 @@ RUN[3] = async (j) => {
   await seed(page, server, { empty: true, now: T0, tour: 'pending' });
   await open(page, '');
   await tourDialog(page, 1, 'Home').waitFor({ timeout: 20_000 });
+  await tourShown(page);
   await page.getByRole('button', { name: 'Next: step 2 of 7', exact: true }).click();
   await tourDialog(page, 2, 'Make Home yours').waitFor();
+  await tourShown(page);
   await btn(page, 'Skip the tour').click();
   await tourDialog(page).waitFor({ state: 'hidden' });
   j.ok(true, 'Skip at step 2 closes the tour');
@@ -906,6 +932,7 @@ RUN[3] = async (j) => {
   await open(page, 'profile');
   await vis(page.getByRole('button', { name: /^Show the app tour/ })).click();
   await tourDialog(page, 1, 'Home').waitFor({ timeout: 15_000 });
+  await tourShown(page);
   // The step's card can paint a frame before the tour has switched to its tab.
   await page.waitForURL((u) => /^\/forge\/?$/.test(u.pathname), { timeout: 5000 }).catch(() => {});
   j.ok(route(page) === '/', 'Profile › "Show the app tour" starts again at step 1 on Home', route(page));
@@ -913,20 +940,25 @@ RUN[3] = async (j) => {
     // Keyboard on the web: → goes on, ← goes back, Esc closes.
     await page.keyboard.press('ArrowRight');
     await tourDialog(page, 2, 'Make Home yours').waitFor();
+    await tourShown(page);
     await page.keyboard.press('ArrowRight');
     await tourDialog(page, 3, 'Training').waitFor();
+    await tourShown(page);
     await page.keyboard.press('ArrowLeft');
     await tourDialog(page, 2, 'Make Home yours').waitFor();
+    await tourShown(page);
     j.ok(true, 'Keyboard: → and ← move between steps');
     for (let n = 3; n <= 7; n++) {
       await page.keyboard.press('ArrowRight');
       await tourDialog(page, n, ['', '', '', 'Training', 'Nutrition', 'Health', 'Profile', 'Create your first plan'][n]).waitFor();
+      await tourShown(page);
     }
   } else {
     const titles = ['Home', 'Make Home yours', 'Training', 'Nutrition', 'Health', 'Profile', 'Create your first plan'];
     for (let n = 2; n <= 7; n++) {
       await page.getByRole('button', { name: `Next: step ${n} of 7`, exact: true }).click();
       await tourDialog(page, n, titles[n - 1]).waitFor();
+      await tourShown(page);
     }
   }
   await j.shot(page, 'replay-last-step', { key: true });
@@ -939,6 +971,7 @@ RUN[3] = async (j) => {
     await open(page, 'profile');
     await vis(page.getByRole('button', { name: /^Show the app tour/ })).click();
     await tourDialog(page, 1, 'Home').waitFor({ timeout: 15_000 });
+    await tourShown(page);
     await animationsDone(page);
     // react-native-web listens for Esc on a Modal only once its fade-in has ended; a press in the
     // first few hundred milliseconds does nothing, so press again (at most 4 times) and say how many.
