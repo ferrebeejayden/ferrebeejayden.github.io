@@ -46,13 +46,16 @@ export function isMissed(row: Pick<PlannedDay, 'date' | 'kind' | 'status'>, toda
   return row.kind === 'workout' && row.status === 'planned' && row.date < todayKey && !didWorkout;
 }
 
-/** Planned-workout completion % over past days (rest days excluded; today excluded unless completed). */
+/**
+ * Planned-workout completion % over past days (today excluded unless completed). Only strength
+ * workouts count: rest, cardio and active-recovery days are never missed.
+ */
 export function plannedCompletion(days: PlannedDay[], todayKey: DayKey): { planned: number; completed: number; missed: number; pct: number | null } {
   let planned = 0;
   let completed = 0;
   let missed = 0;
   for (const d of days) {
-    if (d.kind === 'rest') continue;
+    if (d.kind !== 'workout') continue;
     if (d.date > todayKey) continue;
     if (d.date === todayKey && d.status !== 'completed') continue;
     planned++;
@@ -68,15 +71,29 @@ export function plannedCompletion(days: PlannedDay[], todayKey: DayKey): { plann
  */
 export type DayStatus = 'completed' | 'planned' | 'rescheduled' | 'missed' | 'rest' | 'cardio' | 'active_recovery' | 'unplanned_workout' | 'none';
 
+/**
+ * Only a planned strength workout can be missed (or 'completed' by any workout that day). Rest,
+ * cardio and active-recovery days are never missed, whether or not anything was logged: a
+ * cardio day is 'completed' once cardio is logged, and stays 'cardio' otherwise. An
+ * active-recovery day stays 'active_recovery' when its light session is done (it is not a
+ * workout); `didWorkout` should leave that session out, so a hard workout on the day shows as
+ * an unplanned workout.
+ */
 export function dayStatus(date: DayKey, todayKey: DayKey, plan: PlannedDay | undefined, didWorkout: boolean, didCardio: boolean): DayStatus {
   if (plan) {
-    if (plan.status === 'completed' || (didWorkout && plan.kind === 'workout')) return 'completed';
-    if (plan.kind === 'rest') return didWorkout ? 'unplanned_workout' : 'rest';
-    if (plan.kind === 'cardio') return didCardio ? 'completed' : date < todayKey ? 'missed' : 'cardio';
-    if (plan.kind === 'active_recovery') return 'active_recovery';
-    if (plan.status === 'skipped') return 'missed';
-    if (date < todayKey) return 'missed';
-    return plan.rescheduled ? 'rescheduled' : 'planned';
+    switch (plan.kind) {
+      case 'workout':
+        if (plan.status === 'completed' || didWorkout) return 'completed';
+        if (plan.status === 'skipped' || date < todayKey) return 'missed';
+        return plan.rescheduled ? 'rescheduled' : 'planned';
+      case 'rest':
+        return didWorkout ? 'unplanned_workout' : 'rest';
+      case 'cardio':
+        if (plan.status === 'completed' || didCardio) return 'completed';
+        return didWorkout ? 'unplanned_workout' : 'cardio';
+      default:
+        return didWorkout ? 'unplanned_workout' : 'active_recovery';
+    }
   }
   if (didWorkout) return 'unplanned_workout';
   if (didCardio) return 'cardio';

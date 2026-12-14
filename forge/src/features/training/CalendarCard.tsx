@@ -11,6 +11,7 @@ import { calendarRange } from '@/db/repos/programs';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
+import { InfoButton } from '@/ui/components';
 import { Card, IconButton } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
@@ -61,6 +62,9 @@ export function CalendarCard({ collapsible, templates, footer }: { collapsible: 
           legend={!week}
           headerRight={
             <>
+              <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                <InfoButton topic="training_week_strip" label="What the calendar marks mean" />
+              </View>
               {!week && otherMonth && <IconButton name="today-outline" size={20} label="Back to this month" onPress={() => setMonth(startOfMonth(t))} />}
               {toggle}
             </>

@@ -102,6 +102,8 @@ export function MuscleChip({ group, sets, style }: { group: MuscleGroup | Muscle
 export function MetaRow({ items, style }: { items: ({ icon: IconName; label: string } | null | false)[]; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme();
   const list = items.filter((x): x is { icon: IconName; label: string } => !!x);
+  // Nothing to show: no empty row (it would still take a gap in a stack).
+  if (!list.length) return null;
   return (
     <Row gap={space.md} wrap style={style}>
       {list.map((x) => (

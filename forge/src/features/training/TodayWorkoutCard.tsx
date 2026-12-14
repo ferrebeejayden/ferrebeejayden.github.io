@@ -8,8 +8,9 @@ import { activeProgram, listScheduled, programPosition } from '@/db/repos/progra
 import { listSessions } from '@/db/repos/sessions';
 import { getTemplate, statsForTemplate, type TemplateExercise } from '@/db/repos/templates';
 import { ChooseWorkoutSheet } from '@/features/home/ChooseWorkoutSheet';
-import { resolveToday, todayPlans } from '@/features/home/todayPlan';
 import { upcomingDayLabel } from '@/features/home/dates';
+import { moreTodayText, TODAY_TABLES } from '@/features/training/today';
+import { useTodayTraining } from '@/features/training/useTodayTraining';
 import { WorkoutPreviewSheet } from '@/features/training/WorkoutPreviewSheet';
 import { startEmptyFlow, startTemplateFlow } from '@/features/workout/start';
 import { useLive } from '@/hooks/useLive';
@@ -25,7 +26,7 @@ import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
 
-const TABLES = ['workout_sessions', 'scheduled_workouts', 'programs', 'program_days', 'workout_templates', 'template_exercises', 'template_sets'];
+const TABLES = TODAY_TABLES;
 
 /** Repeat a past session with targets from the latest numbers (asks first if a workout is open). */
 export function repeatSessionFlow(sessionId: string) {
@@ -49,11 +50,15 @@ function shortSets(e: Pick<TemplateExercise, 'sets' | 'repMin' | 'repMax'>): str
 /**
  * Today's training, used on Home and the Training tab. Shows, most specific first: a workout in
  * progress, today's completed workout, the planned workout (muscles, sets, time; Start,
- * Preview, Change), a cardio or recovery day, a rest day (with "Train anyway"), or, when nothing
- * is planned, a freestyle workout, a saved workout or the training plans.
+ * Preview, Change), a cardio or recovery day (a recovery day with a light session can start
+ * it), a rest day (with an optional freestyle workout), or, when nothing is planned, a
+ * freestyle workout, a saved workout or the training plans. On a day with two sessions it says
+ * which one this is and what is left; Home's compact tile reads the same model (today.ts).
  *
  * `compact` shows one line with the main action; `detail` adds the exercise list beside the
- * summary (the desktop hero row).
+ * summary (the desktop hero row). `variant="training"` is the Training tab's version: the
+ * emphasis as one line instead of muscle chips, the week's progress (`progress`) and an Edit
+ * button for the saved workout.
  */
 export function TodayWorkoutCard({
   readinessHint,
@@ -61,6 +66,8 @@ export function TodayWorkoutCard({
   compact = false,
   detail = false,
   hideShortcuts = false,
+  variant = 'home',
+  progress,
   style,
 }: {
   readinessHint?: string | null;
@@ -70,20 +77,24 @@ export function TodayWorkoutCard({
   detail?: boolean;
   /** Leaves out the Freestyle / My workouts / Training plans tiles when nothing is planned (the Training tab has its own). */
   hideShortcuts?: boolean;
+  variant?: 'home' | 'training';
+  /** "2 of 4 this week" (Training). */
+  progress?: string | null;
   style?: StyleProp<ViewStyle>;
 }) {
   const { c } = useTheme();
   const prefs = usePrefs();
   const { wide } = useBreakpoint();
   const t = useToday();
-  const plans = useLive(() => todayPlans(t), [t], TABLES);
+  const training = variant === 'training';
+  const plans = useTodayTraining(t);
   const plan = plans.current;
   const program = useLive(activeProgram, [], TABLES);
-  const sessionsToday = useLive(() => listSessions({ from: t, to: t, limit: 5 }), [t], TABLES);
+  const sessionsToday = plans.sessions;
   const last = useLive(() => listSessions({ limit: 1 })[0] ?? null, [], TABLES);
   const next = useLive(() => listScheduled(addDays(t, 1), addDays(t, 7)).find((s) => s.kind === 'workout' && s.status === 'planned') ?? null, [t], TABLES);
   const draft = useWorkout((s) => s.draft);
-  const resolved = resolveToday({ hasDraft: !!draft, plan, sessionsToday: sessionsToday.length, doneEarlier: plans.doneEarlier });
+  const resolved = plans.kind;
   const templateId = resolved === 'planned' ? (plan?.template_id ?? null) : null;
   const template = useLive(() => (templateId ? getTemplate(templateId) : null), [templateId], TABLES);
   // A plan pointing at a deleted saved workout reads as "nothing planned".
@@ -97,8 +108,13 @@ export function TodayWorkoutCard({
   const planContext = plan?.program_id && program && pos && plan.program_id === program.id ? `${program.name} · Week ${pos.week} of ${program.lengthWeeks}` : null;
   const startPlanned = () => plan?.template_id && startTemplateFlow(plan.template_id, { scheduledId: plan.id, programId: plan.program_id, deload: !!plan.is_deload });
   const name = template?.name ?? plan?.template_name ?? plan?.title ?? 'Workout';
-  // Several workouts today: "+1 more today: Pull".
-  const moreToday = plans.more.length ? `+${plans.more.length} more today: ${plans.more.map((s) => s.template_name ?? s.title ?? 'Workout').join(', ')}` : null;
+  // Several workouts today: "+1 more today: Pull", and which session this is ("2 of 2").
+  const moreToday = moreTodayText(plans.more);
+  const todays = plans.all.filter((s) => s.kind === 'workout' && s.status !== 'skipped');
+  const session = plan && todays.length > 1 ? `Session ${todays.findIndex((s) => s.id === plan.id) + 1} of ${todays.length}` : null;
+  // A recovery day's light session (from a plan) can be started like a workout.
+  const recoverySession = resolved === 'recovery' && plan?.template_id ? plan.template_id : null;
+  const startRecovery = () => recoverySession && plan && startTemplateFlow(recoverySession, { scheduledId: plan.id, programId: plan.program_id });
 
   const sheets = (
     <>
@@ -141,11 +157,13 @@ export function TodayWorkoutCard({
               ]
             : kind === 'rest'
               ? ['moon-outline', 'Rest day', next ? `Next: ${next.template_name ?? next.title ?? 'Workout'} · ${upcomingDayLabel(next.date, t)}` : 'Recovery is part of the plan', 'Train', () => setSheet('choose'), 'add']
-              : kind === 'cardio' || kind === 'recovery'
-                ? ['walk-outline', kind === 'cardio' ? 'Cardio day' : 'Active recovery', plan?.title ?? 'Planned today', 'Log', () => router.push('/health/cardio'), 'add']
-                : last
-                  ? ['barbell-outline', 'No workout planned', `Last: ${last.name} · ${relativeDay(last.date, t)}`, 'Repeat', () => repeatSessionFlow(last.id), 'repeat']
-                  : ['barbell-outline', 'No workout planned', 'Start a freestyle workout', 'Start', startEmptyFlow, 'play'];
+              : kind === 'recovery' && recoverySession
+                ? ['leaf-outline', 'Active recovery', plan?.template_name ?? plan?.title ?? 'Light session', 'Start', () => void startRecovery(), 'play']
+                : kind === 'cardio' || kind === 'recovery'
+                  ? ['walk-outline', kind === 'cardio' ? 'Cardio day' : 'Active recovery', plan?.title ?? 'Planned today', 'Log', () => router.push('/health/cardio'), 'add']
+                  : last
+                    ? ['barbell-outline', 'No workout planned', `Last: ${last.name} · ${relativeDay(last.date, t)}`, 'Repeat', () => repeatSessionFlow(last.id), 'repeat']
+                    : ['barbell-outline', 'No workout planned', 'Start a freestyle workout', 'Start', startEmptyFlow, 'play'];
     return (
       <Card padded={space.md} style={style}>
         <Row gap={space.md}>
@@ -212,11 +230,25 @@ export function TodayWorkoutCard({
               {name}
             </Text>
             {!!plan.is_deload && <Badge label="Deload" tone="info" />}
+            {session && <Badge label={session} tone="muted" />}
           </Row>
-          {planContext && (
+          {training && stats && stats.groups.length > 0 && (
+            <Text variant="body" tone="muted" numberOfLines={2} accessibilityLabel={`Emphasis: ${groupsLabel(stats.groups, 3)}`}>
+              {groupsLabel(stats.groups, 3)}
+            </Text>
+          )}
+          {!!planContext && (
             <Text variant="small" tone="muted" numberOfLines={2}>
               {planContext}
             </Text>
+          )}
+          {training && !!progress && (
+            <Row gap={6}>
+              <Icon name="checkmark-circle-outline" size={16} color={c.accent} />
+              <Text variant="small" weight="600" style={{ flex: 1 }} numberOfLines={1}>
+                {progress}
+              </Text>
+            </Row>
           )}
           {moreToday && (
             <Text variant="small" tone="muted" numberOfLines={2}>
@@ -224,7 +256,7 @@ export function TodayWorkoutCard({
             </Text>
           )}
         </Stack>
-        {stats && stats.groups.length > 0 && (
+        {!training && stats && stats.groups.length > 0 && (
           <Row gap={6} wrap>
             {stats.groups.slice(0, 4).map((g) => (
               <MuscleChip key={g.group} group={g.group} sets={g.sets} />
@@ -293,7 +325,36 @@ export function TodayWorkoutCard({
         )}
         <Row gap={space.sm}>
           <Button title="Start workout" icon="play" onPress={() => void startPlanned()} style={{ flex: 1 }} />
-          <Button title="Preview" icon="eye-outline" variant="secondary" onPress={() => setPreview(plan.template_id)} accessibilityLabel={`Preview ${name}`} />
+          {training && !detail ? (
+            // Phones and the tablet column: one row (Start, then Preview and Edit as labelled
+            // icon buttons). Desktop's wider card has room for their words.
+            <>
+              <Button icon="eye-outline" variant="secondary" onPress={() => setPreview(plan.template_id)} accessibilityLabel={`Preview ${name}`} />
+              {plan.template_id && (
+                <Button
+                  icon="create-outline"
+                  variant="secondary"
+                  onPress={() => router.push({ pathname: '/templates/[id]', params: { id: plan.template_id! } })}
+                  accessibilityLabel={`Edit ${name}`}
+                  accessibilityHint="Changes the saved workout, for today and every day it is planned"
+                />
+              )}
+            </>
+          ) : (
+            <>
+              <Button title="Preview" icon="eye-outline" variant="secondary" onPress={() => setPreview(plan.template_id)} accessibilityLabel={`Preview ${name}`} />
+              {training && plan.template_id && (
+                <Button
+                  title="Edit"
+                  icon="create-outline"
+                  variant="secondary"
+                  onPress={() => router.push({ pathname: '/templates/[id]', params: { id: plan.template_id! } })}
+                  accessibilityLabel={`Edit ${name}`}
+                  accessibilityHint="Changes the saved workout, for today and every day it is planned"
+                />
+              )}
+            </>
+          )}
         </Row>
         {sheets}
       </HeroCard>
@@ -323,7 +384,12 @@ export function TodayWorkoutCard({
               )}
             </Stack>
           </Row>
-          {next && <MetaRow items={[{ icon: 'calendar-outline', label: `Next: ${next.template_name ?? next.title ?? 'Workout'} · ${upcomingDayLabel(next.date, t)}` }]} />}
+          <MetaRow
+            items={[
+              next && { icon: 'calendar-outline', label: `Next: ${next.template_name ?? next.title ?? 'Workout'} · ${upcomingDayLabel(next.date, t)}` },
+              training && !!progress && { icon: 'checkmark-circle-outline', label: progress },
+            ]}
+          />
           <Row gap={space.sm}>
             {s && <Button title="View workout" variant="secondary" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/history/[id]', params: { id: s.id } })} />}
             <Button title="Start another" icon="add" variant="ghost" onPress={() => setSheet('choose')} />
@@ -337,7 +403,7 @@ export function TodayWorkoutCard({
   // ───────────── Rest, cardio and recovery days ─────────────
   if (kind === 'rest' || kind === 'cardio' || kind === 'recovery') {
     const rest = kind === 'rest';
-    const color = rest ? c.category.recovery : c.category.cardio;
+    const color = rest || kind === 'recovery' ? c.category.recovery : c.category.cardio;
     return (
       <Card style={style}>
         <Stack gap={space.md}>
@@ -348,25 +414,41 @@ export function TodayWorkoutCard({
             {!rest && <TextAction label="Change" onPress={() => setSheet('change')} accessibilityLabel="Change today’s workout" />}
           </Row>
           <Row gap={space.md} align="flex-start">
-            <IconTile icon={rest ? 'moon-outline' : 'walk-outline'} color={color} size={44} />
+            <IconTile icon={rest ? 'moon-outline' : kind === 'recovery' ? 'leaf-outline' : 'walk-outline'} color={color} size={44} />
             <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
-              <Text variant="h2">{rest ? 'Rest day' : kind === 'cardio' ? (plan?.title ?? 'Cardio day') : (plan?.title ?? 'Active recovery')}</Text>
+              <Text variant="h2">{rest ? 'Rest day' : kind === 'cardio' ? (plan?.title ?? 'Cardio day') : (plan?.template_name ?? plan?.title ?? 'Active recovery')}</Text>
               <Text variant="small" tone="muted">
                 {rest
-                  ? 'Muscles adapt between sessions. A walk or light mobility work is a good option.'
+                  ? 'Recovery is part of the plan: muscles adapt between sessions. A walk or light mobility work is a good option.'
                   : kind === 'cardio'
                     ? 'Log it when you’re done, or change the day.'
-                    : 'Easy movement today: a walk, mobility or light cardio.'}
+                    : recoverySession
+                      ? 'Easy movement today: the light session from your plan, a walk or light cardio.'
+                      : 'Easy movement today: a walk, mobility or light cardio.'}
               </Text>
             </Stack>
           </Row>
-          {next && <MetaRow items={[{ icon: 'calendar-outline', label: `Next workout: ${next.template_name ?? next.title ?? 'Workout'} · ${upcomingDayLabel(next.date, t)}` }]} />}
+          <MetaRow
+            items={[
+              next && { icon: 'calendar-outline', label: `Next workout: ${next.template_name ?? next.title ?? 'Workout'} · ${upcomingDayLabel(next.date, t)}` },
+              training && !!progress && { icon: 'checkmark-circle-outline', label: progress },
+            ]}
+          />
           <Row gap={space.sm} wrap>
             {rest ? (
-              <Button title="Train anyway" icon="barbell-outline" variant="secondary" onPress={() => setSheet('choose')} />
+              <>
+                {/* Optional, so smaller: one row on a phone. */}
+                <Button title="Freestyle workout" icon="flash-outline" size="sm" variant="secondary" onPress={startEmptyFlow} accessibilityHint="Optional: start an unplanned workout today" />
+                <Button title="Choose a workout" size="sm" variant="ghost" onPress={() => setSheet('choose')} />
+              </>
+            ) : recoverySession ? (
+              <>
+                <Button title="Start session" icon="play" onPress={() => void startRecovery()} accessibilityLabel={`Start ${plan?.template_name ?? 'recovery session'}`} style={{ flexGrow: 1 }} />
+                <Button title="Log an activity" icon="add" variant="secondary" onPress={() => router.push('/health/cardio')} style={{ flexGrow: 1 }} />
+              </>
             ) : (
               <>
-                <Button title="Log cardio" icon="add" variant="secondary" onPress={() => router.push('/health/cardio')} />
+                <Button title={kind === 'cardio' ? 'Log cardio' : 'Log an activity'} icon="add" variant="secondary" onPress={() => router.push('/health/cardio')} />
                 <Button title="Train instead" variant="ghost" onPress={() => setSheet('choose')} />
               </>
             )}
@@ -391,6 +473,7 @@ export function TodayWorkoutCard({
           </Text>
         </Stack>
         {last && <Button title={`Repeat ${last.name}`} icon="repeat" onPress={() => repeatSessionFlow(last.id)} accessibilityLabel={`Repeat last workout, ${last.name}, ${relativeDay(last.date, t)}`} />}
+        {hideShortcuts && <Button title="Choose a saved workout" icon="albums-outline" variant={last ? 'secondary' : 'primary'} onPress={() => setSheet('choose')} />}
         {!hideShortcuts && (
           <Row gap={space.sm} align="stretch">
             <QuickAction icon="flash-outline" label="Freestyle workout" a11y="Start a freestyle workout" color={c.accent} onPress={startEmptyFlow} />
@@ -398,9 +481,9 @@ export function TodayWorkoutCard({
             <QuickAction icon="map-outline" label="Training plans" a11y="Explore training plans" color={c.category.mobility} onPress={() => router.push('/plans')} />
           </Row>
         )}
-        {last && (
+        {(last || (training && progress)) && (
           <Text variant="caption" tone="muted">
-            Last workout: {last.name} · {relativeDay(last.date, t)}
+            {[last ? `Last workout: ${last.name} · ${relativeDay(last.date, t)}` : null, training ? progress : null].filter(Boolean).join(' · ')}
           </Text>
         )}
       </Stack>

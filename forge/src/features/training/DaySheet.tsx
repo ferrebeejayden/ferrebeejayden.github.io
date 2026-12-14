@@ -2,7 +2,11 @@
  * What happened or is planned on one calendar day: logged workouts, every planned session (start,
  * move to another day, skip, remove; a day can hold several), the choices for a missed workout
  * (do it today, skip it, shift the plan), plan something new, start a freestyle workout today, or
- * log a past workout for an earlier day.
+ * log a past workout for an earlier day. An active-recovery day with a light session can start
+ * it, or log an activity instead.
+ *
+ * Buttons inside a planned row's card use the `raised` variant: the card is the secondary
+ * button's own colour, so plain secondary buttons had no visible fill there.
  */
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -101,7 +105,10 @@ export function DaySheet({ day, onClose, templates }: { day: CalendarDay | null;
         {scheduled.map((s) => {
           const missed = isMissed(s, t, day.sessions.length > 0);
           const name = s.kind === 'rest' ? 'Planned rest' : s.kind === 'workout' ? missedName(s) : (s.title ?? (s.kind === 'cardio' ? 'Cardio' : 'Active recovery'));
-          const moved = s.original_date && s.original_date !== s.date ? `Moved from ${formatDay(s.original_date, 'short')}` : null;
+          // A whole-plan shift isn't the user's move: say so, and don't call it rescheduled.
+          const moved =
+            s.original_date && s.original_date !== s.date ? `${day.shifted?.includes(s.id) ? 'Shifted with your plan from' : 'Moved from'} ${formatDay(s.original_date, 'short')}` : null;
+          const light = s.kind === 'active_recovery' && s.template_id && s.status === 'planned' && day.date === t;
           return (
             <Card key={s.id} level={2}>
               <Stack gap={space.sm}>
@@ -126,7 +133,7 @@ export function DaySheet({ day, onClose, templates }: { day: CalendarDay | null;
                       <Button
                         key={ch.key}
                         size="sm"
-                        variant={ch.key === 'today' ? 'primary' : 'secondary'}
+                        variant={ch.key === 'today' ? 'primary' : 'raised'}
                         icon={ch.icon}
                         title={ch.title}
                         accessibilityLabel={`${ch.title}: ${ch.detail}`}
@@ -144,10 +151,22 @@ export function DaySheet({ day, onClose, templates }: { day: CalendarDay | null;
                     {s.kind === 'workout' && s.template_id && day.date <= t && s.status === 'planned' && !missed && (
                       <Button size="sm" title="Start" icon="play" onPress={() => (close(), startTemplateFlow(s.template_id!, { scheduledId: s.id, programId: s.program_id, deload: !!s.is_deload }))} />
                     )}
+                    {light && (
+                      <Button
+                        size="sm"
+                        title="Start session"
+                        icon="play"
+                        accessibilityLabel={`Start ${name}`}
+                        onPress={() => (close(), startTemplateFlow(s.template_id!, { scheduledId: s.id, programId: s.program_id }))}
+                      />
+                    )}
+                    {(s.kind === 'active_recovery' || s.kind === 'cardio') && s.status === 'planned' && day.date === t && (
+                      <Button size="sm" variant="raised" title="Log activity" icon="add" onPress={() => (close(), router.push('/health/cardio'))} />
+                    )}
                     {s.status === 'planned' && (
                       <Button
                         size="sm"
-                        variant="secondary"
+                        variant="raised"
                         title="Move"
                         icon="swap-horizontal"
                         accessibilityLabel={`Move ${name} to another day`}
@@ -156,7 +175,7 @@ export function DaySheet({ day, onClose, templates }: { day: CalendarDay | null;
                       />
                     )}
                     {s.kind === 'workout' && !missed && (
-                      <Button size="sm" variant="secondary" title={s.status === 'skipped' ? 'Unskip' : 'Skip'} onPress={() => skipScheduled(s.id, s.status !== 'skipped')} />
+                      <Button size="sm" variant="raised" title={s.status === 'skipped' ? 'Unskip' : 'Skip'} onPress={() => skipScheduled(s.id, s.status !== 'skipped')} />
                     )}
                     <Button size="sm" variant="ghost" title="Remove" accessibilityLabel={`Remove ${name} from the calendar`} onPress={() => remove(s)} />
                   </Row>
