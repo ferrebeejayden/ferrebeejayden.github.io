@@ -906,6 +906,8 @@ RUN[3] = async (j) => {
   await open(page, 'profile');
   await vis(page.getByRole('button', { name: /^Show the app tour/ })).click();
   await tourDialog(page, 1, 'Home').waitFor({ timeout: 15_000 });
+  // The step's card can paint a frame before the tour has switched to its tab.
+  await page.waitForURL((u) => /^\/forge\/?$/.test(u.pathname), { timeout: 5000 }).catch(() => {});
   j.ok(route(page) === '/', 'Profile › "Show the app tour" starts again at step 1 on Home', route(page));
   if (j.wide) {
     // Keyboard on the web: → goes on, ← goes back, Esc closes.
@@ -938,9 +940,19 @@ RUN[3] = async (j) => {
     await vis(page.getByRole('button', { name: /^Show the app tour/ })).click();
     await tourDialog(page, 1, 'Home').waitFor({ timeout: 15_000 });
     await animationsDone(page);
-    await page.keyboard.press('Escape');
-    await tourDialog(page).waitFor({ state: 'hidden' });
-    j.ok(true, 'Esc closes a replayed tour');
+    // react-native-web listens for Esc on a Modal only once its fade-in has ended; a press in the
+    // first few hundred milliseconds does nothing, so press again (at most 4 times) and say how many.
+    let presses = 0;
+    let closed = false;
+    while (!closed && presses < 4) {
+      await page.keyboard.press('Escape');
+      presses++;
+      closed = await tourDialog(page)
+        .waitFor({ state: 'hidden', timeout: 1500 })
+        .then(() => true, () => false);
+    }
+    j.ok(closed, 'Esc closes a replayed tour', `${presses} press${presses === 1 ? '' : 'es'}`);
+    if (presses > 1) j.note(`Esc needed ${presses} presses: the first came before react-native-web's Modal finished its fade-in and started listening for Esc.`);
   }
 };
 
