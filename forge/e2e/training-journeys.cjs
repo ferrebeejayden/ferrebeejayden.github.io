@@ -24,9 +24,9 @@
  * Clock: Monday 14 Dec 2026, 09:30, Europe/London (en-GB), set with Playwright's clock API before
  * the page loads; journeys that need another day move it with clock.fastForward.
  *
- * Journeys 4–10 and 12 drive the guided plan builder (/plans/build). Journeys 13–15 and 24 read
- * the Training tab's calendar cells and day sheet ("Monday, Dec 14, Planned, today"), so they
- * follow any change to how those are labelled. Journey 21 (update from 1.4) runs in
+ * Journeys 4–10 and 12 drive the guided plan builder (/plans/build). Journeys 13–15, 23 and 24
+ * read the Training dashboard: the week strip's day cells ("Monday, Dec 14, Planned, today"),
+ * the day sheet, the Today card and the links; 26 and 30 read its Strength progress. Journey 21 (update from 1.4) runs in
  * e2e/upgrade.cjs against a real 1.4.0 profile; it is recorded as a pointer here, not repeated.
  */
 'use strict';
@@ -531,6 +531,32 @@ async function closeSheet(sh) {
   await sh.getByRole('button', { name: 'Close', exact: true }).click();
   await sh.waitFor({ state: 'hidden' });
 }
+/**
+ * The Training tab's Today card, as one line of text ("TODAY · MONDAY, DEC 14 | … | Upper A | …").
+ * It is the innermost block holding both the "Today · …" overline and the card's main action or state.
+ */
+async function todayCard(page) {
+  const card = page
+    .locator('div')
+    .filter({ has: page.getByText(/^Today · /i) })
+    .filter({ has: page.getByText(/^(Start workout|Rest day|Workout complete|No workout planned|Resume workout)$/) })
+    .filter({ visible: true })
+    .and(page.locator(':not([inert] *)'))
+    .last();
+  await card.waitFor({ timeout: 20_000 });
+  return (await card.innerText()).replace(/\s*\n+\s*/g, ' | ');
+}
+/** Strength progress rows on the Training tab ("Bench Press (Barbell). Latest 72.5 kg × 6, …. est. 1RM 87 kg"). */
+async function strengthRows(page) {
+  const loc = page.getByRole('button', { name: /\. (Latest .+|No sessions in the last 6 months)/ });
+  await vis(loc).waitFor({ timeout: 20_000 });
+  return loc.evaluateAll((els) => els.filter((e) => !e.closest('[inert]')).map((e) => e.getAttribute('aria-label')));
+}
+/** Rank badges inside the Strength progress rows. */
+const strengthRanks = (page) =>
+  page.getByRole('button', { name: /\. (Latest .+|No sessions in the last 6 months)/ }).evaluateAll((els) =>
+    els.filter((e) => !e.closest('[inert]')).flatMap((e) => [...e.querySelectorAll('[aria-label^="Rank "]')].map((r) => r.getAttribute('aria-label'))),
+  );
 
 
 // ───────────────────────────── seed additions ─────────────────────────────
@@ -936,6 +962,8 @@ RUN[13] = async (j) => {
   await j.shot(page, 'plan-active');
 
   await open(page, 'training');
+  let today = await todayCard(page);
+  j.ok(/\| Upper A \|/.test(today) && today.includes('0 of 4 this week') && /Week 1 of 7/.test(today), 'Training › Today card: Upper A, "0 of 4 this week", week 1 of the plan, Start workout', today.slice(0, 200));
   const week = [];
   for (let i = 0; i < 7; i++) week.push(await dayLabel(page, addDays(MON, i)));
   const expect = ['Monday, Dec 14, Planned, today', 'Tuesday, Dec 15, Planned', 'Wednesday, Dec 16, Rest day', 'Thursday, Dec 17, Planned', 'Friday, Dec 18, Planned', 'Saturday, Dec 19, Rest day', 'Sunday, Dec 20, Rest day'];
@@ -956,6 +984,8 @@ RUN[13] = async (j) => {
   await open(page, 'training');
   const done = await dayLabel(page, MON);
   j.ok(done === 'Monday, Dec 14, Completed, today', 'After finishing, today shows as completed', done);
+  today = await todayCard(page);
+  j.ok(/Workout complete/.test(today) && today.includes('1 of 4 this week') && /Next: Lower A · Tomorrow/.test(today), 'Today card: "Workout complete", 1 of 4 this week, next Lower A tomorrow', today.slice(0, 200));
   sh = await openDay(page, MON, MON);
   const after = await dayCards(sh);
   j.ok(/Upper A \| Completed · Training plan/.test(after), 'Day sheet: the planned Upper A is marked completed (linked to the workout)', after.slice(0, 160));
@@ -969,6 +999,12 @@ RUN[13] = async (j) => {
   const tue = await dayLabel(page, TUE);
   const mon = await dayLabel(page, MON);
   j.ok(tue === 'Tuesday, Dec 15, Planned, today' && mon === 'Monday, Dec 14, Completed', 'Next day: Tuesday planned today, Monday completed', `${tue} / ${mon}`);
+  today = await todayCard(page);
+  j.ok(/\| Lower A \|/.test(today) && today.includes('1 of 4 this week'), 'Today card on Tuesday: Lower A, 1 of 4 this week', today.slice(0, 160));
+  await vis(btn(page, 'My training plan')).click();
+  await page.waitForURL(/\/programs\/[^/]+$/);
+  j.ok(true, 'Training › "My training plan" opens the active plan', route(page));
+  await open(page, 'training');
   sh = await openDay(page, TUE, TUE);
   const tueCards = await dayCards(sh);
   j.ok(/Lower A \| Planned · Training plan/.test(tueCards) && (await sh.getByRole('button', { name: 'Start', exact: true }).count()) === 1, 'Tuesday’s sheet offers Lower A with Start', tueCards.slice(0, 120));
@@ -1026,6 +1062,26 @@ RUN[14] = async (j) => {
   sh = await openDay(page, MON, MON);
   cards = await dayCards(sh);
   j.ok(/Moved from Thu, Dec 3/.test(cards), 'After a reload: the move is kept', cards.slice(0, 200));
+
+  // The other way: "Shift my plan" (a fresh browser, same data). The whole plan moves, so the
+  // calendar shows today as planned, not rescheduled, and the day sheet says it was shifted.
+  await j.close();
+  const fresh = await j.open({ time: at(MON, '09:30') });
+  const meta2 = await seed(fresh.page, server, { now: at(SUN, '23:00') });
+  const from = shortDay(meta2.missedDate);
+  await open(fresh.page, 'training');
+  await text(fresh.page, 'Missed workout');
+  const shift = vis(fresh.page.getByRole('button', { name: /^Shift my plan: Upper B today, every later workout \d+ days? later$/ }));
+  const days = /(\d+ days?) later$/.exec(await shift.getAttribute('aria-label'))[1];
+  await shift.click();
+  await toast(fresh.page, `Training plan moved ${days} later`);
+  await vis(fresh.page.getByText('Missed workout', { exact: true })).waitFor({ state: 'hidden' });
+  const shifted = await dayLabel(fresh.page, MON);
+  j.ok(/^Monday, Dec 14, Planned(, \d+ workouts)?, today$/.test(shifted), `Shift my plan (${days}): today is planned, not marked rescheduled`, shifted);
+  sh = await openDay(fresh.page, MON, MON);
+  cards = await dayCards(sh);
+  j.ok(cards.includes(`Upper B | Planned · Training plan · Shifted with your plan from ${from}`) && !/Moved from/.test(cards), `Day sheet: Upper B "Shifted with your plan from ${from}"`, cards.slice(0, 200));
+  await j.shot(fresh.page, 'shifted');
 };
 
 /** 15. A rotation that waits: a missed day moves the plan, the next workout follows the last one done (calendar and plan screen paths). */
@@ -1071,6 +1127,8 @@ RUN[15] = async (j) => {
   const wed = await dayLabel(page, WED);
   const thu = await dayLabel(page, THU);
   j.ok(wed === 'Wednesday, Dec 16, Rest day, today' && thu === 'Thursday, Dec 17, Planned', 'Wednesday: rest day; Foundation B planned Thursday', `${wed} / ${thu}`);
+  const rest = await todayCard(page);
+  j.ok(/\| Rest day \|/.test(rest) && (await shows(vis(btn(page, 'Choose a workout')), 2000)), 'Today card: "Rest day", with "Choose a workout" if you want to train anyway', rest.slice(0, 160));
   await j.shot(page, 'rotation-week', { key: true });
 
   // Thursday: start Foundation B from the plan screen (Workouts › Foundation B › Start).
@@ -1129,6 +1187,10 @@ RUN[24] = async (j) => {
   let cards = await dayCards(sh);
   j.ok(/Push A \| Planned · Training plan/.test(cards) && !/Upper A/.test(cards), 'Today: Push A from the new plan; Upper A left the calendar', cards.slice(0, 160));
   await closeSheet(sh);
+  const today = await todayCard(page);
+  j.ok(/\| Push A \|/.test(today) && /Push Pull Legs · 3 days · Week 1 of/.test(today), 'Training › Today card: Push A, week 1 of the new plan', today.slice(0, 200));
+  const tile = await vis(btn(page, 'My training plan')).innerText();
+  j.ok(/Push Pull Legs · 3 days/.test(tile), '"My training plan" tile names the new plan', tile.replace(/\n+/g, ' | '));
   const lastWeek = await dayLabel(page, addDays(MON, -7));
   await open(page, 'history');
   const after = await text(page, /^\d+ workouts$/);
@@ -1431,6 +1493,12 @@ RUN[26] = async (j) => {
   const volWant = want.map((x) => `${r1(x.volume)} kg · ${shortDay(x.date)}`);
   j.ok(JSON.stringify(vol) === JSON.stringify(volWant), 'Volume points: working sets only (load × reps)', vol.join(' | '));
   j.ok(await shows(vis(page.getByRole('tab', { name: 'Est. 1RM', exact: true })), 1000), 'The 1RM chart tab is named "Est. 1RM"');
+  // Training › Strength progress: the same latest top set and estimate, labelled "est. 1RM".
+  await open(page, 'training');
+  const rows = await strengthRows(page);
+  const benchRow = rows.find((r) => r.startsWith('Bench Press (Barbell).')) || '';
+  const lastTop = want[3].top;
+  j.ok(benchRow.includes(`Latest ${lastTop}`) && benchRow.includes(`est. 1RM ${r1(want[3].e1rm)} kg`), `Training › Strength progress: bench latest ${lastTop}, est. 1RM ${r1(want[3].e1rm)} kg`, benchRow);
   j.note('Records tab not checked here: records are detected when a workout is finished, and these sessions are seeded rows.');
 };
 
@@ -1447,6 +1515,10 @@ RUN[30] = async (j) => {
   await open(page, 'exercises/bench-press-barbell');
   const rankOn = await text(page, /^Rank [A-Z] · Level \d+$/);
   j.ok(!!rankOn, 'Game features on: the exercise screen shows its mastery rank', rankOn);
+  await open(page, 'training');
+  await strengthRows(page);
+  const ranksOn = await strengthRanks(page);
+  j.ok(ranksOn.length > 0, 'Game features on: Training › Strength progress shows lift ranks', ranksOn.join(', '));
   const n0 = await historyCount(page);
   await open(page, 'settings/progression');
   const sw = vis(page.getByRole('switch', { name: 'Game features' }));
@@ -1462,6 +1534,10 @@ RUN[30] = async (j) => {
   await open(page, 'exercises/bench-press-barbell');
   await text(page, 'How to do it');
   j.ok(!(await shows(vis(page.getByText(/^Rank [A-Z] · Level \d+$/)), 1500)) && !(await page.getByText(/^Mastery$/i).count()), 'Exercise screen: no mastery rank or level');
+  await open(page, 'training');
+  const rowsOff = await strengthRows(page);
+  const ranksOff = await strengthRanks(page);
+  j.ok(rowsOff.length > 0 && ranksOff.length === 0 && rowsOff.some((r) => /est\. 1RM/.test(r)), 'Training › Strength progress: lifts and est. 1RM stay, no ranks', `${rowsOff.length} lifts, ${ranksOff.length} ranks`);
   const [bench] = await startSaved(page, meta.templateIds.upperA);
   await setValues(card(page, bench), 'Set 1', 75, 8);
   await tick(card(page, bench), 'Set 1');
