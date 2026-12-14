@@ -1,0 +1,281 @@
+# Phase 11 report: complete training experience and guided plan builder (1.5.0)
+
+What Forge 1.5.0 adds to training, how each part was checked, and what is still open. The
+audit, baseline and checklist that came first are in [phase11-plan.md](phase11-plan.md).
+
+**How to read the test results.** Every browser result here comes from **Chromium with device
+emulation** (Playwright profiles for iPhone SE, iPhone 13, a 360 px Android phone, Pixel 7, an
+iPad-sized tablet and a desktop window) on Linux, including an emulated "installed app" display
+mode and emulated safe-area insets. That is not Safari or WebKit, and **nothing in this phase was
+run on a physical iPhone, Android phone, tablet or computer**. The checks that need a real phone
+are in [section 12](#12-on-a-physical-phone).
+
+**Status words.** Each feature is marked **complete** (built, tested, nothing known missing),
+**partial** (works, with a gap listed in section 11), **fallback** (a deliberate substitute for
+something that could not be done honestly, explained) or **future** (not built in this phase).
+
+Contents:
+1. [Summary](#1-summary)
+2. [What was built](#2-what-was-built)
+3. [Architecture and database](#3-architecture-and-database)
+4. [How splits are recommended](#4-how-splits-are-recommended)
+5. [How substitutes are chosen](#5-how-substitutes-are-chosen)
+6. [Premade library](#6-premade-library)
+7. [Exercise demonstrations](#7-exercise-demonstrations)
+8. [Progressive overload and the coach](#8-progressive-overload-and-the-coach)
+9. [Test results](#9-test-results)
+10. [Performance](#10-performance)
+11. [Limitations and remaining work](#11-limitations-and-remaining-work)
+12. [On a physical phone](#12-on-a-physical-phone)
+13. [Screenshots](#13-screenshots)
+14. [Deployment](#14-deployment)
+
+## 1. Summary
+
+Forge 1.5.0 rebuilds the training side of the app around one flow: a short setup, a guided tour,
+a plan built from your answers (or a premade one you adjust, or your own from scratch), a week
+you can follow and rearrange, a workout screen that shows targets and swaps, opt-in progression
+with reasons, and analytics that say what is an estimate. It extends what 1.4 had rather than
+adding a second copy of it: there is still one plan model, one calendar, one exercise library,
+one substitution engine and one progression engine.
+
+- **Setup** is six short screens and ends on Home; no routine is built during setup.
+- An **in-app tour** dims the screen, highlights the real control, moves between the real tabs and
+  ends by inviting you to create a plan. It can be skipped and replayed; people updating from 1.4
+  are not sent through it.
+- The **guided plan builder** has three paths (built for your answers, premade then adjust, from
+  scratch), a questionnaire that reuses answers you already gave, a front/back muscle map with
+  priority and extra emphasis, split cards for 1–7 days with reasons and trade-offs, and
+  slot-by-slot versions (Push A, Pull A…) you can preview, swap and edit.
+- A **premade library** of 84 sessions and 25 plans, including 10 Push, 12 Pull and 12 Legs
+  versions that are checked to be meaningfully different.
+- A **substitution engine** that separates close equivalents from same-muscle alternatives, says
+  why for each, respects gym equipment, hidden exercises and favourites, and never moves history.
+- A **schedule** that keeps your moves when you edit a plan, shows rescheduled days, offers
+  choices for missed workouts, supports rotations that wait for you, several sessions a day,
+  and archived plans.
+- A **Training dashboard** with a week strip, today's workout or a recovery state, strength
+  progress, recent workouts and links to every training screen.
+- The **active workout** shows rep range, RIR and rest per exercise, swaps for today only or
+  for the saved workout, and keeps the draft through reloads, guides and games.
+- **Progression suggestions** are opt-in and always explained; the **coach** spots repeated
+  struggle, high volume with low recovery, under-trained muscles and a weekday that keeps being
+  missed. Nothing changes your routine or weights unless you tap it.
+- **Analytics** add date ranges, adherence, workout length, direct vs secondary sets, labelled
+  estimates and load-type changes flagged rather than compared.
+- One switch turns **all game features** off.
+
+Nothing costs money: everything runs on the device, the Friends backend stays on its free tier,
+and no AI or paid API is used for any of this. Nutrition calculations are untouched (see
+[section 3](#nutrition-untouched)).
+
+## 2. What was built
+
+| Area | What | Status | Verified by |
+|---|---|---|---|
+| Audit and baseline | Four audits of 1.4.0, baseline numbers, plan and checklist | complete | `phase11-plan.md` |
+| Data | Migration v11 (five columns), backups carry them, 1.4 backups still restore | complete | `trainingMigration`, upgrade rehearsal (section 9) |
+| Onboarding | Welcome, About you (picture or avatar, name, units, week start), Body basics (sex, age, height, weight, optional body fat), Goals (a main goal and up to two more), Daily activity (kept for the energy estimate), Appearance (optional); ends on Home | complete | `onboarding*` tests, journey 1 |
+| Tutorial | Seven steps over Home, Home editing, Training, Nutrition, Health, Profile and "Create your first plan"; Next, Back, Skip, progress; real tab changes; safe areas; reduced motion; replay from Profile; existing users exempt | complete | `tutorial*` tests, journeys 2–3 |
+| Plan engine | 1–7 days; 10 split families; 7 days is training plus active recovery; focus areas at two levels; muscles lagging; exercises to avoid; volume style; cardio, mobility and conditioning extras; priority work placed early | complete | `planGenerator*`, `splits`, journeys 4–6, 8 |
+| Guided builder | Three paths; 9-step questionnaire; muscle map with 18 areas; split cards; slots with versions, preview, "fill every day"; before saving: replace, add, remove, reorder, sets, reps, RIR, rest, warm-ups, notes, rename; after saving, each day is your own workout with supersets and machine settings too; remember answers | complete | `planBuilder` (24), `planEditBuilder`, `planBuilderSave`, journeys 4–10, 12 |
+| Premade library | 84 sessions, 25 plans, browsing by kind and tag, audited variations, saved as your own copies | complete | `premadeAudit` (17), `premadeLibrary`, `premadeCopy` |
+| Substitution | One engine, two tiers, reasons, gym equipment, hidden, favourites, level; while building and during a workout (today only or saved) | complete | `substitutes` (24), `coachGym`, `hiddenExercises`, journeys 11, 17–18, 25 |
+| Exercise library | Guide sections for all 978 exercises, search, filters (muscle, equipment, pattern, difficulty, your gym, favourites, recent, hidden), custom exercises tracked like built-in ones | complete | `exerciseGuidance` (8), `exerciseSearch*` |
+| Demonstrations | 310 animated drawings, 668 pictograms, labelled YouTube search for all 978, your own video link per exercise; **no verified third-party videos** | fallback | `phase11-demonstrations.md`, section 7 |
+| Schedule | Weekdays or rotation, rest days, reorder, duplicate, rename, replace a day, several sessions a day, plans list, switch, pause, archive, moves kept through edits, missed-workout choices | complete | `schedule*`, `trainingJourneys` (8), journeys 13–15, 24 |
+| Training dashboard | Week strip with five states, today's workout or recovery state, strength progress for chosen lifts, recent workouts, six links | ⟨pending: stream H⟩ | ⟨pending⟩ |
+| Active workout | Targets, RIR, rest, previous, notes, machine settings, demo, swap scope, every set type, autosave and restore | complete | `workout*` tests, journeys 16, 18–19 |
+| Progressive overload | Opt-in suggestions with reasons for every method; coach rules | complete | `progression*`, `coachPatterns` (43), journey 16 |
+| Analytics | Ranges, adherence, workout length, direct vs secondary, estimates labelled, load-type changes flagged | complete | `analyticsPhase11` (10), `adherence` (13), journeys 26–27 |
+| Completion and progression | Summary, XP, attributes, ranks, achievements, level-up after saving; save an improvised workout as new or into a routine; one switch for all game features | complete | `gameFeatures` (10), `progressionCompletion`, journey 30 |
+
+## 3. Architecture and database
+
+### Where things live
+
+| Concern | Module | Notes |
+|---|---|---|
+| Plan generation | `src/core/training/planGenerator.ts` | Pure and deterministic. `generatePlan` takes answers and an exercise lookup and returns a plan draft; `SPLITS_BY_DAYS` lists the splits for each number of days. |
+| Split comparison | `src/core/training/splits.ts` | `recommendSplits` builds every split that fits and returns numbers and reasons for each card. |
+| Plan maths | `src/core/training/planResolve.ts` | Session length, weekly sets per muscle (`weeklyVolume`, `weeklyGroupSets`) and working sets counted once (`weeklyWorkingSets`). |
+| Substitution | `src/core/training/substitutes.ts` | Pure ranking; `substitutesFor` in `src/db/repos/exercises.ts` supplies the library, gym and preferences. |
+| Premade data | `src/data/premade/` | Sessions and plans as data, with kind, tags and emphasis. Never edited by the app; choosing one saves a copy. |
+| Builder UI | `src/features/plans/builder/`, `src/app/plans/build.tsx` | Answers, slots and environment are plain modules; screens are thin. |
+| Schedule | `src/db/repos/programs.ts`, `src/db/repos/schedule*.ts` | Regeneration keeps moved and swapped days (`keepChanges`). |
+| Coach | `src/core/coach/` | Pure rules over a data snapshot; cards only open screens. |
+| Tutorial | `src/features/tutorial/` | A small state machine, anchors registered by the real controls, an overlay that measures them. |
+
+### Database (migration v11)
+
+Five nullable columns, added with `ALTER TABLE … ADD COLUMN` only. Forge 1.4 ignores them, so a
+rollback to 1.4 keeps working on the same data. Full details are in
+[`docs/03-DATABASE.md`](../03-DATABASE.md) ("Version 11").
+
+| Column | Used for |
+|---|---|
+| `exercise_prefs.hidden` | Exercises you hid from search and suggestions (history kept) |
+| `gyms.unavailable_json` | Equipment marked "not available right now" at a gym |
+| `scheduled_workouts.original_date` | Where a moved workout was first planned, so moves survive plan edits and show as rescheduled |
+| `programs.archived_at` | Archived plans (kept with their history, out of the main list) |
+| `preferences.training_json` | Builder answers you chose to remember (focus areas, lagging, exercises to avoid, volume style, extras) |
+
+No table was dropped or rewritten, no existing value is changed by the migration, and the backup
+format is column-dynamic, so backups made by 1.5 include the new columns and backups made by 1.4
+restore into 1.5 with them left empty. `tests/trainingMigration.test.ts` checks upgrade,
+idempotence, backups and restoring a 1.4 backup.
+
+### Nutrition untouched
+
+Nothing under `src/core/nutrition`, `src/features/nutrition`, `src/db/repos/nutrition*` or
+`src/app/nutrition` changed in this phase. Setup still collects what the calculation needs (one
+short Daily activity screen), so first targets are never calculated from invented inputs.
+Saved calorie targets are never changed. The only nearby edit is in Settings › Goals, where the
+"sessions a week right now" chips show 7 as "7+" so a higher count set during setup is kept.
+
+## 4. How splits are recommended
+
+Splits are built for 1 to 7 days a week:
+
+| Days | Splits offered |
+|---|---|
+| 1 | Full body |
+| 2 | Full body ×2, Upper / Lower |
+| 3 | Full body ×3, Push / Pull / Legs, Upper / Lower / Full |
+| 4 | Upper / Lower ×2, Push / Pull / Legs + Upper, body-part |
+| 5 | Upper / Lower + Push / Pull / Legs, Chest & Back / Shoulders & Arms / Legs + Upper / Lower, body-part, a priority split |
+| 6 | Push / Pull / Legs ×2, Arnold ×2, Upper / Lower ×3 |
+| 7 | Training days plus active-recovery days (never seven hard sessions): Push / Pull / Legs, Upper / Lower, Arnold, Upper / Lower + Push / Pull / Legs or Full body, each with easy recovery days |
+
+For each option, `recommendSplits` **builds the whole plan with your answers** and reports what
+it would really be like: sessions a week, how often each muscle group is trained, session
+length, working sets a week (each set counted once), sets per muscle, how recovery works, who it
+suits, advantages and trade-offs. Exactly one option is labelled "Suggested for you because …",
+with the reasons (your days, experience, session length, focus areas). The wording never says a
+split is best for everyone; the builder says any of them can work if you can keep it up.
+
+The choice is deterministic (`chooseSplit`): the same answers always give the same plan and the
+same suggestion, offline, with no AI. Inside a plan, the generator fills movement slots with
+exercises that fit your equipment and level, places focus areas earlier in the session, raises
+weekly sets for areas you marked (to the guide's lower bound + 4 for priority, + 8 for extra
+emphasis, each with a cap), drops exercises you chose to avoid or hid, and trims to fit your
+session length. Volume style moves the weekly set targets within the usual range for your goal
+and level: "low volume, high effort" aims low (at most 3 sets for a main lift, 2 for others) with
+isolation work at RIR 0–1 and compounds at RIR 1, never planned failure on heavy barbell lifts
+(RIR 2 as a main lift); "higher volume" aims toward the top of the range (up to 5 sets).
+
+## 5. How substitutes are chosen
+
+There is one engine (`src/core/training/substitutes.ts`), used by the exercise guide, the
+exercise picker, the plan builder, the premade slot editor, the workout screen and the coach.
+
+1. **Two tiers.** *Close equivalents* are the same movement: the same joint actions, at least one
+   main muscle in common, the same kind of training and the same way of counting it (an incline
+   Smith, machine or barbell press for an incline dumbbell press; a flat press too, ranked lower
+   and labelled as a different angle). *Same muscle, different movement* trains a main muscle
+   with another movement (a fly for a press) and is labelled as not a like-for-like replacement.
+   Everything else is left out.
+2. **Ranking.** Movement first (family, pattern, angle, muscles), then the person: favourites and
+   recently done exercises rank a little higher; exercises above your level rank lower and are
+   flagged; unilateral vs bilateral and machine vs free weight are labelled.
+3. **Your gym.** Equipment the gym doesn't have, or that you marked "not available right now", is
+   left out (or shown flagged where you asked to see everything).
+4. **Hidden exercises** are left out of search, suggestions, the assistant's search and quick log;
+   their history is kept.
+5. **Reasons.** Every suggestion carries short reasons ("Same incline press on a Smith machine",
+   "Different angle: flat"), shown in the picker and the swap sheets.
+6. **History stays separate.** Swapping never moves logs, records or ranks between exercises.
+   During a workout a swap can be for today only or saved into the workout; neither rewrites
+   past sessions.
+
+## 6. Premade library
+
+84 sessions and 25 plans, all original, stored as data and copied when chosen (the premade data
+itself is never edited).
+
+| Kind | Sessions | | Kind | Sessions |
+|---|---|---|---|---|
+| Push | 10 | | Chest & back | 2 |
+| Pull | 12 | | Shoulders & arms | 2 |
+| Legs | 12 | | Chest, back, shoulders, arms (single muscle) | 6 |
+| Upper | 7 | | Strength | 7 |
+| Lower | 7 | | Core | 2 |
+| Full body | 12 | | Conditioning, mobility, active recovery | 5 |
+
+By training focus: 68 hypertrophy, 11 strength, 3 cardio or conditioning, 1 mobility,
+1 active recovery. Library sections: Push, Pull, Legs, Upper, Lower, Full body, Chest & back,
+Shoulders & arms, Single muscle, Strength, Athletic, Core, Mobility & conditioning, with tags for
+equipment (dumbbell only, machines, minimal, bodyweight), length and level.
+
+Plans by days a week: 1 day (1), 2 days (1), 3 days (6), 4 days (7), 5 days (4), 6 days (4),
+7 days with recovery (2).
+
+Every session lists exercise order, sets, reps, RIR, rest, warm-ups, muscles, equipment,
+estimated length, difficulty, emphasis and substitutions. `tests/premadeAudit.test.ts` checks that
+variations of the same kind are meaningfully different (shared exercises and muscle emphasis),
+that no session overloads one muscle, that compounds come before isolation, that tags match the
+equipment used and that beginner sessions avoid advanced lifts.
+
+## 7. Exercise demonstrations
+
+**Status: fallback.** The brief asked for verified, properly licensed demonstrations, and not to
+fabricate or mislabel video links. What Forge has:
+
+| Kind | Exercises | Source |
+|---|---|---|
+| Animated drawings | 310 | Drawn for Forge from the exercise's own joint motion |
+| Pictograms | 668 | Drawn for Forge (muscles and equipment) |
+| Labelled YouTube search | 978 | A search link, labelled "Search YouTube", never presented as a verified demo |
+| Your own video link | any | Per exercise or per machine, stored on the device |
+| Verified third-party videos | **0** | See below |
+
+No third-party video was added: in this environment the open exercise datasets that publish
+licensed media could not be reached, and a video can't be checked frame by frame for the exact
+exercise from here. Rather than guess, every exercise keeps its written guide (setup, steps,
+cues, breathing, safety, common mistakes, muscles, alternatives), which works offline, plus the
+labelled search link. Nothing autoplays; media load only when opened. The coverage report and
+licensing notes are in [phase11-demonstrations.md](phase11-demonstrations.md).
+
+## 8. Progressive overload and the coach
+
+Suggestions never change a routine or a weight on their own. The previous numbers stay in the
+set until you tap **Use**, and every suggestion shows its reason.
+
+| Situation | What Forge suggests |
+|---|---|
+| Top of the rep range at the target RIR on every working set | A small increase (the smallest step your equipment allows) |
+| Inside the range | Hold the weight and add reps |
+| Below the range | Hold; a smaller jump next time |
+| Below the range in 2 of the last 3 sessions, or to failure 3 times with no gain | Hold, take a smaller step, or consider a close substitute for a while |
+| A muscle well above the weekly set guide while readiness is low or load is unusually high | A recovery review: what is high, by how much, and options |
+| A muscle under its weekly guide | Highlighted on Progress, the muscle map and the coach |
+| The same weekday missed in 3 of the last 6 weeks | Move it or train one day fewer (rest days, moved workouts and recovery breaks never count) |
+| Pain noted on a set | No increase is suggested |
+
+Methods: double progression, rep progression, weight (linear), strength (percentage), bodyweight,
+time, distance and manual. Nothing rewards training to failure, extra volume or training through
+pain; planned rest days never break a streak.
+
+## 9. Test results
+
+⟨pending: final unit, SQL and e2e numbers⟩
+
+## 10. Performance
+
+⟨pending: final measurements against the 1.4.0 baseline⟩
+
+## 11. Limitations and remaining work
+
+⟨pending⟩
+
+## 12. On a physical phone
+
+⟨pending⟩
+
+## 13. Screenshots
+
+⟨pending⟩
+
+## 14. Deployment
+
+⟨pending⟩
