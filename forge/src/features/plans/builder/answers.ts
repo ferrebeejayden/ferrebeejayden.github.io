@@ -8,7 +8,7 @@
  */
 import { pickWeekdays, type GeneratedSplit, type GeneratorInput, type PlanExtras } from '@/core/training/planGenerator';
 import { availableFromAccess } from '@/core/training/planResolve';
-import { FOCUS_AREA_INFO, type PlanEquipment, type PlanGoal, type PlanLevel, type PlanScheduleMode } from '@/core/training/planTypes';
+import { FOCUS_AREA_INFO, type PlanEquipment, type PlanGoal, type PlanLevel, type PlanScheduleMode, type PremadePlan } from '@/core/training/planTypes';
 import { EQUIPMENT, FOCUS_AREAS, type EquipmentPreference, type EquipmentType, type Experience, type FitnessGoal, type FocusArea, type FocusLevel, type MuscleId, type TrainingPrefs, type TrainingStyle, type VolumeStyle } from '@/core/types';
 
 /** The three ways into the builder. */
@@ -294,4 +294,52 @@ export function setFocusLevel(a: Pick<BuilderAnswers, 'focus' | 'lagging'>, area
   if (level) focus[area] = level;
   else delete focus[area];
   return { focus, lagging: level ? a.lagging : a.lagging.filter((x) => x !== area) };
+}
+
+const LEVEL_RANK: Record<PlanLevel, number> = { beginner: 0, intermediate: 1, advanced: 2 };
+/** Places whose plans can be trained in each place (a full gym can do any plan). */
+const PLACE_FITS: Record<PlanEquipment, readonly PlanEquipment[]> = {
+  gym: ['gym', 'machines', 'home_dumbbell', 'minimal', 'bodyweight'],
+  machines: ['machines'],
+  home_dumbbell: ['home_dumbbell', 'bodyweight'],
+  minimal: ['minimal', 'home_dumbbell', 'bodyweight'],
+  bodyweight: ['bodyweight'],
+};
+
+/**
+ * How well a premade plan fits the answers (days, equipment, level, goal), with plain reasons.
+ * Used to order the "start from a premade plan" list; every plan stays available.
+ */
+export function planFit(p: Pick<PremadePlan, 'daysPerWeek' | 'equipment' | 'level' | 'goal'>, a: Pick<BuilderAnswers, 'days' | 'place' | 'level' | 'goal'>): { score: number; reasons: string[] } {
+  const reasons: string[] = [];
+  let score = 0;
+  const dayDiff = Math.abs(p.daysPerWeek - a.days);
+  if (!dayDiff) {
+    score += 4;
+    reasons.push(`Your ${a.days} day${a.days === 1 ? '' : 's'} a week`);
+  } else score -= dayDiff * 1.5;
+  if (!PLACE_FITS[a.place].includes(p.equipment)) score -= 8;
+  else if (p.equipment === a.place) {
+    score += 2;
+    reasons.push('Your equipment');
+  }
+  const levelDiff = LEVEL_RANK[p.level] - LEVEL_RANK[a.level];
+  if (levelDiff > 0) score -= 3 * levelDiff;
+  else if (!levelDiff) {
+    score += 2;
+    reasons.push('Your level');
+  }
+  if (p.goal === a.goal) {
+    score += 1;
+    reasons.push('Your goal');
+  }
+  return { score, reasons };
+}
+
+/** Premade plans ordered by fit (ties keep library order). */
+export function rankPlans<P extends Pick<PremadePlan, 'daysPerWeek' | 'equipment' | 'level' | 'goal'>>(plans: readonly P[], a: Pick<BuilderAnswers, 'days' | 'place' | 'level' | 'goal'>): { plan: P; score: number; reasons: string[] }[] {
+  return plans
+    .map((plan, i) => ({ plan, i, ...planFit(plan, a) }))
+    .sort((x, y) => y.score - x.score || x.i - y.i)
+    .map(({ plan, score, reasons }) => ({ plan, score, reasons }));
 }

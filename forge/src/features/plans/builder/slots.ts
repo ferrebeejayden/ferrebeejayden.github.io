@@ -205,7 +205,7 @@ export function versionOptions(slot: PlanSlot, opts: { ranked: readonly RankedVa
  * Push B differ (the ranking already spreads its top picks apart). Slots with no premade version
  * keep the session built for the answers, or their current choice.
  */
-export function fillAssignments(slots: readonly PlanSlot[], rank: (kind: SessionKind) => readonly RankedVariation[], opts: { hasGenerated?: (key: string) => boolean; current?: Readonly<Record<string, SlotChoice>> } = {}): Record<string, SlotChoice> {
+export function fillAssignments(slots: readonly PlanSlot[], rank: (kind: SessionKind) => readonly RankedVariation[], opts: { hasGenerated?: (key: string) => boolean; current?: Readonly<Record<string, SlotChoice | null>> } = {}): Record<string, SlotChoice> {
   const out: Record<string, SlotChoice> = {};
   for (const slot of slots) {
     const ranked = slot.kind ? rank(slot.kind) : [];
