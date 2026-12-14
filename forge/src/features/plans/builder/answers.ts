@@ -274,12 +274,6 @@ export function profilePatch(prev: Pick<ProfileFacts, 'training_prefs' | 'experi
   return { training_prefs: savedPrefs(prev.training_prefs, a), experience: a.level };
 }
 
-/** Days a week the answer stands for: hard sessions and active-recovery days. */
-export function hardAndRecovery(days: number): { hard: number; recovery: number } {
-  const d = clampDays(days);
-  return d === 7 ? { hard: 6, recovery: 1 } : { hard: d, recovery: 0 };
-}
-
 /** The tap cycle on the muscle diagram: off → priority → extra emphasis → off. */
 export function nextFocusLevel(l: FocusLevel | undefined): FocusLevel | undefined {
   return l === undefined ? 'priority' : l === 'priority' ? 'emphasis' : undefined;
