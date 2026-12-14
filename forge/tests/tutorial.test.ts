@@ -4,6 +4,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { db } from '@/db/driver';
 import { kvGet, kvSet } from '@/db/helpers';
 import { updateProfile } from '@/db/repos/settings';
 import { initialForm } from '@/features/onboarding/form';
@@ -11,7 +12,7 @@ import { loadOnboardingStart, saveOnboarding } from '@/features/onboarding/save'
 import { isTabAnchor, TAB_ANCHOR, TUTORIAL_ANCHOR_IDS } from '@/features/tutorial/ids';
 import { initialTutorialState, parseTutorialSaved, seedForExistingUser, shouldAutoStart, tutorialReducer, type TutorialAction, type TutorialState } from '@/features/tutorial/machine';
 import { cutout, overlaps, placeBubble, roundedRectPath, safeArea, type PlacementInput, type Rect } from '@/features/tutorial/placement';
-import { dispatchTutorial, markTutorialPending, readTutorial, replayTutorial, seedTutorial, skipTutorial, startTutorial, TUTORIAL_KEY, tutorialNext, useTutorial } from '@/features/tutorial/state';
+import { dispatchTutorial, markTutorialPending, readTutorial, replayTutorial, seedTutorial, skipTutorial, startTutorial, TUTORIAL_KEY, tutorialNext, useTutorial, watchTutorial } from '@/features/tutorial/state';
 import { CREATE_PLAN_HREF, stepLabel, TUTORIAL_STEPS } from '@/features/tutorial/steps';
 
 import { freshDb } from './helpers/db';
@@ -233,6 +234,17 @@ describe('saved per device', () => {
     expect(readTutorial()).toEqual({ status: 'skipped', step: 2 });
     expect(seedForExistingUser({ status: 'skipped', step: 2 }, true)).toBeNull();
     expect(seedForExistingUser(null, false)).toBeNull();
+  });
+
+  it('start-up reads the saved tour without writing it back (a write makes the web build save the whole database)', () => {
+    kvSet(TUTORIAL_KEY, { status: 'done', step: 6 });
+    db().run('UPDATE kv SET updated_at = 1 WHERE key = ?', [TUTORIAL_KEY]);
+    const stop = watchTutorial();
+    expect(useTutorial.getState()).toMatchObject({ running: false, saved: { status: 'done', step: 6 } });
+    // Another kv change syncs again; still no write.
+    kvSet('something.else', 1);
+    stop();
+    expect(db().get<{ updated_at: number }>('SELECT updated_at FROM kv WHERE key = ?', [TUTORIAL_KEY])?.updated_at).toBe(1);
   });
 
   it('the running tour saves its step, and skip or replay are saved too', () => {

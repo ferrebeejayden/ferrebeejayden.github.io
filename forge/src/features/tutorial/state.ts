@@ -48,7 +48,9 @@ export function dispatchTutorial(a: TutorialAction): void {
   const base = a.type === 'start' || a.type === 'replay' ? tutorialReducer(before, { type: 'sync', saved: readTutorial() }) : before;
   const after = tutorialReducer(base, a);
   if (after !== before) useTutorial.setState(after, true);
-  if (after.saved && hasDb() && JSON.stringify(after.saved) !== JSON.stringify(base.saved)) kvSet(TUTORIAL_KEY, after.saved);
+  // A sync adopts what is already saved, so it never writes. (Writing it back on every start made
+  // the web build save the whole database before Home appeared.)
+  if (a.type !== 'sync' && after.saved && hasDb() && JSON.stringify(after.saved) !== JSON.stringify(base.saved)) kvSet(TUTORIAL_KEY, after.saved);
 }
 
 export const startTutorial = () => dispatchTutorial({ type: 'start' });

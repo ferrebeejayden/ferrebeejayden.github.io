@@ -686,7 +686,9 @@ async function uiRun(b, server, profile) {
       page,
       () =>
         page
+          // Visible only: hidden tab screens stay mounted (1.5's Training dashboard lists the lift too).
           .getByText(/^(Barbell Bench Press|Bench Press \(Barbell\))$/)
+          .filter({ visible: true })
           .first()
           .click(),
       MARK.exerciseDetail,
