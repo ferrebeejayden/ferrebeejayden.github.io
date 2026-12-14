@@ -454,7 +454,7 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const card = (page, name) =>
   page
     .locator('div')
-    .filter({ has: btn(page, `${name} details`) })
+    .filter({ has: btn(page, `${name}. How to do it and details`) })
     .filter({ has: btn(page, `Add a set to ${name}`) })
     .last();
 async function tab(page, name) {
