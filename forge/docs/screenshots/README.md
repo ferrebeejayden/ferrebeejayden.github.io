@@ -13,6 +13,17 @@
 - `phase10/games/`: each game while resting, paused, the rest-over state and the workout afterwards (`e2e/games.cjs`; `games-e2e.json` is that run's report).
 - `phase10/education/` and `phase10/muscles/`: exercise demonstrations, setup and steps, video links, the library filters and the muscle map, at 390 × 844 (`-iphone13`) and 412 × 915 (`-pixel7`) CSS px at 2×, dark mode. Taken by `e2e/education-shots.cjs`. The two video links in them are placeholders (a YouTube address with a dummy id, and an example.com page); see [`../14-EXERCISE-EDUCATION.md`](../14-EXERCISE-EDUCATION.md).
 - `phase10/avatar/` and `phase10/photos/`: the custom avatar builder, sample avatars, the avatar in place, and progress photo sessions, timeline, schedule and comparison at 390 × 844 and 412 × 915 CSS px at 2× (`e2e/avatar-shots.cjs`; the "photos" are drawn mannequins). See [`../15-AVATAR.md`](../15-AVATAR.md), section 6.
+- **1.5.0 (Phase 11)**: everything under `phase11/` is Chromium emulation from 1.5.0 test builds, PNG at 2× (iPhone 13, 390 × 844 CSS px, unless the name says `se`, `tablet` or `desktop`), dark unless the name says `light`; the report is [`../qa/phase11.md`](../qa/phase11.md), section 13. `-full` files are the whole scrolled screen.
+  - `onboarding-*` and `tutorial-*`: the six setup screens and the seven tour steps on iPhone SE, iPhone 13, tablet and desktop (`e2e/onboarding-shots.cjs`).
+  - `builder-rec-*` and `builder-pre-*`: the plan builder's "Recommended for me" path (week, goal, equipment, focus muscles, volume, split cards, workouts, review) and the premade path (choose a plan, days, versions, review), phone and desktop (`e2e/builder-shots.cjs`).
+  - `library-*`: the premade library, a plan, a Push version and an active-recovery session.
+  - `exercises-*`: the guide, facts, alternatives with reasons, the picker's tiers, filters including hidden exercises, gym equipment and the swap sheet (`e2e/exercises-shots.cjs`).
+  - `schedule-*`: plans list, a plan, the day sheet, the week editor, two sessions on a day, a rotation, a missed workout.
+  - `workout-*`: a suggestion before and after "Use", the swap choice, a swapped exercise, timed and rep sets (`e2e/workout-shots.cjs`).
+  - `analytics-*`: coach cards, exercise charts (with a machine change flagged), the muscle map over 12 weeks, under-trained muscles, consistency, workout length, strength, and game features off (`e2e/analytics-shots.cjs`).
+  - `dashboard-*`: the Training dashboard with no plan, planned, rest, recovery, missed, rescheduled, two sessions and strength progress with game features on and off, on phone, tablet, desktop and in the System look (`e2e/dashboard-shots.cjs`).
+  - `journeys/`: six JPEGs from the Phase 11 journeys (`e2e/training-journeys.cjs`).
+  - `before-*` (1.4.0) and `after-*` (1.5.0): the same training screens on both versions (`e2e/training-shots.cjs`); `compare/` puts them side by side.
 - `phase9.1/`: before (1.2.0) and after (1.3.0) side by side, plus the Home editor, Appearance, onboarding, tab lengths and the rollback check (see [`../qa/phase9.1.md`](../qa/phase9.1.md), section 12).
 - `phase9/`: before (1.1.0) and after (1.2.0) side by side, dark mode.
 - `phase10/social/`: progression on Friends (privacy switches, a friend's profile, compare, leaderboards, progress challenges, no server configured), from a stub test build with fixture progression; see its [README](phase10/social/README.md).
