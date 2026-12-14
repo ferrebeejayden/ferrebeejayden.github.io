@@ -11,7 +11,9 @@ export interface StripSource {
   date: DayKey;
   status: DayStatus;
   sessions: readonly { name: string }[];
-  scheduled: readonly { kind: string; status: string; title: string | null; template_name?: string | null; is_deload?: number | boolean | null; original_date?: DayKey | null }[];
+  scheduled: readonly { id?: string; kind: string; status: string; title: string | null; template_name?: string | null; is_deload?: number | boolean | null; original_date?: DayKey | null }[];
+  /** Rows moved by a whole-plan shift: planned, not rescheduled (CalendarDay.shifted). */
+  shifted?: readonly string[];
 }
 
 export interface StripPlan {
@@ -127,7 +129,7 @@ export function planStrip(days: readonly StripSource[], today: DayKey, p: StripP
   const out: StripDay[] = days.map((d) => {
     const cycleIdx = p.startDate && p.cycleDays > 0 ? (((diffDays(p.startDate, d.date) % p.cycleDays) + p.cycleDays) % p.cycleDays) + 1 : null;
     const wd = weekday(d.date);
-    const moved = d.scheduled.find((s) => s.kind === 'workout' && !!s.original_date && s.original_date !== d.date);
+    const moved = d.scheduled.find((s) => s.kind === 'workout' && !!s.original_date && s.original_date !== d.date && !(s.id && d.shifted?.includes(s.id)));
     return {
       date: d.date,
       label: weekly || cycleIdx == null ? WEEKDAY_SHORT[wd] : `Day ${cycleIdx}`,

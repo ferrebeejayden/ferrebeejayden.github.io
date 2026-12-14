@@ -14,10 +14,12 @@ import { plannedCompletion, weeklyStreaks } from '@/core/training/stats';
 import { durationLabel, groupsLabel } from '@/core/training/templateStats';
 import { formatDistance } from '@/core/units';
 import { cardioTotals, listCardio } from '@/db/repos/health';
-import { activeProgram, calendarRange, listScheduled, planFor, programEnd, programPosition, type ScheduledWorkout } from '@/db/repos/programs';
-import { allWorkoutDates, listPrs, listSessions } from '@/db/repos/sessions';
+import { activeProgram, calendarRange, listScheduled, programEnd, programPosition, type ScheduledWorkout } from '@/db/repos/programs';
+import { allWorkoutDates, listPrs } from '@/db/repos/sessions';
 import type { WidgetSize } from '@/db/repos/settings';
 import { getTemplate, listTemplateCards, statsForTemplate } from '@/db/repos/templates';
+import { moreTodayText } from '@/features/training/today';
+import { useTodayTraining } from '@/features/training/useTodayTraining';
 import { WorkoutPreviewSheet } from '@/features/training/WorkoutPreviewSheet';
 import { prValueText } from '@/features/workout/format';
 import { startEmptyFlow, startTemplateFlow } from '@/features/workout/start';
@@ -32,7 +34,6 @@ import { radius, space } from '@/ui/tokens';
 
 import { upcomingDayLabel } from '../dates';
 import { adherenceText } from '../summaries';
-import { resolveToday } from '../todayPlan';
 import { weekHeadline, weekOverview, type WeekDayState } from '../weekOverview';
 import { CompactTile, TILE_MIN_HEIGHT, WidgetCard, WidgetEmpty } from '../WidgetCard';
 
@@ -57,15 +58,18 @@ const andList = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(
 
 /**
  * Compact today's workout: what is on today and the one action for it (Start, Resume, Log).
- * Expanded uses the shared TodayWorkoutCard (Training owns it).
+ * Expanded uses the shared TodayWorkoutCard (Training owns it). Both read the same today model
+ * (useTodayTraining), so on a day with two sessions they agree on which one is next.
  */
 export function TodayWorkoutTile({ date, style }: { date: DayKey; style?: StyleProp<ViewStyle> }) {
   const prefs = usePrefs();
-  const plan = useLive(() => planFor(date), [date], TRAINING_TABLES);
-  const sessions = useLive(() => listSessions({ from: date, to: date, limit: 5 }), [date], TRAINING_TABLES);
+  const today = useTodayTraining(date);
+  const plan = today.current;
+  const sessions = today.sessions;
   const next = useLive(() => listScheduled(addDays(date, 1), addDays(date, 7)).find((s) => s.kind === 'workout' && s.status === 'planned') ?? null, [date], TRAINING_TABLES);
   const draft = useWorkout((s) => s.draft);
-  const resolved = resolveToday({ hasDraft: !!draft, plan, sessionsToday: sessions.length });
+  const resolved = today.kind;
+  const more = moreTodayText(today.more);
   const templateId = resolved === 'planned' ? (plan?.template_id ?? null) : null;
   const template = useLive(() => (templateId ? getTemplate(templateId) : null), [templateId], TRAINING_TABLES);
   const kind = resolved === 'planned' && !template ? 'none' : resolved;
@@ -78,7 +82,7 @@ export function TodayWorkoutTile({ date, style }: { date: DayKey; style?: StyleP
       : kind === 'done'
         ? [sessions[0]?.name ?? 'Workout done', sessions[0]?.duration_sec ? `Done · ${formatMinutes(sessions[0].duration_sec / 60)}` : 'Done today', null, null, 'checkmark']
         : kind === 'planned'
-          ? [template?.name ?? plan?.template_name ?? 'Workout', stats?.minutes ? `≈ ${durationLabel(stats.minutes)}` : 'Planned today', 'Start', () => plan?.template_id && startTemplateFlow(plan.template_id, { scheduledId: plan.id, programId: plan.program_id, deload: !!plan.is_deload }), 'play']
+          ? [template?.name ?? plan?.template_name ?? 'Workout', more ?? (stats?.minutes ? `≈ ${durationLabel(stats.minutes)}` : 'Planned today'), 'Start', () => plan?.template_id && startTemplateFlow(plan.template_id, { scheduledId: plan.id, programId: plan.program_id, deload: !!plan.is_deload }), 'play']
           : kind === 'rest'
             ? ['Rest day', nextText ?? 'Recovery is part of the plan', null, null, 'moon']
             : kind === 'cardio' || kind === 'recovery'

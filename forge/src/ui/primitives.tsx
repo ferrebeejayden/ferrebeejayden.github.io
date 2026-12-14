@@ -154,7 +154,12 @@ export function Divider({ inset = 0, vertical }: { inset?: number; vertical?: bo
   return <View style={vertical ? { width: 1, alignSelf: 'stretch', backgroundColor: c.border } : { height: 1, backgroundColor: c.border, marginLeft: inset }} />;
 }
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'tonal';
+/**
+ * `raised`: a secondary button for a raised surface (a level-2 card, a card inside a sheet),
+ * where the secondary fill is the surface's own colour and would vanish: one step lighter fill
+ * and a hairline border, so it still reads as a button in every theme.
+ */
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'tonal' | 'raised';
 
 export interface ButtonProps extends Omit<PressableProps, 'children' | 'style'> {
   title?: string;
@@ -179,8 +184,8 @@ export const Button = forwardRef<ComponentRef<typeof View>, ButtonProps>(functio
   const halo = variant === 'primary' && !disabled ? glow(c.accent, ui.glow, 'button', c.mode) : undefined;
   // The dark-theme danger tone is a light red for text on dark surfaces; white on it is only
   // 2.8:1, so filled danger buttons use the deeper red (5.2:1 with white) in every theme.
-  const bg = { primary: c.accent, secondary: c.surface2, ghost: 'transparent', danger: c.mode === 'light' ? c.danger : '#C93636', tonal: c.accentDim }[variant];
-  const fg = { primary: c.onAccent, secondary: c.text, ghost: c.accent, danger: '#fff', tonal: c.accent }[variant];
+  const bg = { primary: c.accent, secondary: c.surface2, ghost: 'transparent', danger: c.mode === 'light' ? c.danger : '#C93636', tonal: c.accentDim, raised: c.mode === 'light' ? c.surface : c.surface3 }[variant];
+  const fg = { primary: c.onAccent, secondary: c.text, ghost: c.accent, danger: '#fff', tonal: c.accent, raised: c.text }[variant];
   // Small buttons keep their 36 pt look, but the pressable area extends to 44 pt; the extra
   // 4 pt above and below is cancelled by negative margins, so layouts don't move.
   const slop = size === 'sm' ? (touch.min - h) / 2 : 0;
@@ -193,6 +198,7 @@ export const Button = forwardRef<ComponentRef<typeof View>, ButtonProps>(functio
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.sm,
+    ...(variant === 'raised' ? { borderWidth: 1, borderColor: c.borderStrong } : null),
     ...(halo ? { boxShadow: halo } : null),
   };
   const content = loading ? (
