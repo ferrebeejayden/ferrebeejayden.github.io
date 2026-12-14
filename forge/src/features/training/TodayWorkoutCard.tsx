@@ -237,10 +237,18 @@ export function TodayWorkoutCard({
               {groupsLabel(stats.groups, 3)}
             </Text>
           )}
-          {(planContext || (training && progress)) && (
+          {!!planContext && (
             <Text variant="small" tone="muted" numberOfLines={2}>
-              {[planContext, training ? progress : null].filter(Boolean).join(' · ')}
+              {planContext}
             </Text>
+          )}
+          {training && !!progress && (
+            <Row gap={6}>
+              <Icon name="checkmark-circle-outline" size={16} color={c.accent} />
+              <Text variant="small" weight="600" style={{ flex: 1 }} numberOfLines={1}>
+                {progress}
+              </Text>
+            </Row>
           )}
           {moreToday && (
             <Text variant="small" tone="muted" numberOfLines={2}>
@@ -315,22 +323,38 @@ export function TodayWorkoutCard({
             {exerciseList}
           </>
         )}
-        <Row gap={space.sm} wrap>
-          <Button title="Start workout" icon="play" onPress={() => void startPlanned()} style={{ flexGrow: 1, minWidth: 150 }} />
-          <Row gap={space.sm} style={{ flexGrow: training ? 1 : 0 }}>
-            <Button title="Preview" icon="eye-outline" variant="secondary" onPress={() => setPreview(plan.template_id)} accessibilityLabel={`Preview ${name}`} style={training ? { flex: 1 } : undefined} />
-            {training && plan.template_id && (
-              <Button
-                title="Edit"
-                icon="create-outline"
-                variant="secondary"
-                onPress={() => router.push({ pathname: '/templates/[id]', params: { id: plan.template_id! } })}
-                accessibilityLabel={`Edit ${name}`}
-                accessibilityHint="Changes the saved workout, for today and every day it is planned"
-                style={{ flex: 1 }}
-              />
-            )}
-          </Row>
+        <Row gap={space.sm}>
+          <Button title="Start workout" icon="play" onPress={() => void startPlanned()} style={{ flex: 1 }} />
+          {training && !detail ? (
+            // Phones and the tablet column: one row (Start, then Preview and Edit as labelled
+            // icon buttons). Desktop's wider card has room for their words.
+            <>
+              <Button icon="eye-outline" variant="secondary" onPress={() => setPreview(plan.template_id)} accessibilityLabel={`Preview ${name}`} />
+              {plan.template_id && (
+                <Button
+                  icon="create-outline"
+                  variant="secondary"
+                  onPress={() => router.push({ pathname: '/templates/[id]', params: { id: plan.template_id! } })}
+                  accessibilityLabel={`Edit ${name}`}
+                  accessibilityHint="Changes the saved workout, for today and every day it is planned"
+                />
+              )}
+            </>
+          ) : (
+            <>
+              <Button title="Preview" icon="eye-outline" variant="secondary" onPress={() => setPreview(plan.template_id)} accessibilityLabel={`Preview ${name}`} />
+              {training && plan.template_id && (
+                <Button
+                  title="Edit"
+                  icon="create-outline"
+                  variant="secondary"
+                  onPress={() => router.push({ pathname: '/templates/[id]', params: { id: plan.template_id! } })}
+                  accessibilityLabel={`Edit ${name}`}
+                  accessibilityHint="Changes the saved workout, for today and every day it is planned"
+                />
+              )}
+            </>
+          )}
         </Row>
         {sheets}
       </HeroCard>
@@ -363,7 +387,7 @@ export function TodayWorkoutCard({
           <MetaRow
             items={[
               next && { icon: 'calendar-outline', label: `Next: ${next.template_name ?? next.title ?? 'Workout'} · ${upcomingDayLabel(next.date, t)}` },
-              training && !!progress && { icon: 'stats-chart-outline', label: progress },
+              training && !!progress && { icon: 'checkmark-circle-outline', label: progress },
             ]}
           />
           <Row gap={space.sm}>
@@ -407,14 +431,15 @@ export function TodayWorkoutCard({
           <MetaRow
             items={[
               next && { icon: 'calendar-outline', label: `Next workout: ${next.template_name ?? next.title ?? 'Workout'} · ${upcomingDayLabel(next.date, t)}` },
-              training && !!progress && { icon: 'stats-chart-outline', label: progress },
+              training && !!progress && { icon: 'checkmark-circle-outline', label: progress },
             ]}
           />
           <Row gap={space.sm} wrap>
             {rest ? (
               <>
-                <Button title="Freestyle workout" icon="flash-outline" variant="secondary" onPress={startEmptyFlow} accessibilityHint="Optional: start an unplanned workout today" />
-                <Button title="Choose a workout" variant="ghost" onPress={() => setSheet('choose')} />
+                {/* Optional, so smaller: one row on a phone. */}
+                <Button title="Freestyle workout" icon="flash-outline" size="sm" variant="secondary" onPress={startEmptyFlow} accessibilityHint="Optional: start an unplanned workout today" />
+                <Button title="Choose a workout" size="sm" variant="ghost" onPress={() => setSheet('choose')} />
               </>
             ) : recoverySession ? (
               <>

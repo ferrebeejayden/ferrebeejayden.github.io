@@ -22,6 +22,8 @@ export interface TrainingTabPrefs {
 export const MAX_STRENGTH_LIFTS = 6;
 /** Lifts picked automatically when the user hasn't chosen. */
 export const DEFAULT_STRENGTH_LIFTS = 3;
+/** Sessions shown per lift: the last six months (recent performance; the query cost grows with it). */
+export const STRENGTH_WINDOW_DAYS = 180;
 
 /** Reads training_json leniently: anything unexpected falls back to automatic. */
 export function parseTrainingTab(raw: unknown): TrainingTabPrefs {
@@ -53,20 +55,30 @@ export function setStrengthLifts(ids: readonly string[] | null): void {
 
 const NOT_STRENGTH = new Set(['cardio', 'mobility', 'stretching', 'rehab', 'plyometric']);
 
+type Candidate = Pick<TrainedExercise, 'exerciseId' | 'family' | 'metric' | 'mechanic' | 'category' | 'sessions'> & { equipment?: string | null; pattern?: string | null };
+
 /**
  * The automatic choice: the most-trained main compound lifts of the last year (all time when the
- * last year has none), one per movement family, weight-and-reps only, hidden exercises left out.
- * With no compound lifts trained, the most-trained weighted lifts.
+ * last year has none), weight-and-reps only, hidden exercises left out, one per movement family
+ * and one per movement pattern (so not a squat and a leg press), barbell lifts first when equally
+ * trained. With no compound lifts trained, the most-trained weighted lifts.
  */
-export function pickDefaultLifts(trained: readonly Pick<TrainedExercise, 'exerciseId' | 'family' | 'metric' | 'mechanic' | 'category'>[], hidden: ReadonlySet<string>, n = DEFAULT_STRENGTH_LIFTS): string[] {
-  const weighted = trained.filter((e) => e.metric === 'weight_reps' && !hidden.has(e.exerciseId) && !NOT_STRENGTH.has(e.category ?? 'strength'));
-  const pick = (list: typeof weighted) => {
+export function pickDefaultLifts(trained: readonly Candidate[], hidden: ReadonlySet<string>, n = DEFAULT_STRENGTH_LIFTS): string[] {
+  const weighted = trained
+    .filter((e) => e.metric === 'weight_reps' && !hidden.has(e.exerciseId) && !NOT_STRENGTH.has(e.category ?? 'strength'))
+    // Stable: the list comes most-trained (then most recent) first.
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => b.e.sessions - a.e.sessions || Number(b.e.equipment === 'barbell') - Number(a.e.equipment === 'barbell') || a.i - b.i)
+    .map((x) => x.e);
+  const pick = (list: readonly Candidate[]) => {
     const out: string[] = [];
-    const families = new Set<string>();
+    const seen = new Set<string>();
     for (const e of list) {
-      const fam = e.family ?? e.exerciseId;
-      if (families.has(fam)) continue;
-      families.add(fam);
+      const fam = `f:${e.family ?? e.exerciseId}`;
+      const pat = e.pattern && e.pattern !== 'other' ? `p:${e.pattern}` : null;
+      if (seen.has(fam) || (pat && seen.has(pat))) continue;
+      seen.add(fam);
+      if (pat) seen.add(pat);
       out.push(e.exerciseId);
       if (out.length >= n) break;
     }
@@ -76,10 +88,19 @@ export function pickDefaultLifts(trained: readonly Pick<TrainedExercise, 'exerci
   return compound.length ? compound : pick(weighted);
 }
 
+/** Trained exercises with their movement pattern (one extra query for the candidates). */
+function candidates(f: { from?: DayKey; to?: DayKey }): Candidate[] {
+  const trained = trainedExercises(f, 40);
+  if (!trained.length) return [];
+  const ids = trained.map((e) => e.exerciseId);
+  const pattern = new Map(db().all<{ id: string; pattern: string | null }>(`SELECT id, pattern FROM exercises WHERE id IN (${placeholders(ids.length)})`, ids).map((r) => [r.id, r.pattern]));
+  return trained.map((e) => ({ ...e, pattern: pattern.get(e.exerciseId) ?? null }));
+}
+
 export function defaultStrengthLifts(day: DayKey, n = DEFAULT_STRENGTH_LIFTS): string[] {
   const hidden = hiddenExerciseIds();
-  const recent = pickDefaultLifts(trainedExercises({ from: addDays(day, -365), to: day }, 40), hidden, n);
-  return recent.length ? recent : pickDefaultLifts(trainedExercises({}, 40), hidden, n);
+  const recent = pickDefaultLifts(candidates({ from: addDays(day, -365), to: day }), hidden, n);
+  return recent.length ? recent : pickDefaultLifts(candidates({}), hidden, n);
 }
 
 export interface LiftInfo {
@@ -106,7 +127,7 @@ export interface StrengthData {
   /** True when the lifts were picked automatically. */
   automatic: boolean;
   info: Map<string, LiftInfo>;
-  /** Sessions of each lift in the last year, oldest first. */
+  /** Sessions of each lift in the last six months, oldest first. */
   series: Map<string, ExercisePoint[]>;
   /** Weight and est. 1RM records of each lift, oldest first. */
   records: Map<string, LiftRecord[]>;
@@ -142,6 +163,6 @@ export function strengthData(day: DayKey): StrengthData {
     ids,
   ))
     records.get(r.exercise_id)?.push({ exerciseId: r.exercise_id, kind: r.kind, value: r.value, weightKg: r.weight_kg, reps: r.reps, loadType: r.load_type, sessionId: r.session_id, achievedAt: r.achieved_at });
-  const series = exerciseSeriesMany(ids, { from: addDays(day, -365), to: day });
+  const series = exerciseSeriesMany(ids, { from: addDays(day, -STRENGTH_WINDOW_DAYS), to: day });
   return { ids, automatic: chosen == null, info, series, records };
 }

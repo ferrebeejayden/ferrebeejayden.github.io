@@ -9,7 +9,7 @@
  * All lifts load in a fixed number of queries (trainingTab.strengthData), not one per lift.
  */
 import { router } from 'expo-router';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { MAX_STRENGTH_LIFTS, setStrengthLifts, strengthData, STRENGTH_TABLES } from '@/db/repos/trainingTab';
@@ -33,15 +33,42 @@ import { insetFocus } from '@/ui/web';
 import { PrPill } from './history/SessionCard';
 import { liftRanks, summarizeLifts, type LiftSummary } from './strength';
 
+/** False on the first render, true just after the first paint (a frame, then a task). */
+function usePainted(): boolean {
+  const [painted, setPainted] = useState(false);
+  useEffect(() => {
+    if (painted) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const done = () => (timer = setTimeout(() => setPainted(true), 0));
+    const frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(done) : null;
+    if (frame == null) done();
+    return () => {
+      if (frame != null) cancelAnimationFrame(frame);
+      if (timer) clearTimeout(timer);
+    };
+  }, [painted]);
+  return painted;
+}
+
+const EMPTY = { ids: [], automatic: true, info: new Map(), series: new Map(), records: new Map() };
+
 export function StrengthProgress() {
   const { c } = useTheme();
   const t = useToday();
   const prefs = usePrefs();
   const unit = prefs.unit_weight;
-  const data = useLive(() => strengthData(t), [t], STRENGTH_TABLES);
+  // Read after the first paint, so opening Training never waits on a long history.
+  const painted = usePainted();
+  const data = useLive(() => (painted ? strengthData(t) : null), [t, painted], STRENGTH_TABLES) ?? EMPTY;
   const lifts = useMemo(() => summarizeLifts(data, unit, t), [data, unit, t]);
   const [choosing, setChoosing] = useState(false);
   const mastery = prefs.progression.mastery;
+  if (!painted)
+    return (
+      <InfoSection title="Strength progress" topic="training_strength_progress">
+        <Card style={{ minHeight: 3 * 84 }} accessibilityLabel="Loading strength progress" />
+      </InfoSection>
+    );
 
   const rows = lifts.map((l, i) => (
     <View key={l.id} style={i ? { borderTopWidth: 1, borderTopColor: c.border } : undefined}>
@@ -82,11 +109,12 @@ export function StrengthProgress() {
 
 function LiftRow({ lift: l, rank }: { lift: LiftSummary; rank: ReactNode }) {
   const { c } = useTheme();
-  const line2 = [l.top, l.lastWhen].filter(Boolean).join(' · ');
+  // "3 days ago" wraps as one piece in a narrow column.
+  const line2 = [l.top, l.lastWhen?.replace(/ /g, '\u00a0')].filter(Boolean).join(' · ');
   const line3 = [l.e1rm, l.best ? `Best ${l.best}` : null].filter(Boolean).join(' · ');
   const a11y = [
     l.name,
-    l.top ? `Latest ${l.top}, ${l.lastWhen}` : 'No sessions in the last year',
+    l.top ? `Latest ${l.top}, ${l.lastWhen}` : 'No sessions in the last 6 months',
     l.e1rm,
     l.best ? `Best ${l.best}` : null,
     l.prLatest ? 'Personal record in the latest session' : null,
@@ -106,34 +134,38 @@ function LiftRow({ lift: l, rank }: { lift: LiftSummary; rank: ReactNode }) {
       style={({ pressed }) => ({ minHeight: 64, paddingVertical: space.md, paddingHorizontal: space.lg, backgroundColor: pressed ? c.surface2 : 'transparent' })}
       {...insetFocus}
     >
-      <Row gap={space.md} align="center">
+      <Row gap={space.md} align="flex-start">
         {rank}
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Row gap={space.sm}>
-            <Text variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
+          <Row gap={space.sm} align="flex-start">
+            <Text variant="bodyStrong" numberOfLines={2} style={{ flex: 1 }}>
               {l.name}
             </Text>
             {l.prLatest && <PrPill count={1} label="PR" />}
           </Row>
-          <Text variant="small" tone={l.top ? 'default' : 'muted'} numberOfLines={1} tabular>
-            {line2 || 'No sessions in the last year'}
-          </Text>
-          {!!line3 && (
-            <Text variant="caption" tone="muted" numberOfLines={2} tabular>
-              {line3}
-            </Text>
-          )}
-          {!!l.note && (
-            <Text variant="caption" tone="warning" numberOfLines={2}>
-              {l.note}
-            </Text>
-          )}
+          <Row gap={space.md} align="center">
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Text variant="small" tone={l.top ? 'default' : 'muted'} tabular>
+                {line2 || 'No sessions in the last 6 months'}
+              </Text>
+              {!!line3 && (
+                <Text variant="caption" tone="muted" tabular>
+                  {line3}
+                </Text>
+              )}
+              {!!l.note && (
+                <Text variant="caption" tone="warning">
+                  {l.note}
+                </Text>
+              )}
+            </View>
+            {l.trend.length > 1 && (
+              <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                <Sparkline values={l.trend} width={64} height={28} color={c.accent} />
+              </View>
+            )}
+          </Row>
         </View>
-        {l.trend.length > 1 && (
-          <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            <Sparkline values={l.trend} width={72} height={30} color={c.accent} />
-          </View>
-        )}
       </Row>
     </Pressable>
   );

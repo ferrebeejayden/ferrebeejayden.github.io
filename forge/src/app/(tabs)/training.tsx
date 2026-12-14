@@ -7,8 +7,9 @@
  *
  * Phones stack one column with the week as a one-row strip (it expands to the month). Tablets
  * use two columns: today, the actions and the month on the left; progress, recent workouts and
- * the links on the right. Desktop keeps today (with its exercise list), progress and recent
- * workouts in the main column, and the actions, month and links at the side.
+ * the links on the right. Desktop keeps today (with its exercise list), progress, recent
+ * workouts and the links (three across) in the main column, and the actions, a missed workout
+ * and the month at the side.
  */
 import { router } from 'expo-router';
 import { View } from 'react-native';
@@ -70,6 +71,7 @@ export default function Training() {
               {today}
               <StrengthProgress />
               <RecentWorkouts />
+              <TrainingLinks cols={3} />
             </>
           }
           side={
@@ -77,7 +79,6 @@ export default function Training() {
               {bar}
               {missed}
               {week}
-              <TrainingLinks />
             </>
           }
         />

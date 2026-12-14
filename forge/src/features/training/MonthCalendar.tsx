@@ -113,7 +113,8 @@ export function MonthCalendar({
                   borderRadius: radius.md,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  backgroundColor: filled ? c.accent : sel ? c.surface3 : 'transparent',
+                  // Today: a tinted cell, so it reads apart from a planned day's ring.
+                  backgroundColor: filled ? c.accent : sel ? c.surface3 : isToday ? c.accentDim : 'transparent',
                   borderWidth: upcoming || isToday ? 1.5 : 0,
                   borderStyle: st === 'rescheduled' ? 'dashed' : 'solid',
                   borderColor: upcoming ? c.accent : c.textMuted,
@@ -125,7 +126,7 @@ export function MonthCalendar({
                     ×{workouts}
                   </Text>
                 )}
-                <Text variant="smallStrong" tabular style={{ color: filled ? c.onAccent : st === 'rest' ? c.textFaint : c.text }}>
+                <Text variant="smallStrong" tabular style={{ color: filled ? c.onAccent : isToday ? c.accent : st === 'rest' ? c.textFaint : c.text }}>
                   {Number(d.slice(8))}
                 </Text>
                 {(st === 'missed' || st === 'cardio' || st === 'rest' || st === 'active_recovery') && (

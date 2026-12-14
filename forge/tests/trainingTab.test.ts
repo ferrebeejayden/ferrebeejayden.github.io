@@ -361,12 +361,18 @@ describe('strength progress lifts', () => {
 
   it('falls back to weighted isolation lifts, and to nothing without history', () => {
     const trained = [
-      { exerciseId: 'curl', family: 'curl', metric: 'weight_reps' as const, mechanic: 'isolation' as const, category: 'strength' },
-      { exerciseId: 'plank', family: 'plank', metric: 'duration' as const, mechanic: 'isolation' as const, category: 'strength' },
-      { exerciseId: 'run', family: 'run', metric: 'weight_reps' as const, mechanic: 'compound' as const, category: 'cardio' },
+      { exerciseId: 'curl', family: 'curl', metric: 'weight_reps' as const, mechanic: 'isolation' as const, category: 'strength', sessions: 9 },
+      { exerciseId: 'plank', family: 'plank', metric: 'duration' as const, mechanic: 'isolation' as const, category: 'strength', sessions: 9 },
+      { exerciseId: 'run', family: 'run', metric: 'weight_reps' as const, mechanic: 'compound' as const, category: 'cardio', sessions: 9 },
     ];
     expect(pickDefaultLifts(trained, new Set())).toEqual(['curl']);
     expect(pickDefaultLifts([], new Set())).toEqual([]);
+  });
+
+  it('takes one lift per movement pattern, barbell first when equally trained', () => {
+    const c = (exerciseId: string, pattern: string, equipment: string, sessions: number) => ({ exerciseId, family: exerciseId, metric: 'weight_reps' as const, mechanic: 'compound' as const, category: 'strength', sessions, pattern, equipment });
+    const trained = [c('leg-press', 'squat', 'machine_plate', 8), c('ohp-db', 'vertical_push', 'dumbbell', 8), c('squat', 'squat', 'barbell', 8), c('bench', 'horizontal_push', 'barbell', 4)];
+    expect(pickDefaultLifts(trained, new Set())).toEqual(['squat', 'ohp-db', 'bench']);
   });
 
   it('saves the chosen lifts in preferences.training_json without touching history', () => {
@@ -404,7 +410,8 @@ describe('strength progress lifts', () => {
     expect(bench).toMatchObject({ name: getExercise('bench-press-barbell')!.name, sessions: 6, top: '92.5 kg × 5', trendOf: 'est. 1RM', note: null });
     expect(bench!.e1rm).toMatch(/^est\. 1RM \d+(\.\d)? kg$/);
     expect(bench!.trend).toHaveLength(6);
-    expect(bench!.best).toBe('92.5 kg × 5');
+    // The heaviest set is the latest top set, so it isn't repeated.
+    expect(bench!.best).toBeNull();
     expect(bench!.prLatest).toBe(true);
     // Body weight work: reps, no estimate.
     expect(pullUp).toMatchObject({ top: 'BW × 13', e1rm: null, trendOf: 'reps' });

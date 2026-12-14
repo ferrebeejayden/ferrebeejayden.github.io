@@ -615,8 +615,15 @@ async function skipTour(page) {
   await skip.waitFor({ state: 'hidden', timeout: 5_000 });
 }
 
-async function startTemplate(page, name) {
+/** Training → My workouts (saved workouts moved off the Training tab in 1.5). */
+async function myWorkouts(page) {
   await tab(page, 'Training');
+  await vis(btn(page, 'My workouts')).click();
+  await page.waitForURL(/\/templates$/);
+}
+
+async function startTemplate(page, name) {
+  await myWorkouts(page);
   await vis(btn(page, `Start ${name}`)).click();
   await page.waitForURL(/\/workout/);
   await card(page, EX.bench).waitFor();
@@ -839,9 +846,9 @@ J[3] = async (S, j) => {
   await toast(page, /Workout created/);
   j.ok(true, 'saving shows "Workout created"');
   await home(page);
-  await tab(page, 'Training');
+  await myWorkouts(page);
   await vis(btn(page, 'Start Push')).waitFor();
-  j.ok(true, 'Training shows "Start Push"');
+  j.ok(true, 'Training › My workouts shows "Start Push"');
   await waitSaved(page);
 };
 
@@ -1328,7 +1335,7 @@ J[12] = async (S, j) => {
   await home(p2);
   await logWeight(p2, 186.4); // a new item
   await home(p2);
-  await tab(p2, 'Training');
+  await myWorkouts(p2);
   await vis(p2.getByRole('button', { name: new RegExp(`^Push\\b.*${esc(EX.bench)}`) })).click();
   await p2.waitForURL(/\/templates\//);
   await p2.getByLabel('Name', { exact: true }).fill('Push A'); // an item that is also in the backup, now newer here
@@ -1350,7 +1357,7 @@ J[12] = async (S, j) => {
   await home(p2);
   const w2 = await vis(p2.getByRole('button', { name: /^Body weight \d/ })).getAttribute('aria-label');
   j.ok(w2.includes('186.4 lb'), 'the weigh-in made after the backup is kept', w2);
-  await tab(p2, 'Training');
+  await myWorkouts(p2);
   const renamed = await vis(p2.getByRole('button', { name: 'Start Push A', exact: true }))
     .waitFor({ timeout: 20_000 })
     .then(
@@ -1401,7 +1408,7 @@ J[13] = async (S, j) => {
 
   // Jordan shares the Push workout with Sam.
   await home(page);
-  await tab(page, 'Training');
+  await myWorkouts(page);
   await vis(page.getByRole('button', { name: new RegExp(`^Push\\b.*${esc(EX.bench)}`) })).click();
   await page.waitForURL(/\/templates\//);
   await vis(btn(page, 'Workout options')).click();

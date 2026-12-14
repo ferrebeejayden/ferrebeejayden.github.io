@@ -24,7 +24,7 @@ export const TREND_POINTS = 10;
 export interface LiftSummary {
   id: string;
   name: string;
-  /** Comparable sessions in the last year (same load type). */
+  /** Comparable sessions in the last six months (same load type). */
   sessions: number;
   lastDate: DayKey | null;
   /** "Today", "Yesterday", "3 days ago", "Tue, Dec 1". */
@@ -33,7 +33,7 @@ export interface LiftSummary {
   top: string | null;
   /** "est. 1RM 96 kg" (with "total", "each" or "per side" where it matters); null when an estimate wouldn't compare. */
   e1rm: string | null;
-  /** Heaviest set on record with this load type: "85 kg × 3". */
+  /** Heaviest set on record with this load type: "85 kg × 3" (null when it is the latest top set). */
   best: string | null;
   /** The latest session set a weight or est. 1RM record. */
   prLatest: boolean;
@@ -102,7 +102,8 @@ export function summarizeLift(info: LiftInfo, points: readonly ExercisePoint[], 
     .filter((v): v is number => v != null)
     .slice(-TREND_POINTS);
   const weightRecord = [...records].reverse().find((r) => r.kind === 'weight' && (r.loadType ?? 'total') === loadType && r.weightKg != null);
-  const best = loadType === 'assisted' || loadType === 'none' || !weightRecord ? null : setText(weightRecord.weightKg, weightRecord.reps, loadType, unit, info.unilateral);
+  const top = latest ? setText(latest.topWeightKg, latest.topReps, loadType, unit, info.unilateral) : null;
+  const heaviest = loadType === 'assisted' || loadType === 'none' || !weightRecord ? null : setText(weightRecord.weightKg, weightRecord.reps, loadType, unit, info.unilateral);
   const note = s.mixed
     ? s.mixed === 'machines'
       ? 'Different machines: the weights may not compare.'
@@ -117,9 +118,10 @@ export function summarizeLift(info: LiftInfo, points: readonly ExercisePoint[], 
     sessions: s.points.length,
     lastDate,
     lastWhen: lastDate ? relativeDay(lastDate, today) : null,
-    top: latest ? setText(latest.topWeightKg, latest.topReps, loadType, unit, info.unilateral) : null,
+    top,
     e1rm: est ? `est. 1RM ${w(est.kg, unit)} ${unit}${est.qualifier ? ` ${est.qualifier}` : ''}` : null,
-    best,
+    // Not repeated when the latest top set is the heaviest.
+    best: heaviest === top ? null : heaviest,
     prLatest: !!latest && records.some((r) => r.sessionId === latest.sessionId),
     trend,
     trendOf,
