@@ -1088,18 +1088,23 @@ J[8] = async (S, j) => {
 
 J[9] = async (S, j) => {
   const page = await onWorkout(S);
+  // 1.5: suggestions are opt-in. The card shows "Try 140 lb × …" with its reason, and the
+  // previous numbers stay in the sets until Use is tapped.
   const sug = async (ex) => {
-    const c = card(page, ex);
-    const t = await c.evaluate((el) => el.innerText);
-    const m = /\n([\d.]+ lb(?: each)?(?: × \d+)? ·[^\n]*)\n/.exec(t);
-    return m ? m[1].trim() : null;
+    const el = card(page, ex).locator('[aria-label^="Suggestion: "]').first();
+    if (!(await el.count())) return null;
+    return (await el.getAttribute('aria-label')).replace(/^Suggestion: /, '');
   };
   const cp = await sug(EX.cp);
-  j.ok(cp && /^140 lb/.test(cp), 'chest press: every set hit the top of 8–12 reps, so it suggests one machine step up (130 → 140 lb, +7.7%)', cp);
+  j.ok(cp && /^Try 140 lb/.test(cp), 'chest press: every set hit the top of 8–12 reps, so it suggests one machine step up (130 → 140 lb, +7.7%), with a reason', cp);
   const bench = await sug(EX.bench);
-  j.ok(!bench || /^135 lb/.test(bench), 'bench: 8, 8, 7 reps (range 5–8) — no weight increase yet', bench || 'no suggestion (repeat 135 lb)');
-  const target = await card(page, EX.cp).getByLabel('Set 1 weight in lb').getAttribute('placeholder');
-  j.ok(target === '140', 'chest press set 1 is pre-targeted at the suggested 140 lb', target);
+  j.ok(!bench || /135 lb/.test(bench), 'bench: 8, 8, 7 reps (range 5–8) — no weight increase yet', bench || 'no suggestion (repeat 135 lb)');
+  const weight1 = card(page, EX.cp).getByLabel('Set 1 weight in lb');
+  const before = await weight1.getAttribute('placeholder');
+  j.ok(before !== '140' && !(await weight1.inputValue()), 'nothing changes until the suggestion is used: set 1 still shows last time', before);
+  await vis(page.getByRole('button', { name: /^Use suggestion for Chest Press \(Machine\)/ })).click();
+  const after = (await weight1.inputValue()) || (await weight1.getAttribute('placeholder'));
+  j.ok(after === '140', 'after Use, chest press set 1 is targeted at the suggested 140 lb', after);
   await card(page, EX.cp).scrollIntoViewIfNeeded();
   await j.shot(page, 'progression', { key: true });
   // Train it: chest press at the new weight, the rest as last time.
@@ -1436,8 +1441,10 @@ J[13] = async (S, j) => {
   for (const [, name] of PICK) await vis(sp.getByText(name, { exact: true })).waitFor();
   j.ok(true, 'Sam imports their own copy of the template');
   await home(sp);
-  await tab(sp, 'Training');
+  await myWorkouts(sp);
   await vis(btn(sp, 'Start Push')).waitFor();
+  await home(sp);
+  await tab(sp, 'Training');
   const hist = await sp.getByRole('button', { name: /^Repeat last workout/ }).count();
   j.ok(hist === 0, "Sam can start Push; none of Jordan's workouts came with it");
   await waitSaved(sp);
