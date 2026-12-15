@@ -10,7 +10,7 @@ for each area are linked where they apply:
 - [phase11.1-logging.md](phase11.1-logging.md): workout logging and progression (sections 12–13).
 - [phase11.1-visual.md](phase11.1-visual.md): visual refinements and the progression introduction (section 14).
 
-**Live:** https://ferrebeejayden.github.io/forge/ serves **1.5.1, build ‹BUILD›** (section 13).
+**Live:** https://ferrebeejayden.github.io/forge/ serves **1.5.1, build `20261215.194239-f7699ed`** (section 13).
 
 **How to read the test results.** Every browser result comes from **Chromium with device
 emulation** (Playwright's iPhone 13, Pixel 7 and iPhone SE profiles, a tablet and a 1280 × 800
@@ -391,4 +391,31 @@ The earlier device checks (installing, the rest timer with the screen locked, of
 
 ## 13. Deployment
 
-‹DEPLOY›
+Deployed on 15 December 2026 (times UTC):
+
+1. `main` fast-forwarded from `a47e5ac` (the Phase 11 report) to `f7699ed` at about 19:40. The
+   Pages guard **cancelled** the automatic "pages build and deployment" run (19:40:22) before it
+   published, and the site still served 1.5.0.
+2. "Deploy site + Forge to GitHub Pages", dispatched on `main` at 19:40:35: build (with the
+   typecheck and unit tests), deploy and verify all **succeeded**, finished 19:44:14.
+3. Live: https://ferrebeejayden.github.io/forge/ serves **1.5.1, build
+   `20261215.194239-f7699ed`** (commit `f7699ed`). `version.json`, the page's build stamp and the
+   service worker agree.
+4. The deployed app code is the tested final candidate's (`6c60a87`); the one commit after it is
+   this report.
+
+Checks against the live site afterwards (`e2e/prod.cjs`, `e2e/upgrade.cjs` and
+`e2e/draft-upgrade.cjs`; Chromium with iPhone 13 and Pixel 7 emulation through this environment's
+proxy, **not physical phones**):
+
+| Run | Result |
+|---|---|
+| Two phone profiles saved on the live 1.5.0 before the deploy (a workout with 2 sets, a food entry and 16 oz of water) reopened | **18 of 18 passed**: 1.5.0 kept until "Update ready" and Restart; same workout, sets, food and water; "What's new in Forge 1.5.1" shown once; Profile shows 1.5.1; no console errors or failed requests |
+| The customised 1.5.0 user (journey 21): Light theme, lime accent, Habits-first Home with the workout card hidden | **5 of 5 passed**: update offered and applied (`20261215.014631-75b16e7` → `20261215.194239-f7699ed`); look and Home kept; 20 workouts, 290 sets, 142 food entries, 223 water logs, 40 weigh-ins and 4 saved workouts, all still there |
+| A 1.5.0 user with the reported plan saved as a draft by the 1.5.0 builder ("Upper / Lower + PPL · 5 days") | **4 of 4 passed**: update applied; every row kept and the plan still a draft (nothing activated without asking); Training offers "Activate training plan" instead of "No workout planned"; activating it with today as the first day puts Tue Upper, Wed Lower, Thu Push, Sat Pull, Sun Legs on the calendar |
+| Fresh visitor on 1.5.1, both phones | **42 of 42 passed** on the second run: app shell, manifest, all 136 precached files match their hashes, no source or docs published, portfolio page unchanged, onboarding to Home, deep links, a workout with the rest timer, bundled food search, an Open Food Facts barcode lookup, offline use of all five tabs, backup and restore; Welcome visible in 1,418 ms (iPhone) and 1,257 ms (Pixel) on a cold cache. The first run was 38 of 42: the iPhone profile lost one navigation through the proxy (`net::ERR_ABORTED` opening Nutrition), so its food entry was never logged and the three checks that use it failed; the Pixel profile passed everything. 1.5.0's run before its deploy had the same failure once |
+| An exercise illustration (not precached) | Served from the live site (`demos/v1/everkinetic/…webp`, 200, `image/webp`, same size as the build) |
+
+**Rollback**, if 1.5.1 has to be withdrawn: dispatch "Deploy site + Forge to GitHub Pages" with
+`ref` = the 1.5.0 commit `75b16e7` (`docs/12-RELEASES-AND-ROLLBACK.md`). No data is migrated in
+1.5.1, so 1.5.0 opens everything; section 11 lists what 1.5.0 ignores.

@@ -123,7 +123,8 @@ Releases so far. **ref** accepts the commit as well as the tag:
 
 | Release | Commit | Build on the live site | Tag |
 |---|---|---|---|
-| 1.5.0 | `75b16e7` | `20261215.014631-75b16e7` (live since 15 Dec 2026) | `forge-v1.5.0` |
+| 1.5.1 | `f7699ed` | `20261215.194239-f7699ed` (live since 15 Dec 2026) | `forge-v1.5.1` |
+| 1.5.0 | `75b16e7` | `20261215.014631-75b16e7` | `forge-v1.5.0` |
 | 1.4.0 | `f5ad8a4` | `20261208.225618-f5ad8a4` | `forge-v1.4.0` |
 | 1.3.0 | `64c3751` | `20261208.170305-64c3751` | `forge-v1.3.0` |
 | 1.2.0 | `2832c84` | `20261207.220221-2832c84` | `forge-v1.2.0` |
@@ -136,8 +137,8 @@ To create them, run these once on a computer with the repository:
 ```
 git fetch origin main
 git tag forge-v1.0.0 ebd5cb6 && git tag forge-v1.1.0 cda779b && git tag forge-v1.2.0 2832c84 && git tag forge-v1.3.0 64c3751
-git tag forge-v1.4.0 f5ad8a4 && git tag forge-v1.5.0 75b16e7
-git push origin forge-v1.0.0 forge-v1.1.0 forge-v1.2.0 forge-v1.3.0 forge-v1.4.0 forge-v1.5.0
+git tag forge-v1.4.0 f5ad8a4 && git tag forge-v1.5.0 75b16e7 && git tag forge-v1.5.1 f7699ed
+git push origin forge-v1.0.0 forge-v1.1.0 forge-v1.2.0 forge-v1.3.0 forge-v1.4.0 forge-v1.5.0 forge-v1.5.1
 ```
 
 Or on GitHub: **Releases** → **Draft a new release** → **Choose a tag** → type `forge-v1.2.0` →
