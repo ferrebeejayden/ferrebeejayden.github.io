@@ -73,7 +73,7 @@ export function weekLoad(d: Pick<PlanDraft, 'cycle' | 'scheduleMode' | 'sessions
 function Fact({ label, value, note }: { label: string; value: string; note?: string | null }) {
   const { c } = useTheme();
   return (
-    <View style={{ flexGrow: 1, flexBasis: 120, backgroundColor: c.surface2, borderRadius: 14, paddingVertical: space.sm, paddingHorizontal: space.md, gap: 2 }} accessible accessibilityLabel={`${label}: ${value}${note ? `, ${note}` : ''}`}>
+    <View style={{ flexGrow: 1, flexBasis: 140, backgroundColor: c.surface2, borderRadius: 14, paddingVertical: space.sm, paddingHorizontal: space.md, gap: 2 }} accessible accessibilityLabel={`${label}: ${value}${note ? `, ${note}` : ''}`}>
       <Text variant="caption" tone="muted" numberOfLines={1}>
         {label}
       </Text>
