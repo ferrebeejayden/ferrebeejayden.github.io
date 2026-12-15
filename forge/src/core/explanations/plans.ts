@@ -65,6 +65,7 @@ export const PLANS_EXPLANATIONS = {
       'Effort is how close each set ends to failure, in reps in reserve (RIR). It is set apart from volume: two sets at 0–1 RIR or four at 2–3 can both build muscle.',
       'Automatic follows your experience: beginners keep 2 or more in reserve on compound lifts. Heavy free-weight compounds (squats, deadlifts, presses with a bar or dumbbells) never go below 1 RIR (2 for beginners), whatever you choose, because form breaks down near failure with no safety catch.',
       'Longer rests (2–4 minutes on compounds) keep later sets strong; shorter rests save time. Progress by adding reps within your range, then weight.',
+      'A plan gives each exercise one effort for all its sets, and the last set can be one rep closer. For a different target on every set, edit the saved workout after you save the plan.',
     ],
   },
   plan_extras: {

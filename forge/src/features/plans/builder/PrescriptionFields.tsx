@@ -180,7 +180,7 @@ export function PrescriptionFields({ value, onChange, level, volumeStyle }: { va
         <SwitchRow
           icon="trending-up-outline"
           label="Last set one rep closer to failure"
-          hint={`For example 1 rep in reserve, then 0 on the last set. Never below the safety limit (${floor} in reserve on heavy free-weight compounds).`}
+          hint={`For example 1 rep in reserve, then 0 on the last set; otherwise every set of an exercise has the same target. Never below the safety limit (${floor} in reserve on heavy free-weight compounds).`}
           value={!!p.lastSetHarder}
           onChange={(v) => patch({ lastSetHarder: v || undefined })}
         />
