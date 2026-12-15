@@ -797,9 +797,11 @@ module.exports = function register(RUN, names, PENDING, h) {
       empty: true,
       now: T0,
       extend: (b) => {
+        // As saved from a training plan: a rep range and effort, no fixed reps per set, so the
+        // empty fields show last time's numbers and a suggestion can only arrive through "Use".
         tpl = h.addTemplate(b, 'Push', [
-          { id: 'bench-press-barbell', sets: 3, repMin: 6, repMax: 8, rir: 2 },
-          { id: 'lateral-raise-dumbbell', sets: 3, repMin: 12, repMax: 15, rir: 1 },
+          { id: 'bench-press-barbell', sets: 3, repMin: 6, repMax: 8, rir: 2, targetReps: null },
+          { id: 'lateral-raise-dumbbell', sets: 3, repMin: 12, repMax: 15, rir: 1, targetReps: null },
         ]);
         h.addSession(b, {
           date: '2026-12-10',
@@ -842,7 +844,11 @@ module.exports = function register(RUN, names, PENDING, h) {
     await h.saveSummary(page);
     const after = await h.templateExercises(page, tpl);
     const afterRows = await page.getByRole('button', { name: /^\d+\. .+\. \d+ working sets?\./ }).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
-    j.ok(JSON.stringify(after) === JSON.stringify(planned) && JSON.stringify(afterRows) === JSON.stringify(plannedRows), 'The saved workout is unchanged: no weights or reps rewritten without approval', afterRows.join(' | '));
+    // The rows also say what was lifted last time ("Last time 70 × 8."), which a finished workout
+    // rightly changes; the plan is everything else on the row, and the saved rows themselves.
+    const plan = (rows) => rows.map((r) => r.replace(/ Last time [^.]*\./, ''));
+    j.ok(JSON.stringify(after) === JSON.stringify(planned), 'The saved workout’s rows are unchanged: no weights or reps rewritten without approval', JSON.stringify(after).slice(0, 300));
+    j.ok(JSON.stringify(plan(afterRows)) === JSON.stringify(plan(plannedRows)), 'The saved workout shows the same plan (only “Last time” moved on)', `${plannedRows.join(' | ')} → ${afterRows.join(' | ')}`);
 
     // Next Push, three days later: the bench reached the top of its range on every set.
     await goToDay(page, addDays(MON, 3));

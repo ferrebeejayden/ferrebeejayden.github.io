@@ -293,6 +293,18 @@ describe('the rest timer names the next set with last time’s numbers', () => {
     expect(useRestTimer.getState().timer?.reason).toBe(`Next: ${e.name} · Set 2 · last 80 × 7`);
   });
 
+  it('after Set 1 with the warm-ups left unticked, names Set 2, not Warm-up 1 (usability U13)', () => {
+    w().startTemplate(tpl(BENCH, 'Bench Press (Barbell)'));
+    w().addSet(w().draft!.exercises[0].id, 'warmup');
+    w().addSet(w().draft!.exercises[0].id, 'warmup');
+    const e = w().draft!.exercises[0];
+    const first = e.sets.findIndex((s) => s.setType !== 'warmup');
+    expect(first).toBeGreaterThan(0);
+    expect(nextSetLabel(w().draft!, e.id, e.sets[first].id)).toBe(`Next: ${e.name} · Set 2`);
+    // Before any working set, a warm-up still leads to the next warm-up.
+    expect(nextSetLabel(w().draft!, e.id, e.sets[0].id)).toBe(`Next: ${e.name} · Warm-up 2`);
+  });
+
   it('marks numbers from another gym’s machine, and leaves them out when there are none', () => {
     updatePreferences({ active_gym_id: riverside });
     logSession({ date: '2026-11-05', gymId: city, exercises: [{ id: LEG_EXT, sets: sets(45, 12) }] });

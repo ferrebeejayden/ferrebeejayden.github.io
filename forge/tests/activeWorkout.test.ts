@@ -6,7 +6,7 @@ vi.mock('@/services/notifications', () => ({ scheduleRestEnd: async () => {}, ca
 vi.mock('@/services/liveActivity', () => ({ updateRestActivity: () => {}, endRestActivity: () => {}, startRestActivity: () => {} }));
 
 import { loadUnitLabel, setVolumeKg } from '@/core/training/load';
-import { currentSet, emptyDraft, newSet, setDefaults, setOrdinal, sideSummary, type DraftExercise, type WorkoutDraft } from '@/core/workout';
+import { currentSet, emptyDraft, isPassedWarmup, newSet, setDefaults, setOrdinal, sideSummary, type DraftExercise, type WorkoutDraft } from '@/core/workout';
 import { db, setDb } from '@/db/driver';
 import { kvGet } from '@/db/helpers';
 import { LATEST_VERSION, MIGRATIONS, migrate } from '@/db/migrations';
@@ -172,6 +172,21 @@ describe('current set', () => {
     const d: WorkoutDraft = { ...emptyDraft(), exercises: [mk('a', 2), mk('b', 2)], focusExerciseId: 'a' };
     expect(currentSet(d)).toMatchObject({ exId: 'a', setIndex: 0 });
     d.exercises[0].sets = d.exercises[0].sets.map((s) => ({ ...s, completed: true, completedAt: 1 }));
+    expect(currentSet(d)).toMatchObject({ exId: 'b', setIndex: 0 });
+  });
+  it('goes past warm-ups left unticked once a working set is done (usability U13)', () => {
+    const warm = () => ({ ...newSet(), setType: 'warmup' as const });
+    const d: WorkoutDraft = { ...emptyDraft(), exercises: [mk('a', 3), mk('b', 2)], focusExerciseId: 'a' };
+    d.exercises[0].sets = [warm(), warm(), ...d.exercises[0].sets];
+    // Before anything is logged the warm-ups come first.
+    expect(currentSet(d)).toMatchObject({ exId: 'a', setIndex: 0 });
+    expect(isPassedWarmup(d.exercises[0].sets, 0)).toBe(false);
+    // Set 1 logged without ticking the warm-ups: Set 2 is next, not Warm-up 1.
+    d.exercises[0].sets[2] = { ...d.exercises[0].sets[2], completed: true, completedAt: 1 };
+    expect(isPassedWarmup(d.exercises[0].sets, 0)).toBe(true);
+    expect(currentSet(d)).toMatchObject({ exId: 'a', setIndex: 3 });
+    // Every working set done: on to the next exercise, the skipped warm-ups are not waiting.
+    d.exercises[0].sets = d.exercises[0].sets.map((s) => (s.setType === 'warmup' ? s : { ...s, completed: true, completedAt: 2 }));
     expect(currentSet(d)).toMatchObject({ exId: 'b', setIndex: 0 });
   });
   it('alternates inside a superset', () => {

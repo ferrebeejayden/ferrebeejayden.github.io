@@ -19,6 +19,7 @@ import {
   hasSides,
   hasValues,
   isMidSuperset,
+  isPassedWarmup,
   newSet,
   nextSupersetGroup,
   revertSuggestion,
@@ -755,7 +756,7 @@ export function nextSetLabel(d: WorkoutDraft, exId: string, setId: string, units
   // In a superset the next exercise in the group comes first.
   const order: DraftExercise[] = group != null ? [...d.exercises.slice(i + 1).filter((e) => e.supersetGroup === group), ...d.exercises.filter((e) => e.supersetGroup === group)] : [ex, ...d.exercises.slice(i + 1)];
   for (const e of order) {
-    const k = e.sets.findIndex((s) => !s.completed && s.id !== setId);
+    const k = e.sets.findIndex((s, j) => !s.completed && s.id !== setId && !isPassedWarmup(e.sets, j, setId));
     if (k >= 0) {
       const o = setOrdinal(e, k);
       const prev = units ? alignPrevious(e.sets, e.previous?.sets ?? [])[k] : null;

@@ -359,6 +359,17 @@ export interface SetRef {
 }
 
 /**
+ * Whether set `k` is a warm-up the lifter has already gone past: a working set after it is done
+ * (or is `doneId`, the set being ticked now). Warm-ups left unticked then are behind them, not
+ * next; "Next: Bench · Warm-up 1" after logging Set 1 was wrong.
+ */
+export function isPassedWarmup(sets: readonly Pick<DraftSet, 'id' | 'setType' | 'completed'>[], k: number, doneId?: string): boolean {
+  if (sets[k]?.setType !== 'warmup') return false;
+  for (let j = k + 1; j < sets.length; j++) if (sets[j].setType !== 'warmup' && (sets[j].completed || sets[j].id === doneId)) return true;
+  return false;
+}
+
+/**
  * The set the lifter is on now: the first unticked set of the focused exercise; when that
  * exercise is done, the next exercise with work left (the next member first inside a
  * superset); otherwise the first unticked set anywhere.
@@ -366,7 +377,7 @@ export interface SetRef {
 export function currentSet(d: WorkoutDraft): SetRef | null {
   const ex = d.exercises;
   const first = (i: number): SetRef | null => {
-    const k = ex[i]?.sets.findIndex((s) => !s.completed) ?? -1;
+    const k = ex[i]?.sets.findIndex((s, j) => !s.completed && !isPassedWarmup(ex[i].sets, j)) ?? -1;
     return k >= 0 ? { exId: ex[i].id, setId: ex[i].sets[k].id, exIndex: i, setIndex: k } : null;
   };
   const fi = ex.findIndex((e) => e.id === d.focusExerciseId);

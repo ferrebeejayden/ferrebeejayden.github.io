@@ -607,12 +607,16 @@ function addGym(b, name, { unavailable = null, active = false } = {}) {
   if (active) b.tables.preferences[0].active_gym_id = id;
   return id;
 }
-/** A saved workout: [{ id, sets, repMin, repMax, rir, rest }]. */
+/**
+ * A saved workout: [{ id, sets, repMin, repMax, rir, rest, targetReps }]. Each set plans the top
+ * of the range unless `targetReps` says otherwise (null: no planned reps, as in a workout saved
+ * from a training plan, which keeps only the range).
+ */
 function addTemplate(b, name, exercises) {
   const tid = put(b, 'workout_templates', { id: uuid(), folder_id: null, name, notes: null, warmup_notes: null, position: 0 });
   exercises.forEach((e, i) => {
     const te = put(b, 'template_exercises', { id: uuid(), template_id: tid, exercise_id: e.id, position: i, superset_group: null, rep_min: e.repMin, rep_max: e.repMax, target_rir: e.rir, rest_sec: e.rest ?? 120, progression: 'double', alternatives_json: '[]' });
-    for (let k = 0; k < e.sets; k++) put(b, 'template_sets', { id: uuid(), template_exercise_id: te, position: k, set_type: 'normal', target_reps: e.repMax });
+    for (let k = 0; k < e.sets; k++) put(b, 'template_sets', { id: uuid(), template_exercise_id: te, position: k, set_type: 'normal', target_reps: e.targetReps === undefined ? e.repMax : e.targetReps });
   });
   return tid;
 }
