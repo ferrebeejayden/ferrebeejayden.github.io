@@ -695,16 +695,20 @@ module.exports = function register(RUN, names, PENDING, h) {
     return vis(c.getByRole('checkbox', { name: new RegExp(`^(Complete ${esc(label)}|${esc(label)} done\\. Tap to undo)$`) }))
       .evaluate((el) => {
         const r = el.getBoundingClientRect();
+        // The dock is the part of the screen below the scrolling list: the child, on the timer's
+        // side, of the closest element that holds both the timer and this row. (Not "the first
+        // ancestor as wide as the window": on desktop the dock sits in the content column beside
+        // the sidebar, and that rule climbed to the page root, whose top is 0.)
         const skip = [...document.querySelectorAll('[aria-label="Skip rest"]')].pop();
-        let top = window.innerHeight;
-        for (let p = skip; p; p = p.parentElement) {
-          const pr = p.getBoundingClientRect();
-          if (pr.width >= window.innerWidth - 2) {
-            top = pr.top;
+        let dock = null;
+        for (let p = skip; p && p.parentElement; p = p.parentElement) {
+          if (p.parentElement.contains(el)) {
+            dock = p;
             break;
           }
         }
-        return { rowTop: Math.round(r.top), rowBottom: Math.round(r.bottom), dockTop: Math.round(top), visible: r.top >= 0 && r.bottom <= top };
+        const top = dock ? dock.getBoundingClientRect().top : window.innerHeight;
+        return { rowTop: Math.round(r.top), rowBottom: Math.round(r.bottom), dockTop: Math.round(top), viewport: window.innerHeight, visible: r.top >= 0 && r.bottom <= top };
       })
       .catch(() => null);
   }

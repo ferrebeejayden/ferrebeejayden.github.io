@@ -24,6 +24,13 @@
   - `dashboard-*`: the Training dashboard with no plan, planned, rest, recovery, missed, rescheduled, two sessions and strength progress with game features on and off, on phone, tablet, desktop and in the System look (`e2e/dashboard-shots.cjs`).
   - `journeys/`: six JPEGs from the Phase 11 journeys (`e2e/training-journeys.cjs`).
   - `before-*` (1.4.0) and `after-*` (1.5.0): the same training screens on both versions (`e2e/training-shots.cjs`); `compare/` puts them side by side.
+- **1.5.1 (Phase 11.1)**: everything under `phase11.1/` is Chromium emulation, iPhone 13 at 2× unless the name says `desktop`, `tablet` or `phone`; `before-` is 1.5.0 and `after-` is a 1.5.1 test build taken while that area was built, so a few numbers differ slightly from the released build (the report, [`../qa/phase11.1.md`](../qa/phase11.1.md), section 10, has the final figures).
+  - `activation/`: the draft bug on 1.5.0 (the review, "Saved as draft", Training with "No workout planned", Home) and 1.5.1 after Activate (the card, Training with the week, the next day, Home).
+  - `B/`: the beginner 3-day review, the Style step with the two-hard-sets preset, the focus step and Settings › Training preferences.
+  - `C/`: specific equipment, a workout at home, comparing versions on desktop and phone, the plan preview and switching a version.
+  - `D/`: an exercise illustration in dark and light, the switch back to the drawing, the drawing-only case, the credits and the offline fallback.
+  - `E/`: resting with last time, machine setup, before and after a mid-workout reload, a machine at another gym.
+  - `visual/`: the tablet welcome, the selected unit, the sidebar's current page and the tour's status and strength steps.
 - `phase9.1/`: before (1.2.0) and after (1.3.0) side by side, plus the Home editor, Appearance, onboarding, tab lengths and the rollback check (see [`../qa/phase9.1.md`](../qa/phase9.1.md), section 12).
 - `phase9/`: before (1.1.0) and after (1.2.0) side by side, dark mode.
 - `phase10/social/`: progression on Friends (privacy switches, a friend's profile, compare, leaderboards, progress challenges, no server configured), from a stub test build with fixture progression; see its [README](phase10/social/README.md).
