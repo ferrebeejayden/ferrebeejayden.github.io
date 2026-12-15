@@ -118,7 +118,7 @@ export function SwitchVersionSheet({
       {t && (
         <Stack gap={space.md}>
           <Text variant="small" tone="muted">
-            {`From today, ${days > 1 ? `the ${days} plan days with ${t.name}` : `the plan day with ${t.name}`} use the version you pick${workout?.upcoming ? ` (${workout.upcoming} coming workout${workout.upcoming === 1 ? '' : 's'})` : ''}. Workouts you have done, days you skipped or changed, and your current saved workout stay as they are.`}
+            {`From today, ${days > 1 ? `the ${days} plan days with ${t.name} use` : `the plan day with ${t.name} uses`} the version you pick${workout?.upcoming ? ` (${workout.upcoming} coming workout${workout.upcoming === 1 ? '' : 's'})` : ''}. Workouts you have done, days you skipped or gave another workout, and your current saved workout stay as they are.`}
           </Text>
           {kind && (
             <Row gap={space.xs}>
