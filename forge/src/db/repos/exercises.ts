@@ -586,7 +586,7 @@ export function exerciseIndex(opts: { includeArchived?: boolean } = {}): Exercis
           primary: parseJson<MuscleId[]>(r.primary_json, []),
           secondary: parseJson<MuscleId[]>(r.secondary_json, []),
         };
-        return {
+        const item = {
           ...base,
           id,
           lname: base.name.toLowerCase(),
@@ -603,8 +603,15 @@ export function exerciseIndex(opts: { includeArchived?: boolean } = {}): Exercis
           uses: usage.get(id)?.n ?? 0,
           lastUsed: usage.get(id)?.last ?? null,
           archived: !!r.archived,
-          doc: searchDocFor(id, r, base, r.is_builtin ? (POPULARITY.get(id) ?? 0) : 0),
-        };
+        } as ExerciseIndexItem;
+        // The search doc is built on first use: substitutes and lookups (the coach, swap sheets)
+        // read the index without searching, and building every doc costs ~0.2 s on a slow phone.
+        let doc: SearchDoc | null = null;
+        Object.defineProperty(item, 'doc', {
+          enumerable: true,
+          get: () => (doc ??= searchDocFor(id, r, base, r.is_builtin ? (POPULARITY.get(id) ?? 0) : 0)),
+        });
+        return item;
       })
       .sort((a, b) => a.name.localeCompare(b.name));
     cache = { key, all, visible: all.filter((i) => !i.archived) };
