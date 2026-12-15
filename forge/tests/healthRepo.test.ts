@@ -1,5 +1,5 @@
 import initSqlJs, { type SqlJsStatic } from 'sql.js';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { addDays, today } from '@/core/dates';
 import { atMinutes as atMinutesSafe, nightFromClock } from '@/core/health/sleep';
@@ -170,6 +170,13 @@ describe('cardio', () => {
 
 describe('recovery & dashboard summaries', () => {
   it('stores check-in with score and exposes todayReadiness', () => {
+    // A full night ending at 07:00 today: pin the clock to midday, or the night is cut short when
+    // the suite runs between midnight and 07:00 (and the score drops).
+    const noon = new Date();
+    noon.setHours(12, 0, 0, 0);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(noon);
+    onTestFinished(() => vi.useRealTimers());
     const d = today();
     const n = nightFromClock(d, 23 * 60, 7 * 60);
     logSleep({ bedAt: n.bedAt, wakeAt: Math.min(n.wakeAt, Date.now()) });

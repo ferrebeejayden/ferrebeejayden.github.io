@@ -4,7 +4,7 @@
  * manual activity, CSV import and the web photo-blob migration.
  */
 import initSqlJs, { type SqlJsStatic } from 'sql.js';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { addDays, dayKey, today } from '@/core/dates';
 import { baseline, loadRatio } from '@/core/health/baseline';
@@ -213,6 +213,13 @@ describe('readiness gating', () => {
   });
 
   it('repo: sleep-only days give no score; a check-in does; the Home summary agrees', () => {
+    // Last night's sleep ends at 06:30 today: pin the clock to midday, or the wake time is in the
+    // future when the suite runs between midnight and 06:30.
+    const noon = new Date();
+    noon.setHours(12, 0, 0, 0);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(noon);
+    onTestFinished(() => vi.useRealTimers());
     const t = today();
     logSleep({ ...nightFromClock(t, 23 * 60, 6 * 60 + 30) });
     expect(readinessFor(t).score).toBeNull();
