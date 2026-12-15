@@ -43,10 +43,12 @@ const FLOWS = [
   },
   {
     id: 'start-template',
-    title: 'Start a template from the Training tab',
+    title: 'Start a saved workout that is not planned today, from the Training tab',
     async run({ page, server, tap }) {
+      // 1.5: the Training dashboard links to My workouts instead of listing them (3 taps; 2 in 1.4).
       await go(page, server, '/');
       await tap(page.getByRole('tab', { name: /Training/ }).first());
+      await tap(page.getByRole('link', { name: 'My workouts', exact: true }).or(page.getByRole('button', { name: 'My workouts', exact: true })).first());
       await tap(page.getByRole('button', { name: 'Start Upper A', exact: true }).first());
       await page.waitForURL(/\/workout/, { timeout: 10000 });
       return { ok: true, detail: page.url().replace(server.origin, '') };
