@@ -13,6 +13,7 @@ import { copiesOfSession, saveSessionCopy } from '@/db/repos/premade';
 import { CopyExistsSheet } from '@/features/plans/CopyExistsSheet';
 import { sessionEquipment, sessionGroup, sessionMuscles } from '@/features/plans/format';
 import { usePlanLookup, useUserEquipment } from '@/features/plans/hooks';
+import { COMPARE_KINDS } from '@/features/plans/variations';
 import { SessionBlock } from '@/features/plans/SessionBlock';
 import { startPlanSession } from '@/features/plans/start';
 import { useLive } from '@/hooks/useLive';
@@ -121,10 +122,20 @@ export default function PremadeSessionScreen() {
   const versionPicker = versions.length > 1 && (
     <Stack gap={space.xs}>
       <Row gap={4}>
-        <Text variant="smallStrong" accessibilityRole="header">
+        <Text variant="smallStrong" accessibilityRole="header" style={{ flex: 1 }}>
           {versions.length} versions of {SESSION_KIND_LABELS[kind].toLowerCase()}
         </Text>
         <InfoButton topic="premade_versions" size={16} />
+        {COMPARE_KINDS.includes(kind) && (
+          <Button
+            title="Compare"
+            icon="git-compare-outline"
+            size="sm"
+            variant="ghost"
+            accessibilityLabel={`Compare ${SESSION_KIND_LABELS[kind].toLowerCase()} versions side by side`}
+            onPress={() => router.push({ pathname: '/plans/compare', params: { kind, highlight: premade.id } })}
+          />
+        )}
       </Row>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingVertical: 4 }} accessibilityLabel="Versions">
         {versions.map((v) => (
