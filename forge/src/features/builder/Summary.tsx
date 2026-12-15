@@ -45,12 +45,14 @@ export function SummaryStrip({ stats }: { stats: TemplateStats }) {
 /** Big numbers for the side panel. */
 export function SummaryStats({ stats }: { stats: TemplateStats }) {
   const { c } = useTheme();
+  // The time is a range ("40–50"), wider than the other numbers, so it gets a smaller size (and a
+  // long range, "100–120", smaller again): adjustsFontSizeToFit does nothing on the web.
   const tile = (label: string, value: string, sub?: string) => (
     <View style={{ flex: 1, minWidth: 0, backgroundColor: c.surface2, borderRadius: 14, padding: space.md, gap: 2 }}>
       <Text variant="caption" tone="muted" numberOfLines={1}>
         {label}
       </Text>
-      <Text variant="metric" tabular numberOfLines={1} adjustsFontSizeToFit>
+      <Text variant="metric" tabular numberOfLines={1} adjustsFontSizeToFit style={value.length > 5 ? { fontSize: 18, lineHeight: 32 } : value.length > 3 ? { fontSize: 22, lineHeight: 32 } : undefined}>
         {value}
       </Text>
       {sub ? (

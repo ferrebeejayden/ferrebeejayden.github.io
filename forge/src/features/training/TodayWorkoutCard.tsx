@@ -357,26 +357,43 @@ export function TodayWorkoutCard({
             {exerciseList}
           </>
         )}
-        <Row gap={space.sm}>
-          <Button title="Start workout" icon="play" onPress={() => void startPlanned()} style={{ flex: 1 }} />
-          {training && !detail ? (
-            // Phones and the tablet column: one row (Start, then Preview and Edit as labelled
-            // icon buttons). Desktop's wider card has room for their words.
-            <>
-              <Button icon="eye-outline" variant="secondary" onPress={() => setPreview(plan.template_id)} accessibilityLabel={`Preview ${name}`} />
+        {training && !detail ? (
+          // Phones and the tablet column: Start on its own row, so "Start workout" is never cut
+          // short (beside three icon buttons it was "Start wor…" at 390 pt), then Preview, Edit and
+          // Reschedule as small buttons with their words, which fit a 320 pt phone.
+          <Stack gap={space.sm}>
+            <Button title="Start workout" icon="play" onPress={() => void startPlanned()} full />
+            <Row gap={space.sm} style={{ flexWrap: 'wrap' }}>
+              <Button title="Preview" size="sm" variant="secondary" onPress={() => setPreview(plan.template_id)} accessibilityLabel={`Preview ${name}`} style={{ flexGrow: 1 }} />
               {plan.template_id && (
                 <Button
-                  icon="create-outline"
+                  title="Edit"
+                  size="sm"
                   variant="secondary"
                   onPress={() => router.push({ pathname: '/templates/[id]', params: { id: plan.template_id! } })}
                   accessibilityLabel={`Edit ${name}`}
                   accessibilityHint="Changes the saved workout, for today and every day it is planned"
+                  style={{ flexGrow: 1 }}
                 />
               )}
-              <Button icon="calendar-outline" variant="secondary" onPress={() => setMoving(plan.id)} accessibilityLabel={`Reschedule ${name}`} accessibilityHint="Move today’s workout to another day" />
-            </>
-          ) : (
-            <>
+              <Button
+                title="Reschedule"
+                size="sm"
+                variant="secondary"
+                onPress={() => setMoving(plan.id)}
+                accessibilityLabel={`Reschedule ${name}`}
+                accessibilityHint="Move today’s workout to another day"
+                style={{ flexGrow: 1 }}
+              />
+            </Row>
+          </Stack>
+        ) : (
+          // Wide cards and Home: one row. On Training, Start keeps at least 200 pt, so in a narrower
+          // card (tablet landscape) Preview, Edit and Reschedule move to a second line together
+          // instead of squeezing Start down to "Start…". Home has only Preview beside it.
+          <Row gap={space.sm} wrap>
+            <Button title="Start workout" icon="play" onPress={() => void startPlanned()} style={{ flexGrow: 1, flexBasis: 0, minWidth: training ? 200 : 0 }} />
+            <Row gap={space.sm}>
               <Button title="Preview" icon="eye-outline" variant="secondary" onPress={() => setPreview(plan.template_id)} accessibilityLabel={`Preview ${name}`} />
               {training && plan.template_id && (
                 <Button
@@ -391,9 +408,9 @@ export function TodayWorkoutCard({
               {training && (
                 <Button title="Reschedule" icon="calendar-outline" variant="secondary" onPress={() => setMoving(plan.id)} accessibilityLabel={`Reschedule ${name}`} accessibilityHint="Move today’s workout to another day" />
               )}
-            </>
-          )}
-        </Row>
+            </Row>
+          </Row>
+        )}
         {sheets}
       </HeroCard>
     );
