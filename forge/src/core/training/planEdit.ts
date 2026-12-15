@@ -80,7 +80,8 @@ export function setRepRange(d: PlanDraft, key: string, index: number, min: numbe
 
 /** Reps in reserve on working sets (0–5; null = not set). */
 export function setRir(d: PlanDraft, key: string, index: number, rir: number | null): PlanDraft {
-  return updateExercise(d, key, index, { rir: rir == null ? null : clampInt(rir, 0, 5) });
+  // A hand-set effort applies to every working set (a harder last set from the generator is dropped).
+  return updateExercise(d, key, index, { rir: rir == null ? null : clampInt(rir, 0, 5), lastSetRir: null });
 }
 
 /** Rest between sets, 0–10 minutes in 5-second steps. */

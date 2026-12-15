@@ -9,7 +9,7 @@
 import { pickWeekdays, type GeneratedSplit, type GeneratorInput, type PlanExtras } from '@/core/training/planGenerator';
 import { availableFromAccess } from '@/core/training/planResolve';
 import { FOCUS_AREA_INFO, type PlanEquipment, type PlanGoal, type PlanLevel, type PlanScheduleMode, type PremadePlan } from '@/core/training/planTypes';
-import { EQUIPMENT, FOCUS_AREAS, type EquipmentPreference, type EquipmentType, type Experience, type FitnessGoal, type FocusArea, type FocusLevel, type MuscleId, type TrainingPrefs, type TrainingStyle, type VolumeStyle } from '@/core/types';
+import { EQUIPMENT, FOCUS_AREAS, type EquipmentPreference, type EquipmentType, type Experience, type FitnessGoal, type FocusArea, type FocusLevel, type MuscleId, type PrescriptionPrefs, type TrainingPrefs, type TrainingStyle, type VolumeStyle, type WarmupPref } from '@/core/types';
 
 /** The three ways into the builder. */
 export type BuilderPath = 'recommended' | 'premade' | 'scratch';
@@ -37,7 +37,10 @@ export interface BuilderAnswers {
   extras: Required<PlanExtras>;
   /** Working sets per exercise (2–5); null = by experience. */
   workingSets: number | null;
+  /** The 1.4 "usual rep range" (secondary lifts), kept for older saves until compound reps are chosen. */
   repRange: [number, number] | null;
+  /** Reps, effort, rests and warm-ups the user chose (each missing field is automatic). */
+  prescription: PrescriptionPrefs;
   split: GeneratedSplit | null;
 }
 
@@ -55,6 +58,61 @@ export const REP_CHOICES: readonly (readonly [number, number])[] = [
   [10, 15],
   [12, 20],
 ];
+/** Rep ranges offered for compound lifts and for isolation work. */
+export const COMPOUND_REP_CHOICES: readonly (readonly [number, number])[] = [
+  [3, 5],
+  [4, 6],
+  [5, 8],
+  [6, 8],
+  [6, 10],
+  [8, 12],
+];
+export const ISOLATION_REP_CHOICES: readonly (readonly [number, number])[] = [
+  [8, 12],
+  [8, 15],
+  [10, 15],
+  [12, 20],
+  [15, 25],
+];
+/** Reps in reserve offered (0 = to failure). */
+export const RIR_CHOICES = [0, 1, 2, 3] as const;
+/** Rests offered, seconds. */
+export const COMPOUND_REST_CHOICES = [90, 120, 180, 240, 300] as const;
+export const ISOLATION_REST_CHOICES = [45, 60, 90, 120, 180] as const;
+export const WARMUP_CHOICES: readonly WarmupPref[] = ['auto', 'compounds', 'none'];
+
+const validReps = (r: unknown): r is [number, number] => Array.isArray(r) && r.length === 2 && r.every((n) => Number.isInteger(n)) && r[0] >= 1 && r[1] <= 50 && r[0] < r[1];
+const validNum = (n: unknown, lo: number, hi: number): n is number => typeof n === 'number' && Number.isFinite(n) && n >= lo && n <= hi;
+
+/** Only valid prescription fields survive (saved data may be older or hand-edited). */
+export function cleanPrescription(raw: unknown): PrescriptionPrefs {
+  const out: PrescriptionPrefs = {};
+  if (!raw || typeof raw !== 'object') return out;
+  const r = raw as Record<string, unknown>;
+  if (validReps(r.compoundReps)) out.compoundReps = [r.compoundReps[0], r.compoundReps[1]];
+  if (validReps(r.isolationReps)) out.isolationReps = [r.isolationReps[0], r.isolationReps[1]];
+  if (validNum(r.compoundRir, 0, 5)) out.compoundRir = Math.round(r.compoundRir);
+  if (validNum(r.isolationRir, 0, 5)) out.isolationRir = Math.round(r.isolationRir);
+  if (validNum(r.compoundRestSec, 15, 600)) out.compoundRestSec = Math.round(r.compoundRestSec);
+  if (validNum(r.isolationRestSec, 15, 600)) out.isolationRestSec = Math.round(r.isolationRestSec);
+  if (r.warmups === 'none' || r.warmups === 'compounds') out.warmups = r.warmups;
+  if (r.lastSetHarder === true) out.lastSetHarder = true;
+  return out;
+}
+
+/** Whether anything in the prescription is set by the user (else it is all automatic). */
+export const hasPrescription = (p: PrescriptionPrefs | null | undefined) => !!p && Object.keys(cleanPrescription(p)).length > 0;
+
+/**
+ * The user's example of a custom prescription, offered as a one-tap starting point (never a
+ * default): two hard sets per exercise, compounds 6–8 reps and isolation 8–15, about 1 rep in
+ * reserve with the last set a rep closer, longer rests, and a warm-up before each compound.
+ */
+export const TWO_HARD_SETS: { workingSets: number; prescription: PrescriptionPrefs } = {
+  workingSets: 2,
+  prescription: { compoundReps: [6, 8], isolationReps: [8, 15], compoundRir: 1, isolationRir: 1, lastSetHarder: true, compoundRestSec: 180, isolationRestSec: 120, warmups: 'compounds' },
+};
+
 /** More focus areas than this and the builder suggests picking fewer (each costs recovery and time). */
 export const FOCUS_SOFT_LIMIT = 6;
 
@@ -176,11 +234,14 @@ export function prefillAnswers(p: ProfileFacts, opts: { goal?: FitnessGoal | nul
   mark('extras', tp.extras ? 'prefs' : null);
   const workingSets = tp.workingSets && (SET_CHOICES as readonly number[]).includes(tp.workingSets) ? tp.workingSets : null;
   mark('workingSets', workingSets ? 'prefs' : null);
-  const repRange = validRange(tp.repRange) ? ([tp.repRange[0], tp.repRange[1]] as [number, number]) : null;
+  const prescription = cleanPrescription(tp.prescription);
+  mark('prescription', Object.keys(prescription).length ? 'prefs' : null);
+  // The 1.4 rep range only matters until compound reps are chosen (which replace it).
+  const repRange = !prescription.compoundReps && validRange(tp.repRange) ? ([tp.repRange[0], tp.repRange[1]] as [number, number]) : null;
   mark('repRange', repRange ? 'prefs' : null);
 
   return {
-    answers: { days, mode, weekdays, restDays, minutes, goal, level, place, style, focus, lagging, avoid, volumeStyle, extras, workingSets, repRange, split: null },
+    answers: { days, mode, weekdays, restDays, minutes, goal, level, place, style, focus, lagging, avoid, volumeStyle, extras, workingSets, repRange, prescription, split: null },
     from,
   };
 }
@@ -223,7 +284,8 @@ export function toGeneratorInput(a: BuilderAnswers, env: InputEnv): GeneratorInp
     volumeStyle: a.volumeStyle,
     extras: { ...a.extras },
     workingSets: a.workingSets,
-    repRange: a.repRange,
+    repRange: a.prescription?.compoundReps ? null : a.repRange,
+    prescription: hasPrescription(a.prescription) ? cleanPrescription(a.prescription) : null,
     scheduleMode: a.mode,
     weekdays: a.mode === 'calendar' && a.days < 7 ? [...a.weekdays] : null,
     restDays: a.restDays.length ? [...a.restDays] : null,
@@ -239,7 +301,7 @@ export function inputKey(i: GeneratorInput): string {
 /**
  * The training preferences with these answers saved: focus (and the 1.4 priority muscles kept in
  * step), lagging areas, exercises to avoid, volume style, extras, equipment preference, schedule,
- * sets and reps, and the builder's own answers (days, minutes, goal, place, weekdays) that have no
+ * sets, reps, effort, rests and warm-ups, and the builder's own answers (days, minutes, goal, place, weekdays) that have no
  * other home. Other preferences are kept as they are. Session length and training days in the
  * profile are not changed (nutrition reads them); experience is returned for the profile.
  */
@@ -256,7 +318,12 @@ export function savedPrefs(prev: TrainingPrefs | null | undefined, a: BuilderAns
   p.schedule = a.mode === 'rotation' ? 'rotation' : 'weekdays';
   if (a.workingSets) p.workingSets = a.workingSets;
   else delete p.workingSets;
-  if (a.repRange) p.repRange = [a.repRange[0], a.repRange[1]];
+  const prescription = cleanPrescription(a.prescription);
+  if (Object.keys(prescription).length) p.prescription = prescription;
+  else delete p.prescription;
+  // Older screens read one "usual rep range": compound reps stand in for it once chosen.
+  const reps = prescription.compoundReps ?? a.repRange;
+  if (reps) p.repRange = [reps[0], reps[1]];
   else delete p.repRange;
   p.planBuilder = {
     ...(prev?.planBuilder ?? {}),
@@ -266,6 +333,23 @@ export function savedPrefs(prev: TrainingPrefs | null | undefined, a: BuilderAns
     place: a.place,
     ...(a.mode === 'calendar' && a.days < 7 ? { weekdays: [...a.weekdays].sort((x, y) => x - y) } : null),
   };
+  return p;
+}
+
+/**
+ * Training preferences with new sets and prescription choices (Settings › Training preferences).
+ * Compound reps also stand in for the 1.4 "usual rep range"; automatic fields are removed.
+ */
+export function prefsWithPrescription(prev: TrainingPrefs, v: { workingSets: number | null; prescription: PrescriptionPrefs; legacyReps: [number, number] | null }): TrainingPrefs {
+  const p: TrainingPrefs = { ...prev };
+  if (v.workingSets) p.workingSets = v.workingSets;
+  else delete p.workingSets;
+  const prescription = cleanPrescription(v.prescription);
+  if (Object.keys(prescription).length) p.prescription = prescription;
+  else delete p.prescription;
+  const reps = prescription.compoundReps ?? v.legacyReps;
+  if (reps) p.repRange = [reps[0], reps[1]];
+  else delete p.repRange;
   return p;
 }
 

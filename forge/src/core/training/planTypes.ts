@@ -154,6 +154,8 @@ export interface SplitRecommendation {
   frequency: Partial<Record<MuscleGroup, number>>;
   /** Estimated minutes for a typical session. */
   sessionMinutes: number;
+  /** Likely range of a session's length, shortest to longest session (from the same estimator). */
+  sessionRange: [number, number];
   /** Estimated weekly working sets per muscle group (direct = 1, secondary = 0.5). Not additive: one bench press set counts for chest, shoulders and arms. */
   weeklySets: Partial<Record<MuscleGroup, number>>;
   /** Working sets actually done in a week (each set once; warm-ups, mobility and recovery work left out). */
@@ -208,6 +210,11 @@ export interface PlanExercise {
   repMax: number | null;
   /** Target reps in reserve on working sets. */
   rir: number | null;
+  /**
+   * 1.5.1: reps in reserve on the last working set when it differs from `rir` (a harder last
+   * set). Saved workouts keep a target per set, so the last set carries it.
+   */
+  lastSetRir?: number | null;
   restSec: number;
   /** Timed sets (planks, cardio), seconds per set. */
   durationSec?: number | null;

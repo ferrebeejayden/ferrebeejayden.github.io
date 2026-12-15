@@ -2,7 +2,7 @@
 import { WEEKDAY_SHORT } from '@/core/dates';
 import { sessionStats, timedSetSec, weekOrder } from '@/core/training/planResolve';
 import { LEVEL_LABELS, type ExerciseLookup, type PlanDraft, type PlanEquipment, type PlanExercise, type PlanGoal, type PlanLevel, type PlanSession, type PlanSplit, type SessionKind } from '@/core/training/planTypes';
-import { durationLabel } from '@/core/training/templateStats';
+import { estimateLabel } from '@/core/training/templateStats';
 import type { EquipmentType, MuscleGroup, MuscleId } from '@/core/types';
 import type { IconName } from '@/ui/primitives';
 import type { Palette, TrainingCategory } from '@/ui/tokens';
@@ -51,9 +51,17 @@ export const KIND_ICONS: Record<SessionKind, IconName> = {
   active_recovery: 'walk-outline',
 };
 
-/** "~55 min · 6 exercises · Intermediate" for a library row. */
-export function sessionMetaLabel(meta: { minutes: number; exercises: number }, level?: PlanLevel): string {
-  return [meta.minutes > 0 ? `~${durationLabel(meta.minutes)}` : null, `${meta.exercises} exercise${meta.exercises === 1 ? '' : 's'}`, level ? LEVEL_LABELS[level] : null].filter(Boolean).join(' · ');
+/** Size and estimated time of a workout (time as a point and a likely range, from `sessionStats`). */
+export interface SessionMeta {
+  exercises: number;
+  minutes: number;
+  minutesLow?: number;
+  minutesHigh?: number;
+}
+
+/** "50–60 min · 6 exercises · Intermediate" for a library row. */
+export function sessionMetaLabel(meta: SessionMeta, level?: PlanLevel): string {
+  return [meta.minutes > 0 ? estimateLabel(meta) : null, `${meta.exercises} exercise${meta.exercises === 1 ? '' : 's'}`, level ? LEVEL_LABELS[level] : null].filter(Boolean).join(' · ');
 }
 
 export const GOAL_ICONS: Record<PlanGoal, IconName> = {
@@ -75,10 +83,10 @@ export function targetLabel(e: Pick<PlanExercise, 'repMin' | 'repMax' | 'slot' |
   return `${e.repMin}–${e.repMax} reps`;
 }
 
-/** "3 × 8–12 reps · 2 RIR" (warm-ups noted separately). */
+/** "3 × 8–12 reps · 2 RIR" (warm-ups noted separately); "2 RIR, last set 1" when the last set is harder. */
 export function exerciseLine(e: PlanExercise, lookup: ExerciseLookup): string {
   const parts = [`${e.sets} × ${targetLabel(e, lookup)}`];
-  if (e.rir != null && !timedSetSec(e, lookup, e.exerciseId)) parts.push(`${e.rir} RIR`);
+  if (e.rir != null && !timedSetSec(e, lookup, e.exerciseId)) parts.push(e.lastSetRir != null && e.lastSetRir !== e.rir && e.sets > 1 ? `${e.rir} RIR, last set ${e.lastSetRir}` : `${e.rir} RIR`);
   if (e.warmups) parts.push(`${e.warmups} warm-up${e.warmups > 1 ? 's' : ''}`);
   return parts.join(' · ');
 }

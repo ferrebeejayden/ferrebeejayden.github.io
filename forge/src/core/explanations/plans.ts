@@ -46,17 +46,25 @@ export const PLANS_EXPLANATIONS = {
   plan_priority: {
     title: 'Focus muscles',
     body: [
-      'Priority puts a muscle’s exercises earlier in the session, while you are fresh, and adds a few sets a week.',
-      'Extra emphasis adds the most sets and, where the split has room, another day a week for that muscle, within limits per session and per week. Muscles you mark as lagging are treated at least as a priority.',
-      'Every other major muscle keeps its usual weekly work. Pick a few: prioritising everything means prioritising nothing, and extra sets cost recovery and session time.',
+      'Priority puts a muscle’s exercises earlier in the session, while you are fresh, and gives it about 3 more sets a week. Extra emphasis gives about 6 more and, where the split has room, another day a week. Muscles you mark as lagging are treated at least as a priority.',
+      'The week does not get longer: the extra sets are moved from muscles that are above their minimum, and every other major muscle keeps at least its usual minimum. Upper chest counts as part of the chest, not as extra.',
+      'Pick a few. With many focus areas the extra work is shared, so each gets less; prioritising everything is close to prioritising nothing.',
     ],
   },
   plan_volume_style: {
-    title: 'Volume style',
+    title: 'Volume',
     body: [
-      'Standard aims for the usual range of hard sets per muscle a week: about 10–20 for most people building muscle, fewer for beginners.',
-      'Low volume, high effort uses fewer sets (2–3 on main lifts, about 2 on the rest) taken close to failure: 0–1 reps in reserve on machines and isolation work. Heavy barbell lifts such as squats, deadlifts and bench press stop 1–2 reps short, for safety.',
-      'Higher volume adds sets toward the top of the range, never more than 25 working sets in one session, and still fits your time.',
+      'Volume is how many hard sets you do. Standard aims for the usual range per muscle a week: about 10–20 for most people building muscle, 6–14 for beginners.',
+      'Low uses fewer exercises and about 2 sets each, for short sessions. Left on automatic its effort is high (0–1 reps in reserve on machines and isolation work); you can set effort separately.',
+      'High adds sets toward the top of the range for experienced lifters who recover well. Every style stays within a set budget per session and per week, and within your time.',
+    ],
+  },
+  plan_effort: {
+    title: 'Effort, reps and rest',
+    body: [
+      'Effort is how close each set ends to failure, in reps in reserve (RIR). It is set apart from volume: two sets at 0–1 RIR or four at 2–3 can both build muscle.',
+      'Automatic follows your experience: beginners keep 2 or more in reserve on compound lifts. Heavy free-weight compounds (squats, deadlifts, presses with a bar or dumbbells) never go below 1 RIR (2 for beginners), whatever you choose, because form breaks down near failure with no safety catch.',
+      'Longer rests (2–4 minutes on compounds) keep later sets strong; shorter rests save time. Progress by adding reps within your range, then weight.',
     ],
   },
   plan_extras: {

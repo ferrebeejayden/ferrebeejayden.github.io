@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 
 import type { GeneratedSplit } from '@/core/training/planGenerator';
 import type { SplitRecommendation } from '@/core/training/planTypes';
+import { estimateLabel, estimateSpoken } from '@/core/training/templateStats';
 import { MUSCLE_GROUPS, type MuscleGroup } from '@/core/types';
 import { MetaRow, useMuscleColor } from '@/ui/components';
 import { Badge, Button, Card, Icon, Row, Stack, Text } from '@/ui/primitives';
@@ -54,7 +55,7 @@ function SplitOption({ r, selected, onSelect }: { r: SplitRecommendation; select
       <Pressable
         accessibilityRole="radio"
         aria-checked={selected}
-        accessibilityLabel={`${r.name}${r.recommended ? ', suggested for you' : ''}. ${r.sessions.join(', ')}. About ${r.sessionMinutes} minutes a session, ${sets} sets a week. ${frequencySummary(r.frequency)}.`}
+        accessibilityLabel={`${r.name}${r.recommended ? ', suggested for you' : ''}. ${r.sessions.join(', ')}. ${estimateSpoken({ minutes: r.sessionMinutes, low: r.sessionRange[0], high: r.sessionRange[1] })} a session, ${sets} sets a week. ${frequencySummary(r.frequency)}.`}
         onPress={onSelect}
         style={({ pressed }) => ({ padding: space.lg, paddingBottom: space.sm, gap: space.sm, backgroundColor: pressed ? c.surface2 : 'transparent' })}
       >
@@ -79,7 +80,7 @@ function SplitOption({ r, selected, onSelect }: { r: SplitRecommendation; select
             </Row>
             <MetaRow
               items={[
-                { icon: 'time-outline', label: `~${r.sessionMinutes} min` },
+                { icon: 'time-outline', label: estimateLabel({ minutes: r.sessionMinutes, low: r.sessionRange[0], high: r.sessionRange[1] }) },
                 { icon: 'layers-outline', label: `${sets} sets a week` },
                 { icon: 'repeat-outline', label: frequencySummary(r.frequency) },
               ]}

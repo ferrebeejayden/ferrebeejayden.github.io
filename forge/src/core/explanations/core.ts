@@ -100,6 +100,14 @@ export const CORE_EXPLANATIONS = {
     title: 'Working sets and warm-ups',
     body: [
       'Working sets are the hard sets that count toward volume and progress. Warm-up sets prepare you with lighter loads and are not counted as volume or used for records.',
+      'Two hard sets close to failure can build as much as three or four easier ones, so fewer sets suit people who prefer short, intense sessions. More sets suit people who recover well and like more practice.',
+    ],
+  },
+  warmups: {
+    title: 'Warm-up sets',
+    body: [
+      'A warm-up set is a lighter, easy set before your working sets: about half, then three-quarters of the working weight for a few reps. It rehearses the movement and readies joints without tiring you.',
+      'Automatic adds one or two before the first heavy lift of a session, where they matter most. Before every compound adds one before each later press, row, squat or hinge too. None leaves them to you.',
     ],
   },
   rest: {
@@ -169,7 +177,8 @@ export const CORE_EXPLANATIONS = {
   duration: {
     title: 'Estimated duration',
     body: [
-      'Duration is estimated from the number of sets, about 40 seconds per working set, your rest times, warm-ups and roughly a minute of set-up per exercise. Supersets rest once per round.',
+      'Each working set is timed from its reps (about 3–4 seconds a rep, twice for one side at a time) or its hold, plus your rest after it. Warm-up sets, and setting up each exercise (longer for a barbell than a machine), are added. Supersets rest once per round.',
+      'Real sessions vary with how busy the gym is and how long you really rest, so Forge shows a range, such as 50–60 min.',
     ],
   },
 } as const satisfies Record<string, Explanation>;

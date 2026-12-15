@@ -354,8 +354,35 @@ export const FOCUS_AREAS = [
 export type FocusArea = (typeof FOCUS_AREAS)[number];
 /** `priority`: comes earlier and gets a little more volume. `emphasis`: the most extra volume and frequency. */
 export type FocusLevel = 'priority' | 'emphasis';
-/** How much work per session: few hard sets taken close to failure, the usual, or more sets. */
+/**
+ * How much work: low (`lvhe`, the 1.5 "low volume, high effort" value, kept so saved answers stay
+ * readable), the usual, or more sets. Effort (reps in reserve) is a separate preference
+ * (`PrescriptionPrefs`); left on automatic, low volume takes its fewer sets a little closer to failure.
+ */
 export type VolumeStyle = 'lvhe' | 'standard' | 'high';
+/** Warm-up sets: automatic (before the first heavy lift), none, or before every compound lift. */
+export type WarmupPref = 'auto' | 'none' | 'compounds';
+/**
+ * 1.5.1: how each exercise is prescribed, when the user wants to choose rather than leave it to
+ * their goal and experience. Every field is optional (missing = automatic). Heavy free-weight
+ * compound lifts never go below 1 rep in reserve (2 for beginners), whatever is chosen here.
+ */
+export interface PrescriptionPrefs {
+  /** Rep range for compound lifts (presses, rows, squats, hinges). */
+  compoundReps?: [number, number];
+  /** Rep range for isolation work (raises, curls, extensions, flyes). */
+  isolationReps?: [number, number];
+  /** Reps in reserve on compound lifts. */
+  compoundRir?: number;
+  /** Reps in reserve on isolation work. */
+  isolationRir?: number;
+  /** Rest between sets, seconds. */
+  compoundRestSec?: number;
+  isolationRestSec?: number;
+  warmups?: WarmupPref;
+  /** Take the last working set of each exercise one rep closer to failure (within the safety limit). */
+  lastSetHarder?: boolean;
+}
 
 export interface TrainingPrefs {
   style?: TrainingStyle;
@@ -376,8 +403,10 @@ export interface TrainingPrefs {
   lagging?: FocusArea[];
   /** 1.5: exercise ids never to put in a generated plan. */
   avoidExercises?: string[];
-  /** 1.5: low-volume high-effort, standard, or higher volume. */
+  /** 1.5: low, standard, or higher volume. */
   volumeStyle?: VolumeStyle;
+  /** 1.5.1: reps, effort, rest and warm-ups chosen by the user (missing fields are automatic). */
+  prescription?: PrescriptionPrefs;
   /** 1.5: add short cardio, mobility or conditioning pieces to sessions. */
   extras?: { cardio?: boolean; mobility?: boolean; conditioning?: boolean };
   /**

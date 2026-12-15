@@ -22,8 +22,9 @@ import {
   usedSessions,
 } from '@/core/training/planEdit';
 import { isRecoverySession } from '@/core/training/planGenerator';
-import { sessionMinutes, weeklyVolume, type EquipmentContext, type VolumeArea } from '@/core/training/planResolve';
+import { sessionMinutes, weeklyAreaSets, weeklyVolume, type EquipmentContext, type VolumeArea } from '@/core/training/planResolve';
 import { LEVEL_LABELS, type ExerciseLookup, type PlanDraft, type PlanExercise } from '@/core/training/planTypes';
+import { estimateLabel } from '@/core/training/templateStats';
 import type { FocusArea, FocusLevel, MuscleGroup } from '@/core/types';
 import { InfoButton, TitleWithInfo } from '@/ui/components';
 import { Segmented, Sheet } from '@/ui/inputs';
@@ -123,6 +124,7 @@ export function PlanPreview({
   const { c } = useTheme();
   const [day, setDayOpen] = useState<number | null>(null);
   const volume = useMemo(() => weeklyVolume(draft, lookup), [draft, lookup]);
+  const areaSets = useMemo(() => weeklyAreaSets(draft, lookup), [draft, lookup]);
   const minutes = useMemo(() => sessionMinutes({ sessions: usedSessions(draft) }, lookup), [draft, lookup]);
   // Recovery days take the recovery colour, never the colour of the muscles their drills touch.
   const groups = useMemo(() => new Map<string, MuscleGroup | null>(draft.sessions.map((s) => [s.key, isRecoverySession(s) ? null : sessionGroup(s, lookup)])), [draft, lookup]);
@@ -136,7 +138,7 @@ export function PlanPreview({
   const facts = (
     <Row gap={space.sm} wrap>
       <Fact label="Workouts a week" value={perWeekLabel(load.hard)} note={load.recovery ? `+ ${perWeekLabel(load.recovery)} active recovery` : null} />
-      <Fact label="Session length" value={minutes.average ? `~${minutes.average} min` : '—'} />
+      <Fact label="Session length" value={estimateLabel({ minutes: minutes.average, low: minutes.low, high: minutes.high })} />
       <Fact label="Length" value={`${draft.lengthWeeks} weeks`} />
       <Fact label="Level" value={LEVEL_LABELS[draft.level]} />
     </Row>
@@ -189,7 +191,7 @@ export function PlanPreview({
     <Card>
       <Stack gap={space.md}>
         <TitleWithInfo title="Weekly sets per muscle" topic="plan_weekly_sets" variant="bodyStrong" />
-        <VolumeSummary volume={volume} goal={draft.goal} level={draft.level} priorities={focusVolumeAreas(focus)} />
+        <VolumeSummary volume={volume} goal={draft.goal} level={draft.level} priorities={focusVolumeAreas(focus)} areas={areaSets} focus={focus} />
       </Stack>
     </Card>
   );

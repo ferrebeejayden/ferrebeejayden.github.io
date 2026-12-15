@@ -5,7 +5,7 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
-import { durationLabel } from '@/core/training/templateStats';
+import { estimateLabel } from '@/core/training/templateStats';
 import { getTemplate, statsForTemplate } from '@/db/repos/templates';
 import { setSummary } from '@/features/templates/helpers';
 import { startTemplateFlow } from '@/features/workout/start';
@@ -61,7 +61,7 @@ export function WorkoutPreviewSheet({ templateId, visible, onClose, onStart }: {
             items={[
               { icon: 'barbell-outline', label: `${stats.exercises} exercise${stats.exercises === 1 ? '' : 's'}` },
               { icon: 'layers-outline', label: `${stats.workingSets} working set${stats.workingSets === 1 ? '' : 's'}` },
-              stats.minutes > 0 && { icon: 'time-outline', label: `≈ ${durationLabel(stats.minutes)}` },
+              stats.minutes > 0 && { icon: 'time-outline', label: estimateLabel(stats) },
             ]}
           />
           {stats.groups.length > 0 && (

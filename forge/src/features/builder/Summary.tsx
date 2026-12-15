@@ -7,7 +7,7 @@
 import { View } from 'react-native';
 
 import { restText, type BuilderDefaults } from '@/core/training/builder';
-import { durationLabel, muscleGroupOf, type TemplateStats } from '@/core/training/templateStats';
+import { estimateLabel, muscleGroupOf, type TemplateStats } from '@/core/training/templateStats';
 import { MUSCLE_LABELS, type MuscleId } from '@/core/types';
 import { useMuscleColors } from '@/features/exercises/useMuscleColors';
 import { InfoButton, MetaRow, MuscleChip, TitleWithInfo, useMuscleColor } from '@/ui/components';
@@ -26,7 +26,7 @@ export function SummaryStrip({ stats }: { stats: TemplateStats }) {
     <View style={{ gap: space.sm }}>
       <MetaRow
         items={[
-          { icon: 'time-outline', label: `≈ ${durationLabel(stats.minutes)}` },
+          { icon: 'time-outline', label: estimateLabel(stats) },
           { icon: 'layers-outline', label: `${stats.workingSets} working set${stats.workingSets === 1 ? '' : 's'}${stats.warmupSets ? ` + ${stats.warmupSets} warm-up` : ''}` },
           { icon: 'barbell-outline', label: `${stats.exercises} exercise${stats.exercises === 1 ? '' : 's'}` },
         ]}
@@ -66,7 +66,7 @@ export function SummaryStats({ stats }: { stats: TemplateStats }) {
         <TitleWithInfo title="Summary" topic="duration" variant="h3" />
       </Row>
       <Row gap={space.sm} align="stretch">
-        {tile('Est. time', stats.exercises ? `${stats.minutes}` : '—', stats.exercises ? 'minutes' : undefined)}
+        {tile('Est. time', stats.exercises ? (stats.minutesLow < stats.minutesHigh ? `${stats.minutesLow}–${stats.minutesHigh}` : `${stats.minutes}`) : '—', stats.exercises ? 'minutes' : undefined)}
         {tile('Working sets', String(stats.workingSets), stats.warmupSets ? `+ ${stats.warmupSets} warm-up` : undefined)}
         {tile('Exercises', String(stats.exercises))}
       </Row>

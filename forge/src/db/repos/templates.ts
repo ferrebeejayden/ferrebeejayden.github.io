@@ -1,5 +1,5 @@
 import { uuid } from '@/core/ids';
-import { templateStats, type TemplateStats } from '@/core/training/templateStats';
+import { templateStats, type StatsExercise, type StatsSet, type TemplateStats } from '@/core/training/templateStats';
 import type { LoadType, MuscleId, SetType } from '@/core/types';
 
 import { batch, emit } from '../bus';
@@ -116,23 +116,23 @@ export type TemplateCard = TemplateSummary & { stats: TemplateStats };
 export function listTemplateCards(defaultRestSec = 120): TemplateCard[] {
   const list = listTemplates();
   if (!list.length) return [];
-  const exs = db().all<{ id: string; template_id: string; exercise_id: string; rest_sec: number | null; superset_group: number | null }>(
-    `SELECT e.id, e.template_id, e.exercise_id, e.rest_sec, e.superset_group FROM template_exercises e
+  const exs = db().all<{ id: string; template_id: string; exercise_id: string; rest_sec: number | null; superset_group: number | null; rep_min: number | null; rep_max: number | null; unilateral: number | null }>(
+    `SELECT e.id, e.template_id, e.exercise_id, e.rest_sec, e.superset_group, e.rep_min, e.rep_max, e.unilateral FROM template_exercises e
      JOIN workout_templates t ON t.id = e.template_id WHERE e.${ALIVE} AND t.${ALIVE} AND t.archived = 0 ORDER BY e.template_id, e.position`,
   );
-  const sets = db().all<{ template_exercise_id: string; set_type: SetType; target_duration_sec: number | null }>(
-    `SELECT s.template_exercise_id, s.set_type, s.target_duration_sec FROM template_sets s
+  const sets = db().all<{ template_exercise_id: string; set_type: SetType; target_duration_sec: number | null; target_reps: number | null; rep_min: number | null; rep_max: number | null }>(
+    `SELECT s.template_exercise_id, s.set_type, s.target_duration_sec, s.target_reps, s.rep_min, s.rep_max FROM template_sets s
      JOIN template_exercises e ON e.id = s.template_exercise_id JOIN workout_templates t ON t.id = e.template_id
      WHERE s.${ALIVE} AND e.${ALIVE} AND t.${ALIVE} AND t.archived = 0 ORDER BY s.position`,
   );
-  const setsBy = new Map<string, { setType: SetType; targetDurationSec: number | null }[]>();
+  const setsBy = new Map<string, StatsSet[]>();
   for (const st of sets) {
     const arr = setsBy.get(st.template_exercise_id) ?? [];
-    arr.push({ setType: st.set_type, targetDurationSec: st.target_duration_sec });
+    arr.push({ setType: st.set_type, targetDurationSec: st.target_duration_sec, targetReps: st.target_reps, repMin: st.rep_min, repMax: st.rep_max });
     setsBy.set(st.template_exercise_id, arr);
   }
   const info = getExercises(exs.map((e) => e.exercise_id));
-  const byTemplate = new Map<string, Parameters<typeof templateStats>[0][number][]>();
+  const byTemplate = new Map<string, StatsExercise[]>();
   for (const e of exs) {
     const x = info.get(e.exercise_id);
     const arr = byTemplate.get(e.template_id) ?? [];
@@ -141,6 +141,10 @@ export function listTemplateCards(defaultRestSec = 120): TemplateCard[] {
       secondary: (x?.secondary ?? []) as MuscleId[],
       restSec: e.rest_sec,
       supersetGroup: e.superset_group,
+      repMin: e.rep_min,
+      repMax: e.rep_max,
+      unilateral: e.unilateral != null ? !!e.unilateral : !!x?.unilateral,
+      equipment: x?.equipment ?? null,
       sets: setsBy.get(e.id) ?? [],
     });
     byTemplate.set(e.template_id, arr);
@@ -157,6 +161,10 @@ export function statsForTemplate(t: Pick<Template, 'exercises' | 'defaults'>, de
       secondary: info.get(e.exerciseId)?.secondary ?? [],
       restSec: e.restSec ?? t.defaults?.restSec ?? null,
       supersetGroup: e.supersetGroup,
+      repMin: e.repMin ?? t.defaults?.repMin ?? null,
+      repMax: e.repMax ?? t.defaults?.repMax ?? null,
+      unilateral: e.unilateral ?? info.get(e.exerciseId)?.unilateral ?? false,
+      equipment: info.get(e.exerciseId)?.equipment ?? null,
       sets: e.sets,
     })),
     defaultRestSec,
