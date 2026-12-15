@@ -269,7 +269,7 @@ Chromium with device emulation.
 | Suite | Scope | Result |
 |---|---|---|
 | Typecheck (`npm run typecheck`) | whole app, typed routes regenerated | clean |
-| Unit and integration (`npx vitest run`) | ⟨files⟩ | ⟨vitest⟩ (2,195 in 1.4.0) |
+| Unit and integration (`npx vitest run`) | 150 files (126 in 1.4.0) | **2,572 passed**, 4 skipped (opt-in generators); 2,195 in 1.4.0 |
 | Friends server SQL (`npm run test:db`) | unchanged since 1.4.0 | **323 passed**, 0 failed |
 | Phase 11 journeys (`e2e/training-journeys.cjs`) | the brief's 30 journeys × iPhone 13 and a 1280 px desktop window, on a fixed clock (Monday 14 December 2026, 09:30, Europe/London, en-GB) | build `e8dc4a7`: **58 of 58 passed**, 0 failed. Journey 21 (updating from 1.4) is the upgrade rehearsal below, on both devices. Final build `1fc7a14`: **58 of 58 passed** again |
 | 1.4 journeys (`e2e/journeys.cjs`) | 14 journeys × iPhone 13 and Pixel 7: onboarding, gym, build a workout, warm-ups, browser killed mid-workout, finish, previous performance, progression, daily logging, check-in, export and restore, share with a friend, install and offline | **28 of 28 passed** |
@@ -281,7 +281,7 @@ Chromium with device emulation.
 | Phone UI audit, default looks (`e2e/ui-audit.cjs`) | every route on iPhone 13, Pixel 7 and iPhone SE, dark and light, plus an empty profile | 828 screen checks: overflow 0, targets under 44 pt 0, contrast below AA 0, missing ARIA state 0, safe area 0, inputs 0, console errors 0, navigation errors 0. 36 toast-over-controls are the 4-second Undo toast, as in 1.4. 304 truncations reviewed (below) |
 | Phone UI audit, System look | every route on iPhone 13 and Pixel 7 | 276 screen checks: all zero except 102 reviewed truncations and 13 toast-over-controls |
 | Plan screens re-audited on the final build | the plan list, filtered list, a plan, a plan's workout and the builder; iPhone 13, Pixel 7 and iPhone SE in dark and light, and the System look | default looks: 30 screen checks, every category 0 except the 132 plan-list descriptions; "Workouts a week" shown in full. System look: 10 screen checks, the same (45 plan-list descriptions) |
-| Install, offline and update (`e2e/pwa.spec.cjs`) | iPhone 13, Pixel 7 and desktop: installability, offline reload and logging, reload and renderer crash right after a write, browser restart, the update prompt (also during a workout), deep links, two tabs, large-database save cost | ⟨pwa⟩ |
+| Install, offline and update (`e2e/pwa.spec.cjs`) | iPhone 13, Pixel 7 and desktop: installability, offline reload and logging, reload and renderer crash right after a write, browser restart, the update prompt (also during a workout), deep links, two tabs, large-database save cost | **63 of 63 passed**: the update downloaded 4 files (4.5 MB) and reused the rest; Restart warned about the running workout and kept it; large database (1,500 workouts, 30k food entries) reopened with Home in 1.3 s and saved a change in 53 ms (241 ms with the CPU slowed 4×) |
 | Upgrade rehearsal from the live 1.4.0 (`e2e/upgrade.cjs --local`) | a copy of the 1.4.0 test user saved on the live site (Light theme, lime accent, Habits-first Home) | **5 of 5 passed** each way: 1.5.0 opens the data (19 workouts, 274 sets, 158 food entries, 219 water logs, 39 weigh-ins, 4 saved workouts; theme, accent and Home kept); the migrated copy opens in 1.4.0 (`f5ad8a4`) with the same rows and settings; and again in 1.5.0 |
 
 **Truncations.** All were looked at on the screenshots. They are text clamped on purpose: plan

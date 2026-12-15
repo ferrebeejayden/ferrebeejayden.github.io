@@ -219,7 +219,9 @@ describe('readiness gating', () => {
     noon.setHours(12, 0, 0, 0);
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(noon);
-    onTestFinished(() => vi.useRealTimers());
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const t = today();
     logSleep({ ...nightFromClock(t, 23 * 60, 6 * 60 + 30) });
     expect(readinessFor(t).score).toBeNull();

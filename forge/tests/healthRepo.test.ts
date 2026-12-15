@@ -176,7 +176,9 @@ describe('recovery & dashboard summaries', () => {
     noon.setHours(12, 0, 0, 0);
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(noon);
-    onTestFinished(() => vi.useRealTimers());
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const d = today();
     const n = nightFromClock(d, 23 * 60, 7 * 60);
     logSleep({ bedAt: n.bedAt, wakeAt: Math.min(n.wakeAt, Date.now()) });
