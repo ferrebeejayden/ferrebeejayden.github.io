@@ -98,6 +98,17 @@ export function cutout(target: Rect | null, viewport: { width: number; height: n
 }
 
 /** The two boxes overlap (touching edges do not count). */
+/**
+ * Phones: the tab bar floats over the bottom of the page, so a highlighted part of the page that
+ * runs under it is cut off at the bar's top edge (`barTop`) and the ring never sits on the tab
+ * bar. Null when less than `min` of it shows above the bar.
+ */
+export function clipAbove(target: Rect, barTop: number, min = 8): Rect | null {
+  if (target.y + target.height <= barTop) return target;
+  const height = barTop - target.y;
+  return height >= min ? { ...target, height } : null;
+}
+
 export function overlaps(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }

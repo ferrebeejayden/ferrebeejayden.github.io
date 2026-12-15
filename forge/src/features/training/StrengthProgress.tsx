@@ -16,6 +16,7 @@ import { MAX_STRENGTH_LIFTS, setStrengthLifts, strengthData, STRENGTH_TABLES } f
 import { openExercisePicker } from '@/features/exercises/picker';
 import { ProgressionWaitsForPaint, useProgression } from '@/features/progression/useProgression';
 import { InfoSection } from '@/features/settings/ui';
+import { TutorialAnchor } from '@/features/tutorial/anchors';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
@@ -65,9 +66,11 @@ export function StrengthProgress() {
   const mastery = prefs.progression.mastery;
   if (!painted)
     return (
-      <InfoSection title="Strength progress" topic="training_strength_progress">
-        <Card style={{ minHeight: 3 * 84 }} accessibilityLabel="Loading strength progress" />
-      </InfoSection>
+      <TutorialAnchor id="training.strength">
+        <InfoSection title="Strength progress" topic="training_strength_progress">
+          <Card style={{ minHeight: 3 * 84 }} accessibilityLabel="Loading strength progress" />
+        </InfoSection>
+      </TutorialAnchor>
     );
 
   const rows = lifts.map((l, i) => (
@@ -75,35 +78,38 @@ export function StrengthProgress() {
       <LiftRow lift={l} rank={mastery ? <LiftRank id={l.id} ids={data.ids} /> : null} />
     </View>
   ));
+  // The app tour points at this section (features/tutorial/steps.ts, "Strength progress").
   return (
-    <InfoSection title="Strength progress" topic="training_strength_progress" action={lifts.length ? 'Choose lifts' : undefined} onAction={() => setChoosing(true)}>
-      {lifts.length ? (
-        <Card padded={false} style={{ overflow: 'hidden' }}>
-          {rows}
-        </Card>
-      ) : (
-        <Card>
-          <Row gap={space.md} align="flex-start">
-            <IconTile icon="trending-up-outline" color={c.accent} size={40} />
-            <Stack gap={space.sm} style={{ flex: 1, minWidth: 0 }}>
-              <Text variant="bodyStrong">{data.automatic ? 'Your lifts will show here' : 'No lifts chosen'}</Text>
-              <Text variant="small" tone="muted">
-                {data.automatic
-                  ? 'Log a few workouts with weights and your main lifts appear here with their trend and best sets. Or pick the lifts you care about now.'
-                  : 'Pick the lifts you want to follow, or go back to your most-trained lifts.'}
-              </Text>
-              <Button title="Choose lifts" icon="add" size="sm" variant="secondary" onPress={() => setChoosing(true)} style={{ alignSelf: 'flex-start' }} />
-            </Stack>
-          </Row>
-        </Card>
-      )}
-      {data.automatic && lifts.length > 0 && (
-        <Text variant="caption" tone="muted" style={{ paddingHorizontal: 2 }}>
-          Your most-trained lifts. Change them with Choose lifts.
-        </Text>
-      )}
-      <ChooseLiftsSheet visible={choosing} onClose={() => setChoosing(false)} ids={data.ids} automatic={data.automatic} names={new Map(lifts.map((l) => [l.id, l.name]))} />
-    </InfoSection>
+    <TutorialAnchor id="training.strength">
+      <InfoSection title="Strength progress" topic="training_strength_progress" action={lifts.length ? 'Choose lifts' : undefined} onAction={() => setChoosing(true)}>
+        {lifts.length ? (
+          <Card padded={false} style={{ overflow: 'hidden' }}>
+            {rows}
+          </Card>
+        ) : (
+          <Card>
+            <Row gap={space.md} align="flex-start">
+              <IconTile icon="trending-up-outline" color={c.accent} size={40} />
+              <Stack gap={space.sm} style={{ flex: 1, minWidth: 0 }}>
+                <Text variant="bodyStrong">{data.automatic ? 'Your lifts will show here' : 'No lifts chosen'}</Text>
+                <Text variant="small" tone="muted">
+                  {data.automatic
+                    ? 'Log a few workouts with weights and your main lifts appear here with their trend and best sets. Or pick the lifts you care about now.'
+                    : 'Pick the lifts you want to follow, or go back to your most-trained lifts.'}
+                </Text>
+                <Button title="Choose lifts" icon="add" size="sm" variant="secondary" onPress={() => setChoosing(true)} style={{ alignSelf: 'flex-start' }} />
+              </Stack>
+            </Row>
+          </Card>
+        )}
+        {data.automatic && lifts.length > 0 && (
+          <Text variant="caption" tone="muted" style={{ paddingHorizontal: 2 }}>
+            Your most-trained lifts. Change them with Choose lifts.
+          </Text>
+        )}
+        <ChooseLiftsSheet visible={choosing} onClose={() => setChoosing(false)} ids={data.ids} automatic={data.automatic} names={new Map(lifts.map((l) => [l.id, l.name]))} />
+      </InfoSection>
+    </TutorialAnchor>
   );
 }
 

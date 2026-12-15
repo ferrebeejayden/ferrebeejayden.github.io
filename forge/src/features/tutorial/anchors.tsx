@@ -85,14 +85,19 @@ export function TutorialAnchor({ id, children, style }: { id: TutorialAnchorId; 
 
 type WebNode = { getBoundingClientRect?: () => { left: number; top: number; width: number; height: number }; isConnected?: boolean; scrollIntoView?: (o: object) => void };
 
-function measureNode(node: AnchorNode, reveal: boolean): Promise<Rect | null> {
+/** How much of an element must show above a bar covering the bottom of the window. */
+const MIN_SHOWN = 48;
+
+function measureNode(node: AnchorNode, reveal: boolean, covered: number): Promise<Rect | null> {
   if (Platform.OS === 'web') {
     const el = node as unknown as WebNode;
     if (!el.getBoundingClientRect || el.isConnected === false) return Promise.resolve(null);
     let r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return Promise.resolve(null);
-    // Below or above the fold inside a scroll view: bring it into view first.
-    if (reveal && typeof window !== 'undefined' && (r.top < 0 || r.top + r.height > window.innerHeight) && el.scrollIntoView) {
+    // Below or above the fold inside a scroll view, or almost all of it behind the phone tab bar
+    // (`covered`: the bar's height from the bottom of the window): bring it into view first.
+    const hidden = (h: number) => r.top < 0 || r.top + r.height > h || r.top > h - covered - MIN_SHOWN;
+    if (reveal && typeof window !== 'undefined' && hidden(window.innerHeight) && el.scrollIntoView) {
       el.scrollIntoView({ block: 'center', inline: 'nearest' });
       r = el.getBoundingClientRect();
     }
@@ -109,13 +114,14 @@ function measureNode(node: AnchorNode, reveal: boolean): Promise<Rect | null> {
 
 /**
  * Where element `id` is on screen (window coordinates), or null when nothing with that id is
- * mounted and visible. The most recently mounted visible element wins.
+ * mounted and visible. The most recently mounted visible element wins. `reveal` scrolls it into
+ * view first when it is off screen or `covered` (a bar over the bottom of the window) hides it.
  */
-export async function measureAnchor(id: TutorialAnchorId, { reveal = false }: { reveal?: boolean } = {}): Promise<Rect | null> {
+export async function measureAnchor(id: TutorialAnchorId, { reveal = false, covered = 0 }: { reveal?: boolean; covered?: number } = {}): Promise<Rect | null> {
   const set = nodes.get(id);
   if (!set?.size) return null;
   for (const node of [...set].reverse()) {
-    const r = await measureNode(node, reveal);
+    const r = await measureNode(node, reveal, covered);
     if (r) return r;
   }
   return null;

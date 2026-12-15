@@ -1,19 +1,22 @@
 /**
- * The app tour: its state machine, where the bubble goes, what is saved per device, and that
- * people who used Forge before the tour existed never get it by surprise.
+ * The app tour: its state machine, where the bubble goes, what is saved per device, that people
+ * who used Forge before the tour existed never get it by surprise, and (1.5.1) the status window
+ * and Strength progress steps that introduce progression and strength tracking.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { DEFAULT_PROGRESSION_PREFS, setGameFeatures } from '@/core/progression/prefs';
 import { db } from '@/db/driver';
 import { kvGet, kvSet } from '@/db/helpers';
-import { updateProfile } from '@/db/repos/settings';
+import { DEFAULT_DASHBOARD, getPreferences, updatePreferences, updateProfile } from '@/db/repos/settings';
+import { MAX_STRENGTH_LIFTS } from '@/db/repos/trainingTab';
 import { initialForm } from '@/features/onboarding/form';
 import { loadOnboardingStart, saveOnboarding } from '@/features/onboarding/save';
 import { isTabAnchor, TAB_ANCHOR, TUTORIAL_ANCHOR_IDS } from '@/features/tutorial/ids';
 import { initialTutorialState, parseTutorialSaved, seedForExistingUser, shouldAutoStart, tutorialReducer, type TutorialAction, type TutorialState } from '@/features/tutorial/machine';
-import { cutout, overlaps, placeBubble, roundedRectPath, safeArea, type PlacementInput, type Rect } from '@/features/tutorial/placement';
+import { clipAbove, cutout, overlaps, placeBubble, roundedRectPath, safeArea, type PlacementInput, type Rect } from '@/features/tutorial/placement';
 import { dispatchTutorial, markTutorialPending, readTutorial, replayTutorial, seedTutorial, skipTutorial, startTutorial, TUTORIAL_KEY, tutorialNext, useTutorial, watchTutorial } from '@/features/tutorial/state';
-import { CREATE_PLAN_HREF, stepLabel, TUTORIAL_STEPS } from '@/features/tutorial/steps';
+import { CREATE_PLAN_HREF, stepLabel, stepText, tutorialContext, TUTORIAL_STEPS, type TutorialContext } from '@/features/tutorial/steps';
 
 import { freshDb } from './helpers/db';
 
@@ -86,17 +89,70 @@ describe('tour state machine', () => {
 });
 
 describe('tour steps', () => {
-  it('seven steps: every tab, Home customising, then the plan builder', () => {
-    expect(TUTORIAL_STEPS).toHaveLength(7);
-    expect(TUTORIAL_STEPS.map((s) => s.anchor)).toEqual(['tab.home', 'home.main', 'tab.training', 'tab.nutrition', 'tab.health', 'tab.profile', 'training.createPlan']);
+  // 1.5.1 added the status window (after Home) and Strength progress (after Training): 7 → 9 steps.
+  it('nine steps: every tab, the status window, Home customising, Strength progress, then the plan builder', () => {
+    expect(TUTORIAL_STEPS).toHaveLength(9);
+    expect(TUTORIAL_STEPS.map((s) => s.key)).toEqual(['home', 'status', 'customise', 'training', 'strength', 'nutrition', 'health', 'profile', 'plan']);
+    expect(TUTORIAL_STEPS.map((s) => s.anchor)).toEqual(['tab.home', 'home.status', 'home.main', 'tab.training', 'training.strength', 'tab.nutrition', 'tab.health', 'tab.profile', 'training.createPlan']);
+    expect(TUTORIAL_STEPS.map((s) => s.route)).toEqual(['/', '/', '/', '/training', '/training', '/nutrition', '/health', '/profile', '/training']);
     for (const s of TUTORIAL_STEPS) {
       expect(TUTORIAL_ANCHOR_IDS).toContain(s.anchor);
       if (s.fallback) expect(TUTORIAL_ANCHOR_IDS).toContain(s.fallback);
       expect(s.title.length).toBeGreaterThan(0);
-      expect(s.body).not.toMatch(/\{\{|\{%/);
+      for (const t of [s.body, ...(s.points ?? [])]) expect(t).not.toMatch(/\{\{|\{%/);
     }
-    expect(stepLabel(1, 7)).toBe('2 of 7');
+    expect(stepLabel(1, 9)).toBe('2 of 9');
+    expect(stepLabel(1)).toBe('2 of 9');
     expect(CREATE_PLAN_HREF).toBe('/plans/build');
+  });
+
+  const step = (key: string) => TUTORIAL_STEPS.find((s) => s.key === key)!;
+  const on: TutorialContext = { progression: true, statusOnHome: true };
+
+  it('the status window step explains character progression in plain words, as the code works', () => {
+    const t = stepText(step('status'), on);
+    const all = [t.body, ...t.points].join(' ');
+    // Only from what is logged; nothing until there is something real (features/progression/model.ts).
+    expect(all).toMatch(/worked out only from what you log/);
+    expect(all).toMatch(/Nothing shows until there is something real/);
+    // Limits, rest days and breaks, games (core/progression/rules.ts, engine.ts).
+    expect(all).toMatch(/limits mean extra training earns nothing extra/);
+    expect(all).toMatch(/Planned rest days.*never break your streak/);
+    expect(all).toMatch(/recovery breaks for injury or illness/);
+    expect(all).toMatch(/never give XP/);
+    // The real setting names: Profile › Progression › "Game features", Profile › Appearance.
+    expect(all).toMatch(/Turn off Game features in Profile › Progression/);
+    expect(all).toMatch(/Profile › Appearance/);
+    // Nothing that rewards more training, eating less or training through injury.
+    expect(all).not.toMatch(/more (workouts|training|sets) (means|gives|earns) more|eat less|push through|no rest/i);
+  });
+
+  it('the Strength progress step names the card, est. 1RM, records and Choose lifts', () => {
+    const t = stepText(step('strength'), on);
+    const all = [t.body, ...t.points].join(' ');
+    expect(all).toMatch(/est\. 1RM/);
+    expect(all).toMatch(/Records \(PRs\)/);
+    expect(all).toMatch(/Tap Choose lifts/);
+    expect(all).toContain(`up to ${MAX_STRENGTH_LIFTS} lifts`);
+  });
+
+  it('the status window step says why it is hidden: progression off, or the window taken off Home', () => {
+    const off = stepText(step('status'), { progression: false, statusOnHome: true });
+    expect(off.body).toMatch(/switched off in Profile › Progression/);
+    expect(off.body).toMatch(/Nothing was deleted/);
+    expect(off.points).toEqual([]);
+    const removed = stepText(step('status'), { progression: true, statusOnHome: false });
+    expect(removed.body).toMatch(/not on Home right now\. Add it back with Edit Home/);
+    // Other steps read the same whatever the context.
+    expect(stepText(step('strength'), { progression: false, statusOnHome: false })).toEqual(stepText(step('strength'), on));
+    expect(stepText(step('home'), on)).toEqual({ body: step('home').body, points: [] });
+  });
+
+  it('the context comes from the Home layout and Settings › Progression', () => {
+    expect(tutorialContext({ dashboard: DEFAULT_DASHBOARD, progression: DEFAULT_PROGRESSION_PREFS })).toEqual({ progression: true, statusOnHome: true });
+    expect(tutorialContext({ dashboard: DEFAULT_DASHBOARD, progression: setGameFeatures(DEFAULT_PROGRESSION_PREFS, false) })).toEqual({ progression: false, statusOnHome: true });
+    const noStatus = DEFAULT_DASHBOARD.map((w) => (w.id === 'status' ? { ...w, visible: false } : w));
+    expect(tutorialContext({ dashboard: noStatus, progression: DEFAULT_PROGRESSION_PREFS })).toEqual({ progression: true, statusOnHome: false });
   });
 
   it('every tab has an anchor id', () => {
@@ -193,6 +249,21 @@ describe('bubble placement', () => {
     expect(cutout({ x: Number.NaN, y: 0, width: 10, height: 40 }, phone)).toBeNull();
   });
 
+  it('a part of the page under the phone tab bar is highlighted down to the bar only', () => {
+    // iPhone 13: the tab bar's top edge is 844 - 34 - 54 = 756.
+    const card = { x: 16, y: 570, width: 358, height: 330 };
+    expect(clipAbove(card, 756)).toEqual({ x: 16, y: 570, width: 358, height: 186 });
+    // Wholly above the bar: unchanged (the same object).
+    const header = { x: 16, y: 60, width: 358, height: 40 };
+    expect(clipAbove(header, 756)).toBe(header);
+    // Hardly any of it above the bar: nothing to ring (the tour scrolls such an element up first).
+    expect(clipAbove({ x: 16, y: 752, width: 358, height: 60 }, 756)).toBeNull();
+    // The bubble then never covers what shows of it.
+    const p = placeBubble({ viewport: phone, insets, target: clipAbove(card, 756), bubbleHeight: 360 });
+    expect(p.hole && p.hole.y + p.hole.height).toBeLessThanOrEqual(756 + 6);
+    expect(overlaps({ x: p.x, y: p.y, width: p.width, height: 360 }, p.hole!)).toBe(false);
+  });
+
   it('draws the cut-out as a closed rounded rectangle', () => {
     const d = roundedRectPath({ x: 10, y: 20, width: 100, height: 40 }, 12);
     expect(d.startsWith('M22 20')).toBe(true);
@@ -245,6 +316,39 @@ describe('saved per device', () => {
     kvSet('something.else', 1);
     stop();
     expect(db().get<{ updated_at: number }>('SELECT updated_at FROM kv WHERE key = ?', [TUTORIAL_KEY])?.updated_at).toBe(1);
+  });
+
+  it('a new user after setup sees the 1.5.1 tour from its first step; skipping saves it as seen', () => {
+    markTutorialPending();
+    startTutorial();
+    expect(useTutorial.getState()).toMatchObject({ running: true, step: 0, total: 9 });
+    tutorialNext();
+    expect(TUTORIAL_STEPS[useTutorial.getState().step].key).toBe('status');
+    skipTutorial();
+    expect(readTutorial()).toEqual({ status: 'skipped', step: 1 });
+    startTutorial();
+    expect(useTutorial.getState().running).toBe(false);
+  });
+
+  it('people who finished or skipped the 7-step tour are not sent through the new steps', () => {
+    for (const saved of [
+      { status: 'done', step: 6 },
+      { status: 'skipped', step: 3 },
+    ] as const) {
+      kvSet(TUTORIAL_KEY, saved);
+      useTutorial.setState(initialTutorialState(null, TUTORIAL_STEPS.length), true);
+      const stop = watchTutorial();
+      startTutorial();
+      expect(useTutorial.getState().running).toBe(false);
+      expect(readTutorial()).toEqual(saved);
+      stop();
+    }
+  });
+
+  it('the status window step follows the saved preferences', () => {
+    expect(tutorialContext(getPreferences())).toEqual({ progression: true, statusOnHome: true });
+    updatePreferences({ progression: setGameFeatures(getPreferences().progression, false) });
+    expect(tutorialContext(getPreferences()).progression).toBe(false);
   });
 
   it('the running tour saves its step, and skip or replay are saved too', () => {

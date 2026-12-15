@@ -17,8 +17,10 @@ import { AccessibilityInfo, Animated, Modal, Platform, Pressable, ScrollView, St
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect as SvgRect } from 'react-native-svg';
 
+import { usePrefs } from '@/hooks/usePrefs';
 import { Button, Row, Stack, Text } from '@/ui/primitives';
 import { parseColor } from '@/ui/color';
+import { TAB_BAR_HEIGHT } from '@/ui/layout';
 import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { radius, space, touch } from '@/ui/tokens';
@@ -27,14 +29,16 @@ import { insetFocus } from '@/ui/web';
 import { measureAnchor, useAnchorsVersion } from './anchors';
 import { isTabAnchor, type TutorialAnchorId } from './ids';
 import { shouldAutoStart } from './machine';
-import { placeBubble, roundedRectPath, sameRect, type Rect, type Side } from './placement';
+import { clipAbove, placeBubble, roundedRectPath, sameRect, type Rect, type Side } from './placement';
 import { finishTutorial, skipTutorial, startTutorial, tutorialBack, tutorialNext, useTutorial, watchTutorial } from './state';
-import { CREATE_PLAN_HREF, stepLabel, TUTORIAL_STEPS } from './steps';
+import { CREATE_PLAN_HREF, stepLabel, stepText, tutorialContext, TUTORIAL_STEPS } from './steps';
 
 /** How long after a step opens before the bubble shows without a highlight (element not found). */
 const GIVE_UP_MS = 900;
 /** Measuring again while the screen settles (images, widgets and fonts move things). */
 const MEASURE_AT_MS = [60, 160, 320, 600, 900, 1500];
+/** Space between the highlighted element and the cut-out's edge. */
+const HOLE_PAD = 6;
 const WIDE_SIDES: readonly Side[] = ['right', 'bottom', 'top', 'left'];
 
 export function TutorialOverlay() {
@@ -65,6 +69,9 @@ function Tour({ step }: { step: number }) {
   const total = TUTORIAL_STEPS.length;
   const last = step === total - 1;
   const { c, ui, reduceMotion } = useTheme();
+  const prefs = usePrefs();
+  // The status window step says so when that part is switched off or not on Home.
+  const text = stepText(s, tutorialContext(prefs));
   const insets = useSafeAreaInsets();
   const { width: W, height: H, wide } = useBreakpoint();
   const version = useAnchorsVersion();
@@ -78,20 +85,23 @@ function Tour({ step }: { step: number }) {
     router.navigate(s.route);
   }, [s.route]);
 
+  // Phones: the tab bar covers the bottom of every tab's page.
+  const bar = wide ? 0 : TAB_BAR_HEIGHT + insets.bottom;
   const measure = useCallback(
     async (reveal: boolean, startedAt: number) => {
+      const covered = (a: TutorialAnchorId) => (isTabAnchor(a) ? 0 : bar);
       let id: TutorialAnchorId | null = s.anchor;
-      let rect = await measureAnchor(s.anchor, { reveal });
+      let rect = await measureAnchor(s.anchor, { reveal, covered: covered(s.anchor) });
       if (!rect && s.fallback) {
         id = s.fallback;
-        rect = await measureAnchor(s.fallback, { reveal });
+        rect = await measureAnchor(s.fallback, { reveal, covered: covered(s.fallback) });
       }
       if (!rect) id = null;
       // Until the element shows up, keep waiting (the tab may still be opening); then centre.
       if (!rect && Date.now() - startedAt < GIVE_UP_MS) return;
       setFound((prev) => (prev && prev.step === step && prev.id === id && sameRect(prev.rect, rect) ? prev : { step, rect, id }));
     },
-    [s, step],
+    [s, step, bar],
   );
 
   // Measure as the screen settles, when anchors mount or move, and when the window changes size.
@@ -164,9 +174,12 @@ function Tour({ step }: { step: number }) {
     return () => document.removeEventListener('keydown', onKey);
   }, [last, primary]);
 
-  const target = found?.step === step ? found.rect : null;
+  const measured = found?.step === step ? found.rect : null;
+  // A part of the page that runs under the phone tab bar is highlighted down to the bar only
+  // (the cut-out adds HOLE_PAD around it and its ring is 2 wide).
+  const target = measured && bar && found?.id && !isTabAnchor(found.id) ? clipAbove(measured, H - bar - HOLE_PAD - 1) : measured;
   const prefer = wide && found?.id && isTabAnchor(found.id) ? WIDE_SIDES : undefined;
-  const p = placeBubble({ viewport: { width: W, height: H }, insets, target, bubbleHeight: bubbleH, prefer, padding: 6, gap: 14 });
+  const p = placeBubble({ viewport: { width: W, height: H }, insets, target, bubbleHeight: bubbleH, prefer, padding: HOLE_PAD, gap: 14 });
   const holeRadius = Math.min(ui.cardRadius, radius.lg);
   const rgb = parseColor(c.overlay) ?? parseColor(c.bg) ?? [0, 0, 0];
   const scrim = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
@@ -236,9 +249,21 @@ function Tour({ step }: { step: number }) {
           <View ref={titleRef} nativeID={titleId} accessible accessibilityRole="header" accessibilityLabel={`Step ${stepLabel(step, total)}, ${s.title}`} tabIndex={-1}>
             <Text variant="h3">{s.title}</Text>
           </View>
-          <Text nativeID={bodyId} variant="body" tone="muted">
-            {s.body}
-          </Text>
+          {/* The dialog's description: the body and any points under it. */}
+          <View nativeID={bodyId} style={{ gap: space.sm }}>
+            <Text variant="body" tone="muted">
+              {text.body}
+            </Text>
+            {text.points.map((t) => (
+              <Row key={t} gap={space.sm} align="flex-start">
+                {/* A small accent dash marks each point; the sentence carries the meaning. */}
+                <View accessibilityElementsHidden importantForAccessibility="no" style={{ width: 8, height: 2, borderRadius: 1, marginTop: 9, backgroundColor: c.accent }} />
+                <Text variant="small" style={{ flex: 1 }}>
+                  {t}
+                </Text>
+              </Row>
+            ))}
+          </View>
         </ScrollView>
         <Stack gap={space.sm} style={{ paddingHorizontal: space.lg, paddingBottom: space.lg }}>
           {last ? (

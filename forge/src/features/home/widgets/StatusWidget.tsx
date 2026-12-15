@@ -21,6 +21,7 @@ import { EMPTY_STATUS, rankHolders, statusLabel, statusModel, type StatusAttribu
 import { ATTRIBUTE_GAIN_NOTE, ATTRIBUTE_ICONS, attributeColor, attributeGain, attributeRoute, LEVEL_ROUTE } from '@/features/progression/ui';
 import { useProgression, useProgressionPending } from '@/features/progression/useProgression';
 import { resolvedAvatar } from '@/features/profile/AvatarEditor';
+import { tutorialAnchor } from '@/features/tutorial/anchors';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { Avatar } from '@/ui/Avatar';
 import { readableOn } from '@/ui/color';
@@ -65,6 +66,7 @@ export function StatusWidget({ style }: { style?: StyleProp<ViewStyle> }) {
 
   return (
     <Pressable
+      {...tutorialAnchor('home.status')}
       accessibilityRole="button"
       accessibilityLabel={pending ? `${name ? `${name}. ` : ''}Status, loading. Opens your progression.` : statusLabel(model, name)}
       onPress={() => router.push(LEVEL_ROUTE)}

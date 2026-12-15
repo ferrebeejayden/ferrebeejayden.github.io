@@ -6,6 +6,7 @@
  *   icon rail on tablets, sidebar on desktop).
  * - `*.main`: the top of each tab screen (its header), used when the navigation item is hidden.
  * - `training.createPlan`: the action that starts the plan builder on the Training tab.
+ * - `home.status`: the status window on Home; `training.strength`: Strength progress on Training.
  */
 import type { SectionKey } from '@/ui/nav';
 
@@ -16,8 +17,10 @@ export const TUTORIAL_ANCHOR_IDS = [
   'tab.health',
   'tab.profile',
   'home.main',
+  'home.status',
   'training.main',
   'training.createPlan',
+  'training.strength',
   'nutrition.main',
   'health.main',
   'profile.main',
