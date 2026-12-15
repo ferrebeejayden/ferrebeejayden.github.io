@@ -67,7 +67,7 @@ export default function CoachScreen() {
             icon="checkmark-circle-outline"
             title={coach.recs.length ? 'Nothing in this category' : 'No suggestions yet'}
             message={coach.recs.length ? 'No suggestions in this category right now.' : 'Log a few workouts and suggestions based on your own progress appear here.'}
-            action={coach.recs.length ? 'Show all' : 'Go to training'}
+            action={coach.recs.length ? 'Show all' : 'Go to Training'}
             onAction={() => (coach.recs.length ? setFilter('all') : router.push('/training'))}
           />
         </Card>

@@ -411,7 +411,10 @@ async function nav(j, page, name) {
  * modals (the one Esc closes) only when its fade-in animation ends, about 250 ms after it shows.
  */
 const animationsDone = (page) => page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === 'running'), null, { timeout: 5000 }).catch(() => {});
-const tourDialog = (page, n, title) => page.getByRole('dialog', { name: n ? `Step ${n} of 7, ${title}` : /^Step \d of 7, / });
+/** The app tour's step titles (1.5.1: the status window and Strength progress steps were added). */
+const TOUR_TITLES = ['Home', 'Your status window', 'Make Home yours', 'Training', 'Strength progress', 'Nutrition', 'Health', 'Profile', 'Create your first plan'];
+const TOUR_N = TOUR_TITLES.length;
+const tourDialog = (page, n, title) => page.getByRole('dialog', { name: n ? `Step ${n} of ${TOUR_N}, ${title}` : new RegExp(`^Step \\d of ${TOUR_N}, `) });
 /**
  * A tour step's bubble is laid out at opacity 0 (centred) while it measures the part it points at,
  * then moves next to it and fades in. Its title, and so the dialog's name, change at once, so wait
@@ -433,6 +436,11 @@ const tourShown = (page) =>
     )
     .catch(() => {});
 const bodyText = (page) => page.evaluate(() => document.body.innerText);
+/** The tour's cut-out ring (a box) is around the element `loc` points at. */
+async function ringAround(ring, loc) {
+  const b = ring ? await loc.boundingBox().catch(() => null) : null;
+  return !!b && b.x >= ring.x - 1 && b.y >= ring.y - 1 && b.x + b.width <= ring.x + ring.width + 1 && b.y + b.height <= ring.y + ring.height + 1;
+}
 /** Presses and holds at a point (a finger on touch devices, the mouse otherwise); returns the release. */
 async function pressAt(j, page, x, y) {
   if (!j.wide) {
@@ -847,7 +855,7 @@ RUN[1] = async (j) => {
   // The app tour opens on Home after a first setup.
   await tourDialog(page, 1, 'Home').waitFor({ timeout: 20_000 });
   await tourShown(page);
-  j.ok(true, 'Home opens with the app tour at step 1 of 7');
+  j.ok(true, `Home opens with the app tour at step 1 of ${TOUR_N}`);
   await btn(page, 'Skip the tour').click();
   await tourDialog(page).waitFor({ state: 'hidden' });
   const hello = await text(page, /^Good morning, Sam$/);
@@ -875,8 +883,10 @@ RUN[2] = async (j) => {
   await open(page, '');
   const STEPS = [
     ['Home', '/'],
+    ['Your status window', '/'],
     ['Make Home yours', '/'],
     ['Training', '/training'],
+    ['Strength progress', '/training'],
     ['Nutrition', '/nutrition'],
     ['Health', '/health'],
     ['Profile', '/profile'],
@@ -889,29 +899,43 @@ RUN[2] = async (j) => {
     await d.waitFor({ timeout: 20_000 });
     await tourShown(page);
     await page.waitForFunction((p) => location.pathname.replace(/^\/forge/, '').replace(/\/$/, '') === p.replace(/\/$/, ''), path_, { timeout: 10_000 });
-    // The cut-out ring around the highlighted part (an SVG rect with a stroke) once the step settles.
-    const ring = page.locator('svg rect[stroke]');
+    // The cut-out ring around the highlighted part (an SVG rect with a stroke) once the step settles,
+    // inside the tour's modal (the desktop sidebar logo is a stroked SVG rect too).
+    const ring = page.locator('[aria-modal="true"] svg rect[stroke]');
     const hasRing = await shows(ring.first(), 3000);
     const box = hasRing ? await ring.first().boundingBox() : null;
     if (box && box.width > 10 && box.height > 10) ringed.push(title);
     if (i === 0) await j.shot(page, 'step-1');
-    if (i === 2) {
-      await btn(page, 'Back').click();
-      await tourDialog(page, 2, 'Make Home yours').waitFor();
-      await tourShown(page);
-      j.ok(true, 'Back from step 3 returns to step 2');
-      await page.getByRole('button', { name: 'Next: step 3 of 7', exact: true }).click();
-      await tourDialog(page, 3, 'Training').waitFor();
-      await tourShown(page);
-      await j.shot(page, 'step-3', { key: true });
+    if (i === 1) {
+      // The status window step highlights the status window and explains how progression works.
+      const body = await d.innerText();
+      const around = await ringAround(box, page.locator('[aria-label*="start your level"]').first());
+      j.ok(around && /worked out only from what you log/.test(body) && /never give XP/.test(body) && /Game features/.test(body), 'Step 2 rings the status window: only real logs count, games give no XP, Game features turns it off', body.split('\n').slice(0, 3).join(' | '));
+      await j.shot(page, 'step-2-status', { key: true });
     }
-    if (i < STEPS.length - 1) await page.getByRole('button', { name: `Next: step ${i + 2} of 7`, exact: true }).click();
+    if (i === 3) {
+      await btn(page, 'Back').click();
+      await tourDialog(page, 3, 'Make Home yours').waitFor();
+      await tourShown(page);
+      j.ok(true, 'Back from step 4 returns to step 3');
+      await page.getByRole('button', { name: `Next: step 4 of ${TOUR_N}`, exact: true }).click();
+      await tourDialog(page, 4, 'Training').waitFor();
+      await tourShown(page);
+      await j.shot(page, 'step-4', { key: true });
+    }
+    if (i === 4) {
+      const body = await d.innerText();
+      const around = await ringAround(box, page.getByText('Your lifts will show here', { exact: true }).first());
+      j.ok(around && /est\. 1RM/.test(body) && /Choose lifts/.test(body), 'Step 5 rings Strength progress: est. 1RM, records and Choose lifts', body.split('\n').slice(0, 3).join(' | '));
+      await j.shot(page, 'step-5-strength', { key: true });
+    }
+    if (i < STEPS.length - 1) await page.getByRole('button', { name: `Next: step ${i + 2} of ${TOUR_N}`, exact: true }).click();
   }
-  j.ok(true, 'Seven steps in order, each on its own tab', STEPS.map(([t, p]) => `${t} ${p}`).join(' → '));
-  j.ok(ringed.length >= 6, 'Each step highlights a part of the screen', `${ringed.length} of 7 with a ring: ${ringed.join(', ')}`);
+  j.ok(true, `${STEPS.length} steps in order, each on its own tab`, STEPS.map(([t, p]) => `${t} ${p}`).join(' → '));
+  j.ok(ringed.length >= STEPS.length - 1, 'Each step highlights a part of the screen', `${ringed.length} of ${STEPS.length} with a ring: ${ringed.join(', ')}`);
   const skip = await btn(page, 'Skip the tour').count();
   j.ok(skip === 0, 'The last step has no Skip, only "Create my training plan", Back and "Maybe later"');
-  await j.shot(page, 'step-7');
+  await j.shot(page, `step-${TOUR_N}`);
   await btn(page, 'Create my training plan').click();
   await page.waitForURL(/\/plans\/build/, { timeout: 15_000 });
   j.ok(true, '"Create my training plan" opens the plan builder', route(page));
@@ -927,8 +951,8 @@ RUN[3] = async (j) => {
   await open(page, '');
   await tourDialog(page, 1, 'Home').waitFor({ timeout: 20_000 });
   await tourShown(page);
-  await page.getByRole('button', { name: 'Next: step 2 of 7', exact: true }).click();
-  await tourDialog(page, 2, 'Make Home yours').waitFor();
+  await page.getByRole('button', { name: `Next: step 2 of ${TOUR_N}`, exact: true }).click();
+  await tourDialog(page, 2, 'Your status window').waitFor();
   await tourShown(page);
   await btn(page, 'Skip the tour').click();
   await tourDialog(page).waitFor({ state: 'hidden' });
@@ -945,25 +969,24 @@ RUN[3] = async (j) => {
   if (j.wide) {
     // Keyboard on the web: → goes on, ← goes back, Esc closes.
     await page.keyboard.press('ArrowRight');
-    await tourDialog(page, 2, 'Make Home yours').waitFor();
+    await tourDialog(page, 2, TOUR_TITLES[1]).waitFor();
     await tourShown(page);
     await page.keyboard.press('ArrowRight');
-    await tourDialog(page, 3, 'Training').waitFor();
+    await tourDialog(page, 3, TOUR_TITLES[2]).waitFor();
     await tourShown(page);
     await page.keyboard.press('ArrowLeft');
-    await tourDialog(page, 2, 'Make Home yours').waitFor();
+    await tourDialog(page, 2, TOUR_TITLES[1]).waitFor();
     await tourShown(page);
     j.ok(true, 'Keyboard: → and ← move between steps');
-    for (let n = 3; n <= 7; n++) {
+    for (let n = 3; n <= TOUR_N; n++) {
       await page.keyboard.press('ArrowRight');
-      await tourDialog(page, n, ['', '', '', 'Training', 'Nutrition', 'Health', 'Profile', 'Create your first plan'][n]).waitFor();
+      await tourDialog(page, n, TOUR_TITLES[n - 1]).waitFor();
       await tourShown(page);
     }
   } else {
-    const titles = ['Home', 'Make Home yours', 'Training', 'Nutrition', 'Health', 'Profile', 'Create your first plan'];
-    for (let n = 2; n <= 7; n++) {
-      await page.getByRole('button', { name: `Next: step ${n} of 7`, exact: true }).click();
-      await tourDialog(page, n, titles[n - 1]).waitFor();
+    for (let n = 2; n <= TOUR_N; n++) {
+      await page.getByRole('button', { name: `Next: step ${n} of ${TOUR_N}`, exact: true }).click();
+      await tourDialog(page, n, TOUR_TITLES[n - 1]).waitFor();
       await tourShown(page);
     }
   }

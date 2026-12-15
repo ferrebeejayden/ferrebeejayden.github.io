@@ -40,6 +40,7 @@ import { Button, Card, Row, Stack, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
 const sameLook = (a: LookState, b: LookState) => JSON.stringify(a) === JSON.stringify(b);
+const WELCOME_CENTRED = { flexGrow: 1, justifyContent: 'center' } as const;
 
 export default function Onboarding() {
   const prefs = usePrefs();
@@ -155,6 +156,9 @@ export default function Onboarding() {
       onBack={redo ? () => void cancel() : undefined}
       title={redo ? 'Redo setup' : undefined}
       largeTitle={false}
+      // First run: the welcome sits in the middle of the window instead of leaving the lower half
+      // empty on tablets and desktop (a taller-than-the-window welcome still starts at the top).
+      contentStyle={name === 'Welcome' && !redo ? WELCOME_CENTRED : undefined}
       footer={
         <Row gap={space.sm}>
           {step > 0 && <Button title="Back" variant="secondary" onPress={() => goTo(step - 1)} style={{ flex: 1 }} />}
