@@ -441,6 +441,11 @@ then opened in 0.9–1.3 s.
   A warm start shows Home about 0.1–0.2 s later. The first visit to Training takes about 0.1 s
   longer, and Progress about 0.17 s longer; both do more than before. Logging a set is quicker
   than in 1.4. No single cause was found for the rest.
+- **Starting a saved workout that isn't planned today takes one more tap.** The Training tab in
+  1.4 listed saved workouts; the 1.5 dashboard has today's workout, the week and a My workouts
+  link instead, so it is Training › My workouts › Start (3 taps, 2 in 1.4). Today's planned
+  workout still starts with one tap, and on a day with nothing planned Today offers "Choose a
+  saved workout".
 - **History can keep re-rendering at the very bottom of a long list.** This is not new in 1.5:
   it happened in 3 of 10 tries on 1.4.0 and in 2–3 of 10 on 1.5.0 (section 10). It is left for a
   separate fix.
