@@ -172,8 +172,8 @@ const AR = v('active_recovery');
 
 /**
  * Sessions of one cycle for a split and number of days (null = that split does not fit).
- * `lowerFocus` turns the 4-day body-part split's fourth day into a lower day and starts the
- * muscle-priority split with a lower day.
+ * `lowerFocus` turns the 4-day body-part split's fourth day into a lower day. Sessions keep their
+ * order otherwise, so changing the focus never moves a workout to another weekday.
  */
 export function sessionsFor(split: PlanSplit, days: number, mode: PlanScheduleMode = 'calendar', opts: { lowerFocus?: boolean } = {}): SessionSpec[] | null {
   const low = !!opts.lowerFocus;
@@ -226,7 +226,7 @@ export function sessionsFor(split: PlanSplit, days: number, mode: PlanScheduleMo
       return null;
     case 'priority':
       // Upper/lower twice with a focus day in the middle, so focus areas get a third session.
-      if (days === 5) return low ? [v('lower', 'A'), v('upper', 'A'), v('focus'), v('lower', 'B'), v('upper', 'B')] : [v('upper', 'A'), v('lower', 'A'), v('focus'), v('upper', 'B'), v('lower', 'B')];
+      if (days === 5) return [v('upper', 'A'), v('lower', 'A'), v('focus'), v('upper', 'B'), v('lower', 'B')];
       return null;
     default:
       return null;
