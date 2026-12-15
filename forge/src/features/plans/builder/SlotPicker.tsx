@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import type { DayEquipment } from '@/core/training/dayEquipment';
 import { sessionStats } from '@/core/training/planResolve';
 import type { ExerciseLookup, PlanEquipment, PlanSession } from '@/core/training/planTypes';
-import { durationLabel } from '@/core/training/templateStats';
+import { estimateLabel } from '@/core/training/templateStats';
 import { IconTile, InfoButton } from '@/ui/components';
 import { Sheet } from '@/ui/inputs';
 import { Badge, Button, Card, Icon, Row, Stack, Text } from '@/ui/primitives';
@@ -19,7 +19,7 @@ import { choiceId, sameChoice, type PlanSlot, type SlotChoice, type VersionOptio
 const metaOf = (s: PlanSession | null | undefined, lookup: ExerciseLookup) => {
   if (!s || !s.exercises.length) return null;
   const st = sessionStats(s, lookup);
-  return `~${durationLabel(st.minutes)} · ${st.exercises} exercise${st.exercises === 1 ? '' : 's'}`;
+  return `${estimateLabel(st)} · ${st.exercises} exercise${st.exercises === 1 ? '' : 's'}`;
 };
 
 export interface SlotRow {

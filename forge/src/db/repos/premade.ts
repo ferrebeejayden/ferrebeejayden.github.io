@@ -72,12 +72,13 @@ export function toTemplateExercises(s: Pick<PlanSession, 'exercises'>, lookup: E
     const info = lookup(e.exerciseId);
     if (!info) continue;
     const dur = timedSetSec(e, lookup, e.exerciseId);
-    const set = (setType: TemplateSet['setType']): TemplateSet => ({
+    const set = (setType: TemplateSet['setType'], last = false): TemplateSet => ({
       id: uuid(),
       setType,
       targetReps: null,
       targetWeightKg: null,
-      targetRir: setType === 'warmup' ? null : e.rir,
+      // A harder last set (training preferences) keeps its own target; the others take the exercise's.
+      targetRir: setType === 'warmup' ? null : last && e.lastSetRir != null ? e.lastSetRir : e.rir,
       targetDurationSec: setType === 'warmup' ? null : dur,
       targetDistanceM: null,
       repMin: setType === 'warmup' || dur ? null : e.repMin,
@@ -102,7 +103,7 @@ export function toTemplateExercises(s: Pick<PlanSession, 'exercises'>, lookup: E
       unilateral: info.unilateral,
       slot: e.slot,
       equipmentId: null,
-      sets: [...Array.from({ length: e.warmups ?? 0 }, () => set('warmup')), ...Array.from({ length: e.sets }, () => set('normal'))],
+      sets: [...Array.from({ length: e.warmups ?? 0 }, () => set('warmup')), ...Array.from({ length: e.sets }, (_, n) => set('normal', n === e.sets - 1 && e.sets > 1))],
     });
   }
   return out;

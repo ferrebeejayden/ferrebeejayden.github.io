@@ -68,7 +68,18 @@ function MuscleToggle({ muscle, selected, onPress, disabled }: { muscle: MuscleI
   );
 }
 
-export function TrainingPrefsFields({ value, onChange, suggested }: { value: TrainingPrefs; onChange: (p: TrainingPrefs) => void; suggested?: Pick<TrainingPrefs, 'style' | 'workingSets' | 'repRange'> }) {
+export function TrainingPrefsFields({
+  value,
+  onChange,
+  suggested,
+  hideSetsReps,
+}: {
+  value: TrainingPrefs;
+  onChange: (p: TrainingPrefs) => void;
+  suggested?: Pick<TrainingPrefs, 'style' | 'workingSets' | 'repRange'>;
+  /** Sets and reps are edited elsewhere (Settings › Training preferences has a fuller section). */
+  hideSetsReps?: boolean;
+}) {
   const style = value.style ?? suggested?.style;
   const sets = value.workingSets ?? suggested?.workingSets ?? 3;
   const reps = value.repRange ?? suggested?.repRange;
@@ -90,16 +101,20 @@ export function TrainingPrefsFields({ value, onChange, suggested }: { value: Tra
         )}
       </Stack>
 
-      <Stepper showLabel label="Working sets per exercise" hint="Hard sets, not counting warm-ups" value={sets} min={1} max={6} onChange={(v) => set('workingSets', v)} />
+      {!hideSetsReps && (
+        <>
+          <Stepper showLabel label="Working sets per exercise" hint="Hard sets, not counting warm-ups" value={sets} min={1} max={6} onChange={(v) => set('workingSets', v)} />
 
-      <Stack gap={space.xs}>
-        <Text variant="smallStrong">Usual rep range</Text>
-        <Row gap={space.xs} wrap>
-          {REP_RANGES.map((r) => (
-            <Chip key={r.join('-')} label={`${r[0]}–${r[1]}`} accessibilityLabel={`${r[0]} to ${r[1]} reps`} selected={sameRange(reps, r)} onPress={() => set('repRange', r)} />
-          ))}
-        </Row>
-      </Stack>
+          <Stack gap={space.xs}>
+            <Text variant="smallStrong">Usual rep range</Text>
+            <Row gap={space.xs} wrap>
+              {REP_RANGES.map((r) => (
+                <Chip key={r.join('-')} label={`${r[0]}–${r[1]}`} accessibilityLabel={`${r[0]} to ${r[1]} reps`} selected={sameRange(reps, r)} onPress={() => set('repRange', r)} />
+              ))}
+            </Row>
+          </Stack>
+        </>
+      )}
 
       <Stack gap={space.xs}>
         <Text variant="smallStrong">Equipment you prefer</Text>

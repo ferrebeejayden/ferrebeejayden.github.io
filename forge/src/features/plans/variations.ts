@@ -95,6 +95,9 @@ export interface VariationFacts {
   level: PlanLevel;
   levelLabel: string;
   minutes: number;
+  /** The estimate's range (shown as "50–60 min"). */
+  minutesLow: number;
+  minutesHigh: number;
   workingSets: number;
   exercises: number;
   /** Why it may suit the user (empty when nothing stands out). */
@@ -148,6 +151,8 @@ export function compareVariations(kind: SessionKind, opts: { ctx: EquipmentConte
       level: s.level,
       levelLabel: LEVEL_LABELS[s.level],
       minutes: stats.minutes,
+      minutesLow: stats.minutesLow,
+      minutesHigh: stats.minutesHigh,
       workingSets: stats.workingSets,
       exercises: stats.exercises,
       reasons: fits ? (reasons.get(s.id) ?? []) : [],

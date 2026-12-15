@@ -3,7 +3,7 @@
  * the numbers a plan preview shows (sets per muscle each week, session length, sessions a week).
  * Pure: callers pass an exercise lookup (the bundled library in tests, the database in the app).
  */
-import type { EquipmentType, MuscleGroup, MuscleId } from '../types';
+import { FOCUS_AREAS, type EquipmentType, type FocusArea, type MuscleGroup, type MuscleId } from '../types';
 import type {
   ExerciseLookup,
   PlanAdjust,
@@ -15,9 +15,9 @@ import type {
   PremadePlan,
   PremadeSession,
 } from './planTypes';
-import { sessionDisplayName } from './planTypes';
+import { FOCUS_AREA_INFO, sessionDisplayName } from './planTypes';
 import { getSlot, pickForSlot, type EquipmentFocus } from './slots';
-import { estimateSeconds, muscleGroupOf, templateStats, type StatsExercise, type TemplateStats } from './templateStats';
+import { durationFromSeconds, estimateDuration, estimateSeconds, muscleGroupOf, templateStats, type DurationEstimate, type StatsExercise, type TemplateStats } from './templateStats';
 
 // ── Equipment ────────────────────────────────────────────────────────────────
 
@@ -277,6 +277,11 @@ function statsInput(s: Pick<PlanSession, 'exercises'>, lookup: ExerciseLookup, o
       secondary: info?.secondary ?? [],
       restSec: e.restSec,
       supersetGroup: null,
+      repMin: dur ? null : e.repMin,
+      repMax: dur ? null : e.repMax,
+      // Cardio and conditioning pieces are timed as a whole, never doubled.
+      unilateral: !!info?.unilateral && !LIGHT_SLOTS.has(e.slot),
+      equipment: info?.equipment ?? null,
       sets: [
         ...Array.from({ length: e.warmups ?? 0 }, () => ({ setType: 'warmup' as const })),
         ...Array.from({ length: e.sets }, () => ({ setType: 'normal' as const, targetDurationSec: dur })),
@@ -286,7 +291,7 @@ function statsInput(s: Pick<PlanSession, 'exercises'>, lookup: ExerciseLookup, o
   return out;
 }
 
-/** Exercises, sets, muscles and estimated minutes of one session. */
+/** Exercises, sets, muscles and estimated minutes (with a likely range) of one session. */
 export function sessionStats(s: Pick<PlanSession, 'exercises'>, lookup: ExerciseLookup): TemplateStats {
   return templateStats(statsInput(s, lookup));
 }
@@ -294,6 +299,11 @@ export function sessionStats(s: Pick<PlanSession, 'exercises'>, lookup: Exercise
 /** Estimated seconds of one session (unrounded; the same estimate as saved workouts use). */
 export function sessionSeconds(s: Pick<PlanSession, 'exercises'>, lookup: ExerciseLookup, defaultRestSec = 120): number {
   return estimateSeconds(statsInput(s, lookup), defaultRestSec);
+}
+
+/** The duration estimate of one session: point and likely range (see `estimateDuration`). */
+export function sessionEstimate(s: Pick<PlanSession, 'exercises'>, lookup: ExerciseLookup, defaultRestSec = 120): DurationEstimate {
+  return estimateDuration(statsInput(s, lookup), defaultRestSec);
 }
 
 /**
@@ -335,6 +345,43 @@ export function weeklyVolume(d: Pick<PlanDraft, 'cycle' | 'scheduleMode'> & { se
     groups: (Object.entries(groups) as [MuscleGroup, number][]).map(([group, sets]) => ({ group, sets: round(sets) })).sort((a, b) => b.sets - a.sets),
     sessionsPerWeek: round(sessionsPerWeek(d)),
   };
+}
+
+/** Weekly sets for one focus area: direct work, and an estimate of work where it only helps. */
+export interface AreaSets {
+  area: FocusArea;
+  /** Sets where one of the area's muscles does the main work (upper chest: incline pressing). */
+  direct: number;
+  /** Half a set for each set where one of its muscles helps (an estimate: how much a helper works varies). */
+  secondary: number;
+}
+
+/**
+ * Weekly sets for every focus area, in the order of FOCUS_AREAS, split into direct and estimated
+ * secondary sets. Cardio, mobility and recovery drills are left out; a rotation is averaged
+ * over seven days. Upper chest is part of the chest: its direct sets are also in the chest's.
+ */
+export function weeklyAreaSets(d: Pick<PlanDraft, 'cycle' | 'scheduleMode'> & { sessions: readonly Pick<PlanSession, 'key' | 'exercises'>[] }, lookup: ExerciseLookup): AreaSets[] {
+  const scale = d.scheduleMode === 'rotation' && d.cycle.length ? 7 / d.cycle.length : 1;
+  const direct = new Map<FocusArea, number>();
+  const secondary = new Map<FocusArea, number>();
+  const byKey = new Map(d.sessions.map((s) => [s.key, s]));
+  for (const k of d.cycle) {
+    const s = k ? byKey.get(k) : null;
+    if (!s) continue;
+    for (const e of s.exercises) {
+      const info = lookup(e.exerciseId);
+      if (!info || isLightWork(e, lookup) || !e.sets) continue;
+      for (const a of FOCUS_AREAS) {
+        const A = FOCUS_AREA_INFO[a];
+        if (info.primary.some((m) => A.muscles.includes(m))) {
+          if (!A.patterns || A.patterns.includes(info.pattern)) direct.set(a, (direct.get(a) ?? 0) + e.sets * scale);
+        } else if (!A.patterns && info.secondary.some((m) => A.muscles.includes(m))) secondary.set(a, (secondary.get(a) ?? 0) + e.sets * 0.5 * scale);
+      }
+    }
+  }
+  const round = (v: number) => Math.round(v * 10) / 10;
+  return FOCUS_AREAS.map((area) => ({ area, direct: round(direct.get(area) ?? 0), secondary: round(secondary.get(area) ?? 0) }));
 }
 
 /**
@@ -397,11 +444,18 @@ export function areaVolume(muscles: Partial<Record<MuscleId, number>>): Record<V
 /** Typical weekly hard-set ranges per muscle for muscle growth, by experience. */
 export const HYPERTROPHY_RANGES = { beginner: [6, 14], intermediate: [10, 20], advanced: [12, 24] } as const;
 
-/** Estimated minutes of the longest and the average session. */
-export function sessionMinutes(d: Pick<PlanDraft, 'sessions'>, lookup: ExerciseLookup): { average: number; longest: number } {
-  const mins = d.sessions.map((s) => sessionStats(s, lookup).minutes).filter((m) => m > 0);
-  if (!mins.length) return { average: 0, longest: 0 };
-  return { average: Math.round(mins.reduce((a, b) => a + b, 0) / mins.length / 5) * 5, longest: Math.max(...mins) };
+/**
+ * Estimated minutes of a plan's sessions: the average and the longest, and the likely range
+ * across them (the shortest session's low end to the longest one's high end). Active-recovery
+ * days are left out when there is any other session, so they don't pull the average down.
+ */
+export function sessionMinutes(d: Pick<PlanDraft, 'sessions'>, lookup: ExerciseLookup): { average: number; longest: number; low: number; high: number } {
+  const recovery = (s: Pick<PlanSession, 'category' | 'group'>) => s.category === 'recovery' || s.group === 'active_recovery';
+  const hard = d.sessions.filter((s) => !recovery(s));
+  const list = (hard.length ? hard : d.sessions).map((s) => sessionEstimate(s, lookup)).filter((e) => e.minutes > 0);
+  if (!list.length) return { average: 0, longest: 0, low: 0, high: 0 };
+  const avg = durationFromSeconds(list.reduce((a, e) => a + e.seconds, 0) / list.length);
+  return { average: avg.minutes, longest: Math.max(...list.map((e) => e.minutes)), low: Math.min(...list.map((e) => e.low)), high: Math.max(...list.map((e) => e.high)) };
 }
 
 // ── Calendar ─────────────────────────────────────────────────────────────────

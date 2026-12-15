@@ -9,15 +9,19 @@ import { exerciseLibrary } from '@/data/exercises';
 import { getPremadePlan, getPremadeSession, PREMADE_PLANS, PREMADE_SESSION_MAP, PREMADE_SESSIONS, premadeKindOf } from '@/data/premade';
 import {
   availableFor,
+  cleanPrescription,
   cycleFocus,
   focusFromMuscles,
+  hasPrescription,
   inputKey,
   musclesFromFocus,
   prefillAnswers,
+  prefsWithPrescription,
   profilePatch,
   savedPrefs,
   setFocusLevel,
   toGeneratorInput,
+  TWO_HARD_SETS,
   type BuilderAnswers,
   type ProfileFacts,
 } from '@/features/plans/builder/answers';
@@ -321,5 +325,58 @@ describe('day slots and versions', () => {
     expect(clean.sessions[0]!.exercises).toHaveLength(draft.sessions[0]!.exercises.length);
     expect(withoutAvoided(draft.sessions[1]!, contextForPlan('gym'), lookup, new Set())).toBe(draft.sessions[1]);
     expect(snapshot()).toBe(before);
+  });
+});
+
+describe('sets, reps and effort preferences', () => {
+  const custom = { compoundReps: [6, 8] as [number, number], isolationReps: [8, 15] as [number, number], compoundRir: 1, isolationRir: 1, lastSetHarder: true, compoundRestSec: 180, isolationRestSec: 120, warmups: 'compounds' as const };
+
+  it('start automatic and are read back from the training preferences', () => {
+    expect(prefillAnswers(profile()).answers.prescription).toEqual({});
+    const { answers: a, from } = prefillAnswers(profile({ training_prefs: { workingSets: 2, prescription: custom } }));
+    expect(a.prescription).toEqual(custom);
+    expect(a.workingSets).toBe(2);
+    expect(from.prescription).toBe('prefs');
+    // Hand-edited or older data: only valid fields survive.
+    const odd = prefillAnswers(profile({ training_prefs: { prescription: { compoundReps: [8, 6], compoundRir: 9, isolationRestSec: 'long', warmups: 'sometimes', lastSetHarder: 'yes' } as never } })).answers.prescription;
+    expect(odd).toEqual({});
+  });
+
+  it('keep an older usual rep range until compound reps are chosen', () => {
+    const a = prefillAnswers(profile({ training_prefs: { repRange: [8, 12] } })).answers;
+    expect(a.repRange).toEqual([8, 12]);
+    expect(toGeneratorInput(a, { access: [] }).repRange).toEqual([8, 12]);
+    const b = { ...a, prescription: { compoundReps: [6, 8] as [number, number] } };
+    expect(toGeneratorInput(b, { access: [] }).repRange).toBeNull();
+    expect(prefillAnswers(profile({ training_prefs: { repRange: [8, 12], prescription: { compoundReps: [5, 8] } } })).answers.repRange).toBeNull();
+  });
+
+  it('reach the generator and are saved back, with compound reps standing in for the usual rep range', () => {
+    const a = answers({ workingSets: 2, prescription: custom });
+    const input = toGeneratorInput(a, { access: [] });
+    expect(input.prescription).toEqual(custom);
+    expect(toGeneratorInput(answers(), { access: [] }).prescription).toBeNull();
+    // A different prescription is a different plan.
+    expect(inputKey(input)).not.toBe(inputKey(toGeneratorInput(answers({ workingSets: 2 }), { access: [] })));
+    const p = savedPrefs({ style: 'hypertrophy' }, a);
+    expect(p.prescription).toEqual(custom);
+    expect(p.workingSets).toBe(2);
+    expect(p.repRange).toEqual([6, 8]);
+    expect(p.style).toBe('hypertrophy');
+    // Back to automatic: the fields go.
+    const q = savedPrefs(p, answers({ workingSets: null, prescription: {}, repRange: null }));
+    expect(q.prescription).toBeUndefined();
+    expect(q.workingSets).toBeUndefined();
+    expect(q.repRange).toBeUndefined();
+  });
+
+  it('are edited the same way in Settings', () => {
+    const p = prefsWithPrescription({ style: 'strength', workingSets: 4 }, { workingSets: null, prescription: { isolationRir: 0 }, legacyReps: [8, 12] });
+    expect(p).toEqual({ style: 'strength', prescription: { isolationRir: 0 }, repRange: [8, 12] });
+    const q = prefsWithPrescription(p, { workingSets: 2, prescription: { ...TWO_HARD_SETS.prescription }, legacyReps: null });
+    expect(q.repRange).toEqual([6, 8]);
+    expect(q.workingSets).toBe(2);
+    expect(hasPrescription(q.prescription)).toBe(true);
+    expect(cleanPrescription(q.prescription)).toEqual(TWO_HARD_SETS.prescription);
   });
 });

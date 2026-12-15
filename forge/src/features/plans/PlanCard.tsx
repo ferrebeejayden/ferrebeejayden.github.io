@@ -12,7 +12,9 @@ import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
 
-import { categoryColor, EQUIPMENT_ICONS, KIND_ICONS, sessionMetaLabel, SPLIT_ICONS } from './format';
+import { estimateLabel, estimateSpoken } from '@/core/training/templateStats';
+
+import { categoryColor, EQUIPMENT_ICONS, KIND_ICONS, sessionMetaLabel, SPLIT_ICONS, type SessionMeta } from './format';
 
 function CardShell({ color, onPress, label, children }: { color: string; onPress: () => void; label: string; children: ReactNode }) {
   const { c } = useTheme();
@@ -101,12 +103,12 @@ export function CustomPlanCard({ onPress, description }: { onPress: () => void; 
 }
 
 /** Library card for a premade workout. */
-export function SessionCard({ session, meta, onPress }: { session: PremadeSession; meta: { exercises: number; minutes: number }; onPress: () => void }) {
+export function SessionCard({ session, meta, onPress }: { session: PremadeSession; meta: SessionMeta; onPress: () => void }) {
   const { c } = useTheme();
   const color = categoryColor(c, session.category);
   const title = session.title ?? session.name;
   return (
-    <CardShell color={color} onPress={onPress} label={`${title}. ${session.focus}. ${meta.exercises} exercises, about ${meta.minutes} minutes`}>
+    <CardShell color={color} onPress={onPress} label={`${title}. ${session.focus}. ${meta.exercises} exercises, ${estimateSpoken(meta)}`}>
       <Text variant="h3" numberOfLines={1}>
         {title}
       </Text>
@@ -116,7 +118,7 @@ export function SessionCard({ session, meta, onPress }: { session: PremadeSessio
       <MetaRow
         items={[
           { icon: 'list-outline', label: `${meta.exercises} exercises` },
-          meta.minutes > 0 && { icon: 'time-outline', label: `~${meta.minutes} min` },
+          meta.minutes > 0 && { icon: 'time-outline', label: estimateLabel(meta) },
         ]}
       />
     </CardShell>
@@ -149,7 +151,7 @@ export function PlanRow({ plan, saved, onPress }: { plan: PremadePlan; saved?: b
 }
 
 /** Compact library row for a premade workout: name, emphasis, time, size and level. */
-export function SessionRow({ session, meta, saved, onPress }: { session: PremadeSession; meta: { exercises: number; minutes: number }; saved?: boolean; onPress: () => void }) {
+export function SessionRow({ session, meta, saved, onPress }: { session: PremadeSession; meta: SessionMeta; saved?: boolean; onPress: () => void }) {
   const { c } = useTheme();
   const what = emphasisLabel(session) ?? session.focus;
   const info = sessionMetaLabel(meta, session.level);

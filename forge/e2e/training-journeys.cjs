@@ -778,14 +778,17 @@ async function stripCells(page) {
     .filter(Boolean)
     .map((m) => ({ day: m[1], title: m[2] }));
 }
-/** "Side delts: 5.5 sets a week, priority. Typical range 10 to 20" rows → { 'Side delts': { sets, priority } }. */
+/**
+ * "Side delts: 5 sets a week, priority, direct work, plus about 1.5 from exercises where it helps. Typical range 10 to 20"
+ * rows → { 'Side delts': { sets, priority, secondary } }: `sets` is the direct number (1.5.0 rows had no `secondary`).
+ */
 async function weeklySets(page) {
   const labels = await page.locator('[aria-label*=" sets a week"]').evaluateAll((els) => els.filter((e) => !e.closest('[inert]')).map((e) => e.getAttribute('aria-label')));
   return Object.fromEntries(
     labels
-      .map((l) => /^([^:]+): ([\d.]+) sets a week(, priority)?/.exec(l))
-      .filter(Boolean)
-      .map((m) => [m[1], { sets: Number(m[2]), priority: !!m[3] }]),
+      .map((l) => [/^([^:]+): ([\d.]+) sets a week(, priority)?/.exec(l), /, plus about ([\d.]+) from /.exec(l)])
+      .filter(([m]) => m)
+      .map(([m, sec]) => [m[1], { sets: Number(m[2]), priority: !!m[3], secondary: sec ? Number(sec[1]) : 0 }]),
   );
 }
 const fact = (page, name) => vis(page.locator(`[aria-label^="${name}: "]`)).getAttribute('aria-label');
@@ -1663,7 +1666,8 @@ RUN[4] = async (j) => {
   j.ok((await fact(page, 'Workouts a week')) === 'Workouts a week: 3' && (await fact(page, 'Level')) === 'Level: Beginner', 'Review facts: 3 workouts a week, beginner');
   const sessions = await reviewSessions(page);
   const sets = await weeklySets(page);
-  const big = ['Chest', 'Back', 'Quads', 'Hamstrings', 'Glutes'];
+  // The breakdown lists every focus area since 1.5.1: back is shown as lats and upper back.
+  const big = ['Chest', 'Lats', 'Upper back', 'Quads', 'Hamstrings', 'Glutes'];
   j.ok(sessions.length === 3 && sessions.every((s) => s.exercises.length >= 4), 'Three full-body workouts with exercises', sessions.map((s) => `${s.name} (${s.exercises.length})`).join(', '));
   j.ok(big.every((m) => sets[m] && sets[m].sets > 0), 'Every big muscle group is trained in the week', big.map((m) => `${m} ${sets[m] && sets[m].sets}`).join(', '));
   await j.shot(page, 'review', { key: true });
@@ -1686,7 +1690,7 @@ RUN[5] = async (j) => {
   await builderNext(page);
   const splits = await splitCards(page);
   const sug = splits.find((s) => s.suggested);
-  j.ok(!!sug && splits.every((s) => /About \d+ minutes a session/.test(s.label)), 'Split step: one 5-day split suggested, each card with time and weekly sets', splits.map((s) => `${s.name}${s.suggested ? ' (suggested)' : ''}`).join(' / '));
+  j.ok(!!sug && splits.every((s) => /About \d+( to \d+)? minutes a session/.test(s.label)), 'Split step: one 5-day split suggested, each card with time and weekly sets', splits.map((s) => `${s.name}${s.suggested ? ' (suggested)' : ''}`).join(' / '));
   await builderNext(page, 'Choose workouts');
   const slots = await slotRows(page);
   await builderNext(page, 'Review plan');

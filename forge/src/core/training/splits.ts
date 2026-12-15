@@ -13,7 +13,7 @@
 import { FOCUS_AREA_INFO, SPLIT_LABELS, type ExerciseLookup, type PlanDraft, type PlanGoal, type PlanLevel, type PlanScheduleMode, type PlanSession, type SplitRecommendation } from './planTypes';
 import { MUSCLE_GROUPS, MUSCLE_LABELS, type FocusArea, type MuscleGroup, type MuscleId } from '../types';
 import { chooseSplit, DAYS_RANGE, generatePlan, isRecoverySession, listJoin, resolveFocus, SPLITS_BY_DAYS, splitOptions, type GeneratedSplit, type GeneratorInput } from './planGenerator';
-import { isLightWork, sessionSeconds, weeklyGroupSets, weeklyVolume, weeklyWorkingSets } from './planResolve';
+import { isLightWork, sessionMinutes, weeklyGroupSets, weeklyVolume, weeklyWorkingSets } from './planResolve';
 import { getSlot, type SlotId } from './slots';
 
 /** What a split is like for one number of days. */
@@ -380,12 +380,10 @@ function focusSets(d: PlanDraft, a: FocusArea, lookup: ExerciseLookup, muscles: 
   return n;
 }
 
-/** Average minutes of the hard sessions, rounded to 5. */
-function averageMinutes(d: PlanDraft, lookup: ExerciseLookup): number {
-  const hard = d.sessions.filter((s) => !isRecoverySession(s));
-  if (!hard.length) return 0;
-  const seconds = hard.reduce((t, s) => t + sessionSeconds(s, lookup), 0) / hard.length;
-  return Math.max(5, Math.round(seconds / 60 / 5) * 5);
+/** Average minutes of the hard sessions (rounded to 5) and the likely range across them. */
+function minutesOf(d: PlanDraft, lookup: ExerciseLookup): { average: number; range: [number, number] } {
+  const m = sessionMinutes(d, lookup);
+  return { average: m.average, range: [m.low, m.high] };
 }
 
 /**
@@ -408,6 +406,7 @@ export function recommendSplits(input: GeneratorInput, lookup: ExerciseLookup): 
     const details = splitDetails(split, days);
     const recommended = split === best;
     const frequency = groupFrequency(draft, lookup);
+    const length = minutesOf(draft, lookup);
     const muscles = weeklyVolume(draft, lookup).muscles;
     const byKey = new Map(draft.sessions.map((s) => [s.key, s]));
     const sessions = draft.cycle.flatMap((k) => (k && byKey.has(k) ? [byKey.get(k)!.name] : []));
@@ -421,7 +420,7 @@ export function recommendSplits(input: GeneratorInput, lookup: ExerciseLookup): 
       why.push(`Your focus areas get ${listJoin(parts)} sets a week here.`);
     }
 
-    const short = draft.reasons?.find((r) => r.startsWith('With this much time'));
+    const short = draft.reasons?.find((r) => /fewer than \d+ sets a week/.test(r));
     return {
       split,
       daysPerWeek: days,
@@ -430,7 +429,8 @@ export function recommendSplits(input: GeneratorInput, lookup: ExerciseLookup): 
       recommended,
       why,
       frequency,
-      sessionMinutes: averageMinutes(draft, lookup),
+      sessionMinutes: length.average,
+      sessionRange: length.range,
       weeklySets: weeklyGroupSets(draft, lookup),
       workingSets: weeklyWorkingSets(draft, lookup),
       recovery: recoveryText(draft, lookup, details.recovery),

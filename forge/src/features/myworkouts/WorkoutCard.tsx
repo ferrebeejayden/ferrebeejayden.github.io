@@ -6,7 +6,7 @@
 import { memo } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { durationLabel } from '@/core/training/templateStats';
+import { estimateLabel, estimateSpoken } from '@/core/training/templateStats';
 import { haptic } from '@/services/haptics';
 import { MetaRow, MuscleChip } from '@/ui/components';
 import { Button, Icon, IconButton, Row, Text } from '@/ui/primitives';
@@ -38,7 +38,7 @@ export const WorkoutCard = memo(function WorkoutCard({ w, today, collection, act
   const summary = [
     `${s.exercises} exercise${s.exercises === 1 ? '' : 's'}${names.length ? `: ${names.join(', ')}` : ''}`,
     `${s.workingSets} working set${s.workingSets === 1 ? '' : 's'}`,
-    s.minutes ? `about ${durationLabel(s.minutes)}` : null,
+    s.minutes ? estimateSpoken(s) : null,
     lastDoneLine(w.lastDone, today).replace(/^./, (x) => x.toLowerCase()),
   ]
     .filter(Boolean)
@@ -88,7 +88,7 @@ export const WorkoutCard = memo(function WorkoutCard({ w, today, collection, act
           items={[
             { icon: 'barbell-outline', label: `${s.exercises} exercise${s.exercises === 1 ? '' : 's'}` },
             { icon: 'layers-outline', label: `${s.workingSets} set${s.workingSets === 1 ? '' : 's'}` },
-            s.minutes > 0 && { icon: 'time-outline', label: `≈ ${durationLabel(s.minutes)}` },
+            s.minutes > 0 && { icon: 'time-outline', label: estimateLabel(s) },
           ]}
         />
         <Row gap={4}>

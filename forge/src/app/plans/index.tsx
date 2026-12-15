@@ -7,6 +7,7 @@ import { EQUIPMENT_PLAN_LABELS, GOAL_LABELS, LEVEL_LABELS, SESSION_TAG_LABELS, S
 import { CUSTOM_PLAN, filtersForCategory, LIBRARY_SECTIONS, LIBRARY_TAGS, matchesFilters, PREMADE_PLANS, PREMADE_SESSIONS, sessionsInSection, type PlanFilterKey, type PlanFilters } from '@/data/premade';
 import { savedSources } from '@/db/repos/premade';
 import { usePlanLookup, useUserEquipment } from '@/features/plans/hooks';
+import type { SessionMeta } from '@/features/plans/format';
 import { PlanRow, SessionRow } from '@/features/plans/PlanCard';
 import { COMPARE_KINDS } from '@/features/plans/variations';
 import { useLive } from '@/hooks/useLive';
@@ -67,10 +68,10 @@ export default function PlansScreen() {
 
   // Time and size of every workout for the user's equipment (cheap: a few dozen small sessions).
   const meta = useMemo(() => {
-    const m = new Map<string, { exercises: number; minutes: number }>();
+    const m = new Map<string, SessionMeta>();
     for (const s of PREMADE_SESSIONS) {
       const st = sessionStats(resolveStandalone(s, contextForPlan(s.equipment, user), lookup), lookup);
-      m.set(s.id, { exercises: st.exercises, minutes: st.minutes });
+      m.set(s.id, { exercises: st.exercises, minutes: st.minutes, minutesLow: st.minutesLow, minutesHigh: st.minutesHigh });
     }
     return m;
   }, [lookup, user]);

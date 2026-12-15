@@ -5,6 +5,8 @@ import { normalizeGoals, suggestedTrainingPrefs } from '@/core/nutrition/goals';
 import type { Experience, TrainingPrefs } from '@/core/types';
 import { getActiveGoal, getProfile, updateProfile } from '@/db/repos/settings';
 import { TrainingPrefsFields } from '@/features/onboarding/TrainingPrefsFields';
+import { cleanPrescription, prefsWithPrescription } from '@/features/plans/builder/answers';
+import { PrescriptionFields } from '@/features/plans/builder/PrescriptionFields';
 import { EXPERIENCE_OPTIONS } from '@/features/profile/options';
 import { confirm, Segmented, toast } from '@/ui/inputs';
 import { Screen, Section } from '@/ui/layout';
@@ -46,7 +48,15 @@ export default function TrainingPrefsScreen() {
         </Stack>
       </Section>
       <Section title="Preferences">
-        <TrainingPrefsFields value={prefs} onChange={setPrefs} suggested={suggested} />
+        <TrainingPrefsFields value={prefs} onChange={setPrefs} suggested={suggested} hideSetsReps />
+      </Section>
+      <Section title="Sets, reps and effort">
+        <PrescriptionFields
+          value={{ workingSets: prefs.workingSets ?? null, prescription: cleanPrescription(prefs.prescription), legacyReps: prefs.prescription?.compoundReps ? null : (prefs.repRange ?? null) }}
+          onChange={(v) => setPrefs(prefsWithPrescription(prefs, v))}
+          level={experience}
+          volumeStyle={prefs.volumeStyle}
+        />
       </Section>
       {Object.keys(prefs).length > 0 && (
         <Button

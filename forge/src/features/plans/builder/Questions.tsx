@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
 
 import { WEEKDAY_SHORT } from '@/core/dates';
 import type { ExplanationKey } from '@/core/explanations';
@@ -18,7 +17,8 @@ import { Button, Card, Chip, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
-import { DAY_CHOICES, MINUTE_CHOICES, REP_CHOICES, SET_CHOICES, type AnswerSource, type BuilderAnswers, type Prefill } from './answers';
+import { DAY_CHOICES, MINUTE_CHOICES, type AnswerSource, type BuilderAnswers, type Prefill } from './answers';
+import { PrescriptionFields } from './PrescriptionFields';
 
 type Patch = (p: Partial<BuilderAnswers>) => void;
 type From = Prefill['from'];
@@ -45,9 +45,9 @@ const PLACE_HINTS: Record<PlanEquipment, string> = {
 };
 const STYLE_LABELS: Record<EquipmentPreference, string> = { mixed: 'A mix', machines: 'Machines', free_weights: 'Free weights', cables: 'Cables' };
 const VOLUME_OPTIONS: { value: VolumeStyle; label: string; hint: string }[] = [
-  { value: 'standard', label: 'Standard', hint: 'The usual range: about 10–20 hard sets per muscle a week, fewer for beginners.' },
-  { value: 'lvhe', label: 'Low volume, high effort', hint: 'Fewer sets, each taken close to failure. Shorter sessions; every set has to count.' },
-  { value: 'high', label: 'Higher volume', hint: 'More sets toward the top of the range, still within your session time.' },
+  { value: 'lvhe', label: 'Low', hint: 'Fewer exercises, about 2 hard sets each. Short sessions; every set has to count.' },
+  { value: 'standard', label: 'Standard', hint: 'The usual range: about 10–20 hard sets per muscle a week, 6–14 for beginners.' },
+  { value: 'high', label: 'High', hint: 'More sets toward the top of the range, for lifters who recover well. Still within your time.' },
 ];
 
 export const minutesLabel = (m: number) => (m === 120 ? '2 h' : `${m} min`);
@@ -288,7 +288,7 @@ export function StyleStep({ a, set, from }: { a: BuilderAnswers; set: Patch; fro
   const extra = (k: keyof BuilderAnswers['extras']) => (v: boolean) => set({ extras: { ...a.extras, [k]: v } });
   return (
     <Stack gap={space.xl}>
-      <Question title="How much volume?" topic="plan_volume_style" source={from.volumeStyle}>
+      <Question title="How much volume?" topic="plan_volume_style" hint="How many hard sets. Effort is chosen below." source={from.volumeStyle}>
         <OptionList options={VOLUME_OPTIONS} value={a.volumeStyle} onChange={(v) => set({ volumeStyle: v })} />
       </Question>
       <Question title="Cardio, mobility and conditioning" topic="plan_extras" hint="Optional. Each counts toward your session time." source={from.extras}>
@@ -298,21 +298,13 @@ export function StyleStep({ a, set, from }: { a: BuilderAnswers; set: Patch; fro
           <SwitchRow icon="flash-outline" label="Conditioning finisher" hint="About 8 minutes of intervals once or twice a week" value={a.extras.conditioning} onChange={extra('conditioning')} />
         </Group>
       </Question>
-      <Question title="Sets per exercise" topic="working_sets" hint="Auto sets them by experience and exercise." source={from.workingSets}>
-        <Row gap={space.xs} wrap>
-          <Chip label="Auto" selected={a.workingSets == null} onPress={() => set({ workingSets: null })} />
-          {SET_CHOICES.map((s) => (
-            <Chip key={s} label={String(s)} accessibilityLabel={`${s} sets`} selected={a.workingSets === s} onPress={() => set({ workingSets: s })} />
-          ))}
-        </Row>
-      </Question>
-      <Question title="Rep range" topic="rep_ranges" hint="Auto uses lower reps on big lifts and higher reps on small ones." source={from.repRange}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
-          <Chip label="Auto" selected={a.repRange == null} onPress={() => set({ repRange: null })} />
-          {REP_CHOICES.map((r) => (
-            <Chip key={r.join('-')} label={`${r[0]}–${r[1]}`} accessibilityLabel={`${r[0]} to ${r[1]} reps`} selected={a.repRange?.[0] === r[0] && a.repRange?.[1] === r[1]} onPress={() => set({ repRange: [r[0], r[1]] })} />
-          ))}
-        </View>
+      <Question title="Sets, reps and effort" topic="plan_effort" hint="Effort is set apart from volume: how close each set ends to failure." source={from.prescription ?? from.workingSets ?? from.repRange}>
+        <PrescriptionFields
+          value={{ workingSets: a.workingSets, prescription: a.prescription, legacyReps: a.repRange }}
+          onChange={(v) => set({ workingSets: v.workingSets, prescription: v.prescription, repRange: v.legacyReps })}
+          level={a.level}
+          volumeStyle={a.volumeStyle}
+        />
       </Question>
     </Stack>
   );

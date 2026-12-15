@@ -9,7 +9,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { SESSION_KIND_LABELS, type SessionKind } from '@/core/training/planTypes';
-import { durationLabel } from '@/core/training/templateStats';
+import { estimateLabel } from '@/core/training/templateStats';
 import { saveSessionCopy, savedSources } from '@/db/repos/premade';
 import { usePlanLookup, useUserEquipment, useVariationPrefs } from '@/features/plans/hooks';
 import { COMPARE_KINDS, compareVariations, differences, focusOptions, withFocus, type VariationFacts, type VariationFocus } from '@/features/plans/variations';
@@ -68,7 +68,7 @@ function VersionCard({ f, saved, highlight, width, onSave }: { f: VariationFacts
         <Fact label="Focus" value={f.focusLabel} />
         <Fact label="Main muscles" value={f.musclesLabel || '—'} />
         <Row gap={space.md} wrap>
-          <Metric value={f.minutes ? `~${durationLabel(f.minutes)}` : '—'} label="estimated" />
+          <Metric value={estimateLabel(f)} label="estimated" />
           <Metric value={String(f.workingSets)} label="working sets" />
           <Metric value={f.levelLabel} label="level" />
         </Row>

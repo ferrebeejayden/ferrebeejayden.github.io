@@ -5,7 +5,7 @@ import { ScrollView, View } from 'react-native';
 import { moveExercise, removeExercise, renameSession, setSets, swapExercise } from '@/core/training/planEdit';
 import { contextForPlan, resolveStandalone, sessionStats } from '@/core/training/planResolve';
 import { EQUIPMENT_PLAN_LABELS, LEVEL_LABELS, SESSION_KIND_LABELS, SESSION_TAG_LABELS, type PlanDraft, type PlanExercise, type PlanSession, type PremadeExercise } from '@/core/training/planTypes';
-import { durationLabel } from '@/core/training/templateStats';
+import { estimateLabel, estimateSpoken } from '@/core/training/templateStats';
 import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/core/types';
 import { emphasisLabel, getPremadeSession, isRecoverySession, premadeKindOf, swapCandidates, versionLabel, versionsOf } from '@/data/premade';
 import { hiddenExerciseIds, substitutesFor } from '@/db/repos/exercises';
@@ -187,7 +187,9 @@ export default function PremadeSessionScreen() {
           </Stack>
           <Stack gap={0}>
             <Row gap={4}>
-              <Text variant="metric">{stats.minutes ? `~${durationLabel(stats.minutes)}` : '—'}</Text>
+              <Text variant="metric" accessibilityLabel={estimateSpoken(stats)}>
+                {estimateLabel(stats)}
+              </Text>
               <InfoButton topic="plan_duration" size={16} />
             </Row>
             <Text variant="caption" tone="muted">

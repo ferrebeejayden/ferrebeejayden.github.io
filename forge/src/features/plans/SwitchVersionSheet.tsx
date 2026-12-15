@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 
 import { contextForPlan, resolveStandalone } from '@/core/training/planResolve';
 import { SESSION_KIND_LABELS, type SessionKind } from '@/core/training/planTypes';
-import { durationLabel } from '@/core/training/templateStats';
+import { estimateLabel } from '@/core/training/templateStats';
 import { getPremadeSession, premadeKindOf } from '@/data/premade';
 import { planWorkouts, switchPlanVersion, switchToSessionVersion, versionChoices } from '@/db/repos/planVersions';
 import { getTemplate } from '@/db/repos/templates';
@@ -62,7 +62,7 @@ export function SwitchVersionSheet({
     ...facts.map((f) => ({
       value: `premade:${f.id}`,
       label: `${f.label}: ${f.name}`,
-      hint: [f.focusLabel, f.minutes ? `~${durationLabel(f.minutes)}` : null, `${f.workingSets} sets`, f.best ? 'best match for you' : null, !f.fits ? `written for ${f.placeLabel.toLowerCase()}` : null]
+      hint: [f.focusLabel, f.minutes ? estimateLabel(f) : null, `${f.workingSets} sets`, f.best ? 'best match for you' : null, !f.fits ? `written for ${f.placeLabel.toLowerCase()}` : null]
         .filter(Boolean)
         .join(' · '),
     })),

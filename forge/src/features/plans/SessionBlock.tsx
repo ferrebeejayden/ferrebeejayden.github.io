@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import { slotCandidates, sessionStats, timedSetSec, type EquipmentContext } from '@/core/training/planResolve';
 import type { ExerciseLookup, PlanExercise, PlanSession } from '@/core/training/planTypes';
 import { getSlot } from '@/core/training/slots';
-import { durationLabel, groupsLabel } from '@/core/training/templateStats';
+import { estimateLabel, groupsLabel } from '@/core/training/templateStats';
 import { EQUIPMENT_LABELS, type MuscleGroup } from '@/core/types';
 import { blockedSwaps, substitutesFor } from '@/db/repos/exercises';
 import { openExercisePicker } from '@/features/exercises/picker';
@@ -190,7 +190,7 @@ export function SessionBlock({
             items={[
               { icon: 'list-outline', label: `${stats.exercises} exercises` },
               { icon: 'layers-outline', label: `${stats.workingSets} sets` },
-              stats.minutes > 0 && { icon: 'time-outline', label: `~${durationLabel(stats.minutes)}` },
+              stats.minutes > 0 && { icon: 'time-outline', label: estimateLabel(stats) },
             ]}
           />
         </Stack>
