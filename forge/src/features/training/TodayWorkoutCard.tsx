@@ -145,7 +145,7 @@ export function TodayWorkoutCard({
         onClose={() => setSheet(null)}
         onPreview={setPreview}
       />
-      <WorkoutPreviewSheet templateId={preview} visible={!!preview} onClose={() => setPreview(null)} onStart={preview && preview === templateId ? startPlanned : undefined} />
+      <WorkoutPreviewSheet templateId={preview} visible={!!preview} onClose={() => setPreview(null)} onStart={preview && preview === templateId ? startPlanned : undefined} programId={plan?.program_id ?? undefined} />
       <RescheduleSheet scheduledId={moving} onClose={() => setMoving(null)} />
       <StartPlanSheet program={waitingPlan} visible={activating && !!waitingPlan} onClose={() => setActivating(false)} />
     </>

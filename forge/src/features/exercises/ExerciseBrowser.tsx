@@ -26,7 +26,6 @@ import { gymEquipment } from './gymEquipment';
 import { exercisePhotos } from './photos';
 
 /** Filter chips meet the 44 pt minimum touch target. */
-const CHIP = { minHeight: touch.min } as const;
 
 export interface ExerciseBrowserProps {
   /** Selection mode: tap toggles selection instead of opening. */
@@ -214,7 +213,7 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
       </Row>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs, paddingVertical: 2 }} keyboardShouldPersistTaps="handled">
         {SCOPES.map((s) => (
-          <Chip key={s.value} label={s.value === 'gym' && gym && scope === 'gym' ? gym.name : s.label} icon={s.icon} selected={scope === s.value} onPress={() => set({ scope: s.value })} style={CHIP} />
+          <Chip key={s.value} label={s.value === 'gym' && gym && scope === 'gym' ? gym.name : s.label} icon={s.icon} selected={scope === s.value} onPress={() => set({ scope: s.value })} />
         ))}
       </ScrollView>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs, paddingVertical: 2 }} keyboardShouldPersistTaps="handled">
@@ -522,14 +521,19 @@ function GroupChip({ group, selected, onPress }: { group: keyof typeof MUSCLE_GR
         gap: 6,
         paddingHorizontal: 14,
         borderRadius: radius.pill,
-        backgroundColor: selected ? c.accentDim : c.surface2,
+        // Selected looks like every other chip (a solid accent fill), not a second style.
+        backgroundColor: selected ? c.accent : c.surface2,
         borderWidth: 1,
         borderColor: selected ? c.accent : c.border,
         opacity: pressed ? 0.85 : 1,
       })}
     >
-      {color ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} /> : <Icon name="body-outline" size={14} color={c.textMuted} />}
-      <Text variant="smallStrong" color={selected ? c.accent : c.text}>
+      {color ? (
+        <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color, borderWidth: selected ? 1.5 : 0, borderColor: c.onAccent }} />
+      ) : (
+        <Icon name="body-outline" size={14} color={selected ? c.onAccent : c.textMuted} />
+      )}
+      <Text variant="smallStrong" color={selected ? c.onAccent : c.text}>
         {group ?? 'All muscles'}
       </Text>
     </Pressable>
