@@ -20,7 +20,7 @@ Sets are working sets. Chest movements counts the most exercises that train the 
 | Intermediate, 4 days, 60 min | (not in baseline) → 60 | 14–16 | 5–7 | 2 | 50–65 |
 | Intermediate, 5 days, 60 min | 89 → 74 | 17–18 → 14–15 | 6–7 → 5–6 | 3 → 2 | "~55–60" (50–75) → 45–65 |
 | Advanced, 6 days PPL, 75 min, standard | (not in baseline) → 99 | 13–18 | 4–6 | 3 | 40–75 |
-| Advanced, 6 days PPL, 75 min, high volume | 124 → 117 | 19–22 → 18–21 | 6–7 → 6–7 | 4 → 3 | "~60–70" (60–90) → 55–85 |
+| Advanced, 6 days PPL, 75 min, high volume | 124 → 112 (117 before the integration fix below) | 19–22 → 18–19 | 6–7 → 6 | 4 → 3 | "~60–70" (60–90) → 55–80 |
 | Intermediate, 4 days, 45 min, low volume | 42 → 32 | 10–11 → 8 | 4–5 → 4 | 2 → 2 | "~40–45" (40–50) → 30–40 |
 | Intermediate, 4 days, 60 min, machines | 70 → 62 | 17–18 → 15–16 | 6–7 → 5–7 | 2 → 2 | "~60" (55–75) → 45–65 |
 | Beginner, 3 days, 45 min, home dumbbells | 37 → 29 | 12–13 → 9–10 | 5 → 4 | 1 → 1 | "~45" (40–55) → 35–45 |
@@ -28,7 +28,9 @@ Sets are working sets. Chest movements counts the most exercises that train the 
 | **Low volume, high effort** (intermediate, 4 days, 60 min; compounds 1 RIR, isolation 0) | (new) → 40 | 10 | 5 | 2 | 35–50 |
 | **Fully custom preferences** (advanced, 4 days, 75 min, the two-hard-sets example) | (new) → 56 | 12–16 | 6–8 | 3 | 45–75 |
 
-Advanced high volume still lands at 117 sets a week, and the test matrix checks it stays above 110 and more than 1.1 times standard. Experienced lifters who choose high volume still get it; it just fits the time they gave.
+Advanced high volume still lands at 112 sets a week, and the test matrix checks it stays at 110 or more and more than 1.1 times standard. Experienced lifters who choose high volume still get it; it just fits the time they gave.
+
+**Changed at integration (usability journey U4).** This stream fitted each session's point estimate to the time chosen, so the 75-minute high-volume plan showed Push A and Legs B as "70–85 min". Sessions are now fitted so the top of the range the app shows stays within 5 minutes of the time chosen (`planGenerator.ts`, `budget`). At 60 minutes or less nothing changes. At 75 minutes the advanced high-volume plan above went from 117 to 112 sets a week and from 55–85 to 55–80 minutes; the other rows in the table are unchanged. The test matrix now checks the top of the range too.
 
 ### Beginner, 3 days, 60 minutes
 
@@ -133,7 +135,7 @@ More rules:
 
 - **Volume style.** Low volume keeps 70% of the session budget and 65% of the weekly budget. High volume allows 120% and 125%. Sets per exercise are at most 3 for main lifts and 2 otherwise on low volume, and up to 5 on high volume (4 for beginners).
 - **Many training days.** The weekly budget is shared between the days, but a session never drops below 6 sets. The session limit is also never above 25.
-- **Time.** Every session is fitted to the user's minutes with the same estimator the app shows, so its point estimate is at most the minutes plus about 5. The test matrix checks this for every level × 2–6 days × 30–90 minutes × three styles.
+- **Time.** Every session is fitted to the user's minutes with the same estimator the app shows, so its point estimate is at most the minutes plus about 5 and (since integration) the top of the range it shows is at most the minutes plus 5. The test matrix checks both for every level × 2–6 days × 30–90 minutes × three styles.
 - **Spare time.** On standard volume, spare time takes a muscle only about a third of the way into its usual range, and on low volume only to its target. Only high volume goes up to the cap.
 - **Order of balancing.** Main-muscle minimums come first, then focus areas. Sessions are first kept within their limits for sets per muscle, total sets and exercises. When the user chose their own sets per exercise, an exercise is dropped before its sets are cut.
 - **Beginners** never get the hard bodyweight patterns: strict pull-ups, chin-ups, dips, pistols, nordics, handstand work or one-arm variations. They get a pulldown, an assisted or band version, or failing that the lowering-only version. The reasons name what was held back.

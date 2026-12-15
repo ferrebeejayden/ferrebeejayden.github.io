@@ -231,12 +231,12 @@ async function verify() {
   await page.goto(U('training'));
   await ready(page);
   await page.screenshot({ path: path.join(DIR, 'shots', '1.5.1-training-draft.png') });
-  const activate = vis(page.getByRole('button', { name: `Activate training plan, ${saved.plan}`, exact: true }));
+  const activate = vis(page.getByRole('button', { name: /^Activate training plan(, |$)/ }));
   await check('Training offers to activate the draft instead of "No workout planned"', async () => {
     await activate.waitFor({ timeout: 20_000 });
     const t = (await rootText(page)).replace(/\s+/g, ' ');
-    assert(/Plan not active yet/.test(t), t.slice(0, 300));
-    return `${saved.plan}: Plan not active yet · Activate`;
+    assert(t.includes(`${saved.plan} isn’t active yet`) && !/No workout planned/.test(t), t.slice(0, 300));
+    return (/TODAY · [^]*?Activate training plan/.exec(t) || [t.slice(0, 200)])[0];
   });
   await check('Activate, first day today: the plan is active on the weekdays it was built with', async () => {
     await activate.click();
@@ -246,11 +246,15 @@ async function verify() {
     await sheet.waitFor({ state: 'hidden' }).catch(() => {});
     await page.waitForTimeout(1200);
     await page.screenshot({ path: path.join(DIR, 'shots', '1.5.1-training-active.png') });
-    const rows = await labels(page, /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), /);
-    const days = rows.filter((l) => !/Rest day|Nothing planned/i.test(l)).map((l) => l.slice(0, 3));
-    const want = saved.review.map((x) => x.slice(0, 3));
-    assert(days.length && days.every((d) => want.includes(d)), `week rows ${rows.join(' | ')}; built ${saved.review.join(', ')}`);
-    return rows.join(' | ').slice(0, 300);
+    // Week rows read "Tuesday, Dec 15: Upper. …"; the review strip read "Tue: Upper".
+    const rows = await labels(page, /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [A-Z][a-z]{2} \d+: /);
+    const built = new Map(saved.review.map((x) => x.split(': ')).filter(([, w]) => w && w !== 'Rest'));
+    // Rows marked "extra" are workouts logged outside the plan (the demo user trained yesterday).
+    const planned = rows.filter((l) => !/, extra\./.test(l)).map((l) => [l.slice(0, 3), (/: ([^.,]+)/.exec(l) || [])[1]]).filter(([, w]) => w && !/^Rest\b|^Nothing planned/i.test(w));
+    assert(planned.length > 0, `no planned rows: ${rows.join(' | ')}`);
+    const wrong = planned.filter(([d, w]) => built.get(d) !== w);
+    assert(!wrong.length, `rows ${rows.join(' | ')}; built ${saved.review.join(', ')}`);
+    return planned.map(([d, w]) => `${d} ${w}`).join(', ');
   });
   await ctx.close();
   fs.writeFileSync(path.join(DIR, LOCAL ? 'report-local.json' : 'report.json'), JSON.stringify({ url: APP.href, verifiedAt: new Date().toISOString(), environment: 'Chromium iPhone 13 emulation (not Safari, not a physical phone)', ...(LOCAL ? { rehearsal: `local build ${LOCAL}, service workers blocked` } : {}), before: saved, after: c, checks }, null, 2));
