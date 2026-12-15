@@ -55,7 +55,7 @@ function SplitOption({ r, selected, onSelect }: { r: SplitRecommendation; select
       <Pressable
         accessibilityRole="radio"
         aria-checked={selected}
-        accessibilityLabel={`${r.name}${r.recommended ? ', suggested for you' : ''}. ${r.sessions.join(', ')}. ${estimateSpoken({ minutes: r.sessionMinutes, low: r.sessionRange[0], high: r.sessionRange[1] })} a session, ${sets} sets a week. ${frequencySummary(r.frequency)}.`}
+        accessibilityLabel={`${r.name}${r.recommended ? ', suggested for you' : ''}. ${r.sessions.join(', ')}. About ${estimateSpoken({ minutes: r.sessionMinutes, low: r.sessionRange[0], high: r.sessionRange[1] }).replace(/^about /, '')} a session, ${sets} sets a week. ${frequencySummary(r.frequency)}.`}
         onPress={onSelect}
         style={({ pressed }) => ({ padding: space.lg, paddingBottom: space.sm, gap: space.sm, backgroundColor: pressed ? c.surface2 : 'transparent' })}
       >

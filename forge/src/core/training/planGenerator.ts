@@ -18,7 +18,7 @@
  * The same inputs always give the same plan.
  */
 import { FOCUS_AREAS, type EquipmentPreference, type EquipmentType, type FocusArea, type FocusLevel, type MuscleId, type PrescriptionPrefs, type VolumeStyle, type WarmupPref } from '../types';
-import { areaVolume, chooseExercise, contextForPlan, HYPERTROPHY_RANGES, MACHINE_EQUIPMENT, sessionMinutes, sessionSeconds, slotCandidates, weeklyVolume, type EquipmentContext } from './planResolve';
+import { areaVolume, chooseExercise, contextForPlan, HYPERTROPHY_RANGES, MACHINE_EQUIPMENT, sessionMinutes, sessionSeconds, slotCandidates, weeklyAreaSets, weeklyVolume, type EquipmentContext } from './planResolve';
 import {
   EQUIPMENT_PLAN_LABELS,
   FOCUS_AREA_INFO,
@@ -1867,8 +1867,14 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
     const n = hard.filter((w) => w.items.some((x) => trainsArea(x, a))).reduce((s, w) => s + occurrences(w), 0);
     return Math.round(n * 10) / 10;
   };
-  const setsFor = (a: FocusArea) => (a === 'upper_chest' ? inclineSets() : Math.max(0, ...FOCUS_AREA_INFO[a].muscles.map((m) => vol[m] ?? 0)));
-  const describe = (a: FocusArea) => `${FOCUS_AREA_INFO[a].label.toLowerCase()} ${round(setsFor(a))} sets a week over ${times(sessionsTraining(a))}`;
+  // The same numbers as the plan's weekly breakdown: direct sets, then the estimated half sets from
+  // exercises where the muscle only helps (presses for side delts, rows for biceps).
+  const areaSets = new Map(weeklyAreaSets(draft, lookup).map((x) => [x.area, x]));
+  const describe = (a: FocusArea) => {
+    const x = areaSets.get(a);
+    const extra = x && x.secondary >= 1 ? ` (about ${round(x.direct + x.secondary)} counting exercises where it helps)` : '';
+    return `${FOCUS_AREA_INFO[a].label.toLowerCase()} ${round(x?.direct ?? 0)} direct sets a week${extra} over ${times(sessionsTraining(a))}`;
+  };
   const lagging = new Set(i.lagging ?? []);
   const emphasised = [...focus].filter(([, l]) => l === 'emphasis').map(([a]) => a);
   const prioritised = [...focus].filter(([a, l]) => l === 'priority' && !lagging.has(a)).map(([a]) => a);
@@ -1905,6 +1911,16 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       draft.reasons.push(
         `You chose ${distinct} focus areas. The extra work is shared between them, so each gets less than it would as one of two or three; prioritising everything is close to prioritising nothing. It works, but fewer focus areas would get more from it.`,
       );
+    // A focus area that ends up with no more direct sets than the same answers without any focus
+    // (the sessions are full with the other focus areas and the minimums) is named, not glossed over.
+    const plain = new Map(weeklyAreaSets(generatePlan({ ...input, focus: null, priorities: null, lagging: null }, lookup), lookup).map((x) => [x.area, x.direct]));
+    const flat = [...focus.keys()].filter((a) => !(a === 'upper_chest' && focus.has('chest')) && (areaSets.get(a)?.direct ?? 0) <= (plain.get(a) ?? 0));
+    if (flat.length) {
+      const names = listJoin(flat.map(label));
+      draft.reasons.push(
+        `${names.charAt(0).toUpperCase()}${names.slice(1)} ${flat.length === 1 ? 'gets' : 'get'} no more direct sets than without focus areas: the other focus areas and every main muscle's minimum take the room first. Fewer focus areas, longer sessions or another training day would make room.`,
+      );
+    }
   }
   if (focus.size && split === 'priority') {
     const fw = works.find((w) => w.focusAreas);

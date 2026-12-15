@@ -163,6 +163,24 @@ describe('focus areas share the budget', () => {
     expect(gen({ focus: { glutes: 'priority', calves: 'priority' } }).reasons!.join(' ')).not.toMatch(/focus areas\. The extra work is shared/);
   });
 
+  it('describe focus areas with the direct sets the breakdown shows, and name any that gain none', () => {
+    const direct = (d: PlanDraft, a: string) => weeklyAreaSets(d, lookup).find((x) => x.area === a)!.direct;
+    const plain = gen();
+    // One priority on 4 × 60 min: side delts gain direct sets (more lateral raises), and nothing is named as flat.
+    const one = gen({ focus: { side_delts: 'priority' } });
+    expect(direct(one, 'side_delts')).toBeGreaterThan(direct(plain, 'side_delts'));
+    expect(one.reasons!.join(' ')).toMatch(new RegExp(`side delts ${Math.round(direct(one, 'side_delts'))} direct sets a week`));
+    expect(one.reasons!.join(' ')).not.toMatch(/no more direct sets than without focus areas/);
+    // Five areas, two of them extra emphasis, in four full 60-minute sessions: the arms take the room. Side delts
+    // keep the plain plan's direct sets (they gain only through extra pressing), and the plan says so.
+    const five = gen({ focus: { front_delts: 'priority', side_delts: 'priority', rear_delts: 'priority', biceps: 'emphasis', triceps: 'emphasis' } });
+    const flat = (['front_delts', 'side_delts', 'rear_delts', 'biceps', 'triceps'] as const).filter((a) => direct(five, a) <= direct(plain, a));
+    const text = five.reasons!.join(' ');
+    for (const a of flat) expect(text).toMatch(new RegExp(`${a.replace('_', ' ')}[^.]*no more direct sets than without focus areas`, 'i'));
+    expect(direct(five, 'biceps')).toBeGreaterThan(direct(plain, 'biceps'));
+    expect(direct(five, 'triceps')).toBeGreaterThan(direct(plain, 'triceps'));
+  });
+
   it('put focus work early in the session', () => {
     // On the days that train it anyway, the focus comes before other small-muscle work.
     const d = gen({ daysPerWeek: 6, split: 'ppl', focus: { side_delts: 'emphasis' } });

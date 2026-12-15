@@ -49,10 +49,12 @@ function AreaRows({ areas, range, focus }: { areas: readonly AreaSets[]; range: 
               const info = FOCUS_AREA_INFO[area];
               const level = focus[area];
               const band = range && RANGED.has(area) ? range : null;
-              const label = `${info.label}: ${fmt(direct)} direct set${direct === 1 ? '' : 's'} a week${secondary ? `, and about ${fmt(secondary)} more from exercises where it helps` : ''}${level ? `, ${level === 'emphasis' ? 'extra emphasis' : 'priority'}` : ''}${band ? `. Typical range ${band[0]} to ${band[1]}` : ''}${area === 'upper_chest' ? '. Part of the chest total' : ''}`;
+              // Same opening as the eight-row list ("Chest: 12 sets a week, priority"), so screen readers and the
+              // browser checks read the direct number first; the estimated extra follows.
+              const label = `${info.label}: ${fmt(direct)} sets a week${level ? (level === 'emphasis' ? ', priority with extra emphasis' : ', priority') : ''}, direct work${secondary ? `, plus about ${fmt(secondary)} from exercises where it helps` : ''}${band ? `. Typical range ${band[0]} to ${band[1]}` : ''}${area === 'upper_chest' ? '. Part of the chest total' : ''}`;
               return (
                 <Row key={area} gap={space.sm} accessible accessibilityLabel={label}>
-                  <Text variant="small" numberOfLines={1} style={{ width: 96 }}>
+                  <Text variant="small" numberOfLines={1} style={{ width: 112 }}>
                     {info.label}
                     {level ? ' ★' : ''}
                   </Text>
