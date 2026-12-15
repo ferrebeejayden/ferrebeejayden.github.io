@@ -1290,6 +1290,8 @@ RUN[24] = async (j) => {
   await vis(btn(page, 'Make active')).click();
   const ma = sheetOf(page, 'Make active');
   await ma.waitFor();
+  // 1.5.1: with PPL active, the sheet first asks what happens to it (never silently paused).
+  await vis(ma.getByRole('button', { name: /^Pause Push Pull Legs · 3 days/ })).click();
   const resume = await ma.getByRole('button', { name: /^Resume week \d+$/ }).getAttribute('aria-label');
   j.ok(resume === 'Resume week 6', 'Make active offers "Resume week 6"', resume);
   await ma.getByRole('button', { name: resume, exact: true }).click();
@@ -1372,6 +1374,13 @@ RUN[17] = async (j) => {
   const meta = await seed(page, server, { now: T0 });
   await open(page, 'exercises/bench-press-barbell');
   const demo = vis(page.getByRole('img', { name: /./ }).filter({ hasNot: page.locator('svg rect[stroke]') }));
+  // 1.5.1: Bench Press has a checked illustration, shown first with its credit; the animated
+  // drawing (with play/pause) is one tap away under "Demonstration style".
+  const style = vis(page.getByRole('tab', { name: 'Animated drawing', exact: true }));
+  await style.waitFor();
+  const credit = (await vis(page.getByTestId('demo-credit')).innerText()).trim();
+  j.ok((await page.getByTestId('demo-illustration').count()) > 0 && /^Image: Everkinetic .*CC BY-SA 4\.0/.test(credit), 'Demonstration: the checked illustration is shown first, credited', credit.slice(0, 90));
+  await style.click();
   const play = vis(page.getByRole('button', { name: /^(Play|Pause) the demonstration$/ }));
   await play.waitFor();
   const p1 = await play.getAttribute('aria-label');
