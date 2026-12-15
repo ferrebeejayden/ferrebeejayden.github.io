@@ -11,7 +11,7 @@ import { addDays, dayKey, formatDay, formatMinutes, relativeDay, startOfDayMs, s
 import { CARDIO_LABELS } from '@/core/health/cardio';
 import { PR_LABELS } from '@/core/training/prs';
 import { plannedCompletion, weeklyStreaks } from '@/core/training/stats';
-import { durationLabel, groupsLabel } from '@/core/training/templateStats';
+import { estimateLabel, groupsLabel } from '@/core/training/templateStats';
 import { formatDistance } from '@/core/units';
 import { cardioTotals, listCardio } from '@/db/repos/health';
 import { activeProgram, blockWeek, calendarRange, listScheduled, planWeekLabel, programEnd, programPosition, repeats, type ScheduledWorkout } from '@/db/repos/programs';
@@ -83,7 +83,7 @@ export function TodayWorkoutTile({ date, style }: { date: DayKey; style?: StyleP
       : kind === 'done'
         ? [sessions[0]?.name ?? 'Workout done', sessions[0]?.duration_sec ? `Done · ${formatMinutes(sessions[0].duration_sec / 60)}` : 'Done today', null, null, 'checkmark']
         : kind === 'planned'
-          ? [template?.name ?? plan?.template_name ?? 'Workout', more ?? (stats?.minutes ? `≈ ${durationLabel(stats.minutes)}` : 'Planned today'), 'Start', () => plan?.template_id && startTemplateFlow(plan.template_id, { scheduledId: plan.id, programId: plan.program_id, deload: !!plan.is_deload }), 'play']
+          ? [template?.name ?? plan?.template_name ?? 'Workout', more ?? (stats?.minutes ? estimateLabel(stats) : 'Planned today'), 'Start', () => plan?.template_id && startTemplateFlow(plan.template_id, { scheduledId: plan.id, programId: plan.program_id, deload: !!plan.is_deload }), 'play']
           : kind === 'rest'
             ? ['Rest day', nextText ?? 'Recovery is part of the plan', null, null, 'moon']
             : kind === 'cardio' || kind === 'recovery'
@@ -399,7 +399,7 @@ export function UpcomingWidget({ date, size, style }: Props) {
     <WidgetCard id="upcoming" title="Coming up" action="Calendar" onAction={() => router.push('/training')} flush style={style}>
       {items.map((s, i) => {
         const card = s.template_id ? cards.get(s.template_id) : null;
-        const sub = [card ? groupsLabel(card.stats.groups) || null : null, card?.stats.minutes ? `≈ ${durationLabel(card.stats.minutes)}` : null, s.is_deload ? 'Deload' : null].filter(Boolean).join(' · ');
+        const sub = [card ? groupsLabel(card.stats.groups) || null : null, card?.stats.minutes ? estimateLabel(card.stats) : null, s.is_deload ? 'Deload' : null].filter(Boolean).join(' · ');
         const label = upcomingDayLabel(s.date, date);
         return (
           <View key={s.id} style={{ borderTopWidth: i ? 1 : 0, borderTopColor: c.border }}>

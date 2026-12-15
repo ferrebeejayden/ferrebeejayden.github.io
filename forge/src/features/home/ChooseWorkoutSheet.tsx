@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import type { DayKey } from '@/core/dates';
-import { durationLabel, groupsLabel } from '@/core/training/templateStats';
+import { estimateLabel, groupsLabel } from '@/core/training/templateStats';
 import { listTemplateCards, type TemplateCard } from '@/db/repos/templates';
 import { startEmptyFlow } from '@/features/workout/start';
 import { useLive } from '@/hooks/useLive';
@@ -55,7 +55,7 @@ function OptionRow({ icon, color, title, subtitle, onPress, right, accessibility
   );
 }
 
-const cardSub = (t: TemplateCard) => [groupsLabel(t.stats.groups) || null, t.stats.minutes ? `≈ ${durationLabel(t.stats.minutes)}` : null, `${t.stats.exercises} exercise${t.stats.exercises === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+const cardSub = (t: TemplateCard) => [groupsLabel(t.stats.groups) || null, t.stats.minutes ? estimateLabel(t.stats) : null, `${t.stats.exercises} exercise${t.stats.exercises === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
 
 export function ChooseWorkoutSheet({
   visible,

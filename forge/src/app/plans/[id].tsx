@@ -26,7 +26,8 @@ export default function PlanDetail() {
   const { c } = useTheme();
   const prefs = usePrefs();
   // On a 360 px phone the save button drops its icon so "Save to my plans" fits beside Customise.
-  const narrow = useWindowDimensions().width < 380;
+  const { width } = useWindowDimensions();
+  const narrow = width < 380;
   const lookup = usePlanLookup();
   const user = useUserEquipment();
   const plan = getPremadePlan(id);
@@ -97,13 +98,22 @@ export default function PlanDetail() {
           </Row>
         )}
         {!custom && (
-          <Row gap={space.xs}>
-            <Icon name="swap-horizontal-outline" size={16} color={c.textMuted} />
-            <Text variant="caption" tone="muted" style={{ flex: 1 }}>
-              Want a different version of a day, such as a machine or upper-chest push day?
-            </Text>
-            <TextAction label="Choose versions" accessibilityLabel="Choose workout versions for this plan in the plan builder" onPress={() => router.push({ pathname: '/plans/build', params: { plan: plan.id } })} />
-          </Row>
+          // On phones the action sits under the question (side by side it squeezed the text to a
+          // few words a line); wider, both stay in one readable column.
+          <Stack gap={space.xs} style={{ maxWidth: 640 }}>
+            <Row gap={space.xs} style={{ alignItems: 'flex-start' }}>
+              <Icon name="swap-horizontal-outline" size={16} color={c.textMuted} />
+              <Text variant="caption" tone="muted" style={{ flex: 1 }}>
+                Want a different version of a day, such as a machine or upper-chest push day?
+              </Text>
+              {width >= 480 && <TextAction label="Choose versions" accessibilityLabel="Choose workout versions for this plan in the plan builder" onPress={() => router.push({ pathname: '/plans/build', params: { plan: plan.id } })} />}
+            </Row>
+            {width < 480 && (
+              <Row style={{ paddingLeft: 16 + space.xs }}>
+                <TextAction label="Choose versions" accessibilityLabel="Choose workout versions for this plan in the plan builder" onPress={() => router.push({ pathname: '/plans/build', params: { plan: plan.id } })} />
+              </Row>
+            )}
+          </Stack>
         )}
         {limited && (
           <Row gap={space.xs}>

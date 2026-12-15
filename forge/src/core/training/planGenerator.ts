@@ -266,6 +266,9 @@ export function chooseSplit(i: SplitInput): { split: GeneratedSplit; reason: str
   const focus = resolveFocus(i);
   const balance = focusBalance(focus);
   const upperFocus = balance < 0;
+  // Splits that drop a leg day (four-day push/pull/legs + upper) only when no leg area is a focus:
+  // otherwise the leg focus areas would end up with less than a plan without any focus.
+  const legFocus = [...focus.keys()].some((a) => FOCUS_AREA_INFO[a].group === 'Legs');
   const strongFocus = [...focus.values()].includes('emphasis') || !!i.lagging?.length;
   const pick = (split: GeneratedSplit, reason: string) => ({ split, reason });
   switch (d) {
@@ -280,7 +283,7 @@ export function chooseSplit(i: SplitInput): { split: GeneratedSplit; reason: str
       return pick('ulf', 'Upper, lower and full-body days train each muscle twice a week in sessions that fit your time.');
     case 4:
       if (i.level === 'beginner' || !muscle) return pick('upper_lower', 'Four days fit upper/lower: each muscle twice a week with a day to recover in between.');
-      if (upperFocus) return pick('ppl_upper', 'Your focus is on the upper body: push, pull and legs plus an upper day train chest, back, shoulders and arms twice a week.');
+      if (upperFocus && !legFocus) return pick('ppl_upper', 'Your focus is on the upper body: push, pull and legs plus an upper day train chest, back, shoulders and arms twice a week.');
       if (i.level === 'advanced' && minutes >= 75 && balance === 0) return pick('bro', 'Long sessions and your experience suit a body-part split: paired muscle groups with several exercises each, and the upper body trained twice.');
       return pick('upper_lower', 'Four days fit upper/lower: each muscle twice a week with a day to recover in between.');
     case 5:
@@ -998,6 +1001,8 @@ interface Check {
   /** How far spare time may take the area (between target and cap, by volume style). */
   fill: number;
   level: FocusLevel | null;
+  /** Focus areas: the weekly sets the area had before its focus bonus (to share room fairly). */
+  from?: number;
 }
 
 /** A note about an exercise the user avoids (for the reasons). */
@@ -1425,7 +1430,7 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
     const now = incline ? inclineSets() : Math.max(0, ...FOCUS_AREA_INFO[a].muscles.map((x) => start[x] ?? 0));
     const base = incline ? Math.ceil(t.target / 2) : t.target;
     const target = Math.min(t.cap, Math.max(base, Math.ceil(now + (incline ? Math.ceil(FOCUS_BONUS[l] / 2) : FOCUS_BONUS[l]))));
-    checks.push({ area: a, muscles: FOCUS_AREA_INFO[a].muscles, incline, target, cap: t.cap, fill: target, level: l });
+    checks.push({ area: a, muscles: FOCUS_AREA_INFO[a].muscles, incline, target, cap: t.cap, fill: target, level: l, from: now });
   }
   const majors: [string, MuscleId[], number, boolean][] = [
     ['chest', ['chest'], T.lo, false],
@@ -1645,9 +1650,15 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
   const moved: { to: string; from: string[]; sets: number }[] = [];
 
   // Every area's minimum comes first, then the focus areas (which may take from others' surplus).
-  const ordered = [...checks.filter((c) => !c.level), ...checks.filter((c) => c.level)];
+  // Focus areas take turns: the one that has closed the least of its gap goes first (extra
+  // emphasis before priority on a tie), so with several focus areas each gets a share of the room
+  // instead of the first few in diagram order taking all of it.
+  const minimums = checks.filter((c) => !c.level);
+  const focusChecks = checks.filter((c) => c.level);
   for (let guard = 0; guard < 200; guard++) {
     const m = volume();
+    const share = (c: Check) => (measure(m, c) - (c.from ?? 0)) / Math.max(1, c.target - (c.from ?? 0));
+    const ordered = [...minimums, ...[...focusChecks].sort((p, q) => share(p) - share(q) || LEVEL_RANK[p.level!] - LEVEL_RANK[q.level!])];
     let changed = false;
     for (const c of ordered) {
       const have = measure(m, c);

@@ -69,7 +69,7 @@ const STEP_TITLES: Record<Step, string> = {
   days: 'Your workouts',
   review: 'Review and start',
 };
-const VOLUME_LABELS = { standard: 'Standard volume', lvhe: 'Low volume, high effort', high: 'Higher volume' } as const;
+const VOLUME_LABELS = { standard: 'Standard volume', lvhe: 'Low volume', high: 'High volume' } as const;
 const PATHS: readonly BuilderPath[] = ['recommended', 'premade', 'scratch'];
 
 /** The working plan: the draft being edited and what each slot holds, tied to the answers it was built from. */

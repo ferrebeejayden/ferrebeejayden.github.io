@@ -521,7 +521,7 @@ module.exports = function register(RUN, names, PENDING, h) {
     const standard = await sessionCards(page);
     await h.builderBack(page, 3);
     j.ok(/· Volume and extras$/i.test(await h.builderStep(page)), 'Back on the volume step', await h.builderStep(page));
-    await vis(page.getByRole('radio', { name: /^Higher volume\b/ })).click();
+    await vis(page.getByRole('radio', { name: /^High\b/ })).click();
     await builderNext(page);
     await pickSplit(page, split ? new RegExp(`^${esc(split.name)}$`) : null);
     await builderNext(page, 'Choose workouts');
@@ -542,8 +542,8 @@ module.exports = function register(RUN, names, PENDING, h) {
     await builderAnswers(j, page, { days: 4, level: 'Intermediate', minutes: '45 min' });
     await builderNext(page); // › volume
     const sel = await pressed(page);
-    j.ok(!sel.some((s) => /^2$/.test(String(s).trim())), 'Sets per exercise is not preset to 2', sel.join(' | '));
-    await vis(page.getByRole('radio', { name: /^Low volume, high effort\b/ })).click();
+    j.ok(sel.includes('Working sets per exercise: automatic'), 'Sets per exercise default to Auto (two sets is a choice, not the default)', sel.join(' | '));
+    await vis(page.getByRole('radio', { name: /^Low\b/ })).click();
     await j.shot(page, 'volume');
     await builderNext(page);
     await pickSplit(page, null);

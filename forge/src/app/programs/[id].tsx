@@ -3,8 +3,8 @@ import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { addDays, formatDay, WEEKDAY_SHORT, weekday } from '@/core/dates';
-import { sessionMinutes, weeklyVolume } from '@/core/training/planResolve';
-import { durationLabel } from '@/core/training/templateStats';
+import { sessionMinutes, weeklyAreaSets, weeklyVolume } from '@/core/training/planResolve';
+import { estimateLabel } from '@/core/training/templateStats';
 import {
   advanceOf,
   completeProgram,
@@ -98,6 +98,7 @@ export default function ProgramDetail() {
   const tplVersion = useTables(TEMPLATE_TABLES);
   const cycle = useMemo(() => (p ? programCycle(p, week) : null), [p, week, tplVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const volume = useMemo(() => (cycle && lookup ? weeklyVolume(cycle, lookup) : null), [cycle, lookup]);
+  const areaSets = useMemo(() => (cycle && lookup ? weeklyAreaSets(cycle, lookup) : undefined), [cycle, lookup]);
   const minutes = useMemo(() => (cycle && lookup ? sessionMinutes(cycle, lookup) : null), [cycle, lookup]);
 
   if (!p)
@@ -162,7 +163,7 @@ export default function ProgramDetail() {
           items={[
             !!pos && repeating && { icon: 'repeat', label: `Repeats · ${p.lengthWeeks}-${rotation ? 'cycle' : 'week'} blocks` },
             { icon: 'calendar-outline', label: rotation ? `${workoutDays} workouts every ${p.cycleDays} days` : `${workoutDays} workouts a week` },
-            !!minutes?.average && { icon: 'time-outline', label: `~${durationLabel(minutes.average)} a session` },
+            !!minutes?.average && { icon: 'time-outline', label: `${estimateLabel({ minutes: minutes.average, low: minutes.low, high: minutes.high })} a session` },
             !!p.meta?.split && { icon: 'git-branch-outline', label: p.meta.split },
             !!p.meta?.equipment && { icon: 'barbell-outline', label: p.meta.equipment },
           ]}
@@ -275,7 +276,7 @@ export default function ProgramDetail() {
     <Card>
       <Stack gap={space.md}>
         <TitleWithInfo title="Weekly sets per muscle" topic="plan_weekly_sets" variant="bodyStrong" />
-        <VolumeSummary volume={volume} goal={p.goal === 'hypertrophy' ? 'hypertrophy' : 'general'} level={level ?? 'intermediate'} />
+        <VolumeSummary volume={volume} goal={p.goal === 'hypertrophy' ? 'hypertrophy' : 'general'} level={level ?? 'intermediate'} areas={areaSets} />
       </Stack>
     </Card>
   );
