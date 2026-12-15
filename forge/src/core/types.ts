@@ -392,6 +392,8 @@ export interface TrainingPrefs {
     place?: 'gym' | 'machines' | 'home_dumbbell' | 'minimal' | 'bodyweight';
     /** Chosen training weekdays, Monday-first (0 = Monday). */
     weekdays?: number[];
+    /** 1.5.1: equipment kinds and specific items (leg press, pec deck…) the user said they don't have. */
+    missing?: string[];
   };
 }
 

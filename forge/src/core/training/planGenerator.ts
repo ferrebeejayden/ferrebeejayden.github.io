@@ -63,6 +63,8 @@ export interface GeneratorInput {
   style?: EquipmentPreference | null;
   /** Equipment the user has (null = everything for the chosen place). */
   available?: ReadonlySet<EquipmentType> | null;
+  /** 1.5.1: exercises that need a specific piece of kit the user doesn't have (leg press, pec deck…). Never used. */
+  unavailableExercises?: ReadonlySet<string> | null;
   /** 1.4 priority areas; each becomes its focus areas at normal priority. */
   priorities?: readonly PriorityArea[] | null;
   /** Areas picked on the muscle diagram: `priority` (earlier, a few more sets) or `emphasis` (most extra sets and frequency). */
@@ -836,7 +838,7 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
   const T = volumeTargets(i.goal, i.level, style);
 
   // Equipment: the place first, then the user's own kit; a gym "style" orders the choices.
-  const user: EquipmentContext = { focus: i.equipment === 'gym' && i.style && i.style !== 'mixed' ? i.style : null, available: i.available ?? null };
+  const user: EquipmentContext = { focus: i.equipment === 'gym' && i.style && i.style !== 'mixed' ? i.style : null, available: i.available ?? null, exclude: i.unavailableExercises ?? null };
   const ctx = contextForPlan(i.equipment, user);
   // Heavy main lifts for strength goals favour free weights when there's no other preference.
   const mainCtx: EquipmentContext = strength && i.equipment === 'gym' && !ctx.focus ? { ...ctx, focus: 'free_weights' } : ctx;

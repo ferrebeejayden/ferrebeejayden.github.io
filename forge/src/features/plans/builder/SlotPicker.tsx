@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import type { DayEquipment } from '@/core/training/dayEquipment';
 import { sessionStats } from '@/core/training/planResolve';
-import type { ExerciseLookup, PlanSession } from '@/core/training/planTypes';
+import type { ExerciseLookup, PlanEquipment, PlanSession } from '@/core/training/planTypes';
 import { durationLabel } from '@/core/training/templateStats';
 import { IconTile, InfoButton } from '@/ui/components';
 import { Sheet } from '@/ui/inputs';
@@ -12,6 +13,7 @@ import { radius, space, touch } from '@/ui/tokens';
 
 import { KIND_ICONS } from '../format';
 import { SessionBlock } from '../SessionBlock';
+import { DayEquipmentSheet } from './DayEquipmentSheet';
 import { choiceId, sameChoice, type PlanSlot, type SlotChoice, type VersionOption } from './slots';
 
 const metaOf = (s: PlanSession | null | undefined, lookup: ExerciseLookup) => {
@@ -32,10 +34,29 @@ export interface SlotRow {
 
 /**
  * The plan's workouts as slots (Push A, Pull A, ...): what each holds and on which days, with
- * "Fill every day for me". Tapping a slot opens its versions.
+ * "Fill every day for me". Tapping a slot opens its versions. With `onEquipment` (1.5.1), each
+ * workout also has a "where" button: train it at another gym or at home with other equipment.
  */
-export function SlotList({ rows, lookup, onOpen, onFill, filling }: { rows: readonly SlotRow[]; lookup: ExerciseLookup; onOpen: (key: string) => void; onFill: () => void; filling?: string }) {
+export function SlotList({
+  rows,
+  lookup,
+  onOpen,
+  onFill,
+  filling,
+  onEquipment,
+  planPlace = 'gym',
+}: {
+  rows: readonly SlotRow[];
+  lookup: ExerciseLookup;
+  onOpen: (key: string) => void;
+  onFill: () => void;
+  filling?: string;
+  onEquipment?: (key: string, eq: DayEquipment | null) => void;
+  planPlace?: PlanEquipment;
+}) {
   const { c } = useTheme();
+  const [placing, setPlacing] = useState<string | null>(null);
+  const placingRow = placing ? (rows.find((r) => r.slot.key === placing) ?? null) : null;
   const empty = rows.filter((r) => !r.choice).length;
   return (
     <Stack gap={space.md}>
@@ -53,15 +74,16 @@ export function SlotList({ rows, lookup, onOpen, onFill, filling }: { rows: read
       <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, overflow: 'hidden', backgroundColor: c.surface }}>
         {rows.map((r, i) => {
           const meta = metaOf(r.session, lookup);
+          const where = r.session?.equipment?.label ?? null;
           const sub = r.choice ? [r.label, meta, r.days].filter(Boolean).join(' · ') : `Not chosen yet · ${r.days}`;
           return (
-            <View key={r.slot.key}>
-              {i > 0 && <View style={{ height: 1, backgroundColor: c.border, marginLeft: space.lg + 36 + space.md }} />}
+            <View key={r.slot.key} style={{ flexDirection: 'row', alignItems: 'stretch' }}>
+              {i > 0 && <View style={{ position: 'absolute', top: 0, right: 0, height: 1, backgroundColor: c.border, left: space.lg + 36 + space.md }} />}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${r.slot.name}: ${sub}. ${r.choice ? 'Change version' : 'Choose a version'}`}
+                accessibilityLabel={`${r.slot.name}: ${sub}${where ? `. Trained at ${where}` : ''}. ${r.choice ? 'Change version' : 'Choose a version'}`}
                 onPress={() => onOpen(r.slot.key)}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: touch.min + 16, paddingVertical: space.sm, paddingHorizontal: space.lg, backgroundColor: pressed ? c.surface2 : 'transparent' })}
+                style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: touch.min + 16, paddingVertical: space.sm, paddingLeft: space.lg, paddingRight: onEquipment ? space.xs : space.lg, backgroundColor: pressed ? c.surface2 : 'transparent' })}
               >
                 <IconTile icon={r.slot.kind ? KIND_ICONS[r.slot.kind] : 'star-outline'} size={36} iconSize={18} color={r.slot.recovery ? c.category.recovery : r.choice ? c.accent : c.textFaint} />
                 <Stack gap={1} style={{ flex: 1, minWidth: 0 }}>
@@ -71,16 +93,49 @@ export function SlotList({ rows, lookup, onOpen, onFill, filling }: { rows: read
                   <Text variant="small" tone={r.choice ? 'muted' : 'default'} color={r.choice ? undefined : c.accent} numberOfLines={2}>
                     {sub}
                   </Text>
+                  {where ? (
+                    <Row gap={4}>
+                      <Icon name="location-outline" size={13} color={c.accent} />
+                      <Text variant="caption" color={c.accent} numberOfLines={1}>
+                        {where}
+                      </Text>
+                    </Row>
+                  ) : null}
                 </Stack>
                 <Text variant="smallStrong" color={c.accent}>
                   {r.choice ? 'Change' : 'Choose'}
                 </Text>
                 <Icon name="chevron-forward" size={16} color={c.textFaint} />
               </Pressable>
+              {onEquipment ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Where you train ${r.slot.name}: ${where ?? 'with the rest of the plan'}. Change`}
+                  onPress={() => setPlacing(r.slot.key)}
+                  style={({ pressed }) => ({ width: touch.min + 4, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? c.surface2 : 'transparent', borderLeftWidth: 1, borderLeftColor: c.border })}
+                >
+                  <Icon name={where ? 'location' : 'location-outline'} size={20} color={where ? c.accent : c.textMuted} />
+                </Pressable>
+              ) : null}
             </View>
           );
         })}
       </View>
+      {onEquipment ? (
+        <Text variant="caption" tone="muted">
+          Train a workout somewhere else, such as at home with dumbbells? Tap its pin.
+        </Text>
+      ) : null}
+      {onEquipment ? (
+        <DayEquipmentSheet
+          slot={placingRow?.slot ?? null}
+          current={placingRow?.session?.equipment ?? null}
+          planPlace={planPlace}
+          days={placingRow?.days}
+          onPick={(eq) => placingRow && onEquipment(placingRow.slot.key, eq)}
+          onClose={() => setPlacing(null)}
+        />
+      ) : null}
     </Stack>
   );
 }

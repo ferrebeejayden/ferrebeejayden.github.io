@@ -147,7 +147,7 @@ export function saveSessionCopy(s: PlanSession, lookup: ExerciseLookup, opts: { 
     warmupNotes: s.warmupNotes,
     color: null,
     favorite: false,
-    defaults: {},
+    defaults: s.equipment ? { equipment: s.equipment } : {},
     sourceId: s.sourceId,
     variantGroup: opts.group !== undefined ? opts.group : s.group ? newVariantGroup(s.group) : null,
     variantLabel: s.variant,

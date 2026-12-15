@@ -8,7 +8,7 @@
  * History is never moved: logged sets stay with the exercise they were done on, and records,
  * ranks and previous numbers stay per exercise.
  */
-import { swapExercise } from '@/core/training/builderSlots';
+import { loadsComparable, swapExercise } from '@/core/training/builderSlots';
 import type { DraftExercise, WorkoutDraft } from '@/core/workout';
 import { hasDb } from '@/db/driver';
 import { kvGet, kvSet } from '@/db/helpers';
@@ -41,8 +41,9 @@ export interface SavedWorkoutSwap {
 /**
  * Changes the saved workout's exercise in this place to `exerciseId`: sets, rep ranges, effort,
  * rest, notes, tempo, superset and movement slot stay; the machine and weight method belonged to
- * the old exercise and clear, and so do planned weights when the equipment differs (the same
- * rule as the workout builder). The replaced exercise becomes one of the place's alternatives,
+ * the old exercise and clear, and so do planned weights unless the lift is comparable: the same
+ * equipment and the same family, or the same movement done the same way (`loadsComparable`, the
+ * same rule as the workout builder). The replaced exercise becomes one of the place's alternatives,
  * so swapping back later is one tap.
  */
 export function swapInSavedWorkout(templateId: string, templateExerciseId: string, exerciseId: string): SavedWorkoutSwap | null {
@@ -52,8 +53,9 @@ export function swapInSavedWorkout(templateId: string, templateExerciseId: strin
   if (!t || !ex || at < 0) return null;
   const te = t.exercises[at]!;
   if (te.exerciseId === exerciseId) return null;
-  const sameEquipment = getExercise(te.exerciseId)?.equipment === ex.equipment;
-  const swapped = swapExercise(te, exerciseId, ex.name, { clearWeights: !sameEquipment, unilateral: ex.unilateral });
+  // Planned weights stay only for a like-for-like lift on the same equipment (not press → fly).
+  const keepWeights = loadsComparable(getExercise(te.exerciseId), ex);
+  const swapped = swapExercise(te, exerciseId, ex.name, { clearWeights: !keepWeights, unilateral: ex.unilateral });
   const next = {
     ...swapped,
     slot: swapped.slot ?? slotOfExercise(exerciseId),

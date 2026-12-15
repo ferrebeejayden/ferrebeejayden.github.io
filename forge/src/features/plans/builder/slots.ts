@@ -6,12 +6,14 @@
  * Pure (no React, no database). Premade data is only read: every session put in a slot is a
  * fresh copy, so editing or saving the plan never changes the library.
  */
+import { fitSession, sameDayEquipment, type DayEquipment } from '@/core/training/dayEquipment';
 import { replaceSession } from '@/core/training/planEdit';
 import { isRecoverySession, sessionKindOf } from '@/core/training/planGenerator';
 import { contextForPlan, resolveSession, sessionSeconds, slotCandidates, type EquipmentContext } from '@/core/training/planResolve';
 import type { ExerciseLookup, PlanAdjust, PlanDraft, PlanSession, PremadeSession, SessionKind, SessionTag } from '@/core/training/planTypes';
 import type { EquipmentType } from '@/core/types';
 import { emphasisLabel, getPremadeSession, premadeKindOf, rankVariations, versionLabel, type RankedVariation, type VariationPrefs } from '@/data/premade';
+import { sessionContext } from '@/features/plans/equipment';
 
 import type { BuilderAnswers } from './answers';
 
@@ -150,15 +152,49 @@ export interface ChoiceEnv {
   adjust?: PlanAdjust;
 }
 
-/** The session a choice stands for in a slot, or null when it isn't available. */
+/** The workout's own place carried over (only when it has one, so other sessions keep their shape). */
+const placed = (s: PlanSession, eq: DayEquipment | null | undefined): PlanSession => {
+  if (eq) return { ...s, equipment: eq };
+  if (!('equipment' in s)) return s;
+  const { equipment: _drop, ...rest } = s;
+  return rest;
+};
+
+/**
+ * The session a choice stands for in a slot, or null when it isn't available. A workout trained
+ * somewhere else (`current.equipment`) gets the version resolved for that place.
+ */
 export function sessionForChoice(choice: SlotChoice, slot: PlanSlot, current: PlanSession, env: ChoiceEnv): PlanSession | null {
-  if (choice.type === 'own') return emptySession(current);
+  const eq = current.equipment ?? null;
+  const ctx = eq ? sessionContext(current, env.ctx) : env.ctx;
+  if (choice.type === 'own') return placed(emptySession(current), eq);
   if (choice.type === 'generated') {
     const g = env.generated?.sessions.find((s) => s.key === slot.key);
-    return g ? { ...g, exercises: g.exercises.map((e) => ({ ...e })) } : null;
+    if (!g) return null;
+    const copy = { ...g, exercises: g.exercises.map((e) => ({ ...e })) };
+    return eq ? placed(fitSession(copy, ctx, env.lookup, env.avoid), eq) : copy;
   }
   const premade = getPremadeSession(choice.id);
-  return premade ? resolveVersion(premade, slot.key, env.ctx, env.lookup, { avoid: env.avoid, adjust: env.adjust }) : null;
+  return premade ? placed(resolveVersion(premade, slot.key, ctx, env.lookup, { avoid: env.avoid, adjust: env.adjust }), eq) : null;
+}
+
+/**
+ * 1.5.1: trains one workout somewhere else ("Home dumbbells" on Saturday) or back with the rest of
+ * the plan (null). Its version is resolved again for that place (your own exercises are fitted
+ * to it: anything that can't be done there becomes the best fit for the same movement). Every
+ * other workout stays exactly as it was.
+ */
+export function applyDayEquipment(d: PlanDraft, slot: PlanSlot, choice: SlotChoice | null, eq: DayEquipment | null, env: ChoiceEnv): PlanDraft {
+  const current = d.sessions.find((s) => s.key === slot.key);
+  if (!current || sameDayEquipment(current.equipment, eq)) return d;
+  const moved = placed(current, eq);
+  const next =
+    choice && choice.type !== 'own'
+      ? sessionForChoice(choice, slot, moved, env)
+      : eq
+        ? placed(fitSession(moved, sessionContext(moved, env.ctx), env.lookup, env.avoid), eq)
+        : moved;
+  return replaceSession(d, slot.key, next ?? moved, { keepName: true });
 }
 
 /** The draft with one slot changed to a choice. Every other slot stays exactly as it was. */

@@ -1,6 +1,9 @@
 import { uuid } from '@/core/ids';
+import { cleanDayEquipment, placeAvailable, type DayEquipment } from '@/core/training/dayEquipment';
+import { exercisesNeedingItems, splitKeys, type EquipmentKey } from '@/core/training/equipmentItems';
+import { availableFromAccess } from '@/core/training/planResolve';
 import type { ProgressionMethod } from '@/core/training/progression';
-import { rankSubstitutes, type Substitute, type SubstituteExercise } from '@/core/training/substitutes';
+import { rankSubstitutes, tooHardFor, type Substitute, type SubstituteExercise } from '@/core/training/substitutes';
 import {
   EQUIPMENT,
   EQUIPMENT_LABELS,
@@ -23,7 +26,7 @@ import { batch, emit, tableVersion } from '../bus';
 import { db } from '../driver';
 import { ALIVE, json, kvGet, kvSet, now, parseJson, remove, removeWhere, update, upsert } from '../helpers';
 import { buildSearchDoc, buildVocabulary, matchQuery, prepareQuery, type SearchDoc, type Vocabulary } from './exerciseSearch';
-import { getGym, gymEquipment, gymUnavailableEquipment } from './gyms';
+import { getGym, gymEquipment, gymMissingKeys } from './gyms';
 import { getProfile } from './settings';
 
 export interface Exercise {
@@ -695,10 +698,64 @@ export interface SubstituteOptions {
   includeHidden?: boolean;
   /**
    * Only describe these exercise ids (e.g. a workout's own alternatives or a movement's picks):
-   * no limit, and unavailable or hidden ones are kept, flagged. Ids that train none of the same
-   * muscles get no entry.
+   * no limit, and unavailable, hidden, avoided or much harder ones are kept, flagged. Ids that
+   * train none of the same muscles get no entry.
    */
   only?: readonly string[];
+  /**
+   * 1.5.1: where the workout is trained ("Home dumbbells" on Saturday, or another saved gym).
+   * It wins over `gymId`. Null: no place of its own.
+   */
+  equipment?: DayEquipment | null;
+  /** 1.5.1: a saved workout whose own place (its defaults' `equipment`) applies, when `equipment` isn't given. */
+  templateId?: string | null;
+  /** 1.5.1: no equipment limits at all (the caller's list already fits the equipment, e.g. a plan's). */
+  anyEquipment?: boolean;
+  /** Keep exercises on the avoid list, flagged (default: left out). */
+  includeAvoided?: boolean;
+  /** Keep exercises two levels above the person (advanced for a beginner), flagged (default: left out). */
+  includeHarder?: boolean;
+}
+
+/** A saved workout's own place (null when it has none, or for old data). */
+export function templateEquipment(templateId: string): DayEquipment | null {
+  const row = db().get<{ defaults_json: string | null }>('SELECT defaults_json FROM workout_templates WHERE id = ?', [templateId]);
+  const d = parseJson<{ equipment?: unknown }>(row?.defaults_json ?? null, {});
+  return cleanDayEquipment(d?.equipment);
+}
+
+/**
+ * What substitutes can use (1.5.1), in order: the workout's own place, else the gym, else the
+ * profile's equipment answers when no gym is known. `kinds` null means any equipment kind;
+ * `items` are specific machines that aren't there (a leg press).
+ */
+export function substituteEquipment(opts: { gymId?: string | null; equipment?: DayEquipment | null; templateId?: string | null; anyEquipment?: boolean } = {}): {
+  kinds: Set<EquipmentType> | null;
+  items: EquipmentKey[];
+  gym: { id: string; name: string } | null;
+  note: string | null;
+} {
+  const place = opts.equipment !== undefined ? opts.equipment : opts.templateId ? templateEquipment(opts.templateId) : null;
+  if (opts.anyEquipment && !place) return { kinds: null, items: [], gym: null, note: null };
+  if (place && place.place !== 'gym') {
+    return { kinds: placeAvailable(place.place, place.missing ?? []), items: splitKeys(place.missing ?? []).items, gym: null, note: `Needs more than ${place.label.toLowerCase()}` };
+  }
+  const gymId = place?.gymId ?? opts.gymId ?? null;
+  const gym = gymId ? getGym(gymId) : null;
+  if (gym) {
+    const missing = gymMissingKeys(gym.id);
+    const { kinds } = splitKeys(missing);
+    return { kinds: kinds.length ? new Set(EQUIPMENT.filter((k) => !kinds.includes(k))) : null, items: splitKeys(missing).items, gym: { id: gym.id, name: gym.name }, note: null };
+  }
+  // A saved gym that has since been deleted: what it lacked when the workout was set up.
+  if (place) return { kinds: placeAvailable('gym', place.missing ?? []), items: splitKeys(place.missing ?? []).items, gym: null, note: `Not available at ${place.label}` };
+  let access: string[] = [];
+  try {
+    access = getProfile().equipment_access;
+  } catch {
+    access = [];
+  }
+  return { kinds: availableFromAccess(access), items: [], gym: null, note: 'Not in your equipment' };
 }
 
 const RECENT_MS = 30 * DAY_MS;
@@ -737,12 +794,16 @@ export function substitutesFor(id: string, opts: SubstituteOptions = {}): Substi
   const only = opts.only ? new Set(opts.only) : null;
   const pool = only ? items.filter((i) => only.has(i.id)) : items;
   const at = now();
-  const gym = opts.gymId ? getGym(opts.gymId) : null;
-  const unavailable = gym ? new Set(gymUnavailableEquipment(gym.id)) : null;
+  const kit = substituteEquipment(opts);
+  const gym = kit.gym;
   const known = gym ? gymEquipment(gym.id) : null;
   let level: Difficulty | null = null;
+  let avoid: Set<string> | null = null;
   try {
-    level = getProfile().experience;
+    const p = getProfile();
+    level = p.experience;
+    const list = p.training_prefs?.avoidExercises;
+    avoid = Array.isArray(list) && list.length ? new Set(list.filter((x): x is string => typeof x === 'string')) : null;
   } catch {
     level = null;
   }
@@ -763,19 +824,56 @@ export function substitutesFor(id: string, opts: SubstituteOptions = {}): Substi
     alternatives: e.alternatives,
   };
   return rankSubstitutes(target, pool.map(asSubstituteExercise), {
-    available: unavailable?.size ? new Set(EQUIPMENT.filter((k) => !unavailable.has(k))) : null,
+    available: kit.kinds,
+    unavailableIds: kit.items.length ? exercisesNeedingItems(kit.items, pool) : null,
+    unavailableNote: gym ? null : kit.note,
     // A gym with nothing but bodyweight recorded says nothing about what it has.
     atGym: known && known.length > 1 ? new Set(known) : null,
     gymName: gym?.name ?? null,
     includeUnavailable: opts.includeUnavailable ?? !!only,
     hidden: new Set(items.filter((i) => i.hidden).map((i) => i.id)),
     includeHidden: opts.includeHidden ?? !!only,
+    avoid,
+    includeAvoided: opts.includeAvoided ?? !!only,
+    includeHarder: opts.includeHarder ?? !!only,
     favorites: new Set(items.filter((i) => i.favorite).map((i) => i.id)),
     recent: new Set(items.filter((i) => i.lastUsed != null && at - i.lastUsed < RECENT_MS).map((i) => i.id)),
     level,
     limit: only ? undefined : (opts.limit ?? 12),
     limitPerTier: only ? undefined : opts.limitPerTier,
   });
+}
+
+/**
+ * 1.5.1: of `ids` (a movement's picks for a swap, or a plan's slot candidates), the ones not to
+ * offer in place of `replacing`: equipment that isn't there (the workout's own place, else the
+ * gym, else the profile's equipment), a specific machine that isn't there, hidden, on the avoid
+ * list, or two levels above the person. The same rules as `substitutesFor`, for lists built by
+ * movement rather than by muscle.
+ */
+export function blockedSwaps(replacing: string, ids: readonly string[], opts: Pick<SubstituteOptions, 'gymId' | 'equipment' | 'templateId' | 'anyEquipment'> = {}): Set<string> {
+  const out = new Set<string>();
+  const others = [...new Set(ids)].filter((id) => id !== replacing);
+  if (!others.length) return out;
+  const index = new Map(exerciseIndex().map((i) => [i.id, i]));
+  const kit = substituteEquipment(opts);
+  const listed = others.map((id) => index.get(id)).filter((x): x is ExerciseIndexItem => !!x);
+  const needs = kit.items.length ? exercisesNeedingItems(kit.items, listed) : null;
+  let level: Difficulty | null = null;
+  let avoid: ReadonlySet<string> = new Set();
+  try {
+    const p = getProfile();
+    level = p.experience;
+    avoid = new Set(p.training_prefs?.avoidExercises ?? []);
+  } catch {
+    level = null;
+  }
+  const targetLevel = index.get(replacing)?.level ?? getExercise(replacing)?.level ?? 'beginner';
+  for (const it of listed) {
+    const unavailable = !!needs?.has(it.id) || (!!kit.kinds && it.equipment !== 'bodyweight' && !kit.kinds.has(it.equipment));
+    if (unavailable || it.hidden || avoid.has(it.id) || tooHardFor(level, it.level, targetLevel)) out.add(it.id);
+  }
+  return out;
 }
 
 /**

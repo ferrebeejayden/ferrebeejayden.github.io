@@ -4,8 +4,8 @@
  * Given the exercise to replace and a list of candidates, `rankSubstitutes` sorts the candidates
  * into two tiers and says why each one fits:
  *
- *  - `close`: the same movement. Same joint actions (a press for a press, a row for a row), at
- *    least one main muscle in common (or the same exercise family), the same kind of training
+ *  - `close`: the same movement. Same joint actions (a press for a press, a row for a row) or the
+ *    same exercise family, at least one main muscle in common, the same kind of training
  *    (strength work for strength work) and the same way of counting it (reps for reps, a hold
  *    for a hold). An incline Smith, machine or barbell press is a close match for an incline
  *    dumbbell press; a flat press is too, ranked lower and labelled as a different angle.
@@ -14,9 +14,11 @@
  *
  * Everything else is left out. Ranking uses the movement first (family, pattern, angle,
  * muscles), then the person: favourites and recently done exercises rank a little higher,
- * exercises above their level rank lower and are flagged, and equipment that isn't available
- * is left out (or flagged when `includeUnavailable` is set). Hidden exercises are left out (or
- * flagged with `includeHidden`). The order is deterministic: tier, score, name, id.
+ * exercises above their level rank lower and are flagged (two levels above, e.g. advanced for a
+ * beginner, they are left out unless `includeHarder`), and equipment that isn't available
+ * is left out (or flagged when `includeUnavailable` is set). Hidden exercises and the person's
+ * avoid list are left out (or flagged with `includeHidden` / `includeAvoided`). The order is
+ * deterministic: tier, score, name, id.
  *
  * Substituting never moves history: each exercise keeps its own logs, records and ranks.
  * Nothing here reads or writes them.
@@ -24,7 +26,11 @@
 import { MUSCLE_LABELS, type Difficulty, type EquipmentType, type ExerciseCategory, type Mechanic, type MovementPattern, type MuscleId, type TrackingMetric } from '../types';
 
 export type SubstituteTier = 'close' | 'same_muscle';
-export type SubstituteFlag = 'unavailable' | 'hidden' | 'harder' | 'unilateral' | 'bilateral';
+/** `too_hard` (with `harder`): two levels above the person; only kept with `includeHarder`. */
+export type SubstituteFlag = 'unavailable' | 'hidden' | 'avoided' | 'harder' | 'too_hard' | 'unilateral' | 'bilateral';
+
+/** Flags that mean "don't offer this as a swap": lists built elsewhere (a movement's picks) drop these. */
+export const BLOCKING_FLAGS: readonly SubstituteFlag[] = ['unavailable', 'hidden', 'avoided', 'too_hard'];
 
 export interface Substitute {
   id: string;
@@ -66,16 +72,31 @@ export interface SubstituteContext {
   atGym?: ReadonlySet<EquipmentType> | null;
   /** Gym name for the "Not available at …" reason. */
   gymName?: string | null;
+  /** The whole "not available" reason, when it isn't about a gym ("Needs more than home dumbbells"). */
+  unavailableNote?: string | null;
+  /**
+   * Exercises that can't be done for another reason than their equipment kind, e.g. they need a
+   * specific machine the gym doesn't have (a leg press). Treated exactly like unavailable equipment.
+   */
+  unavailableIds?: ReadonlySet<string> | null;
   /** Keep unavailable candidates, flagged, instead of leaving them out. */
   includeUnavailable?: boolean;
   /** Exercises the person hid: left out unless `includeHidden`. */
   hidden?: ReadonlySet<string>;
   includeHidden?: boolean;
+  /** Exercises on the person's avoid list (training preferences): left out unless `includeAvoided`. */
+  avoid?: ReadonlySet<string> | null;
+  includeAvoided?: boolean;
   favorites?: ReadonlySet<string>;
   /** Exercises done recently (a small boost). */
   recent?: ReadonlySet<string>;
-  /** The person's training level. Candidates above both it and the target's level are flagged harder. */
+  /**
+   * The person's training level. Candidates above both it and the target's level are flagged
+   * harder; two levels above the person (advanced for a beginner) are left out unless
+   * `includeHarder`, or the target itself is that hard.
+   */
   level?: Difficulty | null;
+  includeHarder?: boolean;
   /** Most results to return (all when missing). */
   limit?: number;
   /** Most results in each tier, applied before `limit`. */
@@ -289,6 +310,14 @@ function limbOf(e: SubstituteExercise): 'arm' | 'leg' | 'side' {
 
 const LEVEL_RANK: Record<Difficulty, number> = { beginner: 0, intermediate: 1, advanced: 2 };
 
+/**
+ * Two levels above the person (advanced for a beginner) and harder than the exercise it would
+ * replace: not offered as a swap unless asked for. Unknown level: never.
+ */
+export function tooHardFor(person: Difficulty | null | undefined, candidate: Difficulty, replacing: Difficulty): boolean {
+  return !!person && LEVEL_RANK[candidate] - LEVEL_RANK[person] >= 2 && LEVEL_RANK[candidate] > LEVEL_RANK[replacing];
+}
+
 /** Which part of the chest an exercise biases, where the library makes it clear. */
 function chestEmphasis(e: SubstituteExercise): 'upper' | 'lower' | null {
   if (!e.primary.includes('chest')) return null;
@@ -375,9 +404,16 @@ export function rankSubstitutes(target: SubstituteExercise, candidates: readonly
     seen.add(c.id);
     const hidden = !!ctx.hidden?.has(c.id);
     if (hidden && !ctx.includeHidden) continue;
-    const unavailable = !!ctx.available && c.equipment !== 'bodyweight' && !ctx.available.has(c.equipment);
+    const avoided = !!ctx.avoid?.has(c.id);
+    if (avoided && !ctx.includeAvoided) continue;
+    const unavailable = !!ctx.unavailableIds?.has(c.id) || (!!ctx.available && c.equipment !== 'bodyweight' && !ctx.available.has(c.equipment));
     if (unavailable && !ctx.includeUnavailable) continue;
     if (CATEGORY_CLASS[c.category] !== tClass) continue;
+    const cRank = LEVEL_RANK[c.level];
+    // Two levels above the person (advanced for a beginner) is not a swap to offer, unless the
+    // exercise being replaced is already that hard.
+    const tooHard = tooHardFor(ctx.level, c.level, target.level);
+    if (tooHard && !ctx.includeHarder) continue;
 
     const shared = overlap(target.primary, c.primary);
     const sameFamily = !!target.family && target.family === c.family;
@@ -386,8 +422,10 @@ export function rankSubstitutes(target: SubstituteExercise, candidates: readonly
     const sameKind = trackingKind(c.metric) === tKind;
     const isRelated = related(target, c);
     // Same family counts even when the patterns differ (a custom exercise based on a built-in
-    // keeps the pattern "other"; plank variants include anti-rotation holds).
-    const close = sameKind && (sameFamily || (sameGroup && shared.length > 0));
+    // keeps the pattern "other"; plank variants include anti-rotation holds), but only with a main
+    // muscle in common: a quads foam roll is not a close match for a lats foam roll (1.5.1).
+    const muscleMatch = shared.length > 0 || !target.primary.length || !c.primary.length;
+    const close = sameKind && muscleMatch && (sameFamily || (sameGroup && shared.length > 0));
     if (!close && !shared.length) continue;
 
     const reasons: string[] = [];
@@ -433,7 +471,7 @@ export function rankSubstitutes(target: SubstituteExercise, candidates: readonly
 
     if (unavailable) {
       flags.push('unavailable');
-      reasons.splice(1, 0, ctx.gymName ? `Not available at ${ctx.gymName}` : 'Not available at your gym');
+      reasons.splice(1, 0, ctx.unavailableNote ?? (ctx.gymName ? `Not available at ${ctx.gymName}` : 'Not available at your gym'));
       score -= 40;
     }
     if (hidden) {
@@ -441,11 +479,19 @@ export function rankSubstitutes(target: SubstituteExercise, candidates: readonly
       reasons.splice(1, 0, 'Hidden by you');
       score -= 40;
     }
+    if (avoided) {
+      flags.push('avoided');
+      reasons.splice(1, 0, 'On your avoid list');
+      score -= 40;
+    }
 
-    if (LEVEL_RANK[c.level] > refLevel) {
+    if (cRank > refLevel) {
       flags.push('harder');
+      if (tooHard) flags.push('too_hard');
       reasons.push(c.level === 'advanced' ? 'Harder: an advanced exercise' : 'Harder than your usual level');
-      score -= 15;
+      // Enough to rank below an equal fit at the person's level (a trap-bar deadlift before a
+      // deficit deadlift), not enough to bury a much better match.
+      score -= 25;
     }
 
     if (c.unilateral && !target.unilateral) {

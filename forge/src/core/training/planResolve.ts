@@ -43,6 +43,11 @@ export interface EquipmentContext {
   focus?: EquipmentFocus | null;
   /** Equipment the user can use (null = a full gym). Bodyweight is always allowed. */
   available?: ReadonlySet<EquipmentType> | null;
+  /**
+   * 1.5.1: exercises that need a specific piece of kit that isn't there (a leg press, a pec deck,
+   * an adjustable bench…; see core/training/equipmentItems.ts). Never chosen. Optional.
+   */
+  exclude?: ReadonlySet<string> | null;
 }
 
 /** Equipment the profile's "equipment access" answers stand for (null = a full gym). */
@@ -65,15 +70,16 @@ export function availableFromAccess(access: readonly string[] | null | undefined
 /** The context a premade plan is resolved in: its own equipment first, then the user's. */
 export function contextForPlan(equipment: PlanEquipment, user: EquipmentContext = {}): EquipmentContext {
   const available = user.available ?? null;
+  const exclude = user.exclude?.size ? { exclude: user.exclude } : null;
   switch (equipment) {
     case 'machines':
-      return { focus: 'machines', available: available ? new Set([...MACHINE_EQUIPMENT].filter((e) => available.has(e))) : MACHINE_EQUIPMENT };
+      return { focus: 'machines', available: available ? new Set([...MACHINE_EQUIPMENT].filter((e) => available.has(e))) : MACHINE_EQUIPMENT, ...exclude };
     case 'home_dumbbell':
     case 'minimal':
     case 'bodyweight':
-      return { focus: equipment, available };
+      return { focus: equipment, available, ...exclude };
     default:
-      return { focus: user.focus ?? null, available };
+      return { focus: user.focus ?? null, available, ...exclude };
   }
 }
 
@@ -115,6 +121,7 @@ export const SLOT_FALLBACKS: Record<string, readonly string[]> = {
 export function allowedIn(id: string, ctx: EquipmentContext, lookup: ExerciseLookup): boolean {
   const info = lookup(id);
   if (!info) return false;
+  if (ctx.exclude?.has(id)) return false;
   if (ctx.available && !(ctx.available.has(info.equipment) || info.equipment === 'bodyweight')) return false;
   if (ctx.focus && STRICT_FOCUS.has(ctx.focus) && !FOCUS_EQUIPMENT[ctx.focus].includes(info.equipment)) return false;
   return true;

@@ -8,12 +8,14 @@ import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { groupedSetLines, setLines, type BuilderDefaults } from '@/core/training/builder';
+import type { DayEquipment } from '@/core/training/dayEquipment';
 import { slotGroups, type SlotGroup } from '@/core/training/builderSlots';
 import { getSlot, pickForSlot, SLOT_IDS, SLOTS, type EquipmentFocus, type MovementSlot } from '@/core/training/slots';
 import { EQUIPMENT_LABELS, type EquipmentType, type LoadType } from '@/core/types';
 import type { WeightUnit } from '@/core/units';
-import { hiddenExerciseIds, substitutesFor } from '@/db/repos/exercises';
+import { blockedSwaps, substitutesFor } from '@/db/repos/exercises';
 import type { TemplateExercise } from '@/db/repos/templates';
+import { usePrefs } from '@/hooks/usePrefs';
 import { IconTile, InfoButton, useMuscleColor } from '@/ui/components';
 import { Segmented, Sheet, Stepper } from '@/ui/inputs';
 import { EmptyState } from '@/ui/layout';
@@ -263,8 +265,9 @@ export function AddMovementSheet({ visible, onClose, onAdd }: { visible: boolean
 
 /**
  * Same-movement alternatives for one exercise, each with a short reason from the substitution
- * engine (core/training/substitutes.ts); hidden exercises are left out. "Choose any exercise"
- * opens the full library.
+ * engine (core/training/substitutes.ts). Hidden and avoided exercises, equipment that isn't
+ * there (the workout's own place, else the active gym) and exercises far above the person's
+ * level are left out (1.5.1). "Choose any exercise" opens the full library.
  */
 export function SwapSheet({
   exercise,
@@ -275,9 +278,12 @@ export function SwapSheet({
   onClose,
   onPick,
   onChooseAny,
+  equipment = null,
 }: {
   exercise: TemplateExercise | null;
   name: string;
+  /** 1.5.1: the workout's own place (its defaults' `equipment`), if it has one. */
+  equipment?: DayEquipment | null;
   equipmentOf: (id: string) => EquipmentType | null;
   nameOf: (id: string) => string | null;
   inWorkout: ReadonlySet<string>;
@@ -286,19 +292,23 @@ export function SwapSheet({
   onChooseAny: () => void;
 }) {
   const { c } = useTheme();
+  const gymId = usePrefs().active_gym_id ?? null;
   const [focus, setFocus] = useState<EquipmentFocus>('mixed');
   const slot = getSlot(exercise?.slot);
   const currentId = exercise?.exerciseId ?? null;
   const slotPicks = slot ? pickForSlot(slot, equipmentOf, { focus }) : [];
   const key = slotPicks.join(',');
   // Reasons and hidden exercises are looked up once per exercise and list (not on every render).
+  const placeKey = equipment ? JSON.stringify(equipment) : '';
   const { picks, why } = useMemo(() => {
     const ids = key ? key.split(',') : [];
-    const hidden = hiddenExerciseIds();
-    const visible = ids.filter((id) => id === currentId || !hidden.has(id));
-    const subs = currentId ? substitutesFor(currentId, { only: visible.filter((id) => id !== currentId) }) : [];
+    const place = { gymId, equipment };
+    const blocked = currentId ? blockedSwaps(currentId, ids, place) : new Set<string>();
+    const visible = ids.filter((id) => id === currentId || !blocked.has(id));
+    const subs = currentId ? substitutesFor(currentId, { ...place, only: visible.filter((id) => id !== currentId) }) : [];
     return { picks: visible, why: new Map(subs.map((x) => [x.id, x.reasons.slice(0, 2).join(' · ')])) };
-  }, [key, currentId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, currentId, gymId, placeKey]);
   return (
     <Sheet visible={!!exercise} onClose={onClose} title={`Swap ${name}`} maxHeight={0.9} footer={<Button title="Choose any exercise" icon="search" variant="secondary" full onPress={onChooseAny} />}>
       <Text variant="small" tone="muted">
