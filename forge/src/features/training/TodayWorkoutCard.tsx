@@ -4,11 +4,14 @@ import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { addDays, formatClock, formatDay, formatMinutes, relativeDay } from '@/core/dates';
 import { durationLabel, groupsLabel } from '@/core/training/templateStats';
-import { activeProgram, listScheduled, programPosition } from '@/db/repos/programs';
+import { activeProgram, calendarRange, getProgram, inactivePlan, listScheduled, planWeekLabel, programPosition } from '@/db/repos/programs';
 import { listSessions } from '@/db/repos/sessions';
-import { getTemplate, statsForTemplate, type TemplateExercise } from '@/db/repos/templates';
+import { getTemplate, listTemplates, statsForTemplate, type TemplateExercise } from '@/db/repos/templates';
 import { ChooseWorkoutSheet } from '@/features/home/ChooseWorkoutSheet';
 import { upcomingDayLabel } from '@/features/home/dates';
+import { CALENDAR_TABLES } from '@/features/training/CalendarCard';
+import { DaySheet } from '@/features/training/DaySheet';
+import { StartPlanSheet } from '@/features/training/planManage';
 import { moreTodayText, TODAY_TABLES } from '@/features/training/today';
 import { useTodayTraining } from '@/features/training/useTodayTraining';
 import { WorkoutPreviewSheet } from '@/features/training/WorkoutPreviewSheet';
@@ -36,6 +39,15 @@ export function repeatSessionFlow(sessionId: string) {
     return;
   }
   if (w.startRepeat(sessionId)) router.push('/workout');
+}
+
+/** Today's day sheet, opened on the planned workout's "Move to" days. */
+function RescheduleSheet({ scheduledId, onClose }: { scheduledId: string | null; onClose: () => void }) {
+  const t = useToday();
+  const open = !!scheduledId;
+  const templates = useLive(() => (open ? listTemplates() : []), [open], ['workout_templates']);
+  const day = useLive(() => (open ? (calendarRange(t, t)[0] ?? null) : null), [open, t], CALENDAR_TABLES);
+  return <DaySheet day={open ? day : null} onClose={onClose} templates={templates} moveFirst={scheduledId} />;
 }
 
 /** "4 × 6–8" for the exercise list on wide screens. */
@@ -103,9 +115,15 @@ export function TodayWorkoutCard({
   const pos = program ? programPosition(program, t) : null;
   const [sheet, setSheet] = useState<'change' | 'choose' | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [moving, setMoving] = useState<string | null>(null);
+  // Nothing active but a draft or paused plan exists: offer to activate it (not "No workout planned").
+  const waiting = useLive(() => (program ? null : inactivePlan()), [program?.id], ['programs']);
+  const [activating, setActivating] = useState(false);
+  const waitingPlan = useLive(() => (activating && waiting ? getProgram(waiting.id) : null), [activating, waiting?.id], ['programs', 'program_days', 'program_blocks']);
+  const nextText = next ? `Next: ${next.template_name ?? next.title ?? 'Workout'} · ${upcomingDayLabel(next.date, t)}` : null;
 
   const overline = showDate ? `Today · ${formatDay(t, 'long')}` : 'Today’s workout';
-  const planContext = plan?.program_id && program && pos && plan.program_id === program.id ? `${program.name} · Week ${pos.week} of ${program.lengthWeeks}` : null;
+  const planContext = plan?.program_id && program && pos && plan.program_id === program.id ? `${program.name} · ${planWeekLabel(program, pos.week)}` : null;
   const startPlanned = () => plan?.template_id && startTemplateFlow(plan.template_id, { scheduledId: plan.id, programId: plan.program_id, deload: !!plan.is_deload });
   const name = template?.name ?? plan?.template_name ?? plan?.title ?? 'Workout';
   // Several workouts today: "+1 more today: Pull", and which session this is ("2 of 2").
@@ -128,6 +146,8 @@ export function TodayWorkoutCard({
         onPreview={setPreview}
       />
       <WorkoutPreviewSheet templateId={preview} visible={!!preview} onClose={() => setPreview(null)} onStart={preview && preview === templateId ? startPlanned : undefined} />
+      <RescheduleSheet scheduledId={moving} onClose={() => setMoving(null)} />
+      <StartPlanSheet program={waitingPlan} visible={activating && !!waitingPlan} onClose={() => setActivating(false)} />
     </>
   );
 
@@ -161,6 +181,8 @@ export function TodayWorkoutCard({
                 ? ['leaf-outline', 'Active recovery', plan?.template_name ?? plan?.title ?? 'Light session', 'Start', () => void startRecovery(), 'play']
                 : kind === 'cardio' || kind === 'recovery'
                   ? ['walk-outline', kind === 'cardio' ? 'Cardio day' : 'Active recovery', plan?.title ?? 'Planned today', 'Log', () => router.push('/health/cardio'), 'add']
+                  : waiting
+                    ? ['map-outline', waiting.name, waiting.status === 'draft' ? 'Plan not active yet' : 'Plan paused', waiting.status === 'draft' ? 'Activate' : 'Resume', () => setActivating(true), 'play']
                   : last
                     ? ['barbell-outline', 'No workout planned', `Last: ${last.name} · ${relativeDay(last.date, t)}`, 'Repeat', () => repeatSessionFlow(last.id), 'repeat']
                     : ['barbell-outline', 'No workout planned', 'Start a freestyle workout', 'Start', startEmptyFlow, 'play'];
@@ -184,7 +206,9 @@ export function TodayWorkoutCard({
             icon={actionIcon}
             size="sm"
             onPress={onPress}
-            accessibilityLabel={action === 'Repeat' && last ? `Repeat last workout, ${last.name}, ${relativeDay(last.date, t)}` : `${action}: ${title}`}
+            accessibilityLabel={
+              action === 'Repeat' && last ? `Repeat last workout, ${last.name}, ${relativeDay(last.date, t)}` : waiting && title === waiting.name ? `${action} training plan, ${waiting.name}` : `${action}: ${title}`
+            }
           />
         </Row>
         {sheets}
@@ -272,6 +296,14 @@ export function TodayWorkoutCard({
             ]}
           />
         )}
+        {!!nextText && !moreToday && (
+          <Row gap={6}>
+            <Icon name="calendar-outline" size={16} color={c.textMuted} />
+            <Text variant="small" tone="muted" style={{ flex: 1 }} numberOfLines={1}>
+              {nextText}
+            </Text>
+          </Row>
+        )}
         {!!readinessHint && (
           <Row gap={space.sm} align="flex-start">
             <Icon name="pulse-outline" size={16} color={c.warning} />
@@ -339,6 +371,7 @@ export function TodayWorkoutCard({
                   accessibilityHint="Changes the saved workout, for today and every day it is planned"
                 />
               )}
+              <Button icon="calendar-outline" variant="secondary" onPress={() => setMoving(plan.id)} accessibilityLabel={`Reschedule ${name}`} accessibilityHint="Move today’s workout to another day" />
             </>
           ) : (
             <>
@@ -352,6 +385,9 @@ export function TodayWorkoutCard({
                   accessibilityLabel={`Edit ${name}`}
                   accessibilityHint="Changes the saved workout, for today and every day it is planned"
                 />
+              )}
+              {training && (
+                <Button title="Reschedule" icon="calendar-outline" variant="secondary" onPress={() => setMoving(plan.id)} accessibilityLabel={`Reschedule ${name}`} accessibilityHint="Move today’s workout to another day" />
               )}
             </>
           )}
@@ -466,14 +502,43 @@ export function TodayWorkoutCard({
         <Text variant="overline" tone="muted">
           {overline}
         </Text>
-        <Stack gap={2}>
-          <Text variant="h2">No workout planned</Text>
-          <Text variant="small" tone="muted">
-            {hideShortcuts ? 'Start a freestyle or saved workout, or follow a training plan.' : 'Start something now, or follow a training plan to fill your week.'}
-          </Text>
-        </Stack>
-        {last && <Button title={`Repeat ${last.name}`} icon="repeat" onPress={() => repeatSessionFlow(last.id)} accessibilityLabel={`Repeat last workout, ${last.name}, ${relativeDay(last.date, t)}`} />}
-        {hideShortcuts && <Button title="Choose a saved workout" icon="albums-outline" variant={last ? 'secondary' : 'primary'} onPress={() => setSheet('choose')} />}
+        {waiting ? (
+          <Stack gap={2}>
+            <Text variant="h2" numberOfLines={2}>
+              {waiting.status === 'draft' ? `${waiting.name} isn’t active yet` : `${waiting.name} is paused`}
+            </Text>
+            <Text variant="small" tone="muted">
+              {waiting.status === 'draft'
+                ? 'Activate it to put its workouts on your calendar and show today’s here.'
+                : 'Resume it to put its workouts back on your calendar.'}
+            </Text>
+          </Stack>
+        ) : (
+          <Stack gap={2}>
+            <Text variant="h2">No workout planned</Text>
+            <Text variant="small" tone="muted">
+              {hideShortcuts ? 'Start a freestyle or saved workout, or follow a training plan.' : 'Start something now, or follow a training plan to fill your week.'}
+            </Text>
+          </Stack>
+        )}
+        {waiting && (
+          <Button
+            title={waiting.status === 'draft' ? 'Activate training plan' : 'Resume training plan'}
+            icon="play"
+            onPress={() => setActivating(true)}
+            accessibilityLabel={`${waiting.status === 'draft' ? 'Activate' : 'Resume'} training plan, ${waiting.name}`}
+          />
+        )}
+        {last && (
+          <Button
+            title={`Repeat ${last.name}`}
+            icon="repeat"
+            variant={waiting ? 'secondary' : 'primary'}
+            onPress={() => repeatSessionFlow(last.id)}
+            accessibilityLabel={`Repeat last workout, ${last.name}, ${relativeDay(last.date, t)}`}
+          />
+        )}
+        {hideShortcuts && <Button title="Choose a saved workout" icon="albums-outline" variant={last || waiting ? 'secondary' : 'primary'} onPress={() => setSheet('choose')} />}
         {!hideShortcuts && (
           <Row gap={space.sm} align="stretch">
             <QuickAction icon="flash-outline" label="Freestyle workout" a11y="Start a freestyle workout" color={c.accent} onPress={startEmptyFlow} />

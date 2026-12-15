@@ -106,6 +106,7 @@ export function PlanPreview({
   sessionAction,
   header,
   footer,
+  lengthLabel,
 }: {
   draft: PlanDraft;
   lookup: ExerciseLookup;
@@ -118,6 +119,8 @@ export function PlanPreview({
   header?: ReactNode;
   /** Shown after the workouts (and the volume card), full width. */
   footer?: ReactNode;
+  /** The "Length" fact when the length was chosen elsewhere (the builder's last step). */
+  lengthLabel?: string;
 }) {
   const { wide } = useBreakpoint();
   const { c } = useTheme();
@@ -137,7 +140,7 @@ export function PlanPreview({
     <Row gap={space.sm} wrap>
       <Fact label="Workouts a week" value={perWeekLabel(load.hard)} note={load.recovery ? `+ ${perWeekLabel(load.recovery)} active recovery` : null} />
       <Fact label="Session length" value={minutes.average ? `~${minutes.average} min` : '—'} />
-      <Fact label="Length" value={`${draft.lengthWeeks} weeks`} />
+      <Fact label="Length" value={lengthLabel ?? `${draft.lengthWeeks} weeks`} />
       <Fact label="Level" value={LEVEL_LABELS[draft.level]} />
     </Row>
   );

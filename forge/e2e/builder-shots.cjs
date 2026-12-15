@@ -119,9 +119,10 @@ async function recommended(run) {
   await snap(run, 'rec-13-exercise-edit');
   await page.keyboard.press('Escape');
   await settle(page, 600);
-  await button(page, 'Save training plan').click();
-  await page.waitForURL(/\/programs\//, { timeout: 15000 });
-  await snap(run, 'rec-14-saved');
+  await button(page, 'Activate training plan').click();
+  await page.waitForURL(/\/training$/, { timeout: 15000 });
+  await settle(page, 600);
+  await snap(run, 'rec-14-activated');
 }
 
 /** Start from a premade plan: the ranked list, its days, fill every day, the review. */

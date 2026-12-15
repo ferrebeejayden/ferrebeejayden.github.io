@@ -171,7 +171,16 @@ export interface SavedPlan {
  * Push B) share a group key that is new for this plan. Recovery sessions become
  * active-recovery days linked to their saved workout, and add nothing to the volume targets.
  */
-export function savePlanCopy(d: PlanDraft, lookup: ExerciseLookup, opts: { weekStart: number; collection?: boolean }): SavedPlan {
+/**
+ * How long a saved plan runs: `weeks` (one block when it repeats) and whether it repeats until the
+ * user stops it. Missing: the draft's own length, not repeating.
+ */
+export interface PlanLength {
+  weeks: number;
+  repeat: boolean;
+}
+
+export function savePlanCopy(d: PlanDraft, lookup: ExerciseLookup, opts: { weekStart: number; collection?: boolean; length?: PlanLength | null }): SavedPlan {
   const sessions = usedSessions(d);
   if (!sessions.length) throw new Error('Add at least one workout day');
   return batch(() =>
@@ -203,7 +212,8 @@ export function savePlanCopy(d: PlanDraft, lookup: ExerciseLookup, opts: { weekS
       }));
       days.sort((a, b) => a.dayIndex - b.dayIndex);
 
-      const lengthWeeks = cyclesFor(d.lengthWeeks, cycleDays, calendar ? 'calendar' : 'rotation');
+      const weeks = opts.length ? Math.max(1, Math.min(104, Math.round(opts.length.weeks))) : d.lengthWeeks;
+      const lengthWeeks = cyclesFor(weeks, cycleDays, calendar ? 'calendar' : 'rotation');
       // Recovery days (walks, stretches) are not training volume.
       const hardCycle = { ...d, cycle: d.cycle.map((k) => (k && recovery.has(k) ? null : k)) };
       const targets = Object.fromEntries(weeklyVolume(hardCycle, lookup).groups.map((g) => [g.group, Math.round(g.sets)]));
@@ -214,7 +224,16 @@ export function savePlanCopy(d: PlanDraft, lookup: ExerciseLookup, opts: { weekS
               { id: uuid(), name: 'Deload', kind: 'deload', startWeek: lengthWeeks, endWeek: lengthWeeks, volumeTargets: {}, intensityNote: d.deload.note },
             ]
           : [];
-      const meta: ProgramMeta = { split: SPLIT_LABELS[d.split], daysPerWeek: d.daysPerWeek, level: d.level, equipment: EQUIPMENT_PLAN_LABELS[d.equipment], focus: GOAL_LABELS[d.goal] };
+      const meta: ProgramMeta = {
+        split: SPLIT_LABELS[d.split],
+        daysPerWeek: d.daysPerWeek,
+        level: d.level,
+        equipment: EQUIPMENT_PLAN_LABELS[d.equipment],
+        focus: GOAL_LABELS[d.goal],
+        // Day 0 is the first day of the user's week now; it stays on that weekday if they change it later.
+        ...(calendar ? { weekStart: opts.weekStart } : null),
+        ...(opts.length?.repeat ? { repeat: true } : null),
+      };
       const programId = saveProgram({
         name,
         description: d.description || null,

@@ -9,7 +9,7 @@
  * button's own colour, so plain secondary buttons had no visible fill there.
  */
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { addDays, diffDays, formatDay, relativeDay, WEEKDAY_SHORT, weekday, type DayKey } from '@/core/dates';
@@ -57,11 +57,26 @@ export function moveTargets(date: DayKey, today: DayKey): DayKey[] {
 
 const KIND_ORDER = { workout: 0, cardio: 1, active_recovery: 1, rest: 2 } as const;
 
-export function DaySheet({ day, onClose, templates }: { day: CalendarDay | null; onClose: () => void; templates: { id: string; name: string }[] }) {
+export function DaySheet({
+  day,
+  onClose,
+  templates,
+  moveFirst,
+}: {
+  day: CalendarDay | null;
+  onClose: () => void;
+  templates: { id: string; name: string }[];
+  /** Opens with this planned row's "Move to" days showing (Reschedule on Training). */
+  moveFirst?: string | null;
+}) {
   const { c } = useTheme();
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState<string | null>(null);
   const t = useToday();
+  const date = day?.date ?? null;
+  useEffect(() => {
+    if (date && moveFirst) setMoving(moveFirst);
+  }, [date, moveFirst]);
   if (!day) return null;
   const close = () => {
     setAdding(false);

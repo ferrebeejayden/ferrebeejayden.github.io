@@ -509,9 +509,9 @@ async function savePremade(page, planId, name) {
   await page.waitForURL(/\/programs\/[^/]+$/, { timeout: 15_000 });
   return route(page).split('/').pop();
 }
-/** "Start training plan" on the plan screen, then the start option named `choice`. */
-async function startPlan(page, choice, sheetTitle = 'Start training plan') {
-  await vis(btn(page, 'Start training plan')).click();
+/** "Activate training plan" on a draft's plan screen, then the start option named `choice`. */
+async function startPlan(page, choice, sheetTitle = 'Activate training plan') {
+  await vis(btn(page, 'Activate training plan')).click();
   const sh = sheetOf(page, sheetTitle);
   await sh.waitFor();
   const row = sh.getByRole('button', { name: choice, exact: true });
@@ -744,7 +744,7 @@ async function chooseVersion(page, slot, pick) {
 }
 /** Review step: sessions in order with their exercise rows ("Bench Press (Barbell), 3 × 6–10 reps · 2 RIR · 2 warm-ups"). */
 async function reviewSessions(page) {
-  await vis(btn(page, 'Save training plan')).waitFor();
+  await vis(btn(page, 'Save as draft')).waitFor();
   const labels = await page.getByRole('button', { name: /^Rename |\. Edit$/ }).evaluateAll((els) => els.filter((e) => !e.closest('[inert]') && e.getBoundingClientRect().width > 0).map((e) => e.getAttribute('aria-label')));
   const out = [];
   for (const l of labels) {
@@ -775,10 +775,10 @@ async function weeklySets(page) {
   );
 }
 const fact = (page, name) => vis(page.locator(`[aria-label^="${name}: "]`)).getAttribute('aria-label');
-/** Saves the plan on the review step; returns the new plan's id (the app opens its plan screen). */
+/** "Save as draft" on the review step; returns the new plan's id (the app opens its plan screen). */
 async function saveBuiltPlan(page) {
-  await vis(btn(page, 'Save training plan')).click();
-  await toast(page, /^Training plan saved\./);
+  await vis(btn(page, 'Save as draft')).click();
+  await toast(page, /^Saved as a draft\./);
   await page.waitForURL(/\/programs\/[^/]+$/, { timeout: 20_000 });
   await text(page, /^Not started yet\./);
   await vis(page.locator('[aria-label^="Mon: "], [aria-label^="Day 1: "]')).waitFor();
@@ -1215,11 +1215,18 @@ RUN[24] = async (j) => {
   let sh = await openDay(page, MON, MON);
   j.ok(/Upper A \| Planned · Training plan/.test(await dayCards(sh)), 'Before: today is Upper A from "Upper / Lower — 4 day"');
   await savePremade(page, 'ppl-3', 'Push Pull Legs · 3 days');
-  await vis(btn(page, 'Start training plan')).click();
-  const st = sheetOf(page, 'Start training plan');
+  await vis(btn(page, 'Activate training plan')).click();
+  const st = sheetOf(page, 'Activate training plan');
   await st.waitFor();
-  const note = (await st.innerText()).includes('Starting pauses Upper / Lower — 4 day; its completed workouts stay.');
-  j.ok(note, 'Start sheet says it pauses "Upper / Lower — 4 day" and keeps its completed workouts');
+  // Another plan is active: the sheet asks first (pause or replace), never changing it silently.
+  const ask = await st.innerText();
+  j.ok(
+    ask.includes('Pause Upper / Lower — 4 day') && ask.includes('Replace Upper / Lower — 4 day') && ask.includes('Its completed workouts stay either way.'),
+    'Activate sheet asks whether to pause or replace "Upper / Lower — 4 day" and keeps its completed workouts',
+  );
+  await st.getByRole('button', { name: /^Pause Upper \/ Lower — 4 day\./ }).click();
+  const note = (await st.innerText()).includes('Upper / Lower — 4 day will be paused.');
+  j.ok(note, 'After "Pause": the sheet says "Upper / Lower — 4 day" will be paused');
   await st.getByRole('button', { name: `This week · ${shortDay(MON)}`, exact: true }).click();
   await toast(page, 'Training plan scheduled on your calendar');
   await open(page, 'programs');
@@ -1791,7 +1798,7 @@ RUN[9] = async (j) => {
   slots = await slotRows(page);
   j.ok(slots.every((s) => s.chosen), 'Both workouts set to "Your own exercises"', slots.map((s) => s.sub).join(' / '));
   await builderNext(page, 'Review plan');
-  j.ok(await vis(btn(page, 'Save training plan')).isDisabled(), 'Save waits until each workout has exercises');
+  j.ok((await vis(btn(page, 'Activate training plan')).isDisabled()) && (await vis(btn(page, 'Save as draft')).isDisabled()), 'Activate and Save as draft wait until each workout has exercises');
   await text(page, /^Add exercises to .+ to save the plan\.$/);
   const WANT = [
     ['Goblet Squat', 'Push-Up'],
