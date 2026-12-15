@@ -388,6 +388,13 @@ then opened in 0.9–1.3 s.
 - **Rolling back to 1.4** keeps all data. 1.4 ignores the five new columns, so archived plans
   show as paused plans, hidden exercises reappear in search, gym equipment marked "not available
   right now" counts as available, and remembered builder answers are not used.
+- **Some screens are a little slower than in 1.4** (section 10, emulation with the CPU slowed 4×).
+  A warm start shows Home about 0.1–0.2 s later. The first visit to Training takes about 0.1 s
+  longer, and Progress about 0.17 s longer; both do more than before. Logging a set is quicker
+  than in 1.4. No single cause was found for the rest.
+- **History can keep re-rendering at the very bottom of a long list.** This is not new in 1.5:
+  it happened in 3 of 10 tries on 1.4.0 and in 2–3 of 10 on 1.5.0 (section 10). It is left for a
+  separate fix.
 - **Linting.** The project has no ESLint configuration, and `expo lint` would create one with
   packages from a host this environment can't reach. The code checks are TypeScript (strict) and
   the unit and SQL tests.
