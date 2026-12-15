@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { addDays, formatClock, formatDay, formatMinutes, relativeDay } from '@/core/dates';
-import { durationLabel, groupsLabel } from '@/core/training/templateStats';
+import { estimateLabel, groupsLabel } from '@/core/training/templateStats';
 import { activeProgram, calendarRange, getProgram, inactivePlan, listScheduled, planWeekLabel, programPosition } from '@/db/repos/programs';
 import { listSessions } from '@/db/repos/sessions';
 import { getTemplate, listTemplates, statsForTemplate, type TemplateExercise } from '@/db/repos/templates';
@@ -170,7 +170,7 @@ export function TodayWorkoutCard({
             ? [
                 'barbell-outline',
                 name,
-                moreToday ?? ([stats ? groupsLabel(stats.groups) : null, stats?.minutes ? `≈ ${durationLabel(stats.minutes)}` : null].filter(Boolean).join(' · ') || 'Planned today'),
+                moreToday ?? ([stats ? groupsLabel(stats.groups) : null, stats?.minutes ? estimateLabel(stats) : null].filter(Boolean).join(' · ') || 'Planned today'),
                 'Start',
                 () => void startPlanned(),
                 'play',
@@ -294,7 +294,7 @@ export function TodayWorkoutCard({
             items={[
               { icon: 'barbell-outline', label: `${stats.exercises} exercise${stats.exercises === 1 ? '' : 's'}` },
               { icon: 'layers-outline', label: `${stats.workingSets} working set${stats.workingSets === 1 ? '' : 's'}` },
-              stats.minutes > 0 && { icon: 'time-outline', label: `≈ ${durationLabel(stats.minutes)}` },
+              stats.minutes > 0 && { icon: 'time-outline', label: estimateLabel(stats) },
             ]}
           />
         )}
