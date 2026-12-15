@@ -8,7 +8,10 @@ import { exercisesNeedingItems, splitKeys, type EquipmentKey } from '@/core/trai
 import type { EquipmentContext } from '@/core/training/planResolve';
 import { EQUIPMENT_PLAN_LABELS, type PlanEquipment } from '@/core/training/planTypes';
 import type { EquipmentFocus } from '@/core/training/slots';
-import { EXERCISES } from '@/data/exercises';
+// The library itself, built on first use: not the '@/data/exercises' index, which builds all of
+// it when imported. This module is on the start-up path (plan hooks → builder answers), and
+// building the library there cost Home about 100 ms on a mid-range phone.
+import { exerciseLibrary } from '@/data/exercises/library';
 
 const cache = new Map<string, ReadonlySet<string>>();
 const NONE: ReadonlySet<string> = new Set();
@@ -20,7 +23,7 @@ export function itemExclusions(missing: readonly string[] | null | undefined): R
   const key = [...items].sort().join(',');
   let set = cache.get(key);
   if (!set) {
-    set = exercisesNeedingItems(items, EXERCISES);
+    set = exercisesNeedingItems(items, exerciseLibrary());
     cache.set(key, set);
   }
   return set;
