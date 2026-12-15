@@ -9,6 +9,7 @@
  */
 import { uuid } from '@/core/ids';
 import { methodFor, suggestProgression, type ProgressionMethod } from '@/core/training/progression';
+import { isMachineLoad } from '@/core/training/prs';
 import { recommendRest } from '@/core/training/rest';
 import type { LoadType } from '@/core/types';
 import { KG_PER_LB } from '@/core/units';
@@ -142,8 +143,9 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
       repMax,
       targetRir,
       incrementKg,
-      // Only sessions logged the same way: a per-side top weight isn't comparable with a total.
-      history: exerciseHistory(exerciseId, 6, ctx.gymId, equipmentId, opts.before, loadType).filter((h) => h.sets.some((x) => x.completed)),
+      // Only sessions logged the same way (a per-side top weight isn't comparable with a total),
+      // and for machines and cables only this machine or this gym (another one's numbers differ).
+      history: exerciseHistory(exerciseId, 6, ctx.gymId, equipmentId, opts.before, loadType, { machineLoad: isMachineLoad(loadType, ex.equipment) }).filter((h) => h.sets.some((x) => x.completed)),
       plannedSets: working,
       readiness: ctx.readiness ?? null,
       deload: ctx.deload,
