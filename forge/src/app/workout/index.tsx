@@ -1,6 +1,6 @@
 import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { AppState, Pressable, ScrollView, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { AppState, Keyboard, Platform, Pressable, ScrollView, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { currentSet, draftStats, incompleteFilledSets } from '@/core/workout';
@@ -22,6 +22,19 @@ import { Button, Chip, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { useToastBottom } from '@/ui/toastHooks';
 import { space } from '@/ui/tokens';
+
+/**
+ * react-native-web's keyboardDismissMode "on-drag" blurs the focused field on every scroll event,
+ * the browser's own included (scroll anchoring when a card above grows, the list resizing as the
+ * rest timer opens and closes): a note or setup typed in a sheet lost focus after one letter. On
+ * the web the keyboard is put away only when a finger drags the list itself; native keeps "on-drag".
+ */
+const WEB = Platform.OS === 'web';
+function dismissOnDrag(e: GestureResponderEvent) {
+  const host = e.currentTarget as unknown as { contains?: (n: unknown) => boolean };
+  // Touches in a sheet reach the list through React (portals bubble): not a drag of the list.
+  if (host.contains?.(e.target)) Keyboard.dismiss();
+}
 
 export default function ActiveWorkout() {
   const { c } = useTheme();
@@ -55,17 +68,22 @@ export default function ActiveWorkout() {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollY = useRef(0);
   const viewH = useRef(0);
-  const cardY = useRef(new Map<string, number>());
-  const rowY = useRef<{ setId: string; y: number } | null>(null);
+  const row = useRef<{ setId: string; node: ComponentRef<typeof View> } | null>(null);
   const lastCur = useRef<string | null>(null);
+  // Measured when needed, on screen: onLayout positions went stale (on the web a row only reports
+  // its layout if it was the current set when it mounted, and moving rows never report at all),
+  // so the next set could stay hidden under the rest timer after a tick.
   const bringIntoView = useCallback(
     (force = false) => {
-      const ref = rowY.current;
-      if (!ref || !cur || ref.setId !== cur.setId) return;
-      const y = (cardY.current.get(cur.exId) ?? 0) + ref.y;
-      const top = scrollY.current;
-      const bottom = top + viewH.current;
-      if (force || y < top + 8 || y + 60 > bottom - 8) scroll.current?.scrollTo({ y: Math.max(0, y - viewH.current * 0.3), animated: true });
+      const r = row.current;
+      const list = scroll.current as unknown as Pick<ComponentRef<typeof View>, 'measureInWindow'> | null;
+      if (!r || !cur || r.setId !== cur.setId || !list?.measureInWindow) return;
+      r.node.measureInWindow((_x, rowTop, _w, rowH) =>
+        list.measureInWindow((_lx, listTop, _lw, listH) => {
+          const y = rowTop - listTop;
+          if (force || y < 8 || y + Math.max(rowH, 44) + 16 > listH) scroll.current?.scrollTo({ y: Math.max(0, scrollY.current + y - listH * 0.3), animated: true });
+        }),
+      );
     },
     [cur],
   );
@@ -74,8 +92,8 @@ export default function ActiveWorkout() {
     if (lastCur.current && id && id !== lastCur.current) setTimeout(() => bringIntoView(), 60);
     lastCur.current = id;
   }, [cur?.setId, bringIntoView]);
-  const onCurrentRowLayout = useCallback((setId: string, y: number) => {
-    rowY.current = { setId, y };
+  const onCurrentRow = useCallback((setId: string, node: ComponentRef<typeof View>) => {
+    row.current = { setId, node };
   }, []);
   const openReorder = useCallback(() => setReorderOpen(true), []);
 
@@ -146,9 +164,17 @@ export default function ActiveWorkout() {
       <ScrollView
         ref={scroll}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        keyboardDismissMode={WEB ? 'none' : 'on-drag'}
+        onTouchMove={WEB ? dismissOnDrag : undefined}
         automaticallyAdjustKeyboardInsets
-        onLayout={(e) => (viewH.current = e.nativeEvent.layout.height)}
+        onLayout={(e) => {
+          // The rest timer opens in the dock just after a tick, shrinking the list: the next set,
+          // already scrolled to, could end up under it. Check again whenever the list gets shorter.
+          const h = e.nativeEvent.layout.height;
+          const shrank = h < viewH.current - 1;
+          viewH.current = h;
+          if (shrank) bringIntoView();
+        }}
         onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)}
         scrollEventThrottle={64}
         contentContainerStyle={{ padding: space.md, gap: space.md, paddingBottom: space.xxxl * 2 }}
@@ -168,7 +194,7 @@ export default function ActiveWorkout() {
           const nextInGroup = e.supersetGroup != null ? (next?.supersetGroup === e.supersetGroup ? next : first !== e ? first : null) : null;
           const isCur = cur?.exId === e.id;
           return (
-            <View key={e.id} onLayout={(ev: LayoutChangeEvent) => cardY.current.set(e.id, ev.nativeEvent.layout.y)}>
+            <View key={e.id}>
               <ExerciseCard
                 ex={e}
                 index={i}
@@ -178,7 +204,7 @@ export default function ActiveWorkout() {
                 supersetLetter={e.supersetGroup != null ? (supersets.get(e.supersetGroup) ?? null) : null}
                 supersetNextName={nextInGroup && nextInGroup !== e ? nextInGroup.name : null}
                 currentSetId={isCur ? cur!.setId : null}
-                onCurrentRowLayout={isCur ? onCurrentRowLayout : undefined}
+                onCurrentRow={isCur ? onCurrentRow : undefined}
                 onReorder={openReorder}
               />
             </View>

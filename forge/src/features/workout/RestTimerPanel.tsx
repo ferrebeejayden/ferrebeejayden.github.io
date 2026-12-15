@@ -87,17 +87,18 @@ export function RestTimerPanel() {
           </Text>
         </Pressable>
       </View>
-      {/* Full width so "Next: <exercise> · Set 2" isn't cut off between the buttons. */}
+      {/* Full width so "Next: <exercise> · Set 2 · last 75 × 6" isn't cut off between the buttons. */}
       {play ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: -2 }}>
-          <Text variant="caption" tone="muted" numberOfLines={1} style={{ flex: 1, paddingLeft: 2 }} accessibilityElementsHidden importantForAccessibility="no">
+          {/* Two lines: "Next: <exercise> · Set 2 · last 75 × 6" must not lose last time's numbers beside "Play". */}
+          <Text variant="caption" tone="muted" numberOfLines={2} style={{ flex: 1, paddingLeft: 2 }} accessibilityElementsHidden importantForAccessibility="no">
             {paused ? 'Paused · ' : ''}
             {timer.reason ?? timer.label}
           </Text>
           <PlayButton />
         </View>
       ) : (
-        <Text variant="caption" tone={finished ? 'accent' : 'muted'} numberOfLines={1} center style={{ marginTop: -2 }} accessibilityElementsHidden importantForAccessibility="no">
+        <Text variant="caption" tone={finished ? 'accent' : 'muted'} numberOfLines={2} center style={{ marginTop: -2 }} accessibilityElementsHidden importantForAccessibility="no">
           {finished ? 'Rest complete — ' : paused ? 'Paused · ' : ''}
           {timer.reason ?? timer.label}
         </Text>

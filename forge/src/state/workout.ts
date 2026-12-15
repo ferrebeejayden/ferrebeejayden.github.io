@@ -9,8 +9,10 @@
  */
 import { create } from 'zustand';
 
+import { alignPrevious } from '@/core/training/previous';
 import { recommendRest } from '@/core/training/rest';
 import type { SetType } from '@/core/types';
+import type { DistanceUnit, WeightUnit } from '@/core/units';
 import {
   applySuggestion,
   emptyDraft,
@@ -33,6 +35,7 @@ import { kvDelete, kvSet, parseJson } from '@/db/helpers';
 import { replaceSession, saveWorkout, sessionToDraft, type SaveResult } from '@/db/repos/sessions';
 import { getActiveGoal, getPreferences } from '@/db/repos/settings';
 import { buildDraftExercise, currentBuildContext, draftFromTemplate, slotSettings, withEquipment, withPrevious } from '@/features/workout/build';
+import { prevText } from '@/features/workout/format';
 import { recordSessionSlots, swapInSavedWorkout, type SavedWorkoutSwap } from '@/features/workout/swap';
 import { haptic } from '@/services/haptics';
 import { unlockRestAudio } from '@/services/restAlert';
@@ -655,7 +658,7 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
         const prefs = getPreferences();
         if (prefs.auto_rest_timer) {
           const rec = restFor(ex, filled, isMidSuperset(d, exIndex));
-          const nextUp = nextSetLabel(get().draft!, exId, setId);
+          const nextUp = nextSetLabel(get().draft!, exId, setId, { weight: prefs.unit_weight, distance: prefs.unit_distance });
           useRestTimer.getState().start(rec.seconds, { label: ex.name, exerciseLogId: exId, setId, reason: nextUp ?? rec.reason });
         }
       }
@@ -740,8 +743,12 @@ function restFor(ex: DraftExercise, s: DraftSet, midSuperset: boolean) {
   });
 }
 
-/** "Next: Incline Press · Set 3" for the rest timer subtitle. */
-function nextSetLabel(d: WorkoutDraft, exId: string, setId: string): string | null {
+/**
+ * "Next: Incline Press · Set 3 · last 24 × 8" for the rest timer subtitle (and the lock screen):
+ * where to go next and, when there is one, what that set was last time, so the numbers for the
+ * next set are in view while resting. `units` leaves the last-time part out when not given.
+ */
+export function nextSetLabel(d: WorkoutDraft, exId: string, setId: string, units?: { weight: WeightUnit; distance: DistanceUnit }): string | null {
   const i = d.exercises.findIndex((e) => e.id === exId);
   const ex = d.exercises[i];
   const group = ex?.supersetGroup;
@@ -751,7 +758,10 @@ function nextSetLabel(d: WorkoutDraft, exId: string, setId: string): string | nu
     const k = e.sets.findIndex((s) => !s.completed && s.id !== setId);
     if (k >= 0) {
       const o = setOrdinal(e, k);
-      return `Next: ${e.name} · ${o.warmup ? 'Warm-up' : 'Set'} ${o.n}`;
+      const prev = units ? alignPrevious(e.sets, e.previous?.sets ?? [])[k] : null;
+      const last = prev ? prevText(prev, e.metric, units!.weight, units!.distance) : null;
+      const where = e.previous?.match === 'other_gym' ? ' (other gym)' : e.previous?.match === 'other_machine' ? ' (other machine)' : '';
+      return `Next: ${e.name} · ${o.warmup ? 'Warm-up' : 'Set'} ${o.n}${last && last !== '—' ? ` · last ${last}${where}` : ''}`;
     }
   }
   return null;
