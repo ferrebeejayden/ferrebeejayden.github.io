@@ -13,8 +13,13 @@
  *  - A rotation can wait for you (meta.advance = 'on_complete'): the next workout is always the
  *    one after the last completed or skipped one (rollRotation).
  *  - Archived plans (archived_at) are hidden from the lists; their history stays.
+ *  - A weekly plan's day 0 falls on the weekday stored in meta.weekStart (1.5.1), fixed when the
+ *    plan was made, so changing "Week starts on" later never moves its workouts (planAnchor).
+ *  - A repeating plan (meta.repeat, 1.5.1) runs until the user stops it: `lengthWeeks` is one
+ *    block (its last week can be a lighter week), the block repeats, and the calendar is laid out
+ *    only REPEAT_HORIZON_DAYS ahead and topped up as days pass (extendRepeatingPlan).
  */
-import { addDays, diffDays, startOfWeek, today, type DayKey } from '@/core/dates';
+import { addDays, diffDays, startOfWeek, today, weekday, type DayKey } from '@/core/dates';
 import { uuid } from '@/core/ids';
 import { dayStatus, type DayStatus, type PlannedDay } from '@/core/training/stats';
 
@@ -72,6 +77,13 @@ export interface ProgramMeta {
   advance?: RotationAdvance;
   /** When the plan was last started, restarted or resumed (ms); rows created before belong to an earlier run. */
   runStartedAt?: number;
+  /**
+   * 1.5.1, weekly plans: the Monday-first weekday (0 = Monday … 6 = Sunday) that day 0 falls on,
+   * fixed when the plan was made. Missing on older plans: see planAnchor.
+   */
+  weekStart?: number;
+  /** 1.5.1: the plan repeats until the user stops it; `lengthWeeks` is the length of one block. */
+  repeat?: boolean;
 }
 
 export interface Program {
@@ -128,6 +140,17 @@ export function listPrograms(opts: { includeArchived?: boolean } = {}): ProgramS
        ORDER BY CASE p.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 WHEN 'draft' THEN 2 ELSE 3 END, p.updated_at DESC`,
     )
     .map((r) => ({ ...mapProgram(r), workoutDays: Number(r.workout_days) }));
+}
+
+/**
+ * With no active plan: the plan the user most likely meant to follow (their newest draft, else a
+ * paused plan), so Training’s "nothing planned" can offer to activate it instead (1.5.1).
+ */
+export function inactivePlan(): { id: string; name: string; status: 'draft' | 'paused' } | null {
+  const list = listPrograms();
+  if (list.some((p) => p.status === 'active')) return null;
+  const p = list.find((x) => x.status === 'draft') ?? list.find((x) => x.status === 'paused');
+  return p ? { id: p.id, name: p.name, status: p.status as 'draft' | 'paused' } : null;
 }
 
 function mapProgram(r: Record<string, unknown>): Omit<Program, 'days' | 'blocks'> {
@@ -264,9 +287,50 @@ export function saveProgram(p: Omit<Program, 'id' | 'status' | 'startDate'> & { 
  * Everything planned for a week and cycle day, in order (several workouts can share a day). A
  * week's own entries replace the usual ones.
  */
-export function programDaysFor(p: Pick<Program, 'days'>, week: number, dayIndex: number): ProgramDay[] {
-  const own = p.days.filter((d) => d.week === week && d.dayIndex === dayIndex);
+export function programDaysFor(p: Pick<Program, 'days'> & RepeatInfo, week: number, dayIndex: number): ProgramDay[] {
+  const w = blockWeek(p, week);
+  const own = p.days.filter((d) => d.week === w && d.dayIndex === dayIndex);
   return own.length ? own : p.days.filter((d) => d.week == null && d.dayIndex === dayIndex);
+}
+
+/** What the repeat helpers need from a plan (all optional, so plain day lists still work). */
+type RepeatInfo = { lengthWeeks?: number; meta?: ProgramMeta | null };
+
+/** Days a repeating plan is laid out ahead of the day it is (re)laid out or topped up from. */
+export const REPEAT_HORIZON_DAYS = 56;
+
+/** True when the plan repeats until the user stops it. */
+export function repeats(p: { meta?: ProgramMeta | null }): boolean {
+  return !!p.meta?.repeat;
+}
+
+/** The week within the plan's block: a repeating plan starts its weeks (and lighter week) again after each block. */
+export function blockWeek(p: RepeatInfo, week: number): number {
+  return repeats(p) && p.lengthWeeks && p.lengthWeeks > 0 ? ((week - 1) % p.lengthWeeks) + 1 : week;
+}
+
+/**
+ * The Monday-first weekday day 0 of a weekly plan falls on: the one stored when it was made, else
+ * (plans from before 1.5.1) the weekday of its start date, else the user's current week start.
+ */
+export function planAnchor(p: { meta?: ProgramMeta | null; startDate?: DayKey | null }, weekStart: number): number {
+  const m = p.meta?.weekStart;
+  if (typeof m === 'number' && Number.isInteger(m) && m >= 0 && m <= 6) return m;
+  if (p.startDate) return weekday(p.startDate);
+  return weekStart;
+}
+
+/** Days from the start a layout covers: the whole plan, or for a repeating plan up to the horizon after `ref`. */
+export function planSpanDays(p: Pick<Program, 'startDate' | 'lengthWeeks' | 'cycleDays'> & RepeatInfo, ref: DayKey): number {
+  const len = Math.max(1, p.lengthWeeks) * p.cycleDays;
+  if (!repeats(p) || !p.startDate) return len;
+  const need = Math.max(0, diffDays(p.startDate, ref)) + REPEAT_HORIZON_DAYS;
+  return Math.max(len, Math.ceil(need / p.cycleDays) * p.cycleDays);
+}
+
+/** "Week 3 of 8", or "Week 11" for a repeating plan ("Cycle" for rotations). */
+export function planWeekLabel(p: Pick<Program, 'lengthWeeks'> & RepeatInfo, week: number, unit = 'Week'): string {
+  return repeats(p) ? `${unit} ${week}` : `${unit} ${week} of ${p.lengthWeeks}`;
 }
 
 /** The first entry for a week/day (week override wins). */
@@ -274,17 +338,18 @@ export function programDayFor(p: Pick<Program, 'days'>, week: number, dayIndex: 
   return programDaysFor(p, week, dayIndex)[0] ?? null;
 }
 
-export function isDeloadWeek(p: Pick<Program, 'blocks'>, week: number): boolean {
-  return p.blocks.some((b) => b.kind === 'deload' && week >= b.startWeek && week <= b.endWeek);
+export function isDeloadWeek(p: Pick<Program, 'blocks'> & RepeatInfo, week: number): boolean {
+  const w = blockWeek(p, week);
+  return p.blocks.some((b) => b.kind === 'deload' && w >= b.startWeek && w <= b.endWeek);
 }
 
 /** Week number (1-based) and cycle day for a date, or null outside the program. */
-export function programPosition(p: Pick<Program, 'startDate' | 'cycleDays' | 'lengthWeeks'>, date: DayKey): { week: number; dayIndex: number } | null {
+export function programPosition(p: Pick<Program, 'startDate' | 'cycleDays' | 'lengthWeeks'> & RepeatInfo, date: DayKey): { week: number; dayIndex: number } | null {
   if (!p.startDate) return null;
   const n = diffDays(p.startDate, date);
   if (n < 0) return null;
   const week = Math.floor(n / p.cycleDays) + 1;
-  if (week > p.lengthWeeks) return null;
+  if (!repeats(p) && week > p.lengthWeeks) return null;
   return { week, dayIndex: n % p.cycleDays };
 }
 
@@ -334,7 +399,7 @@ function isUserChanged(r: SchedRow, defs: ReadonlyMap<string, DayDef>): boolean 
  * planned row from `from`. A plan edit (`keepChanges`) keeps the rows the user changed and
  * rebuilds only the others, without laying a plan day again where its row was kept (or done).
  */
-function regenerate(p: Program, from: DayKey, opts: { keepChanges?: boolean; before?: ReadonlyMap<string, DayDef> } = {}) {
+function regenerate(p: Program, from: DayKey, opts: { keepChanges?: boolean; before?: ReadonlyMap<string, DayDef>; horizonFrom?: DayKey } = {}) {
   const t = now();
   const defs = opts.before ?? dayDefs(p.id);
   const current = new Map(p.days.map((d) => [d.id, d]));
@@ -362,7 +427,8 @@ function regenerate(p: Program, from: DayKey, opts: { keepChanges?: boolean; bef
       update('scheduled_workouts', r.id, { template_id: day.templateId, title: day.label }, { emit: false });
   }
   if (!p.startDate) return;
-  const total = p.lengthWeeks * p.cycleDays;
+  // A repeating plan is laid out REPEAT_HORIZON_DAYS past `horizonFrom` (today when topping up), else past `from`.
+  const total = planSpanDays(p, opts.horizonFrom ?? from);
   for (let i = 0; i < total; i++) {
     const date = addDays(p.startDate, i);
     if (date < from || skipDates.has(date)) continue;
@@ -404,8 +470,12 @@ export function startProgram(id: string, startDate: DayKey = today(), opts: { fr
   batch(() =>
     db().tx(() => {
       for (const other of db().all<{ id: string }>(`SELECT id FROM programs WHERE status = 'active' AND id != ? AND ${ALIVE}`, [id])) pauseProgram(other.id, { emit: false });
-      const meta = parseJson<ProgramMeta>(db().get<{ meta_json: string }>('SELECT meta_json FROM programs WHERE id = ?', [id])?.meta_json, {});
-      update('programs', id, { status: 'active', start_date: startDate, archived_at: null, meta_json: json({ ...meta, runStartedAt: now() }) }, { emit: false });
+      const row = db().get<{ meta_json: string; cycle_days: number; schedule_mode: string | null }>('SELECT meta_json, cycle_days, schedule_mode FROM programs WHERE id = ?', [id]);
+      const meta = parseJson<ProgramMeta>(row?.meta_json, {});
+      // A weekly plan keeps the weekday its first day falls on from now on (see planAnchor).
+      const weekly = row?.cycle_days === 7 && row.schedule_mode !== 'rotation';
+      const anchor = weekly && typeof meta.weekStart !== 'number' ? { weekStart: weekday(startDate) } : null;
+      update('programs', id, { status: 'active', start_date: startDate, archived_at: null, meta_json: json({ ...meta, ...anchor, runStartedAt: now() }) }, { emit: false });
       const from = opts.from && opts.from > startDate ? opts.from : startDate;
       regenerate(getProgram(id)!, today() > from ? today() : from);
     }),
@@ -413,14 +483,17 @@ export function startProgram(id: string, startDate: DayKey = today(), opts: { fr
   emit(TABLES);
 }
 
-/** Start options for a program: weekly cycles start on the first day of a week (per `weekStart`). */
+/**
+ * Start options for a program: weekly cycles start on the first day of their week (the plan's
+ * own week start, see planAnchor); the first workout is from `on`.
+ */
 export function startChoices(
-  p: Pick<Program, 'cycleDays'> & { scheduleMode?: ScheduleMode },
+  p: Pick<Program, 'cycleDays'> & { scheduleMode?: ScheduleMode; meta?: ProgramMeta | null; startDate?: DayKey | null },
   weekStart: number,
   on: DayKey = today(),
 ): { label: 'This week' | 'Next week' | 'In 2 weeks' | null; startDate: DayKey; from: DayKey }[] {
   if (p.cycleDays === 7 && p.scheduleMode !== 'rotation') {
-    const w = startOfWeek(on, weekStart);
+    const w = startOfWeek(on, planAnchor(p, weekStart));
     return [
       { label: 'This week', startDate: w, from: on },
       { label: 'Next week', startDate: addDays(w, 7), from: addDays(w, 7) },
@@ -456,8 +529,9 @@ export function resumeProgram(id: string, weekStart: number, on: DayKey = today(
   const p = getProgram(id);
   if (!p) return;
   const idx = pausedIndex(p);
-  if (idx >= p.lengthWeeks * p.cycleDays) return startProgram(id, p.cycleDays === 7 ? startOfWeek(on, weekStart) : on, { from: on });
-  const startDate = p.cycleDays === 7 ? addDays(startOfWeek(on, weekStart), -7 * Math.floor(idx / 7)) : addDays(on, -idx);
+  const anchor = planAnchor(p, weekStart);
+  if (!repeats(p) && idx >= p.lengthWeeks * p.cycleDays) return startProgram(id, p.cycleDays === 7 ? startOfWeek(on, anchor) : on, { from: on });
+  const startDate = p.cycleDays === 7 ? addDays(startOfWeek(on, anchor), -7 * Math.floor(idx / 7)) : addDays(on, -idx);
   startProgram(id, startDate, { from: on });
 }
 
@@ -470,8 +544,8 @@ export function completeProgram(id: string): void {
 }
 
 /** Last day of the program (inclusive), or null before it is started. */
-export function programEnd(p: Pick<Program, 'startDate' | 'lengthWeeks' | 'cycleDays'>): DayKey | null {
-  return p.startDate ? addDays(p.startDate, p.lengthWeeks * p.cycleDays - 1) : null;
+export function programEnd(p: Pick<Program, 'startDate' | 'lengthWeeks' | 'cycleDays'> & RepeatInfo): DayKey | null {
+  return p.startDate && !repeats(p) ? addDays(p.startDate, p.lengthWeeks * p.cycleDays - 1) : null;
 }
 
 export function pauseProgram(id: string, opts: { emit?: boolean } = {}): void {
@@ -846,7 +920,7 @@ export function rollRotation(programId: string, on: DayKey = today()): boolean {
   const p = getProgram(programId);
   if (!p || p.status !== 'active' || !p.startDate || advanceOf(p) !== 'on_complete') return false;
   const start = p.startDate;
-  const total = p.lengthWeeks * p.cycleDays;
+  const total = planSpanDays(p, on);
   const defs = dayDefs(p.id);
   const since = p.meta?.runStartedAt ?? 0;
   const rows = db()
@@ -903,10 +977,53 @@ export function rollRotation(programId: string, on: DayKey = today()): boolean {
   return true;
 }
 
-/** Rolls the active plan when it waits for you (called when Training or Home opens). */
+/**
+ * Keeps the active plan current (called when Training or Home opens): rolls a rotation that waits
+ * for you, and tops up a repeating plan's calendar to REPEAT_HORIZON_DAYS ahead.
+ */
 export function rollActivePlan(on: DayKey = today()): boolean {
   const r = db().get<{ id: string }>(`SELECT id FROM programs WHERE status = 'active' AND ${ALIVE} LIMIT 1`);
-  return r ? rollRotation(r.id, on) : false;
+  if (!r) return false;
+  const rolled = rollRotation(r.id, on);
+  const p = getProgram(r.id);
+  return (p ? extendRepeatingPlan(p, on) : false) || rolled;
+}
+
+/**
+ * Lays a repeating plan out further when less than four weeks of it are left on the calendar.
+ * Only adds days after the last one already there: nothing the user moved, swapped or logged is
+ * touched. Returns true when rows were added.
+ */
+export function extendRepeatingPlan(p: Program, on: DayKey = today()): boolean {
+  if (p.status !== 'active' || !p.startDate || !repeats(p)) return false;
+  const last = db().get<{ d: DayKey | null }>(`SELECT MAX(COALESCE(original_date, date)) AS d FROM scheduled_workouts WHERE program_id = ? AND ${ALIVE}`, [p.id])?.d ?? null;
+  if (last && last >= addDays(on, REPEAT_HORIZON_DAYS - 28)) return false;
+  const next = last ? addDays(last, 1) : on;
+  batch(() => db().tx(() => regenerate(p, next < on ? on : next, { keepChanges: true, horizonFrom: on })));
+  emit(TABLES);
+  return true;
+}
+
+/** What happens to the plan that is active when another one starts. */
+export type OtherPlanChoice = 'pause' | 'replace';
+
+/**
+ * Activates a plan. Another active plan is never changed silently: the caller asks the user and
+ * passes their choice. 'pause' keeps it in the list to resume later; 'replace' archives it (its
+ * workouts and history stay, and it can be restored from the archive). Planned days of the other
+ * plan from today on leave the calendar either way; completed workouts stay.
+ */
+export function activatePlan(id: string, startDate: DayKey, opts: { from?: DayKey; other?: OtherPlanChoice } = {}): void {
+  batch(() =>
+    db().tx(() => {
+      for (const o of db().all<{ id: string }>(`SELECT id FROM programs WHERE status = 'active' AND id != ? AND ${ALIVE}`, [id])) {
+        if (opts.other === 'replace') archiveProgram(o.id);
+        else pauseProgram(o.id, { emit: false });
+      }
+      startProgram(id, startDate, { from: opts.from });
+    }),
+  );
+  emit(TABLES);
 }
 
 // ── Plans (Phase 9) ──
@@ -925,7 +1042,7 @@ export function resumeTrainingPlan(id: string, weekStart: number, on: DayKey = t
   if (!p) return;
   if (!isRotation(p)) return resumeProgram(id, weekStart, on);
   const idx = pausedIndex(p);
-  if (idx >= p.lengthWeeks * p.cycleDays) return startProgram(id, on);
+  if (!repeats(p) && idx >= p.lengthWeeks * p.cycleDays) return startProgram(id, on);
   startProgram(id, addDays(on, -idx), { from: on });
 }
 

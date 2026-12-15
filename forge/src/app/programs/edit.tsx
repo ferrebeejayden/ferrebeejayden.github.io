@@ -11,7 +11,7 @@ import { Platform, Pressable, View } from 'react-native';
 
 import { WEEKDAY_SHORT } from '@/core/dates';
 import { uuid } from '@/core/ids';
-import { advanceOf, getProgram, isRotation, saveProgram, validateProgram, type DayKind, type ProgramBlock, type ProgramDay, type RotationAdvance, type ScheduleMode } from '@/db/repos/programs';
+import { advanceOf, getProgram, isRotation, planAnchor, saveProgram, validateProgram, type DayKind, type ProgramBlock, type ProgramDay, type RotationAdvance, type ScheduleMode } from '@/db/repos/programs';
 import { listTemplates } from '@/db/repos/templates';
 import { DragList } from '@/features/builder/DragList';
 import { ScheduleStrip } from '@/features/plans/ScheduleStrip';
@@ -98,8 +98,10 @@ export default function ProgramEditor() {
   const program = { name, lengthWeeks, cycleDays, days: [...saveDays, ...overrides], blocks };
   // Plain wording for the user (the validator speaks in storage terms).
   const err = validateProgram(program)?.replace('with a template', 'with a saved workout') ?? null;
-  const dayLabel = (i: number) => (rotation ? `Day ${i + 1}` : WEEKDAY_SHORT[(i + prefs.week_start) % 7]!);
-  const dayLong = (i: number) => (rotation ? `Day ${i + 1}` : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][(i + prefs.week_start) % 7]!);
+  // Day 0 is the weekday the plan was made with (planAnchor), so a later "Week starts on" change never relabels it.
+  const anchor = planAnchor(existing ?? {}, prefs.week_start);
+  const dayLabel = (i: number) => (rotation ? `Day ${i + 1}` : WEEKDAY_SHORT[(i + anchor) % 7]!);
+  const dayLong = (i: number) => (rotation ? `Day ${i + 1}` : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][(i + anchor) % 7]!);
 
   /** Fixed weekdays always use a 7-day week; a rotation keeps its days and can grow or shrink. */
   const setMode = async (m: ScheduleMode) => {
@@ -116,7 +118,7 @@ export default function ProgramEditor() {
 
   const save = () => {
     if (err) return toast(err);
-    const meta = { ...(existing?.meta ?? {}), ...(rotation ? { advance } : {}) };
+    const meta = { ...(existing?.meta ?? {}), ...(rotation ? { advance } : { weekStart: anchor }) };
     const pid = saveProgram({
       id: existing?.id,
       name,

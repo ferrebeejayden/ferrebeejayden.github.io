@@ -1,0 +1,2220 @@
+{
+  "about": "Verification log for the exercise illustrations shipped in Forge 1.5.1 (Phase 11.1). Every pair of frames was opened and looked at before it was mapped; \"saw\" records what the drawing shows. scripts/demo-images.py converts the verified entries; tests/demoImages.test.ts checks the app mapping against this file.",
+  "checkedOn": "2026-12-15",
+  "sources": {
+    "everkinetic": {
+      "name": "Everkinetic",
+      "author": "Greg Priday (Everkinetic); data repository maintained by Frank Paczynski",
+      "repository": "https://github.com/everkinetic/data",
+      "commit": "446bb9a3d0c3beb6b84f7c9d77dfc8af707a2ab6",
+      "imagesPath": "src/images-web",
+      "licence": "CC BY-SA 4.0",
+      "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "licenceEvidence": "LICENSE.md at the repository root is the full CC BY-SA 4.0 text and has been there since the first commit (e26fe30, 2017-03-25); package.json says \"license\": \"CC-BY-SA-4.0\" and lists Greg Priday and Frank Paczynski as authors; README: \"Open data project based on http://everkinetic.com created by Greg Priday.\" No file in the repository excludes the images from the licence.",
+      "changes": "Cropped to the drawing, scaled to fit 400 x 400 pixels and converted to WebP (quality 75)."
+    }
+  },
+  "counts": {
+    "verified": 90,
+    "verifiedPopular": 47,
+    "rejected": 28
+  },
+  "verified": [
+    {
+      "exerciseId": "ab-wheel-barbell",
+      "exerciseName": "Rollout (Barbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "ab-rollout-on-knees-with-barbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/ab-rollout-on-knees-with-barbell-1.png",
+          "sha256": "71551df6d54b4f43d1c6147a7cf8a7d3a7caed0e557e7c2565e1b5509137eb14"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/ab-rollout-on-knees-with-barbell-2.png",
+          "sha256": "f5a9740aeedad651898ce33d13f6d556c97af710fb2425daa3f8ceaed9408cf1"
+        }
+      ],
+      "saw": "Kneeling behind a loaded barbell, hands on the bar; then rolled out until the body is nearly flat.",
+      "match": true
+    },
+    {
+      "exerciseId": "back-extension-45-degree",
+      "exerciseName": "45-Degree Back Extension",
+      "popularRank": 70,
+      "source": "everkinetic",
+      "sourceName": "hyperextensions",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/hyperextensions-1.png",
+          "sha256": "953f8458d37bc99cac08bcda21cbbbb3164e56a28741f5c7abf0e44b996a40d0"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/hyperextensions-2.png",
+          "sha256": "bbe5f590b62e0fecb0969332401cb8618bfc0df26a177c0887ade6f145f2ce7b"
+        }
+      ],
+      "saw": "45-degree back-extension bench, feet locked in, pad at the hips; body in line, then torso lowered.",
+      "match": true
+    },
+    {
+      "exerciseId": "back-squat-barbell",
+      "exerciseName": "Back Squat (Barbell)",
+      "popularRank": 2,
+      "source": "everkinetic",
+      "sourceName": "barbell-squat",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/barbell-squat-1.png",
+          "sha256": "669f2bd5bb79756823498f6f32286b07396fa8edb21eed95f6d50749d2beb4ea"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/barbell-squat-2.png",
+          "sha256": "0bb9de91a1955530d1b565fba246a1d05efc760d138cbe738ef47db24df3716f"
+        }
+      ],
+      "saw": "Front view, bar across the upper back, standing tall, then squatting to about thigh-parallel.",
+      "match": true
+    },
+    {
+      "exerciseId": "back-squat-box",
+      "exerciseName": "Box Squat (Barbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "squat-to-bench-with-barbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/squat-to-bench-with-barbell-1.png",
+          "sha256": "ebe1fb04ee5fb5f3882383dd7e2d8e05331cbf6e03b8386fff692a8638ac0eb3"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/squat-to-bench-with-barbell-2.png",
+          "sha256": "8167ef4bd5baf686fc0f6f3e53465096e59cc84ea36bd02eb7c663cc1ff65400"
+        }
+      ],
+      "saw": "Bar across the upper back; standing in front of a bench, then sitting back to touch it.",
+      "match": true
+    },
+    {
+      "exerciseId": "back-squat-smith",
+      "exerciseName": "Squat (Smith Machine)",
+      "popularRank": 59,
+      "source": "everkinetic",
+      "sourceName": "smith-machine-squats",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/smith-machine-squats-1.png",
+          "sha256": "b259b4d3949b9adb850809bfc195c6b9b9fc5c1b139e8404a64d93f07036a2f3"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/smith-machine-squats-2.png",
+          "sha256": "da237ea144a0b98a8bb0be084fcf9ff3de6501bdf3b46ad86c1b4107e42b097d"
+        }
+      ],
+      "saw": "Smith machine bar across the upper back; standing, then squatting.",
+      "match": true
+    },
+    {
+      "exerciseId": "bench-dip-feet-elevated",
+      "exerciseName": "Feet-Elevated Bench Dip",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "bench-dips",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/bench-dips-1.png",
+          "sha256": "e8eec0b158413b0c096446209f29896adf751e51fa001924b276567a683dfb6a"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/bench-dips-2.png",
+          "sha256": "2793e868086ad1da8ec0c2c87923da402726f96e4923b8f03a9ef6fbd588500e"
+        }
+      ],
+      "saw": "Hands on one bench behind, heels on a second bench with legs straight; arms straight, then hips lowered.",
+      "match": true,
+      "note": "Feet on a second bench, so used for the feet-elevated variant, not Forge's plain Bench Dip (feet on the floor)."
+    },
+    {
+      "exerciseId": "bench-press-barbell",
+      "exerciseName": "Bench Press (Barbell)",
+      "popularRank": 1,
+      "source": "everkinetic",
+      "sourceName": "bench-press",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/bench-press-2.png",
+          "sha256": "8da053ba25e7b838fbb257bb2d09051956a80373aa80dc10cb1e4dfbdab04be3"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/bench-press-1.png",
+          "sha256": "5403a1aa285dfceb1dc170b837fae4a4c0e9ed0f711e6b299edda93bbfdbdd23"
+        }
+      ],
+      "saw": "Lying on a flat bench, feet on the floor, barbell pressed over the shoulders, then lowered to the chest.",
+      "match": true
+    },
+    {
+      "exerciseId": "bench-press-barbell-wide-grip",
+      "exerciseName": "Wide-Grip Bench Press (Barbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "wide-grip-bench-press",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/wide-grip-bench-press-2.png",
+          "sha256": "a9cefbff500b8b36d856783d683a7a331054647c8c08984e36933ef6a7c0d10a"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/wide-grip-bench-press-1.png",
+          "sha256": "88ae055fcacca321ca9eef8179fc1103198c1f8f869a5bf415b7132e724eac68"
+        }
+      ],
+      "saw": "Flat bench, wide grip; arms extended, then bar lowered to the chest.",
+      "match": true
+    },
+    {
+      "exerciseId": "bench-press-dumbbell",
+      "exerciseName": "Bench Press (Dumbbell)",
+      "popularRank": 5,
+      "source": "everkinetic",
+      "sourceName": "bench-press-dumbbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/bench-press-dumbbell-2.png",
+          "sha256": "327ac9b126b4b6e6e0fd27e3221d61cb53064a45a76413f1ef8e035ade3620b8"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/bench-press-dumbbell-1.png",
+          "sha256": "1b506459a752eef3c5b7153fc1004c5aeed0643c871d2e2c30766695b9685be8"
+        }
+      ],
+      "saw": "Lying on a flat bench with a dumbbell at each side of the chest, then pressed up to straight arms.",
+      "match": true
+    },
+    {
+      "exerciseId": "bench-press-selectorized",
+      "exerciseName": "Chest Press (Machine)",
+      "popularRank": 49,
+      "source": "everkinetic",
+      "sourceName": "machine-bench-press",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/machine-bench-press-1.png",
+          "sha256": "ef79175f8b172e68fd5453a72ef42871215c526f23f69dde4f14f592d48d4d24"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/machine-bench-press-2.png",
+          "sha256": "b18e259137ffcef1fb15b19886716278f2a0f0e2935fb1c1881e87f0a84a857f"
+        }
+      ],
+      "saw": "Seated chest-press machine, handles at mid-chest, then pressed forward.",
+      "match": true,
+      "note": "How the machine is loaded (stack or plates) is not drawn."
+    },
+    {
+      "exerciseId": "bench-press-smith",
+      "exerciseName": "Bench Press (Smith Machine)",
+      "popularRank": 58,
+      "source": "everkinetic",
+      "sourceName": "smith-machine-bench-press",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/smith-machine-bench-press-1.png",
+          "sha256": "2d844b59f921a0532807735888f3b45bb476eb0a45711975afb39ab0e10797a7"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/smith-machine-bench-press-2.png",
+          "sha256": "dd9727e5cbc17b022a13e8640e312da99385aadf31f452ad8edf96bbbbe6e912"
+        }
+      ],
+      "saw": "Bench inside a Smith machine; arms extended, then bar lowered to the chest.",
+      "match": true
+    },
+    {
+      "exerciseId": "biceps-curl-barbell",
+      "exerciseName": "Biceps Curl (Barbell)",
+      "popularRank": 26,
+      "source": "everkinetic",
+      "sourceName": "bicep-curls-with-barbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/bicep-curls-with-barbell-1.png",
+          "sha256": "fc301c607a5e18085378a275abf449ff4fd86b9cf403ad5d232aa27e301d3c0b"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/bicep-curls-with-barbell-2.png",
+          "sha256": "0f39e2ed1610e8bbc09d15c21f343007a97ef79be608170ae9ff76297a0bba65"
+        }
+      ],
+      "saw": "Standing, barbell held underhand at the thighs, then curled to the shoulders.",
+      "match": true
+    },
+    {
+      "exerciseId": "biceps-curl-cable",
+      "exerciseName": "Biceps Curl (Cable)",
+      "popularRank": 47,
+      "source": "everkinetic",
+      "sourceName": "standing-biceps-curl-with-cable",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/standing-biceps-curl-with-cable-1.png",
+          "sha256": "573a138f3e6273a25cc1afaa97404b5cf65d802027aa0e467c5c2956deb03392"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/standing-biceps-curl-with-cable-2.png",
+          "sha256": "4422643e50b468917fc70723d5ddbc190d099fcefd3d12968d0f520c36760e03"
+        }
+      ],
+      "saw": "Standing, short bar on a low cable (cable visible between the legs), underhand; arms down, then curled.",
+      "match": true
+    },
+    {
+      "exerciseId": "biceps-curl-dumbbell",
+      "exerciseName": "Biceps Curl (Dumbbell)",
+      "popularRank": 13,
+      "source": "everkinetic",
+      "sourceName": "biceps-curl-with-dumbbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/biceps-curl-with-dumbbell-1.png",
+          "sha256": "f7d479d73ebcf729392956001fdfc9e4e3f378e6525c2dbce8957a215abc71e3"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/biceps-curl-with-dumbbell-2.png",
+          "sha256": "74c85fb472f4b795fdc64fcf70b24871385fe708e3c6e83d941acefd54130a86"
+        }
+      ],
+      "saw": "Standing, dumbbells at the sides, then both curled to the shoulders with palms up (the source text says palms up).",
+      "match": true,
+      "note": "The bottom frame is the same drawing as the source's hammer curl, so the grip at the bottom is not distinguishable."
+    },
+    {
+      "exerciseId": "biceps-curl-ez-bar",
+      "exerciseName": "Biceps Curl (EZ Bar)",
+      "popularRank": 45,
+      "source": "everkinetic",
+      "sourceName": "ez-bar-curl-with-barbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/ez-bar-curl-with-barbell-1.png",
+          "sha256": "3f96ad734e75092cdb238e91dad18c816d0b0316a48491208bbe9901f09fe423"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/ez-bar-curl-with-barbell-2.png",
+          "sha256": "7b54860a6c823a3e2b8eb50ede14c19154251704cf285ae5abcb5c2f16d3732f"
+        }
+      ],
+      "saw": "Standing, EZ bar (bends visible) held underhand, then curled.",
+      "match": true
+    },
+    {
+      "exerciseId": "chest-fly-cable-high-to-low",
+      "exerciseName": "High-to-Low Chest Fly (Cable)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "cable-crossover",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/cable-crossover-1.png",
+          "sha256": "3fad7ead0d5041c2b7c7fca6cbf6c5693241e788967167a84388d149262d55b6"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/cable-crossover-2.png",
+          "sha256": "a345b301679fee8368d918c2510d953eb4df5693058229590d8dc54957412544"
+        }
+      ],
+      "saw": "Two high pulleys; arms open wide, then handles brought down and together in front of the hips with a slight forward lean.",
+      "match": true,
+      "note": "Forge's plain Chest Fly (Cable) uses shoulder-height pulleys, so this goes to the high-to-low variant instead."
+    },
+    {
+      "exerciseId": "chest-fly-dumbbell",
+      "exerciseName": "Chest Fly (Dumbbell)",
+      "popularRank": 57,
+      "source": "everkinetic",
+      "sourceName": "dumbbell-flys",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/dumbbell-flys-1.png",
+          "sha256": "c7a4a0d604d2ae14ff911874b11ceabd7447fac2c18297fb3ada8a1e6bb647e7"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/dumbbell-flys-2.png",
+          "sha256": "17776c61ebad8733652c46abd0dc73821552384d504fccd6040d22e3dca1e3d1"
+        }
+      ],
+      "saw": "Flat bench, dumbbells together over the chest with palms facing, then arms opened wide with bent elbows.",
+      "match": true
+    },
+    {
+      "exerciseId": "chin-up",
+      "exerciseName": "Chin-Up",
+      "popularRank": 23,
+      "source": "everkinetic",
+      "sourceName": "chin-ups",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/chin-ups-1.png",
+          "sha256": "70f3dc20cddbe79aa5761e9a0757271f6685f494cf071ca34cb47333c30b76d0"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/chin-ups-2.png",
+          "sha256": "ac522ab4422550d624ee5e04302d81eb963c1214d36af91c8980de32565a9c93"
+        }
+      ],
+      "saw": "Rear view, underhand grip about shoulder width (fingertips curl over the near side of the bar); full hang, then chin over the bar.",
+      "match": true,
+      "note": "The source text says \"supinated (overhand)\"; the drawing shows an underhand grip, which is what Forge describes."
+    },
+    {
+      "exerciseId": "close-grip-bench-press-barbell",
+      "exerciseName": "Close-Grip Bench Press (Barbell)",
+      "popularRank": 48,
+      "source": "everkinetic",
+      "sourceName": "close-grip-barbell-bench-press",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/close-grip-barbell-bench-press-2.png",
+          "sha256": "9ba3cd4cae73b4b80c3abb1b724878917381b1ddddf78383032d8ea059bf6a19"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/close-grip-barbell-bench-press-1.png",
+          "sha256": "f7cfe5730689593d7848340ce1d9cadb82c3d7d0937a1bef95802c1a26b79f53"
+        }
+      ],
+      "saw": "Flat bench, narrow grip on a barbell; arms extended, then bar lowered to the chest.",
+      "match": true
+    },
+    {
+      "exerciseId": "deadlift-barbell",
+      "exerciseName": "Deadlift (Barbell)",
+      "popularRank": 3,
+      "source": "everkinetic",
+      "sourceName": "barbell-dead-lifts",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/barbell-dead-lifts-2.png",
+          "sha256": "83fa129c0253ded0c742b0ddc3cdc7da9f706228f38b38538ea23d6c456a4bd5"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/barbell-dead-lifts-1.png",
+          "sha256": "385ab1ded03eb731b1341986fcf27ee770dcf6110edf0b90eee8b1eafb188095"
+        }
+      ],
+      "saw": "Barbell on the floor gripped with hips back and knees bent, then standing tall at lockout.",
+      "match": true
+    },
+    {
+      "exerciseId": "decline-fly-dumbbell",
+      "exerciseName": "Decline Chest Fly (Dumbbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "decline-dumbbell-flys",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/decline-dumbbell-flys-1.png",
+          "sha256": "4b4c1c64ca49f1dbeb8be368480cfc1233f210d73b17ef6d2111b9e485bf0443"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/decline-dumbbell-flys-2.png",
+          "sha256": "1f1fae52bbf4791def5c6e5200a6fbde23c134544682f7a50a90b8393e1e930f"
+        }
+      ],
+      "saw": "Decline bench with the legs hooked; dumbbells together over the chest, then opened wide.",
+      "match": true
+    },
+    {
+      "exerciseId": "decline-press-barbell",
+      "exerciseName": "Decline Bench Press (Barbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "decline-barbell-bench-press",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/decline-barbell-bench-press-2.png",
+          "sha256": "abd98ff4ddb66995c2a4f78a18cc5340ee1aa688fb162e485a568f3024072d4d"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/decline-barbell-bench-press-1.png",
+          "sha256": "0809c72a5fbcbf1525f6916526b2bf75631339b8e91d1334e51e0a2b19c3426b"
+        }
+      ],
+      "saw": "Decline bench with the legs hooked under the pads; barbell over the chest, then lowered.",
+      "match": true
+    },
+    {
+      "exerciseId": "decline-press-dumbbell",
+      "exerciseName": "Decline Bench Press (Dumbbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "decline-dumbbell-bench-press",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/decline-dumbbell-bench-press-1.png",
+          "sha256": "35e5ed19f8cb95d3c9fd3ecfe6ff0e5c79a93af1b3d454b89a092c836cd16a9d"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/decline-dumbbell-bench-press-2.png",
+          "sha256": "b2ca264c89242ee5c269a1aa56f87a42b4a9c961889e754157911402ead69482"
+        }
+      ],
+      "saw": "Decline bench with the legs hooked; dumbbells at the chest, then pressed up.",
+      "match": true
+    },
+    {
+      "exerciseId": "dip",
+      "exerciseName": "Parallel Bar Dip",
+      "popularRank": 24,
+      "source": "everkinetic",
+      "sourceName": "chest-dips",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/chest-dips-1.png",
+          "sha256": "545f3cf406d5d8f0e25e8e2c4833404859b555494bd73fef6880f0c6d1c560a0"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/chest-dips-2.png",
+          "sha256": "fe461bbfe7b4a1de7549ea810f0c6293ca6579670e484b1c1d26388d10cc7c5a"
+        }
+      ],
+      "saw": "Parallel bars; straight-arm support with knees bent behind, then lowered until the upper arms are about parallel, torso fairly upright.",
+      "match": true,
+      "note": "The source calls it \"Chest Dips\"; the upright torso fits Forge's general Parallel Bar Dip, so it is not used for Forge's Chest Dip."
+    },
+    {
+      "exerciseId": "drag-curl-barbell",
+      "exerciseName": "Drag Curl (Barbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "drag-curl-with-barbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/drag-curl-with-barbell-1.png",
+          "sha256": "91ea880111209b52c3cf91fa34ea93f1837c7458734764f54d8507c98891592e"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/drag-curl-with-barbell-2.png",
+          "sha256": "bbd9d126f12741f8005c259666c29190e4498e6ae9029d47563bcffaf97cc82e"
+        }
+      ],
+      "saw": "Standing, barbell underhand at the thighs, then dragged up the body with the elbows moving back.",
+      "match": true
+    },
+    {
+      "exerciseId": "forward-lunge-barbell",
+      "exerciseName": "Forward Lunge (Barbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "barbell-lunges",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/barbell-lunges-1.png",
+          "sha256": "1d16450ba4461feb9b2792d0feccc21294608b27094457e2997d2cd2d449319e"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/barbell-lunges-2.png",
+          "sha256": "5dd0d26cf9927e1416089b9550df935f2cbf8c7db1e79a146a7845c67d9b8b56"
+        }
+      ],
+      "saw": "Bar across the upper back; standing, then a lunge with the back knee near the floor.",
+      "match": true,
+      "note": "The source reuses these files for its rear lunge, so they are not used for Reverse Lunge (Barbell)."
+    },
+    {
+      "exerciseId": "forward-lunge-dumbbell",
+      "exerciseName": "Forward Lunge (Dumbbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "dumbbell-lunges",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/dumbbell-lunges-1.png",
+          "sha256": "b98832faa25038afac2698b38dfdf3abac34cccf643320e47a75b00643fb0883"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/dumbbell-lunges-2.png",
+          "sha256": "21232f8c9e5b6451710761b90f167d3451834e7bcf2907693358ae3458ab9d45"
+        }
+      ],
+      "saw": "Dumbbells at the sides; standing, then a lunge with the back knee near the floor.",
+      "match": true,
+      "note": "Two frames cannot show the step direction. The source reuses these exact files for its rear lunge, so they are not used for Reverse Lunge."
+    },
+    {
+      "exerciseId": "front-raise-barbell",
+      "exerciseName": "Front Raise (Barbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "front-barbell-raises",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/front-barbell-raises-2.png",
+          "sha256": "2dfd58041b99c46eb90e39ae9d89216a5c1a02460e1799515c48a0b856bf1876"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/front-barbell-raises-1.png",
+          "sha256": "90759f64a8dd4c57ba6fd8a477ccdd881dd0e7252dffe1ddac17c495758f3764"
+        }
+      ],
+      "saw": "Standing, barbell overhand at the thighs, then raised to shoulder height with straight arms.",
+      "match": true
+    },
+    {
+      "exerciseId": "front-squat-barbell",
+      "exerciseName": "Front Squat (Barbell)",
+      "popularRank": 31,
+      "source": "everkinetic",
+      "sourceName": "front-squat-with-barbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/front-squat-with-barbell-1.png",
+          "sha256": "be09a8a1460cb5aa4b2fe4ac0a3fa552852810fffab4f53a08f4b77f621958d9"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/front-squat-with-barbell-2.png",
+          "sha256": "b422ada3854494d497b85e25e2f75d855b57c7c7e8e37e13fa1f8e5c4af402d0"
+        }
+      ],
+      "saw": "Bar in a front rack with crossed arms; standing, then squatting.",
+      "match": true
+    },
+    {
+      "exerciseId": "glute-bridge",
+      "exerciseName": "Glute Bridge",
+      "popularRank": 99,
+      "source": "everkinetic",
+      "sourceName": "bridging",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/bridging-1.png",
+          "sha256": "8b46dfb94c0d7e985298c36efd5aee19f5214000453d30295aa7a0452c5824f7"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/bridging-2.png",
+          "sha256": "291b9ab2a269d1edd72a6bacd6c844e39249bd2e615fc249ba5bd0196e9f877c"
+        }
+      ],
+      "saw": "Lying on the back, knees bent, feet flat; hips down, then lifted.",
+      "match": true
+    },
+    {
+      "exerciseId": "glute-kickback-cable",
+      "exerciseName": "Glute Kickback (Cable)",
+      "popularRank": 63,
+      "source": "everkinetic",
+      "sourceName": "one-legged-cable-kickback",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/one-legged-cable-kickback-1.png",
+          "sha256": "365b288058bf8e85a568ded8215a0c9311941d0581feae7e96be4cbd6e3a9d3a"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/one-legged-cable-kickback-2.png",
+          "sha256": "0c490aa16a0506a7f0e0f97eeda24909793f624f4aa4409c9d2a9f895443e38e"
+        }
+      ],
+      "saw": "Standing facing the machine, ankle attached to a low cable, hands supported; leg kicked back behind.",
+      "match": true
+    },
+    {
+      "exerciseId": "good-morning-barbell",
+      "exerciseName": "Good Morning (Barbell)",
+      "popularRank": 69,
+      "source": "everkinetic",
+      "sourceName": "barbell-good-mornings",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/barbell-good-mornings-1.png",
+          "sha256": "ddcc4bf1c0d90edcdf8761506442b35d68140061cf0313729686364e299e66df"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/barbell-good-mornings-2.png",
+          "sha256": "56af6a7cb643f2ebe2f1f9bcef4d5bae12783e572183d8b3f3a99c049e62b5e0"
+        }
+      ],
+      "saw": "Bar across the upper back; standing, then hinged forward with soft knees.",
+      "match": true
+    },
+    {
+      "exerciseId": "good-morning-smith",
+      "exerciseName": "Good Morning (Smith Machine)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "smith-machine-good-mornings",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/smith-machine-good-mornings-2.png",
+          "sha256": "7e3f75dd1f15e211ceea5e4f6bab79cc2f1bd38e28f1346ebf60f99fdc0e8514"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/smith-machine-good-mornings-1.png",
+          "sha256": "44a5f5e0ce8914b33ec86a6b7bc35f5e3f0b094adfc5ddc39820ab7e045e928d"
+        }
+      ],
+      "saw": "Smith machine bar across the upper back; standing, then hinged forward.",
+      "match": true
+    },
+    {
+      "exerciseId": "hack-squat-barbell",
+      "exerciseName": "Hack Squat (Barbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "hack-squat-with-barbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/hack-squat-with-barbell-2.png",
+          "sha256": "d5e793e9bbd029d842d87baf8a2744f901601a6f46ba18fbb8bad195ca284c50"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/hack-squat-with-barbell-1.png",
+          "sha256": "ebaa2c070d80fc8f06bdf4cf09300ea418089a1da585a5f0c08e6e5be5e92dbf"
+        }
+      ],
+      "saw": "Barbell held behind the legs; squatted down holding it behind the calves, then standing.",
+      "match": true
+    },
+    {
+      "exerciseId": "hammer-curl-cable-rope",
+      "exerciseName": "Rope Hammer Curl (Cable)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "hammer-curls-with-rope-and-cable",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/hammer-curls-with-rope-and-cable-1.png",
+          "sha256": "cee159a345e53cafce9bc522dd37ad821bf4cd2c35d82a416f1388f1bd06332e"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/hammer-curls-with-rope-and-cable-2.png",
+          "sha256": "bb6fdfd41005054612d26ea1e3d833f03a6d5314d0b8105a52755c034a4f16f5"
+        }
+      ],
+      "saw": "Standing at a low cable with a rope, neutral grip; arms down, then curled.",
+      "match": true
+    },
+    {
+      "exerciseId": "hammer-curl-cross-body",
+      "exerciseName": "Cross-Body Hammer Curl (Dumbbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "cross-body-hammer-curl-with-dumbbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/cross-body-hammer-curl-with-dumbbell-1.png",
+          "sha256": "f69ef28bc0476c3d240da23a9231e17108cf0b06819c6afa7d206a220d89716e"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/cross-body-hammer-curl-with-dumbbell-2.png",
+          "sha256": "b1150cd044fa091ff068e3a10f07e36dcd24aa7efd18a930c9a63bab8bb1a843"
+        }
+      ],
+      "saw": "Standing with dumbbells; one dumbbell curled across the body toward the opposite shoulder, then the other.",
+      "match": true,
+      "note": "Each frame shows one arm curled (alternating); neither shows both arms down."
+    },
+    {
+      "exerciseId": "hammer-curl-dumbbell",
+      "exerciseName": "Hammer Curl (Dumbbell)",
+      "popularRank": 27,
+      "source": "everkinetic",
+      "sourceName": "bicep-hammer-curl-with-dumbbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/bicep-hammer-curl-with-dumbbell-1.png",
+          "sha256": "8c8d6f0302e703c9cede5a5c280ab7aa98c331f01dd92847c53365c487ba2a7b"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/bicep-hammer-curl-with-dumbbell-2.png",
+          "sha256": "16cddd9a08b91817608d267e73193151513d8494ddd05ebb2d1824d041c379f0"
+        }
+      ],
+      "saw": "Standing, dumbbells at the sides, then curled with a neutral grip (dumbbells vertical).",
+      "match": true
+    },
+    {
+      "exerciseId": "hip-abduction-selectorized",
+      "exerciseName": "Hip Abduction (Machine)",
+      "popularRank": 61,
+      "source": "everkinetic",
+      "sourceName": "thigh-abductor",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/thigh-abductor-1.png",
+          "sha256": "55819d6d5d4ffcfe98d5cf2a4ff708685b62cf131eb04befe65ef052739a2fff"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/thigh-abductor-2.png",
+          "sha256": "f16f6e35763a01dd5ca38c2a6b36ebc66e085007b85446d5ed04d546724a141b"
+        }
+      ],
+      "saw": "Seated hip machine with the pads on the outside of the knees; legs together, then pushed apart.",
+      "match": true
+    },
+    {
+      "exerciseId": "incline-fly-cable",
+      "exerciseName": "Incline Chest Fly (Cable)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "incline-cable-flys",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/incline-cable-flys-2.png",
+          "sha256": "bc850a03b7e936553a4358acfd89ea6bc4f5d6c17e123584125822253ed790a3"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/incline-cable-flys-1.png",
+          "sha256": "c44eaa337574636c1f0b4f3e83c1e20e3c14e26ff0afc1089a1d30873d691c26"
+        }
+      ],
+      "saw": "Incline bench between two low pulleys; handles together over the upper chest, then arms opened.",
+      "match": true
+    },
+    {
+      "exerciseId": "incline-fly-dumbbell",
+      "exerciseName": "Incline Chest Fly (Dumbbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "incline-dumbbell-flys",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/incline-dumbbell-flys-1.png",
+          "sha256": "529d84bfd786d66ae98f67a415d3ee733f7c0cc588832edd66185dc76d6f7212"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/incline-dumbbell-flys-2.png",
+          "sha256": "8438a62a610ee1e7042256b47dbacd606957bea76dedbfc815a345e6b065dfcf"
+        }
+      ],
+      "saw": "Incline bench; dumbbells together over the upper chest with palms facing, then opened wide.",
+      "match": true
+    },
+    {
+      "exerciseId": "incline-press-barbell",
+      "exerciseName": "Incline Bench Press (Barbell)",
+      "popularRank": 15,
+      "source": "everkinetic",
+      "sourceName": "incline-bench-press",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/incline-bench-press-2.png",
+          "sha256": "03877e76f1ff7fe0ba53c6911be803e905e16e72d064a92eb084140542811e9b"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/incline-bench-press-1.png",
+          "sha256": "3d55ed0d2265baffefc7712dc8e859740bb596a54ff7419c617388c031a57108"
+        }
+      ],
+      "saw": "Incline bench with a seat; barbell over the shoulders, then lowered to the upper chest.",
+      "match": true
+    },
+    {
+      "exerciseId": "incline-press-dumbbell",
+      "exerciseName": "Incline Bench Press (Dumbbell)",
+      "popularRank": 6,
+      "source": "everkinetic",
+      "sourceName": "dumbbell-incline-bench-press",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/dumbbell-incline-bench-press-1.png",
+          "sha256": "19958175ad8feab9c314a7c97e1679045f8e1c6530ea645b88ed8a174a13638b"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/dumbbell-incline-bench-press-2.png",
+          "sha256": "877753cc23312c2b2669c0965bb5045d6bb8dfabf4b159d60f8fcc1d3a77e02a"
+        }
+      ],
+      "saw": "Incline bench with a seat; dumbbells at shoulder level, then pressed up.",
+      "match": true,
+      "note": "The source also has a near-identical \"incline-dumbbell-press\" set; this one was used."
+    },
+    {
+      "exerciseId": "incline-press-selectorized",
+      "exerciseName": "Incline Chest Press (Machine)",
+      "popularRank": 92,
+      "source": "everkinetic",
+      "sourceName": "incline-chest-press",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/incline-chest-press-1.png",
+          "sha256": "7e9bfab0bc33853cc54cc9248eba7e15a3f733365c3b0d1e441507210c3f79ad"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/incline-chest-press-2.png",
+          "sha256": "a292c69cb91db8542424037447fb065a8361bbf2068cd1b3099b4310ad61b66b"
+        }
+      ],
+      "saw": "Seated incline chest-press machine, handles at the upper chest, then pressed up and forward.",
+      "match": true,
+      "note": "How the machine is loaded is not drawn."
+    },
+    {
+      "exerciseId": "inverted-row",
+      "exerciseName": "Inverted Row",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "body-row",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/body-row-2.png",
+          "sha256": "afea5d8acb2aaba7acb50812010d6e37869642ed665580114d608ac4cbaa9b9c"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/body-row-1.png",
+          "sha256": "d023da7bab878ac1407b89a8efddcca696c81768ac924c14c6746f83e88cf75f"
+        }
+      ],
+      "saw": "Lying under a bar, body straight; arms straight, then chest pulled to the bar.",
+      "match": true
+    },
+    {
+      "exerciseId": "lat-pulldown-close-grip",
+      "exerciseName": "Close-Grip Lat Pulldown (Cable)",
+      "popularRank": 53,
+      "source": "everkinetic",
+      "sourceName": "v-bar-pull-down",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/v-bar-pull-down-2.png",
+          "sha256": "a2f3f92f2485a2e26579daa1e5288e36419863dab363c7c088603389b5ebe1fc"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/v-bar-pull-down-1.png",
+          "sha256": "1f0239d61c19aa18abbc79608214b308b073075b751cb526cbb7064e3edca749"
+        }
+      ],
+      "saw": "Rear view at a cable pulldown with thigh pad, close V-handle; arms up, then pulled to the chest.",
+      "match": true
+    },
+    {
+      "exerciseId": "lat-pulldown-underhand",
+      "exerciseName": "Underhand Lat Pulldown (Cable)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "underhand-pull-downs",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/underhand-pull-downs-1.png",
+          "sha256": "8bf1e096fd8f6af5b2758aacdb60838e99c05ec813c18c8aa412019640202b5c"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/underhand-pull-downs-2.png",
+          "sha256": "4fec774001e962b22e0a61b575bd2e565237bfeaf237baacd4d1deac904eac27"
+        }
+      ],
+      "saw": "Rear view at a cable pulldown, straight bar held underhand about shoulder width (fingers wrap toward the viewer); arms up, then pulled to the chest.",
+      "match": true
+    },
+    {
+      "exerciseId": "lat-pulldown-wide-grip",
+      "exerciseName": "Wide-Grip Lat Pulldown (Cable)",
+      "popularRank": 7,
+      "source": "everkinetic",
+      "sourceName": "wide-grip-lat-pull-down",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/wide-grip-lat-pull-down-2.png",
+          "sha256": "b3c1a2a0f64eeee0d045ded7779c8beb2ad54bb0a6b7eafc28c3e4038d9fb0b2"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/wide-grip-lat-pull-down-1.png",
+          "sha256": "c6b61f2653d1f0fdb0e1f52beab8482fcffae33dc90fe04bc2729be57a7fe410"
+        }
+      ],
+      "saw": "Rear view at a cable pulldown with thigh pad; wide bar overhead with straight arms, then pulled down in front of the head (the head is drawn over the bar, so the bar is in front, not behind the neck).",
+      "match": true
+    },
+    {
+      "exerciseId": "lateral-raise-dumbbell",
+      "exerciseName": "Lateral Raise (Dumbbell)",
+      "popularRank": 12,
+      "source": "everkinetic",
+      "sourceName": "lateral-dumbbell-raises",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/lateral-dumbbell-raises-2.png",
+          "sha256": "83e156b25cf38a73c601c891d22fcf9b50a6839e1ba1c545aaae43bc9603cc37"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/lateral-dumbbell-raises-1.png",
+          "sha256": "4a71b2291ea5efd0741b6f66b0371211ffe3f1f51e0afcff3e751ee0d6438019"
+        }
+      ],
+      "saw": "Standing, dumbbells at the sides, then arms raised out to the sides to shoulder height.",
+      "match": true
+    },
+    {
+      "exerciseId": "leg-curl-lying",
+      "exerciseName": "Lying Leg Curl (Machine)",
+      "popularRank": 20,
+      "source": "everkinetic",
+      "sourceName": "lying-leg-curl-machine",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/lying-leg-curl-machine-1.png",
+          "sha256": "43bc68c6d74e0b3075a842626eb16391eb63bde185319d9fa4c50860edf1793d"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/lying-leg-curl-machine-2.png",
+          "sha256": "8b44113681a75e48b273d13fd7b8fd6bd9e893d195547545dc1c1fcd8cb4e7b3"
+        }
+      ],
+      "saw": "Lying face down on a leg-curl machine with the roller above the heels; legs straight, then curled.",
+      "match": true
+    },
+    {
+      "exerciseId": "leg-curl-seated",
+      "exerciseName": "Seated Leg Curl (Machine)",
+      "popularRank": 19,
+      "source": "everkinetic",
+      "sourceName": "seated-leg-curl",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/seated-leg-curl-1.png",
+          "sha256": "b43ef327ac9061185262980c00bf909954f98625fa4ee8ef850fd722a03e301b"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/seated-leg-curl-2.png",
+          "sha256": "44758a5cc2e075238b1caf6a1c60afa300799f8f7497a9534726c923b7082a5c"
+        }
+      ],
+      "saw": "Seated leg-curl machine; legs extended, then knees bent with the pad pulled under the seat.",
+      "match": true
+    },
+    {
+      "exerciseId": "leg-extension",
+      "exerciseName": "Leg Extension (Machine)",
+      "popularRank": 18,
+      "source": "everkinetic",
+      "sourceName": "leg-extensions",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/leg-extensions-1.png",
+          "sha256": "ac34dcdf616e0ccc4b81fb4dc894f8dd79a6dbb535b9986baa3bb7e3a590d70d"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/leg-extensions-2.png",
+          "sha256": "7e2dc46177dbbee65fb4eef4294a810bb9bfab6df69f05b55a06f65a72e2f4af"
+        }
+      ],
+      "saw": "Seated leg-extension machine, pad on the shins; knees bent, then legs extended.",
+      "match": true
+    },
+    {
+      "exerciseId": "overhead-squat-barbell",
+      "exerciseName": "Overhead Squat (Barbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "overhead-squat-with-barbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/overhead-squat-with-barbell-1.png",
+          "sha256": "ac3e0dfa332779a5fe479e60c243131acd3a99a37132294cffece3e515c83ab6"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/overhead-squat-with-barbell-2.png",
+          "sha256": "d9a9d3c5c02d88b6b0c29b030e29c503acb7757db59ed32d8672a6e1d76c5b65"
+        }
+      ],
+      "saw": "Wide grip with the bar locked out overhead; standing, then squatting.",
+      "match": true,
+      "note": "The bottom frame is cropped at the feet and the plates are cut off at the sides."
+    },
+    {
+      "exerciseId": "overhead-triceps-extension-dumbbell",
+      "exerciseName": "Overhead Triceps Extension (Dumbbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "seated-triceps-press-with-dumbbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/seated-triceps-press-with-dumbbell-2.png",
+          "sha256": "6c64e69ee4b9e7cbbc74014fdf0a648bf2d90dd0b34d33fbb0e58550d03d0bd8"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/seated-triceps-press-with-dumbbell-1.png",
+          "sha256": "77a7c7c4d213944e81b1597b19d03da1ba0852b4882f8f3173fda358eaad095a"
+        }
+      ],
+      "saw": "Seated, one dumbbell held overhead in both hands, then lowered behind the head.",
+      "match": true
+    },
+    {
+      "exerciseId": "preacher-curl-dumbbell",
+      "exerciseName": "Single-Arm Preacher Curl (Dumbbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "one-arm-preacher-curl-with-dumbbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/one-arm-preacher-curl-with-dumbbell-1.png",
+          "sha256": "d3e7d86f3f125cc014d5ab3aa7a0e76c81ca732891334492e510351b2744fe4c"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/one-arm-preacher-curl-with-dumbbell-2.png",
+          "sha256": "19f80904b4e284c3e1330d92ddadf539241312a50d6ed4165d4bd66633902ecb"
+        }
+      ],
+      "saw": "Standing at a preacher bench, one arm on the pad with a dumbbell; arm extended, then curled.",
+      "match": true
+    },
+    {
+      "exerciseId": "preacher-curl-ez-bar",
+      "exerciseName": "Preacher Curl (EZ Bar)",
+      "popularRank": 46,
+      "source": "everkinetic",
+      "sourceName": "preacher-curl-with-barbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/preacher-curl-with-barbell-1.png",
+          "sha256": "0d3192f579766a62fde4724edf675f63f8e2b904040db2bbab09e1d62d13dd32"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/preacher-curl-with-barbell-2.png",
+          "sha256": "e837058ce086c668fbb44ba5fce933bf9bc7dc60f23f4103d4e73443495a0f8d"
+        }
+      ],
+      "saw": "Preacher bench, upper arms on the pad, EZ bar (bends at the grips visible when zoomed); arms extended, then curled.",
+      "match": true
+    },
+    {
+      "exerciseId": "pull-up",
+      "exerciseName": "Pull-Up",
+      "popularRank": 8,
+      "source": "everkinetic",
+      "sourceName": "pull-ups",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/pull-ups-1.png",
+          "sha256": "f260e0a48b4e7ec8d06a22a018e214a38f8145be50d4659e0fb6a78ced0fe8d5"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/pull-ups-2.png",
+          "sha256": "66b15aedec83478f65e40d3f394990b460cb8ae28d23dab29ca1af5623e0c468"
+        }
+      ],
+      "saw": "Rear view, overhand grip (knuckles visible) wider than the shoulders; full hang, then chin over the bar.",
+      "match": true
+    },
+    {
+      "exerciseId": "pull-up-neutral-grip",
+      "exerciseName": "Neutral-Grip Pull-Up",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "narrow-parallel-grip-chin-ups",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/narrow-parallel-grip-chin-ups-2.png",
+          "sha256": "1a922ac95411b9eabbf096186b9411eb9a8f53b93f2cc4350fde6bdf208b6418"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/narrow-parallel-grip-chin-ups-1.png",
+          "sha256": "cb71ac6718c7520de66af835b7c73c1c70e8ba336b2b59f40fbbd18181c75781"
+        }
+      ],
+      "saw": "Rear view, both hands close together on a V-handle over the bar with palms facing; full hang, then chin over the bar.",
+      "match": true,
+      "note": "A close neutral grip; Forge does not specify the width of the handles."
+    },
+    {
+      "exerciseId": "pull-up-wide-grip",
+      "exerciseName": "Wide-Grip Pull-Up",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "wide-grip-chin-up",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/wide-grip-chin-up-1.png",
+          "sha256": "44fe64063ed99327545de1a55d21760b973d0b1bcba029f07fc84e6d51828ef6"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/wide-grip-chin-up-2.png",
+          "sha256": "1991cb9d79a543442be92ea21b314420dcf2da93ce2ebefe4bbdaf0a8116289c"
+        }
+      ],
+      "saw": "Front view, wide overhand grip (knuckles over the bar); full hang, then chin over the bar, centred.",
+      "match": true,
+      "note": "The source text describes pulling to one side of the bar; the drawing shows a centred wide-grip pull-up."
+    },
+    {
+      "exerciseId": "pullover-dumbbell",
+      "exerciseName": "Pullover (Dumbbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "straight-arm-dumbbell-pullover",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/straight-arm-dumbbell-pullover-1.png",
+          "sha256": "5e922cc340eec71804c5ed8dfa4c2506f11743eb20005d17786bc113cb9f8335"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/straight-arm-dumbbell-pullover-2.png",
+          "sha256": "170d1a6d30a1e29c127a948f4898b7f2f1cbd07a199b52b64fa48a4f8039f348"
+        }
+      ],
+      "saw": "Lying along a flat bench, one dumbbell held in both hands over the chest, then lowered behind the head with long arms.",
+      "match": true
+    },
+    {
+      "exerciseId": "push-up",
+      "exerciseName": "Push-Up",
+      "popularRank": 25,
+      "source": "everkinetic",
+      "sourceName": "push-ups",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/push-ups-1.png",
+          "sha256": "77477aefb953da7088092d5171b8de44a31c949de968150bd4728ca148824b67"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/push-ups-2.png",
+          "sha256": "c5de8393510880a52ae8529bf63318ca9258a1e6b52d1713e2e7dcc01489588e"
+        }
+      ],
+      "saw": "Floor push-up, hands under the shoulders, body straight; arms straight, then chest lowered toward the floor.",
+      "match": true
+    },
+    {
+      "exerciseId": "push-up-decline",
+      "exerciseName": "Decline Push-Up",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "push-up-feet-elevated",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/push-up-feet-elevated-1.png",
+          "sha256": "b6e68f1c8d26ad69263485e59d3689b96c6b88a259dacd5e97ee12d848ebf6e9"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/push-up-feet-elevated-2.png",
+          "sha256": "e6aa31fd5bdd13cabdc310f00d3da6fe3f213b7c2a35b91e3b4392402a4bc076"
+        }
+      ],
+      "saw": "Feet on a bench, hands on the floor; arms straight, then chest lowered.",
+      "match": true
+    },
+    {
+      "exerciseId": "romanian-deadlift-barbell",
+      "exerciseName": "Romanian Deadlift (Barbell)",
+      "popularRank": 10,
+      "source": "everkinetic",
+      "sourceName": "romanian-dead-lift",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/romanian-dead-lift-1.png",
+          "sha256": "86ef8f13930701a2afc107e6de7202ffe1ac569d7d25fdb4fdcc7f13862af16b"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/romanian-dead-lift-2.png",
+          "sha256": "f512afff96b15fd252884c2f823abde36c79e1d7bdf1af4e4bffc9166ff7651b"
+        }
+      ],
+      "saw": "Standing with the barbell at the thighs, then hips pushed back with soft knees and the bar just below the knees.",
+      "match": true
+    },
+    {
+      "exerciseId": "romanian-deadlift-dumbbell",
+      "exerciseName": "Romanian Deadlift (Dumbbell)",
+      "popularRank": 28,
+      "source": "everkinetic",
+      "sourceName": "dumbbell-dead-lifts",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/dumbbell-dead-lifts-2.png",
+          "sha256": "d048723e9aee4dfd8a42b0025760d42ce970bf6d2371e926a30ebda223f092ac"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/dumbbell-dead-lifts-1.png",
+          "sha256": "969c0efd61373c909fc4d7cef4cf90e92852b7a6a772dd77cb621d02d8ecf800"
+        }
+      ],
+      "saw": "Standing with dumbbells in front of the thighs, then hips back with soft knees and the dumbbells at mid-shin.",
+      "match": true,
+      "note": "The source text says to lower to just above the floor; the drawing stops at mid-shin, which is what Forge's RDL describes."
+    },
+    {
+      "exerciseId": "seated-cable-row",
+      "exerciseName": "Seated Row (Cable)",
+      "popularRank": 9,
+      "source": "everkinetic",
+      "sourceName": "seated-cable-rows",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/seated-cable-rows-2.png",
+          "sha256": "fd3874cd51d7da943f2d140170041ca4536e42131059d242788a64f00b80e7f8"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/seated-cable-rows-1.png",
+          "sha256": "e8dc9c1f2b13228b923e1570d7422295afd89fda54993c75b15beb9e59f8251f"
+        }
+      ],
+      "saw": "Seated on a low-row bench, feet on the platform, knees slightly bent, V-handle on a low cable; arms extended, then handle pulled to the torso.",
+      "match": true
+    },
+    {
+      "exerciseId": "shoulder-press-barbell-seated",
+      "exerciseName": "Seated Overhead Press (Barbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "barbell-shoulder-press",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/barbell-shoulder-press-1.png",
+          "sha256": "4866e670465bf8683abfa8b7e8b13ce063b4178cafaccb4f89dd3c3d1151b6a8"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/barbell-shoulder-press-2.png",
+          "sha256": "685df60c3944dd3fad34b0c28459b8fb5d89989165182680fbad5e2ea7b980df"
+        }
+      ],
+      "saw": "Seated on an upright bench, barbell at the shoulders, then pressed overhead.",
+      "match": true,
+      "note": "Used for the seated press only: Forge's Overhead Press (Barbell) is standing."
+    },
+    {
+      "exerciseId": "shoulder-press-dumbbell",
+      "exerciseName": "Seated Shoulder Press (Dumbbell)",
+      "popularRank": 22,
+      "source": "everkinetic",
+      "sourceName": "dumbbell-shoulder-press",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/dumbbell-shoulder-press-1.png",
+          "sha256": "0c4a0da8bcc907c20e2e0a8e22d495ed8c1e733dc9c3edd7eaea713a519ec8a9"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/dumbbell-shoulder-press-2.png",
+          "sha256": "d6532d2a90f0cc60aedfc03c7ef062aac68c786e0c48d7c93efd80a86fae6a64"
+        }
+      ],
+      "saw": "Seated on a bench, dumbbells at the shoulders, then pressed overhead.",
+      "match": true
+    },
+    {
+      "exerciseId": "shoulder-press-dumbbell-single-arm",
+      "exerciseName": "Single-Arm Shoulder Press (Dumbbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "one-arm-dumbbell-shoulder-press",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/one-arm-dumbbell-shoulder-press-1.png",
+          "sha256": "c758fe534a4c386651b0f9fdd0d21d6fb7e3b068fa35bc46ef9fa39a301c0f7d"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/one-arm-dumbbell-shoulder-press-2.png",
+          "sha256": "6d39021032bf805ae3660b392e424f2cb0d94bd2914a3224728fc22122e931a1"
+        }
+      ],
+      "saw": "Standing, one dumbbell at the shoulder with the free hand on the hip, then pressed overhead.",
+      "match": true
+    },
+    {
+      "exerciseId": "shoulder-press-selectorized",
+      "exerciseName": "Shoulder Press (Machine)",
+      "popularRank": 50,
+      "source": "everkinetic",
+      "sourceName": "seated-shoulder-press-machine",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/seated-shoulder-press-machine-1.png",
+          "sha256": "342e6efa21eadc9ded31b01eb19c66ba3bd6be33f4ce92518b0bfffe21b6ae10"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/seated-shoulder-press-machine-2.png",
+          "sha256": "bbc96fdfbb26f27fa70dc900d30ff84af9c44ab864506575ebe725bd1d0846d7"
+        }
+      ],
+      "saw": "Seated shoulder-press machine, handles at the shoulders, then pressed overhead.",
+      "match": true
+    },
+    {
+      "exerciseId": "shrug-barbell",
+      "exerciseName": "Shrug (Barbell)",
+      "popularRank": 56,
+      "source": "everkinetic",
+      "sourceName": "barbell-shrugs",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/barbell-shrugs-1.png",
+          "sha256": "ea90343290e907f70b925cbdf2d76826dd947cda17768f43f5107228db1eac43"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/barbell-shrugs-2.png",
+          "sha256": "acc08bc4dc0a1c7fc4d29a0597d3583824591ffc375004240299735b1418a0c8"
+        }
+      ],
+      "saw": "Standing, barbell held overhand in front of the thighs; shoulders relaxed, then raised.",
+      "match": true
+    },
+    {
+      "exerciseId": "shrug-dumbbell",
+      "exerciseName": "Shrug (Dumbbell)",
+      "popularRank": 55,
+      "source": "everkinetic",
+      "sourceName": "shoulder-shrugs",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/shoulder-shrugs-1.png",
+          "sha256": "79730391cede2354f3d25dfc44293ab1761e1c120b5b12c177dfa7b0402532dd"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/shoulder-shrugs-2.png",
+          "sha256": "5911a11bf60ae0aecb65fe7ba9e4a6e854eff98e38d2854598598fbaef0a6f3e"
+        }
+      ],
+      "saw": "Standing, dumbbells at the sides; shoulders relaxed, then raised.",
+      "match": true
+    },
+    {
+      "exerciseId": "shrug-smith",
+      "exerciseName": "Shrug (Smith Machine)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "smith-machine-shoulder-shrugs",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/smith-machine-shoulder-shrugs-1.png",
+          "sha256": "c2311a45cfca8909263e2ff4bf0706e09c27bfd3f2cb27b20bf5dc56d807fdb7"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/smith-machine-shoulder-shrugs-2.png",
+          "sha256": "bfa50e56c1b6fddedee9bc266c0a0a54518e38cdd2caa2456259750c18386a78"
+        }
+      ],
+      "saw": "Smith machine bar held at the thighs; shoulders relaxed, then raised.",
+      "match": true
+    },
+    {
+      "exerciseId": "side-bend-dumbbell",
+      "exerciseName": "Side Bend (Dumbbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "side-bend-with-dumbbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/side-bend-with-dumbbell-1.png",
+          "sha256": "8277a067d729cb46c536b490599d92c1e2eb72682dd2e6b402847928a5d1661c"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/side-bend-with-dumbbell-2.png",
+          "sha256": "491200f32b9bd45264b6a8214a7bdd02aaeff46151e4ab507b437c5dfe790f7d"
+        }
+      ],
+      "saw": "Standing with one dumbbell; upright, then bending sideways toward it.",
+      "match": true
+    },
+    {
+      "exerciseId": "sissy-squat-weighted",
+      "exerciseName": "Sissy Squat (Weighted)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "weighted-sissy-squat-with-weight-plate",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/weighted-sissy-squat-with-weight-plate-1.png",
+          "sha256": "9ab91e60c89a71c1b9ad950dd532e08b18319ca9845fb48f9713d673e524400c"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/weighted-sissy-squat-with-weight-plate-2.png",
+          "sha256": "7d6c44c48d6c19d24770385dc2a8ac55f16dad4296fb8cabc65c17bef5d1d85c"
+        }
+      ],
+      "saw": "One hand on an upright support, a plate held to the chest; standing, then knees forward and body leaning back.",
+      "match": true,
+      "note": "The feet are cropped out in the source."
+    },
+    {
+      "exerciseId": "skull-crusher-barbell",
+      "exerciseName": "Skull Crusher (Barbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "lying-triceps-press-with-barbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/lying-triceps-press-with-barbell-1.png",
+          "sha256": "1a9512c85bb8d6878b41891e16b67c3c20a1b678fc8c48a200b7f8ddc682386d"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/lying-triceps-press-with-barbell-2.png",
+          "sha256": "7b926567b3eabf3e8db7610f081a62b0e6b76c23feb26dae069bbc9dcba0a930"
+        }
+      ],
+      "saw": "Flat bench, straight barbell held over the shoulders, then lowered toward the forehead.",
+      "match": true,
+      "note": "Straight bar, so not used for Skull Crusher (EZ Bar)."
+    },
+    {
+      "exerciseId": "spider-curl-ez-bar",
+      "exerciseName": "Spider Curl (EZ Bar)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "spider-curl-with-barbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/spider-curl-with-barbell-1.png",
+          "sha256": "f9977ef32901cfdf9e830137f53d4d321450bafc10bf8f037f1c90af24cee50e"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/spider-curl-with-barbell-2.png",
+          "sha256": "d9652f8d144ceb7812b976d17cc06369ffe3052870a35b7177e68b13b7a17571"
+        }
+      ],
+      "saw": "Chest against the vertical side of a preacher bench, arms hanging with an EZ bar, then curled.",
+      "match": true,
+      "note": "Drawn standing rather than kneeling against the bench."
+    },
+    {
+      "exerciseId": "step-up-barbell",
+      "exerciseName": "Step-Up (Barbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "step-ups-with-barbell",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/step-ups-with-barbell-2.png",
+          "sha256": "c6a6b18c265dc1e832aefb2731390d331259f5702b97c4099b2e400ce710b4f9"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/step-ups-with-barbell-3.png",
+          "sha256": "1796b8dbd81c444cb33e300d2d257bb9cb3fdefe2af6c59c6ff99cea6090f110"
+        }
+      ],
+      "saw": "Bar across the upper back; one foot on a bench, then standing on top of it.",
+      "match": true,
+      "note": "Frame 1 is not used."
+    },
+    {
+      "exerciseId": "step-up-dumbbell",
+      "exerciseName": "Step-Up (Dumbbell)",
+      "popularRank": 81,
+      "source": "everkinetic",
+      "sourceName": "step-ups-with-dumbbells",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/step-ups-with-dumbbells-2.png",
+          "sha256": "4d00417f280855728740ff6a979585a57fd56ee26e81173e0d85554a4cfd179f"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/step-ups-with-dumbbells-3.png",
+          "sha256": "5cf52f7105572bcbdb2bdce176344f776620130b924c21412276a9c8cedc3776"
+        }
+      ],
+      "saw": "Dumbbells at the sides; one foot on a bench, then standing on top of it.",
+      "match": true,
+      "note": "Frame 1 (standing in front of the bench) is not used."
+    },
+    {
+      "exerciseId": "straight-arm-pulldown-cable",
+      "exerciseName": "Straight-Arm Pulldown (Cable)",
+      "popularRank": 66,
+      "source": "everkinetic",
+      "sourceName": "straight-arm-push-down",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/straight-arm-push-down-1.png",
+          "sha256": "ce9a4b72e4497114bec228bea11eaacf34292e2f3c9588e8dbdb0424d734bf80"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/straight-arm-push-down-2.png",
+          "sha256": "7366b533dfd889c8fea5f5159a322cd8027277aaefdf94c594c07b42fcd11dd9"
+        }
+      ],
+      "saw": "Standing at a high cable with a straight bar; straight arms at head height, then pulled down to the thighs.",
+      "match": true,
+      "note": "The torso is drawn upright rather than with the slight forward hinge Forge describes."
+    },
+    {
+      "exerciseId": "superman",
+      "exerciseName": "Superman",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "supermans",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/supermans-1.png",
+          "sha256": "287061ebc232ae30281881ba99c87fb0e6258f8b7fe20408646d2cd7b316b154"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/supermans-2.png",
+          "sha256": "8b113d893da0f1a4800fcb93ea4965b48f2e325527f218698926e46e7bab79bb"
+        }
+      ],
+      "saw": "Lying face down, arms overhead; flat, then arms, chest and legs lifted.",
+      "match": true
+    },
+    {
+      "exerciseId": "tate-press-dumbbell",
+      "exerciseName": "Tate Press (Dumbbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "tate-press",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/tate-press-2.png",
+          "sha256": "cd1303abeb3752589b7ff868d9c3f1cc2e006a6e0492e32652a2dc4326e6cf8c"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/tate-press-1.png",
+          "sha256": "0a2359e609d2f251b268d1e2dc189642fcc56a8fc84a98b8bd69f2e96d341d90"
+        }
+      ],
+      "saw": "Flat bench; dumbbells pressed over the chest, then lowered toward the chest with elbows out and the ends touching.",
+      "match": true
+    },
+    {
+      "exerciseId": "triceps-pushdown-bar",
+      "exerciseName": "Straight-Bar Pushdown (Cable)",
+      "popularRank": 42,
+      "source": "everkinetic",
+      "sourceName": "triceps-pushdown-with-cable",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/triceps-pushdown-with-cable-1.png",
+          "sha256": "8c84f913e13c6c635b37e31d6b13f43846aa9479d18aa20c0b306f261c058fef"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/triceps-pushdown-with-cable-2.png",
+          "sha256": "d36826be9c17bf0e209991d2a40b6786a976600495f40fdd841979ef4d35fa52"
+        }
+      ],
+      "saw": "Standing at a high cable with a short straight bar held overhand; forearms up, then arms straight down.",
+      "match": true
+    },
+    {
+      "exerciseId": "triceps-pushdown-reverse-grip",
+      "exerciseName": "Reverse-Grip Pushdown (Cable)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "reverse-grip-triceps-pushdown",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/reverse-grip-triceps-pushdown-1.png",
+          "sha256": "bf0323517e20834b78f497c6c6d51728d81a37d0f2bfff78a490aea90a9d98df"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/reverse-grip-triceps-pushdown-2.png",
+          "sha256": "0b09ccda7ff0d48a027503f5364c3dfd0a505a53ef0183f96787814d7fafe43d"
+        }
+      ],
+      "saw": "Standing at a high cable with a straight bar held underhand; forearms up, then arms straight.",
+      "match": true
+    },
+    {
+      "exerciseId": "triceps-pushdown-rope",
+      "exerciseName": "Rope Pushdown (Cable)",
+      "popularRank": 14,
+      "source": "everkinetic",
+      "sourceName": "triceps-pushdown-with-rope-and-cable",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/triceps-pushdown-with-rope-and-cable-1.png",
+          "sha256": "00764cad90818d2b8e1e9bfab0a74cae603e452da4e7083890c1c21ad4f4d031"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/triceps-pushdown-with-rope-and-cable-2.png",
+          "sha256": "9fc2af33660c035a889aed1e68a13ec1d2da060fd2d296b9cc6697c2b8619a87"
+        }
+      ],
+      "saw": "Standing at a high cable with a rope, elbows at the sides and forearms up, then arms straight down.",
+      "match": true
+    },
+    {
+      "exerciseId": "triceps-pushdown-v-bar",
+      "exerciseName": "V-Bar Pushdown (Cable)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "triceps-pushdown-with-v-bar-and-cable",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/triceps-pushdown-with-v-bar-and-cable-1.png",
+          "sha256": "32b9645ed0ad19f7d4fbc9a7ac43358f425a5264deda1488d817904aa60d38c0"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/triceps-pushdown-with-v-bar-and-cable-2.png",
+          "sha256": "77bf593ebe5a5a8a40b443739b9d75dd308f76e8a986ce937d4f8480862dca53"
+        }
+      ],
+      "saw": "Standing at a high cable, hands close together on a V-bar; forearms up, then arms straight.",
+      "match": true
+    },
+    {
+      "exerciseId": "upright-row-barbell",
+      "exerciseName": "Upright Row (Barbell)",
+      "popularRank": 79,
+      "source": "everkinetic",
+      "sourceName": "upright-barbell-rows",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/upright-barbell-rows-2.png",
+          "sha256": "4a52938d27b995e5b18b2b465ef72a9eca588747574067d0c65f8313e1612acf"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/upright-barbell-rows-1.png",
+          "sha256": "6869ebff0c3eb5fbe63ca075168d288e1f7cc2d273f6cb7b71fbe51c828db083"
+        }
+      ],
+      "saw": "Standing, barbell overhand at the thighs, then pulled up close to the body with elbows high.",
+      "match": true
+    },
+    {
+      "exerciseId": "upright-row-cable",
+      "exerciseName": "Upright Row (Cable)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "upright-cable-row",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/upright-cable-row-1.png",
+          "sha256": "9b4fba814daf6eb727484177476db37f7e1b0fad010e6c5e333ec37cbce7c167"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/upright-cable-row-2.png",
+          "sha256": "6ac05905abac88347cbbbb215d7090645b33f0afa50d85cb0c7925d2788b15b6"
+        }
+      ],
+      "saw": "Standing at a low cable with a bar; at the thighs, then pulled up with elbows high.",
+      "match": true
+    },
+    {
+      "exerciseId": "upright-row-dumbbell",
+      "exerciseName": "Upright Row (Dumbbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "dumbbell-upright-rows",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/dumbbell-upright-rows-2.png",
+          "sha256": "8602ef37ee67e926afe8fc678870ff3680292e00cb34f34bcf6d9da0555d47bb"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/dumbbell-upright-rows-1.png",
+          "sha256": "cedee36a81b64c0b8ba37b46bbc644374ae125fdab56c4da9819ffdfc1a0c801"
+        }
+      ],
+      "saw": "Standing, dumbbells at the thighs, then pulled up to chin height with elbows high.",
+      "match": true
+    },
+    {
+      "exerciseId": "upright-row-smith",
+      "exerciseName": "Upright Row (Smith Machine)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "smith-machine-upright-row",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/smith-machine-upright-row-1.png",
+          "sha256": "47efd5bf9a1cec6c7461ecd717136149b20d39433a88f7a69e355d4c2140fced"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/smith-machine-upright-row-2.png",
+          "sha256": "be1d675b3edceaf9999e61bba32b1e49adb072710005e5ab694fa00998b9d4d1"
+        }
+      ],
+      "saw": "Smith machine bar at the thighs, then pulled up to the chest with elbows high.",
+      "match": true
+    },
+    {
+      "exerciseId": "walking-lunge-dumbbell",
+      "exerciseName": "Walking Lunge (Dumbbell)",
+      "popularRank": 41,
+      "source": "everkinetic",
+      "sourceName": "walking-lunges",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/walking-lunges-1.png",
+          "sha256": "5a8d628f1e72656d7d3166ddf892f72d90bb3fe5b505e2397301cef41d6a739c"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/walking-lunges-2.png",
+          "sha256": "268d7526ce7bc9d05d9fed3ed35d36b72f60c66884fa3d601110b168be80ba9d"
+        }
+      ],
+      "saw": "Dumbbells at the sides; standing, then a long lunge with the back knee near the floor.",
+      "match": true,
+      "note": "Frames 3 and 4 (the other leg) are not used."
+    },
+    {
+      "exerciseId": "zercher-squat-barbell",
+      "exerciseName": "Zercher Squat (Barbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "zecher-squats",
+      "frames": [
+        {
+          "role": "start",
+          "file": "src/images-web/zecher-squats-1.png",
+          "sha256": "645b208578f480b779bcfb353799ab98831505f5c386bdece9804d6e67f29df0"
+        },
+        {
+          "role": "end",
+          "file": "src/images-web/zecher-squats-2.png",
+          "sha256": "61730d9e6bf30beb8c0a5de99b40839d281c528aedda7c5feffd3466c31b0110"
+        }
+      ],
+      "saw": "Bar held in the crooks of the elbows, arms crossed; standing, then squatting.",
+      "match": true,
+      "note": "The bottom frame is cropped below the knees in the source."
+    }
+  ],
+  "rejected": [
+    {
+      "exerciseId": "arnold-press",
+      "exerciseName": "Arnold Press",
+      "popularRank": 78,
+      "source": "everkinetic",
+      "sourceName": "arnold-press",
+      "saw": "Start position has the elbows out to the sides with the dumbbells beside the head.",
+      "match": false,
+      "reason": "Forge's Arnold press starts with the dumbbells in front of the shoulders, palms facing you; the rotation is not shown."
+    },
+    {
+      "exerciseId": "bench-dip",
+      "exerciseName": "Bench Dip",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "bench-dips",
+      "saw": "Heels on a second bench, legs straight.",
+      "match": false,
+      "reason": "Forge's Bench Dip has the feet on the floor with knees bent. Used for Feet-Elevated Bench Dip instead."
+    },
+    {
+      "exerciseId": "chest-fly-cable",
+      "exerciseName": "Chest Fly (Cable)",
+      "popularRank": 34,
+      "source": "everkinetic",
+      "sourceName": "cable-crossover",
+      "saw": "High pulleys, handles brought down in front of the hips.",
+      "match": false,
+      "reason": "Forge's Chest Fly (Cable) sets the pulleys at shoulder height. Used for High-to-Low Chest Fly (Cable) instead."
+    },
+    {
+      "exerciseId": "chest-fly-pec-deck",
+      "exerciseName": "Pec Deck (Machine)",
+      "popularRank": 33,
+      "source": "everkinetic",
+      "sourceName": "butterfly-machine",
+      "saw": "Pad-style butterfly machine: forearms against vertical pads, elbows bent about 90 degrees.",
+      "match": false,
+      "reason": "Forge's Pec Deck uses handles with a soft, fixed elbow bend."
+    },
+    {
+      "exerciseId": "crunch",
+      "exerciseName": "Crunch",
+      "popularRank": 77,
+      "source": "everkinetic",
+      "sourceName": "crunches",
+      "saw": "Crunch with the calves resting on a bench.",
+      "match": false,
+      "reason": "Forge's Crunch has the feet flat on the floor, and Forge has no feet-on-bench crunch."
+    },
+    {
+      "exerciseId": "crunch-cable",
+      "exerciseName": "Kneeling Crunch (Cable)",
+      "popularRank": 74,
+      "source": "everkinetic",
+      "sourceName": "seated-ab-crunch-with-cable",
+      "saw": "Seated cable crunch.",
+      "match": false,
+      "reason": "Forge's cable crunch is kneeling."
+    },
+    {
+      "exerciseId": "dip-chest",
+      "exerciseName": "Chest Dip",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "chest-dips",
+      "saw": "Torso fairly upright at the bottom.",
+      "match": false,
+      "reason": "Forge's Chest Dip leans forward. (\"tricep-dips-using-body-weight\" was also looked at: its bottom frame is cropped at the hips.)"
+    },
+    {
+      "exerciseId": "front-raise-cable",
+      "exerciseName": "Front Raise (Cable)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "front-cable-raises",
+      "saw": "Single-arm raise with a D-handle.",
+      "match": false,
+      "reason": "Forge's uses a straight bar or rope in both hands."
+    },
+    {
+      "exerciseId": "front-raise-dumbbell",
+      "exerciseName": "Front Raise (Dumbbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "front-dumbbell-raise",
+      "saw": "One arm raised while the other stays down (alternating); \"front-raises\" also shows one arm.",
+      "match": false,
+      "reason": "Forge's Front Raise (Dumbbell) raises both dumbbells together."
+    },
+    {
+      "exerciseId": "goblet-squat-dumbbell",
+      "exerciseName": "Goblet Squat (Dumbbell)",
+      "popularRank": 30,
+      "source": "everkinetic",
+      "sourceName": "squats-using-dumbbells",
+      "saw": "Squat with a dumbbell held at each side.",
+      "match": false,
+      "reason": "Not a goblet squat (one dumbbell held vertically at the chest). Forge has no squat with dumbbells at the sides."
+    },
+    {
+      "exerciseId": "hack-squat-plate-loaded",
+      "exerciseName": "Hack Squat (Plate-Loaded)",
+      "popularRank": 32,
+      "source": "everkinetic",
+      "sourceName": "hack-squat-machine",
+      "saw": "Both frames are the same file (identical SHA-256); also reused as frame 1 of \"narrow-stance-hack-squats\".",
+      "match": false,
+      "reason": "Only one position is shown, so it cannot demonstrate the movement."
+    },
+    {
+      "exerciseId": "hip-adduction-selectorized",
+      "exerciseName": "Hip Adduction (Machine)",
+      "popularRank": 62,
+      "source": "everkinetic",
+      "sourceName": "thigh-adductor",
+      "saw": "The same two files as \"thigh-abductor\" in the other order; the pads sit on the outside of the knees.",
+      "match": false,
+      "reason": "That is an abduction machine; the adduction machine has the pads on the inside of the knees."
+    },
+    {
+      "exerciseId": "incline-press-smith",
+      "exerciseName": "Incline Bench Press (Smith Machine)",
+      "popularRank": 60,
+      "source": "everkinetic",
+      "sourceName": "smith-machine-incline-bench-press",
+      "saw": "Same mislabelled stability-ball files as \"t-bar-rows\".",
+      "match": false,
+      "reason": "Mislabelled in the source."
+    },
+    {
+      "exerciseId": "jm-press-barbell",
+      "exerciseName": "JM Press (Barbell)",
+      "popularRank": 89,
+      "source": "everkinetic",
+      "sourceName": "jm-press",
+      "saw": "Low-resolution original (480 x 462); the bottom position cannot be told apart from a close-grip bench press.",
+      "match": false,
+      "reason": "Cannot confirm it shows a JM press."
+    },
+    {
+      "exerciseId": "leg-press-45-degree",
+      "exerciseName": "45-Degree Leg Press (Plate-Loaded)",
+      "popularRank": 11,
+      "source": "everkinetic",
+      "sourceName": "leg-press",
+      "saw": "45-degree sled, but the feet are drawn close together. The same two files (swapped) are the source's \"narrow-stance-leg-press\".",
+      "match": false,
+      "reason": "Forge's steps say feet shoulder-width apart."
+    },
+    {
+      "exerciseId": "overhead-triceps-extension-cable",
+      "exerciseName": "Overhead Triceps Extension (Cable)",
+      "popularRank": 43,
+      "source": "everkinetic",
+      "sourceName": "kneeling-triceps-extension-with-cable",
+      "saw": "Kneeling cable extensions (both \"kneeling-triceps-extension-with-cable\" sets).",
+      "match": false,
+      "reason": "Forge's Overhead Triceps Extension (Cable) is standing in a split stance, facing away from a low or mid pulley."
+    },
+    {
+      "exerciseId": "push-up-diamond",
+      "exerciseName": "Diamond Push-Up",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "close-triceps-pushup",
+      "saw": "Hands close together, side by side, fingers forward; original only 480 x 245.",
+      "match": false,
+      "reason": "No diamond hand position."
+    },
+    {
+      "exerciseId": "rear-delt-fly-dumbbell",
+      "exerciseName": "Bent-Over Reverse Fly (Dumbbell)",
+      "popularRank": 37,
+      "source": "everkinetic",
+      "sourceName": "bent-over-rear-deltoid-raise-with-head-on-bench",
+      "saw": "Standing bent over with the forehead resting on an incline bench.",
+      "match": false,
+      "reason": "Forge's Bent-Over Reverse Fly is unsupported, and its chest-supported version lies face down on the bench."
+    },
+    {
+      "exerciseId": "rear-delt-row-barbell",
+      "exerciseName": "Rear Delt Row (Barbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "rear-deltoid-row-barbell",
+      "saw": "Moderate grip, torso about 45 degrees.",
+      "match": false,
+      "reason": "Forge's says a wide grip with the torso close to parallel."
+    },
+    {
+      "exerciseId": "rear-delt-row-dumbbell",
+      "exerciseName": "Rear Delt Row (Dumbbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "rear-deltoid-row-dumbbell",
+      "saw": "Bent over a flat bench with both dumbbells; the composition is unclear.",
+      "match": false,
+      "reason": "Cannot confirm the movement."
+    },
+    {
+      "exerciseId": "reverse-lunge-barbell",
+      "exerciseName": "Reverse Lunge (Barbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "rear-lunges-with-barbell",
+      "saw": "Byte-identical to the source's \"barbell-lunges\" files.",
+      "match": false,
+      "reason": "The drawing cannot show stepping back."
+    },
+    {
+      "exerciseId": "reverse-lunge-dumbbell",
+      "exerciseName": "Reverse Lunge (Dumbbell)",
+      "popularRank": 80,
+      "source": "everkinetic",
+      "sourceName": "rear-lunges-with-dumbbell",
+      "saw": "Byte-identical to the source's forward \"dumbbell-lunges\" files.",
+      "match": false,
+      "reason": "The drawing cannot show stepping back."
+    },
+    {
+      "exerciseId": "shoulder-press-barbell",
+      "exerciseName": "Overhead Press (Barbell)",
+      "popularRank": 4,
+      "source": "everkinetic",
+      "sourceName": "barbell-shoulder-press",
+      "saw": "Seated press (both this set and \"seated-military-press\").",
+      "match": false,
+      "reason": "Forge's Overhead Press (Barbell) is standing. The set is used for Seated Overhead Press (Barbell) instead."
+    },
+    {
+      "exerciseId": "side-plank",
+      "exerciseName": "Side Plank",
+      "popularRank": 96,
+      "source": "everkinetic",
+      "sourceName": "side-plank",
+      "saw": "Side plank supported on a straight arm.",
+      "match": false,
+      "reason": "Forge's Side Plank is on the elbow."
+    },
+    {
+      "exerciseId": "skull-crusher-ez-bar",
+      "exerciseName": "Skull Crusher (EZ Bar)",
+      "popularRank": 44,
+      "source": "everkinetic",
+      "sourceName": "lying-triceps-press-with-barbell",
+      "saw": "Straight barbell.",
+      "match": false,
+      "reason": "Not an EZ bar. Used for Skull Crusher (Barbell) instead."
+    },
+    {
+      "exerciseId": "standing-calf-raise-selectorized",
+      "exerciseName": "Standing Calf Raise (Machine)",
+      "popularRank": 39,
+      "source": "everkinetic",
+      "sourceName": "standing-calf-raises-using-machine",
+      "saw": "Drawing ends at mid-calf; the feet are not shown (the same is true of \"standing-barbell-calf-raise\").",
+      "match": false,
+      "reason": "The heels rising is the whole movement and it is not visible."
+    },
+    {
+      "exerciseId": "t-bar-row-landmine",
+      "exerciseName": "T-Bar Row (Landmine)",
+      "popularRank": 54,
+      "source": "everkinetic",
+      "sourceName": "t-bar-rows",
+      "saw": "The files show a stability-ball exercise, not a T-bar row. They are byte-identical to \"smith-machine-incline-bench-press\" and \"smith-machine-dead-lifts\".",
+      "match": false,
+      "reason": "Mislabelled in the source."
+    },
+    {
+      "exerciseId": "zottman-curl-dumbbell",
+      "exerciseName": "Zottman Curl (Dumbbell)",
+      "popularRank": null,
+      "source": "everkinetic",
+      "sourceName": "zottman-curl-with-dumbbells",
+      "saw": "Dumbbells at the sides, then curled palms up.",
+      "match": false,
+      "reason": "Two frames cannot show the palms-down lowering that makes it a Zottman curl; it looks like a plain curl."
+    }
+  ]
+}

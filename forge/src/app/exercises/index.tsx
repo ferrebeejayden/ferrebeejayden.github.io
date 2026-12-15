@@ -42,7 +42,8 @@ export default function ExerciseLibrary() {
           right={
             <>
               <IconButton name="download-outline" label="Import a shared exercise" onPress={() => setImporting(true)} />
-              <Button title="Create" icon="add" size="sm" variant="tonal" style={{ height: touch.min }} onPress={() => router.push('/exercises/edit')} />
+              {/* The header row reaches space.sm past the content so icon buttons line up; a filled button must not. */}
+              <Button title="Create" icon="add" size="sm" variant="tonal" style={{ height: touch.min, marginRight: space.sm }} onPress={() => router.push('/exercises/edit')} />
             </>
           }
         />

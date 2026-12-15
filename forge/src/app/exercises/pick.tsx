@@ -4,7 +4,8 @@ import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ExerciseBrowser } from '@/features/exercises/ExerciseBrowser';
-import { hasPendingPick, resolvePick, takeCreatedExercise } from '@/features/exercises/picker';
+import { hasPendingPick, pendingPickEquipment, resolvePick, takeCreatedExercise } from '@/features/exercises/picker';
+import { useWorkout } from '@/state/workout';
 import { toast } from '@/ui/inputs';
 import { ScreenHeader } from '@/ui/layout';
 import { Button, Row } from '@/ui/primitives';
@@ -17,7 +18,15 @@ export default function PickExercise() {
   const insets = useSafeAreaInsets();
   // `preferred`: comma-separated exercise ids shown first as "From your workout" when replacing.
   // `gym`: gym whose unavailable equipment is left out of the suggestions.
-  const p = useLocalSearchParams<{ multi?: string; replacing?: string; title?: string; preferred?: string; gym?: string }>();
+  // `tpl`: the saved workout being swapped in (its own place decides the suggestions).
+  const p = useLocalSearchParams<{ multi?: string; replacing?: string; title?: string; preferred?: string; gym?: string; tpl?: string }>();
+  // Replacing from the workout in progress: its saved workout, when the caller didn't say.
+  const [templateId] = useState(() => {
+    if (p.tpl) return p.tpl;
+    const d = p.replacing ? useWorkout.getState().draft : null;
+    return d?.templateId && d.exercises.some((e) => e.exerciseId === p.replacing) ? d.templateId : null;
+  });
+  const [equipment] = useState(pendingPickEquipment);
   const multi = p.multi === '1';
   const preferred = useMemo(
     () =>
@@ -72,6 +81,8 @@ export default function PickExercise() {
         replacing={p.replacing || null}
         preferred={preferred}
         gymId={p.gym || null}
+        templateId={templateId}
+        equipment={equipment}
         onToggle={(id) => (multi ? setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id])) : done([id]))}
         onOpen={(id) => router.push({ pathname: '/exercises/[id]', params: { id } })}
       />

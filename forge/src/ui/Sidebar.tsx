@@ -145,7 +145,8 @@ function Shortcut({ label, icon, href, current }: { label: string; icon: IconNam
       {...insetFocus}
     >
       <Icon name={icon} size={18} color={current ? c.accent : c.textFaint} />
-      <Text variant="small" color={current ? c.text : c.textMuted}>
+      {/* The current page is bold as well as tinted, so it isn't told apart by colour alone. */}
+      <Text variant={current ? 'smallStrong' : 'small'} color={current ? c.text : c.textMuted}>
         {label}
       </Text>
     </Pressable>

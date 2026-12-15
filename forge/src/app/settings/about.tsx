@@ -1,6 +1,7 @@
 import { Linking } from 'react-native';
 
 import { EXERCISES, EXERCISE_LIBRARY_VERSION } from '@/data/exercises';
+import { DEMO_IMAGE_SOURCES, demoImageIds } from '@/data/exercises/demoImages';
 import { toneColor } from '@/features/profile/settingsGroups';
 import { InfoSection } from '@/features/settings/ui';
 import { APP_VERSION, BUILD_ID } from '@/services/version';
@@ -10,6 +11,7 @@ import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 const open = (url: string) => () => void Linking.openURL(url);
+const EK = DEMO_IMAGE_SOURCES.everkinetic;
 
 export default function About() {
   const { c } = useTheme();
@@ -59,6 +61,13 @@ export default function About() {
           />
           <ListRow title="Online food search" subtitle="USDA FoodData Central API (public domain)." onPress={open('https://fdc.nal.usda.gov/')} />
           <ListRow subtitleLines={0} title="Exercise library" subtitle="Written for Forge. Instructions are general guidance, not physiotherapy or medical advice." />
+          <ListRow
+            subtitleLines={0}
+            title="Exercise illustrations"
+            subtitle={`${demoImageIds().length} exercises in the web app: ${EK.name} by ${EK.author} (${EK.licence}). Changes: cropped, resized and converted to WebP; the adapted images are shared under the same licence. Each was checked against the exercise's steps. ${EK.name} does not endorse Forge.`}
+            onPress={open(EK.sourceUrl)}
+          />
+          <ListRow title={`Illustration licence (${EK.licence})`} subtitle="Creative Commons Attribution-ShareAlike 4.0" onPress={open(EK.licenceUrl)} />
         </Group>
       </InfoSection>
     </Screen>

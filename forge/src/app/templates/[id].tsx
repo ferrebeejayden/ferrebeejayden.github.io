@@ -13,7 +13,7 @@ import { useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { applyDefaultsChange, duplicateExerciseIn, materializeDefaults, moveTo, timesPerWeek, type BuilderDefaults } from '@/core/training/builder';
-import { addSlotGroup, moveSlotGroup, removeSlotGroup, setSlotGroupCount, swapExercise } from '@/core/training/builderSlots';
+import { addSlotGroup, moveSlotGroup, removeSlotGroup, loadsComparable, setSlotGroupCount, swapExercise } from '@/core/training/builderSlots';
 import { getSlot, type EquipmentFocus } from '@/core/training/slots';
 import { kvGet, kvSet } from '@/db/helpers';
 import { getEffectiveExercise } from '@/db/repos/exercises';
@@ -180,7 +180,7 @@ export default function WorkoutBuilder() {
     });
   };
 
-  /** Swap for another exercise, keeping sets and targets (weights only when the equipment is the same). */
+  /** Swap for another exercise, keeping sets and targets (weights only for a comparable lift: same equipment and movement). */
   const replaceWith = (teId: string, exerciseId: string) => {
     const ex = getEffectiveExercise(exerciseId);
     if (!ex) return;
@@ -188,8 +188,7 @@ export default function WorkoutBuilder() {
       ...x,
       exercises: x.exercises.map((e) => {
         if (e.id !== teId) return e;
-        const sameEquipment = lib.equipmentOf(e.exerciseId) === ex.equipment;
-        const next = swapExercise(e, exerciseId, ex.name, { clearWeights: !sameEquipment, unilateral: ex.unilateral });
+        const next = swapExercise(e, exerciseId, ex.name, { clearWeights: !loadsComparable(getEffectiveExercise(e.exerciseId), ex), unilateral: ex.unilateral });
         return { ...next, slot: next.slot ?? slotOfExercise(exerciseId) };
       }),
     }));
@@ -199,7 +198,7 @@ export default function WorkoutBuilder() {
   const pickReplacement = (teId: string, replacing: string) => {
     setEditing(null);
     setSwapping(null);
-    openExercisePicker({ title: 'Replace exercise', replacing, onPick: (r) => r.ids[0] && replaceWith(teId, r.ids[0]) });
+    openExercisePicker({ title: 'Replace exercise', replacing, equipment: t.defaults?.equipment ?? null, onPick: (r) => r.ids[0] && replaceWith(teId, r.ids[0]) });
   };
 
   const addAlternative = (teId: string, exerciseId: string) => {
@@ -463,6 +462,7 @@ export default function WorkoutBuilder() {
           setSwapping(null);
         }}
         onChooseAny={() => swapTarget && pickReplacement(swapTarget.id, swapTarget.exerciseId)}
+        equipment={t.defaults?.equipment ?? null}
       />
 
       <VariationSheet

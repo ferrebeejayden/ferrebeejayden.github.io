@@ -1,9 +1,9 @@
 # Exercise education, discovery and the muscle map
 
 This document covers how Forge teaches built-in exercises (drawings, written instructions,
-breathing and safety, videos), how substitutes are chosen, how the exercise library's filters
-work, and what the muscle map does and doesn't show. Everything here works offline except
-loading a video.
+breathing and safety, illustrations, videos), how substitutes are chosen, how the exercise
+library's filters work, and what the muscle map does and doesn't show. Everything here works
+offline except loading a video, and the first view of an illustration (section 2).
 
 ## 1. What every built-in shows
 
@@ -12,6 +12,7 @@ The exercise screen's **About** tab shows, for all 978 built-in exercises:
 | Section | Source | Coverage |
 |---|---|---|
 | Demonstration (animation or pictogram) | `src/features/exercises/movements.ts`, `pictograms.ts` | 978 / 978 |
+| Checked line illustration, start and end (web app) | `src/data/exercises/demoImages.ts` (Everkinetic, CC BY-SA 4.0) | 90 / 978 (47 of the 111 on the popular list); the drawing is still one tap away |
 | Muscles: front/back map plus "Main muscles" and "Also works" lists | `primary`, `secondary` | 978 have main muscles; 853 also list assisting muscles (the other 125 show "None listed") |
 | Also called, category and movement | `aliases`, `category`, `pattern` | 978 / 978 (aliases where the library has them) |
 | Equipment and setup | `equipment`, the first instructions | 978 / 978 |
@@ -95,6 +96,33 @@ Each demonstration is labelled as a simplified drawing, not a technique video, a
 shown with the written steps. The drawings show one side of the body and leave out grip and
 foot detail.
 
+### Illustrations (web app): 90 checked
+
+Since 1.5.1, 90 built-ins show a line illustration of the start and end positions first, with a
+switch to the drawing. They are Everkinetic's drawings by Greg Priday (CC BY-SA 4.0), cropped,
+resized and converted to WebP. Every pair was opened and compared with Forge's steps for that
+exact exercise (equipment, grip, stance, start and end) before it was mapped; 28 more were looked
+at and rejected (wrong variation, mislabelled files, identical frames, cropped feet…). The record
+of what was seen, frame by frame, is `docs/qa/phase11.1-demonstrations-log.json`; sources,
+licences and blockers are in `docs/qa/phase11.1-demonstrations.md`.
+
+- **Credit where it is shown:** "Image: Everkinetic (Greg Priday), CC BY-SA 4.0. Cropped, resized
+  and converted to WebP." with links to the original files (pinned to the checked commit) and
+  the licence; also under Settings › About & privacy › Data sources, and in
+  `public/demos/v1/everkinetic/ATTRIBUTION.txt` next to the files.
+- **Share-alike:** the converted images are adaptations, so they stay under CC BY-SA 4.0. That
+  applies to the image files only, not to Forge's code or data.
+- **Offline:** the files (about 1.6 MB for all 180) are not precached. The service worker keeps
+  each one the first time it is shown (`forge-media-v1`), so an illustration seen once still
+  shows offline. One that was never shown falls back to the drawing, with a note and "Try
+  again". The written steps and drawings are always there.
+- **Native builds** show the drawing: the files are served with the web app (`public/demos/`).
+- **Lists** keep the pictogram thumbnails.
+- **Adding more:** check the frames by eye against the steps, add the entry (with what you saw and
+  each file's SHA-256) to the log, run `python3 -I scripts/demo-images.py --everkinetic <checkout>`,
+  then `npx vitest run tests/demoImages.test.ts`. Never map by file name alone: several
+  Everkinetic files are mislabelled or duplicated.
+
 ### Not used: AI-generated demonstrations
 
 Forge doesn't use AI-generated images or videos of exercises. A generated demonstration can
@@ -128,7 +156,9 @@ How to add one:
 
 Which outside sources were considered for demonstrations (wger, Everkinetic, free-exercise-db,
 commercial GIF APIs, YouTube, Wikimedia Commons), their licences, and the coverage table are in
-`docs/qa/phase11-demonstrations.md`.
+`docs/qa/phase11-demonstrations.md`, updated by `docs/qa/phase11.1-demonstrations.md`. Videos
+are still 0 verified: YouTube pages could not be opened from the session that did that work, so
+no video could be checked.
 
 ### Search links
 

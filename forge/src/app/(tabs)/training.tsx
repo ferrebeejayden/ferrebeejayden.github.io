@@ -1,7 +1,7 @@
 /**
  * Training hub: what to do today, every day. Order of importance: the week (what's done, what's
  * next, rest days), today's workout (start, preview or edit it; a rest or recovery day says so),
- * a missed workout's choices, the start/build actions, strength progress for the lifts the user
+ * a missed workout's choices, this week by name (1.5.1), the start/build actions, strength progress for the lifts the user
  * follows, recent workouts, and where to go next (plan, workouts, plans, exercises, history,
  * analytics; records, muscle map and gyms in one compact row).
  *
@@ -23,6 +23,7 @@ import { StrengthProgress } from '@/features/training/StrengthProgress';
 import { TodayWorkoutCard } from '@/features/training/TodayWorkoutCard';
 import { TrainingLinks } from '@/features/training/TrainingLinks';
 import { useWeekProgress, WeekSection } from '@/features/training/WeekSection';
+import { WeekSchedule } from '@/features/training/WeekSchedule';
 import { TutorialAnchor, tutorialAnchor } from '@/features/tutorial/anchors';
 import { startEmptyFlow } from '@/features/workout/start';
 import { useLive } from '@/hooks/useLive';
@@ -58,6 +59,7 @@ export default function Training() {
   const bar = <ActionBar actions={actions} />;
   const week = <WeekSection collapsible={phone} templates={templates} />;
   const missed = <MissedWorkoutCard />;
+  const schedule = <WeekSchedule templates={templates} />;
 
   return (
     <Screen tabBar width="wide">
@@ -69,6 +71,7 @@ export default function Training() {
           main={
             <>
               {today}
+              {schedule}
               <StrengthProgress />
               <RecentWorkouts />
               <TrainingLinks cols={3} />
@@ -87,6 +90,7 @@ export default function Training() {
           {week}
           {today}
           {missed}
+          {schedule}
           {bar}
           <StrengthProgress />
           <RecentWorkouts />
@@ -97,6 +101,7 @@ export default function Training() {
           <View style={{ flex: 1, minWidth: 0, gap: space.md }}>
             {today}
             {missed}
+            {schedule}
             {bar}
             {week}
           </View>

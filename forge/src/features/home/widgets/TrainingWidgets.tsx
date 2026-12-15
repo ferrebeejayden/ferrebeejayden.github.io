@@ -14,7 +14,7 @@ import { plannedCompletion, weeklyStreaks } from '@/core/training/stats';
 import { durationLabel, groupsLabel } from '@/core/training/templateStats';
 import { formatDistance } from '@/core/units';
 import { cardioTotals, listCardio } from '@/db/repos/health';
-import { activeProgram, calendarRange, listScheduled, programEnd, programPosition, type ScheduledWorkout } from '@/db/repos/programs';
+import { activeProgram, blockWeek, calendarRange, listScheduled, planWeekLabel, programEnd, programPosition, repeats, type ScheduledWorkout } from '@/db/repos/programs';
 import { allWorkoutDates, listPrs } from '@/db/repos/sessions';
 import type { WidgetSize } from '@/db/repos/settings';
 import { getTemplate, listTemplateCards, statsForTemplate } from '@/db/repos/templates';
@@ -264,9 +264,11 @@ export function PlanProgressWidget({ date, size, style }: Props) {
         <WidgetEmpty icon="map-outline" title="No active training plan" message="Follow a plan and Forge schedules your week, with deloads and rest days." action="Explore training plans" onAction={() => router.push('/plans')} />
       </WidgetCard>
     );
-  const block = pos ? program.blocks.find((b) => pos.week >= b.startWeek && pos.week <= b.endWeek) : null;
+  const bw = pos ? blockWeek(program, pos.week) : null;
+  const block = bw != null ? program.blocks.find((b) => bw >= b.startWeek && bw <= b.endWeek) : null;
   const end = programEnd(program);
-  const status = !program.startDate ? 'Not started' : pos ? `Week ${pos.week} of ${program.lengthWeeks}` : program.startDate > date ? `Starts ${formatDay(program.startDate)}` : `Finished ${end ? formatDay(end) : ''}`.trim();
+  const status = !program.startDate ? 'Not started' : pos ? planWeekLabel(program, pos.week) : program.startDate > date ? `Starts ${formatDay(program.startDate)}` : `Finished ${end ? formatDay(end) : ''}`.trim();
+  const repeating = repeats(program);
   const openPlan = () => router.push({ pathname: '/programs/[id]', params: { id: program.id } });
   if (size === 'compact')
     return (
@@ -275,8 +277,8 @@ export function PlanProgressWidget({ date, size, style }: Props) {
         title="Training plan"
         style={style}
         value={pos ? `Wk ${pos.week}` : undefined}
-        unit={pos ? `of ${program.lengthWeeks}` : undefined}
-        progress={pos ? pos.week / program.lengthWeeks : null}
+        unit={pos && !repeating ? `of ${program.lengthWeeks}` : undefined}
+        progress={bw != null ? bw / program.lengthWeeks : null}
         progressColor={c.category.strength}
         sub={pos ? [program.name, block?.kind === 'deload' ? 'Deload' : null].filter(Boolean).join(' · ') : `${program.name} · ${status}`}
         onPress={openPlan}
@@ -294,7 +296,7 @@ export function PlanProgressWidget({ date, size, style }: Props) {
           {[status, block?.name, block?.kind === 'deload' ? 'Deload' : null].filter(Boolean).join(' · ')}
         </Text>
       </Stack>
-      {pos && <ProgressBar value={pos.week / program.lengthWeeks} color={c.category.strength} />}
+      {bw != null && <ProgressBar value={bw / program.lengthWeeks} color={c.category.strength} />}
       {all && all.planned > 0 ? (
         <Row gap={space.lg}>
           <Mini label="Done" value={String(all.completed)} />

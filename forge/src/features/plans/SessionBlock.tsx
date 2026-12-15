@@ -6,7 +6,7 @@ import type { ExerciseLookup, PlanExercise, PlanSession } from '@/core/training/
 import { getSlot } from '@/core/training/slots';
 import { estimateLabel, groupsLabel } from '@/core/training/templateStats';
 import { EQUIPMENT_LABELS, type MuscleGroup } from '@/core/types';
-import { hiddenExerciseIds, substitutesFor } from '@/db/repos/exercises';
+import { blockedSwaps, substitutesFor } from '@/db/repos/exercises';
 import { openExercisePicker } from '@/features/exercises/picker';
 import { useLive } from '@/hooks/useLive';
 import { InfoButton, MetaRow, useMuscleColor } from '@/ui/components';
@@ -16,6 +16,7 @@ import { Button, Card, Icon, IconButton, Row, Stack, Text } from '@/ui/primitive
 import { useTheme } from '@/ui/theme';
 import { radius, space, touch } from '@/ui/tokens';
 
+import { sessionContext } from './equipment';
 import { exerciseLine, restLabel } from './format';
 
 export interface SessionEdits {
@@ -101,23 +102,42 @@ export function SessionBlock({
   const { c } = useTheme();
   const groupColor = useMuscleColor();
   const stats = sessionStats(session, lookup);
-  const hidden = useLive(hiddenExerciseIds, [], ['exercise_prefs']);
   const [open, setOpen] = useState<number | null>(null);
+  // Opened from the swap button: the sheet shows only the swaps.
+  const [swapOnly, setSwapOnly] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(session.name);
   const color = group ? groupColor(group) : c.accent;
   const current = open != null ? session.exercises[open] : null;
   const used = new Set(session.exercises.map((e) => e.exerciseId));
-  const options = current && ctx ? slotCandidates(current.slot, ctx, lookup).filter((id) => id === current.exerciseId || (!used.has(id) && !hidden.has(id))).slice(0, 8) : [];
-  const reasons = current && options.length > 1 ? new Map(substitutesFor(current.exerciseId, { only: options.filter((id) => id !== current.exerciseId) }).map((x) => [x.id, x.reasons.slice(0, 2).join(' · ')])) : new Map<string, string>();
+  // 1.5.1: a workout trained somewhere else ("Home dumbbells") swaps within that place; hidden
+  // and avoided exercises and ones far above the person's level are never offered.
+  const sctx = ctx ? sessionContext(session, ctx) : undefined;
+  const place = session.equipment ? { equipment: session.equipment } : { anyEquipment: true };
+  const candidates = current && sctx ? slotCandidates(current.slot, sctx, lookup) : [];
+  const blocked = useLive(
+    () => (current ? blockedSwaps(current.exerciseId, candidates, place) : new Set<string>()),
+    [current?.exerciseId, candidates.join(','), JSON.stringify(session.equipment ?? null)],
+    ['exercise_prefs', 'profile', 'gyms'],
+  );
+  const options = current ? candidates.filter((id) => id === current.exerciseId || (!used.has(id) && !blocked.has(id))).slice(0, 8) : [];
+  const reasons =
+    current && options.length > 1
+      ? new Map(substitutesFor(current.exerciseId, { ...place, only: options.filter((id) => id !== current.exerciseId) }).map((x) => [x.id, x.reasons.slice(0, 2).join(' · ')]))
+      : new Map<string, string>();
+  const close = () => {
+    setOpen(null);
+    setSwapOnly(false);
+  };
   const timed = current ? timedSetSec(current, lookup, current.exerciseId) : null;
   const full = !!edits?.reps;
 
   const pickAnother = (i: number, from: string) => {
-    setOpen(null);
+    close();
     openExercisePicker({
       title: 'Swap exercise',
       replacing: from,
+      equipment: session.equipment ?? null,
       onPick: ({ ids }) => {
         const id = ids[0];
         if (!id || id === from) return;
@@ -206,14 +226,28 @@ export function SessionBlock({
               {/* The divider is inset to the text; the row itself keeps the full width. */}
               {i > 0 && <View style={{ height: 1, backgroundColor: c.border, marginLeft: space.lg + NUMBER + space.md }} />}
               {edits ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${info?.name ?? 'Exercise'}, ${exerciseLine(e, lookup)}${e.notes ? `. Note: ${e.notes}` : ''}. Edit`}
-                  onPress={() => setOpen(i)}
-                  style={({ pressed }) => ({ backgroundColor: pressed ? c.surface2 : 'transparent' })}
-                >
-                  {row}
-                </Pressable>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${info?.name ?? 'Exercise'}, ${exerciseLine(e, lookup)}${e.notes ? `. Note: ${e.notes}` : ''}. Edit`}
+                    onPress={() => setOpen(i)}
+                    style={({ pressed }) => ({ flex: 1, minWidth: 0, backgroundColor: pressed ? c.surface2 : 'transparent' })}
+                  >
+                    {row}
+                  </Pressable>
+                  {ctx ? (
+                    <IconButton
+                      name="swap-horizontal"
+                      label={`Swap ${info?.name ?? 'exercise'}`}
+                      size={18}
+                      onPress={() => {
+                        setSwapOnly(true);
+                        setOpen(i);
+                      }}
+                      style={{ marginRight: space.xs }}
+                    />
+                  ) : null}
+                </View>
               ) : (
                 row
               )}
@@ -238,58 +272,62 @@ export function SessionBlock({
       )}
 
       {edits && (
-        <Sheet visible={current != null} onClose={() => setOpen(null)} title={current ? (lookup(current.exerciseId)?.name ?? 'Exercise') : ''}>
+        <Sheet visible={current != null} onClose={close} title={current ? `${swapOnly ? 'Swap ' : ''}${lookup(current.exerciseId)?.name ?? 'exercise'}` : ''}>
           {current && open != null && (
             <Stack gap={space.lg}>
               <Text variant="small" tone="muted">
                 {getSlot(current.slot)?.label ?? 'Exercise'} · {exerciseLine(current, lookup)} · {restLabel(current.restSec)}
               </Text>
-              <Stack gap={space.xs}>
-                <SheetLabel>Sets and reps</SheetLabel>
-                <Prescription e={current} index={open} edits={edits} timed={timed} />
-                {full && (
-                  <Row gap={space.md} wrap style={{ marginTop: space.xs }}>
-                    <Row gap={2}>
-                      <Text variant="caption" tone="muted">
-                        Reps in reserve
-                      </Text>
-                      <InfoButton topic="rir" size={16} label="About reps in reserve" />
+              {!swapOnly && (
+                <>
+                  <Stack gap={space.xs}>
+                    <SheetLabel>Sets and reps</SheetLabel>
+                    <Prescription e={current} index={open} edits={edits} timed={timed} />
+                    {full && (
+                      <Row gap={space.md} wrap style={{ marginTop: space.xs }}>
+                        <Row gap={2}>
+                          <Text variant="caption" tone="muted">
+                            Reps in reserve
+                          </Text>
+                          <InfoButton topic="rir" size={16} label="About reps in reserve" />
+                        </Row>
+                        <Row gap={2}>
+                          <Text variant="caption" tone="muted">
+                            Rest between sets
+                          </Text>
+                          <InfoButton topic="rest" size={16} label="About rest between sets" />
+                        </Row>
+                      </Row>
+                    )}
+                  </Stack>
+                  {edits.notes && (
+                    <TextField
+                      key={`${session.key}-${open}`}
+                      label="Note"
+                      hint="Shown during the workout, e.g. “Pause at the bottom”"
+                      defaultValue={current.notes ?? ''}
+                      onChangeText={(t) => edits.notes!(open, t)}
+                      maxLength={500}
+                      multiline
+                    />
+                  )}
+                  <Stack gap={space.xs}>
+                    <SheetLabel>Order</SheetLabel>
+                    <Row gap={space.sm}>
+                      <Button title="Move up" icon="arrow-up" variant="secondary" size="sm" disabled={open === 0} onPress={() => (edits.move(open, -1), setOpen(open - 1))} style={{ flex: 1 }} />
+                      <Button
+                        title="Move down"
+                        icon="arrow-down"
+                        variant="secondary"
+                        size="sm"
+                        disabled={open === session.exercises.length - 1}
+                        onPress={() => (edits.move(open, 1), setOpen(open + 1))}
+                        style={{ flex: 1 }}
+                      />
                     </Row>
-                    <Row gap={2}>
-                      <Text variant="caption" tone="muted">
-                        Rest between sets
-                      </Text>
-                      <InfoButton topic="rest" size={16} label="About rest between sets" />
-                    </Row>
-                  </Row>
-                )}
-              </Stack>
-              {edits.notes && (
-                <TextField
-                  key={`${session.key}-${open}`}
-                  label="Note"
-                  hint="Shown during the workout, e.g. “Pause at the bottom”"
-                  defaultValue={current.notes ?? ''}
-                  onChangeText={(t) => edits.notes!(open, t)}
-                  maxLength={500}
-                  multiline
-                />
+                  </Stack>
+                </>
               )}
-              <Stack gap={space.xs}>
-                <SheetLabel>Order</SheetLabel>
-                <Row gap={space.sm}>
-                  <Button title="Move up" icon="arrow-up" variant="secondary" size="sm" disabled={open === 0} onPress={() => (edits.move(open, -1), setOpen(open - 1))} style={{ flex: 1 }} />
-                  <Button
-                    title="Move down"
-                    icon="arrow-down"
-                    variant="secondary"
-                    size="sm"
-                    disabled={open === session.exercises.length - 1}
-                    onPress={() => (edits.move(open, 1), setOpen(open + 1))}
-                    style={{ flex: 1 }}
-                  />
-                </Row>
-              </Stack>
               <Stack gap={space.xs}>
                 <Row gap={4}>
                   <SheetLabel>Swap for</SheetLabel>
@@ -298,7 +336,7 @@ export function SessionBlock({
                 {options.length > 1 && (
                   <>
                     <Text variant="caption" tone="muted">
-                      The same movement with your equipment. Sets, reps and rest stay the same.
+                      {`The same movement with ${session.equipment ? session.equipment.label.toLowerCase() : 'your equipment'}. Sets, reps and rest stay the same.`}
                     </Text>
                     <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, overflow: 'hidden' }}>
                       {options.map((id, k) => {
@@ -316,7 +354,7 @@ export function SessionBlock({
                               chevron={false}
                               right={sel ? <Icon name="checkmark-circle" size={20} color={c.accent} /> : undefined}
                               accessibilityLabel={`${x.name}, ${sub}`}
-                              onPress={sel ? undefined : () => (edits.swap(open, id), setOpen(null))}
+                              onPress={sel ? undefined : () => (edits.swap(open, id), close())}
                             />
                           </View>
                         );
@@ -326,16 +364,18 @@ export function SessionBlock({
                 )}
                 <Button title="Choose another exercise" icon="search-outline" variant="secondary" size="sm" onPress={() => pickAnother(open, current.exerciseId)} style={{ alignSelf: 'flex-start' }} />
               </Stack>
-              <Button
-                title="Remove exercise"
-                icon="trash-outline"
-                variant="ghost"
-                disabled={session.exercises.length <= 1 && !edits.add}
-                onPress={() => {
-                  edits.remove(open);
-                  setOpen(null);
-                }}
-              />
+              {!swapOnly && (
+                <Button
+                  title="Remove exercise"
+                  icon="trash-outline"
+                  variant="ghost"
+                  disabled={session.exercises.length <= 1 && !edits.add}
+                  onPress={() => {
+                    edits.remove(open);
+                    close();
+                  }}
+                />
+              )}
             </Stack>
           )}
         </Sheet>

@@ -5,6 +5,7 @@
  */
 import { addDays, diffDays, startOfWeek, WEEKDAY_LETTER, WEEKDAY_SHORT, weekday, type DayKey } from '@/core/dates';
 import type { DayStatus } from '@/core/training/stats';
+import { repeats, type ProgramMeta } from '@/db/repos/programs';
 
 /** Calendar-day fields the strip needs (a CalendarDay from the programs repo fits). */
 export interface StripSource {
@@ -21,6 +22,7 @@ export interface StripPlan {
   cycleDays: number;
   lengthWeeks: number;
   scheduleMode?: 'calendar' | 'rotation';
+  meta?: ProgramMeta | null;
 }
 
 /**
@@ -80,7 +82,8 @@ export function stripWindow(p: StripPlan, today: DayKey, weekStart: number): { f
     const from = startOfWeek(today, weekStart);
     return { from, to: addDays(from, 6), scope: 'week' };
   }
-  const total = Math.max(1, p.lengthWeeks) * p.cycleDays;
+  // A repeating plan has no last cycle: the current one is always today's.
+  const total = repeats(p) ? Number.MAX_SAFE_INTEGER : Math.max(1, p.lengthWeeks) * p.cycleDays;
   const n = Math.min(Math.max(diffDays(p.startDate, today), 0), total - 1);
   if (p.cycleDays > MAX_CYCLE_CELLS) {
     const from = addDays(today, -2);

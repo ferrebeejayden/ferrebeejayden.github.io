@@ -18,6 +18,11 @@ import {
   resumeTrainingPlan,
   shiftSchedule,
   type ProgramBlock,
+  activeProgram,
+  blockWeek,
+  planAnchor,
+  planWeekLabel,
+  repeats,
 } from '@/db/repos/programs';
 import { listTemplates } from '@/db/repos/templates';
 import { sessionGroup } from '@/features/plans/format';
@@ -87,6 +92,7 @@ export default function ProgramDetail() {
   const [shifting, setShifting] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
+  const active = useLive(activeProgram, [], TABLES);
   const pos = p && p.status === 'active' ? programPosition(p, t) : null;
   const week = pos?.week ?? 1;
   const tplVersion = useTables(TEMPLATE_TABLES);
@@ -106,7 +112,10 @@ export default function ProgramDetail() {
   const finished = p.status === 'active' && !pos && !!end && t > end;
   const notYet = p.status === 'active' && !pos && !!p.startDate && t < p.startDate;
   const tname = (tid: string | null) => templates.find((x) => x.id === tid)?.name ?? 'Workout';
-  const label = (i: number) => (rotation ? `Day ${i + 1}` : p.startDate ? WEEKDAY_SHORT[weekday(addDays(p.startDate, i))] : WEEKDAY_SHORT[(i + prefs.week_start) % 7]);
+  // A draft's days fall on the weekdays it was made with (planAnchor), whatever the week start is now.
+  const label = (i: number) => (rotation ? `Day ${i + 1}` : p.startDate ? WEEKDAY_SHORT[weekday(addDays(p.startDate, i))] : WEEKDAY_SHORT[(i + planAnchor(p, prefs.week_start)) % 7]);
+  const repeating = repeats(p);
+  const otherActive = !!active && active.id !== p.id;
   const resume = resumePoint(p);
   const archived = !!p.archivedAt;
   const canResume = !!resume && !archived;
@@ -138,19 +147,20 @@ export default function ProgramDetail() {
         <Row justify="space-between">
           <Text variant="overline" tone="muted">
             {pos
-              ? `${unit} ${week} of ${p.lengthWeeks}`
+              ? planWeekLabel(p, week, unit)
               : finished
                 ? `Finished ${formatDay(end!, 'short')}`
                 : notYet
                   ? `Starts ${formatDay(p.startDate!, 'long')}`
-                  : `${p.lengthWeeks} ${rotation ? (p.lengthWeeks === 1 ? 'cycle' : 'cycles') : 'weeks'} · ${rotation ? `${p.cycleDays}-day rotation` : 'fixed weekdays'}`}
+                  : `${repeating ? `Repeats in ${p.lengthWeeks}-${rotation ? 'cycle' : 'week'} blocks` : `${p.lengthWeeks} ${rotation ? (p.lengthWeeks === 1 ? 'cycle' : 'cycles') : 'weeks'}`} · ${rotation ? `${p.cycleDays}-day rotation` : 'fixed weekdays'}`}
           </Text>
           <Badge label={archived ? 'Archived' : finished ? 'Finished' : STATUS_TEXT[p.status]} tone={p.status === 'active' && !finished ? 'accent' : 'muted'} />
         </Row>
-        {pos && <ProgressBar value={week / p.lengthWeeks} />}
+        {pos && <ProgressBar value={blockWeek(p, week) / p.lengthWeeks} />}
         {deloadNow && <Badge label="Deload week" tone="info" />}
         <MetaRow
           items={[
+            !!pos && repeating && { icon: 'repeat', label: `Repeats · ${p.lengthWeeks}-${rotation ? 'cycle' : 'week'} blocks` },
             { icon: 'calendar-outline', label: rotation ? `${workoutDays} workouts every ${p.cycleDays} days` : `${workoutDays} workouts a week` },
             !!minutes?.average && { icon: 'time-outline', label: `~${durationLabel(minutes.average)} a session` },
             !!p.meta?.split && { icon: 'git-branch-outline', label: p.meta.split },
@@ -168,7 +178,7 @@ export default function ProgramDetail() {
         ) : null}
         {p.status === 'draft' && !archived && (
           <Text variant="small" tone="muted">
-            Not started yet. Starting adds its workouts to your calendar; you can pause, shift or edit it at any time.
+            Not started yet. Activating adds its workouts to your calendar and shows today’s on Training; you can pause, shift or edit it at any time.
           </Text>
         )}
         {archived ? (
@@ -185,6 +195,8 @@ export default function ProgramDetail() {
                 title={`Resume ${resume!.label}`}
                 icon="play"
                 onPress={() => {
+                  // With another plan active, the start sheet asks whether to pause or replace it first.
+                  if (otherActive) return setStarting(true);
                   resumeTrainingPlan(id, prefs.week_start, t);
                   toast(`Resumed in ${resume!.label}`);
                 }}
@@ -193,7 +205,7 @@ export default function ProgramDetail() {
               <Button title="Restart" variant="secondary" onPress={() => setStarting(true)} />
             </Row>
           ) : (
-            <Button title={p.status === 'completed' ? 'Run again' : 'Start training plan'} icon="play" onPress={() => setStarting(true)} />
+            <Button title={p.status === 'completed' ? 'Run again' : 'Activate training plan'} icon="play" onPress={() => setStarting(true)} />
           )
         ) : (
           <Row gap={space.sm}>
@@ -277,7 +289,7 @@ export default function ProgramDetail() {
           </Text>
           <InfoButton topic="plan_deload" />
         </Row>
-        <BlockTimeline blocks={p.blocks} length={p.lengthWeeks} current={pos ? week : null} unit={unit} />
+        <BlockTimeline blocks={p.blocks} length={p.lengthWeeks} current={pos ? blockWeek(p, week) : null} unit={unit} />
         <Group>
           {p.blocks.map((b) => (
             <ListRow
@@ -376,6 +388,7 @@ export default function ProgramDetail() {
         templateId={preview}
         visible={preview != null}
         onClose={() => setPreview(null)}
+        programId={p.id}
         onStart={
           p.status === 'active' && preview
             ? () => {

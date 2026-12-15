@@ -1,4 +1,5 @@
 import { uuid } from '@/core/ids';
+import type { DayEquipment } from '@/core/training/dayEquipment';
 import { templateStats, type StatsExercise, type StatsSet, type TemplateStats } from '@/core/training/templateStats';
 import type { LoadType, MuscleId, SetType } from '@/core/types';
 
@@ -56,6 +57,11 @@ export interface TemplateDefaults {
   targetRir?: number | null;
   workingSets?: number | null;
   warmupSets?: number | null;
+  /**
+   * 1.5.1: where this workout is trained when it isn't the usual gym ("Home dumbbells" on
+   * Saturday). Swaps for its exercises only offer what that place has. Absent: the user's gym.
+   */
+  equipment?: DayEquipment | null;
 }
 
 export interface Template {

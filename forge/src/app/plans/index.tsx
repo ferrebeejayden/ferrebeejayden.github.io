@@ -3,12 +3,13 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { ScrollView } from 'react-native';
 
 import { contextForPlan, resolveStandalone, sessionStats } from '@/core/training/planResolve';
-import { EQUIPMENT_PLAN_LABELS, GOAL_LABELS, LEVEL_LABELS, SESSION_TAG_LABELS, SPLIT_LABELS, type PlanEquipment, type PlanGoal, type PlanLevel, type SessionTag } from '@/core/training/planTypes';
+import { EQUIPMENT_PLAN_LABELS, GOAL_LABELS, LEVEL_LABELS, SESSION_TAG_LABELS, SPLIT_LABELS, type PlanEquipment, type PlanGoal, type PlanLevel, type SessionKind, type SessionTag } from '@/core/training/planTypes';
 import { CUSTOM_PLAN, filtersForCategory, LIBRARY_SECTIONS, LIBRARY_TAGS, matchesFilters, PREMADE_PLANS, PREMADE_SESSIONS, sessionsInSection, type PlanFilterKey, type PlanFilters } from '@/data/premade';
 import { savedSources } from '@/db/repos/premade';
 import { usePlanLookup, useUserEquipment } from '@/features/plans/hooks';
 import type { SessionMeta } from '@/features/plans/format';
 import { PlanRow, SessionRow } from '@/features/plans/PlanCard';
+import { COMPARE_KINDS } from '@/features/plans/variations';
 import { useLive } from '@/hooks/useLive';
 import { FadeIn, InfoButton } from '@/ui/components';
 import { OptionList, Segmented, Sheet } from '@/ui/inputs';
@@ -143,6 +144,16 @@ export default function PlansScreen() {
         </Text>
         <InfoButton topic="premade_versions" size={16} label="About workout versions" />
       </Row>
+      {COMPARE_KINDS.includes(section.id as SessionKind) && (
+        <Group>
+          <ListRow
+            icon="git-compare-outline"
+            title={`Compare ${section.label.toLowerCase()} versions`}
+            subtitle="Focus, muscles, time, sets and equipment side by side."
+            onPress={() => router.push({ pathname: '/plans/compare', params: { kind: section.id } })}
+          />
+        </Group>
+      )}
       {sessions.length ? (
         <Group>
           {sessions.map((s) => (

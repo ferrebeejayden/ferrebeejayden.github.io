@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
+import { EQUIPMENT_ITEMS, SPECIFIC_EQUIPMENT_LABELS } from '@/core/training/equipmentItems';
 import { validateVideoUrl } from '@/core/videoLinks';
 
 import { EQUIPMENT, EQUIPMENT_LABELS, type EquipmentType } from '@/core/types';
@@ -9,6 +10,7 @@ import {
   deleteEquipment,
   deleteGym,
   getGym,
+  gymMissingItems,
   gymUnavailableEquipment,
   listEquipment,
   listSettingsForGym,
@@ -16,6 +18,7 @@ import {
   saveGym,
   setEquipmentUnavailable,
   setEquipmentVideoUrl,
+  setGymKeyMissing,
   settingLabel,
   type Equipment,
 } from '@/db/repos/gyms';
@@ -45,6 +48,7 @@ export default function GymDetail() {
   const equipment = useLive(() => listEquipment(id), [id], ['equipment']);
   const settings = useLive(() => listSettingsForGym(id), [id], ['equipment_settings']);
   const unavailable = useLive(() => gymUnavailableEquipment(id), [id], ['gyms']);
+  const missingItems = useLive(() => gymMissingItems(id), [id], ['gyms']);
   const [edit, setEdit] = useState<Partial<Equipment> | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [name, setName] = useState(gym?.name ?? '');
@@ -128,6 +132,29 @@ export default function GymDetail() {
                 selected={off}
                 accessibilityLabel={`${EQUIPMENT_LABELS[k]}: ${off ? 'not available here' : 'available'}`}
                 onPress={() => setEquipmentUnavailable(id, k, !off)}
+                style={{ minHeight: touch.min }}
+              />
+            );
+          })}
+        </Row>
+        <Text variant="smallStrong" style={{ marginTop: space.sm }}>
+          Specific machines and benches
+        </Text>
+        <Text variant="caption" tone="muted">
+          Tap the ones {gym.name} doesn’t have, e.g. no leg press, so plans and swaps use something else.
+        </Text>
+        <Row gap={space.xs} wrap accessibilityLabel={`Specific equipment not available at ${gym.name}`}>
+          {EQUIPMENT_ITEMS.map((k) => {
+            const off = missingItems.includes(k);
+            const label = SPECIFIC_EQUIPMENT_LABELS[k] ?? k;
+            return (
+              <Chip
+                key={k}
+                label={label}
+                icon={off ? 'close' : undefined}
+                selected={off}
+                accessibilityLabel={`${label}: ${off ? 'not available here' : 'available'}`}
+                onPress={() => setGymKeyMissing(id, k, !off)}
                 style={{ minHeight: touch.min }}
               />
             );

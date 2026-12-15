@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 
 import { addDays, formatDay, relativeDay, type DayKey } from '@/core/dates';
 import {
+  activatePlan,
   activeProgram,
   archiveProgram,
   deleteProgram,
@@ -18,10 +19,11 @@ import {
   pausedIndex,
   programDaysFor,
   renameProgram,
+  repeats,
   resumeTrainingPlan,
   startChoices,
-  startProgram,
   unarchiveProgram,
+  type OtherPlanChoice,
   type Program,
   type ProgramSummary,
 } from '@/db/repos/programs';
@@ -41,7 +43,7 @@ export function resumePoint(p: Program): { week: number; label: string } | null 
   if (p.status !== 'paused') return null;
   const at = pausedIndex(p);
   const week = Math.floor(at / p.cycleDays) + 1;
-  if (at <= 0 || week > p.lengthWeeks) return null;
+  if (at <= 0 || (!repeats(p) && week > p.lengthWeeks)) return null;
   return { week, label: `${isRotation(p) ? 'cycle' : 'week'} ${week}` };
 }
 
@@ -56,15 +58,61 @@ function firstWorkout(p: Program, names: Map<string, string>, startDate: DayKey,
   return undefined;
 }
 
+/** What happens to the plan followed now: pause it or replace it (archive). Both keep its history. */
+const OTHER_CHOICES: { value: OtherPlanChoice; icon: 'pause-circle-outline' | 'swap-horizontal-outline'; title: (name: string) => string; subtitle: string }[] = [
+  { value: 'pause', icon: 'pause-circle-outline', title: (n) => `Pause ${n}`, subtitle: 'Its upcoming days leave the calendar. Resume it later from My training plans, where you left off.' },
+  { value: 'replace', icon: 'swap-horizontal-outline', title: (n) => `Replace ${n}`, subtitle: 'It is archived: hidden from your plans with its history kept. You can restore it from the archive.' },
+];
+
+/** The two choices as rows (used in the start sheet and on its own in OtherPlanSheet). */
+export function OtherPlanChoices({ name, onChoose }: { name: string; onChoose: (c: OtherPlanChoice) => void }) {
+  return (
+    <Group>
+      {OTHER_CHOICES.map((o) => (
+        <ListRow
+          key={o.value}
+          icon={o.icon}
+          title={o.title(name)}
+          subtitle={o.subtitle}
+          accessibilityLabel={`${o.title(name)}. ${o.subtitle}`}
+          onPress={() => onChoose(o.value)}
+        />
+      ))}
+    </Group>
+  );
+}
+
+/**
+ * Asked before another plan starts while one is active: pause or replace the current plan.
+ * Never changes anything until the user chooses; Cancel leaves both plans as they are.
+ */
+export function OtherPlanSheet({ other, visible, onChoose, onClose }: { other: Pick<ProgramSummary, 'name'> | null; visible: boolean; onChoose: (c: OtherPlanChoice) => void; onClose: () => void }) {
+  if (!other) return null;
+  return (
+    <Sheet visible={visible} onClose={onClose} title={`You’re following ${other.name}`} footer={<Button title="Cancel" variant="secondary" onPress={onClose} />}>
+      <Stack gap={space.sm}>
+        <Text variant="small" tone="muted">
+          One training plan is active at a time. What should happen to {other.name}? Its completed workouts stay either way.
+        </Text>
+        <OtherPlanChoices name={other.name} onChoose={onChoose} />
+      </Stack>
+    </Sheet>
+  );
+}
+
 /**
  * Start (or restart) a plan: pick the first day. A paused plan also offers "Resume week N" at the
- * top. Starting pauses whichever other plan is active.
+ * top. When another plan is active, the sheet first asks whether to pause or replace it.
  */
 export function StartPlanSheet({ program: p, visible, onClose, restart = false }: { program: Program | null; visible: boolean; onClose: () => void; restart?: boolean }) {
   const prefs = usePrefs();
   const t = useToday();
   const templates = useLive(listTemplates, [], ['workout_templates']);
   const active = useLive(activeProgram, [], ['programs']);
+  const [otherChoice, setOtherChoice] = useState<OtherPlanChoice | null>(null);
+  useEffect(() => {
+    if (!visible) setOtherChoice(null);
+  }, [visible]);
   if (!p) return null;
   const names = new Map(templates.map((x) => [x.id, x.name]));
   const rotation = isRotation(p);
@@ -75,8 +123,27 @@ export function StartPlanSheet({ program: p, visible, onClose, restart = false }
     onClose();
     toast(msg);
   };
+  const title = p.status === 'draft' ? 'Activate training plan' : restart ? 'Start from the beginning' : 'Make active';
+  if (other && !otherChoice)
+    return (
+      <Sheet visible={visible} onClose={onClose} title={title}>
+        <Stack gap={space.sm}>
+          <Text variant="small" tone="muted">
+            You’re following {other.name}. One training plan is active at a time: what should happen to it when {p.name} starts? Its completed workouts stay either way.
+          </Text>
+          <OtherPlanChoices name={other.name} onChoose={setOtherChoice} />
+        </Stack>
+      </Sheet>
+    );
+  const otherNote = other && otherChoice ? `${other.name} will be ${otherChoice === 'replace' ? 'archived' : 'paused'}. ` : '';
+  /** Pauses or archives the other plan as chosen (before a resume, which starts this one). */
+  const settleOther = () => {
+    if (!other) return;
+    if (otherChoice === 'replace') archiveProgram(other.id);
+    else pauseProgram(other.id);
+  };
   return (
-    <Sheet visible={visible} onClose={onClose} title={p.status === 'draft' ? 'Start training plan' : restart ? 'Start from the beginning' : 'Make active'}>
+    <Sheet visible={visible} onClose={onClose} title={title}>
       <Stack gap={space.sm}>
         {resume && (
           <Group>
@@ -85,6 +152,7 @@ export function StartPlanSheet({ program: p, visible, onClose, restart = false }
               title={`Resume ${resume.label}`}
               subtitle={rotation ? 'Carries on today with the next day of the rotation.' : 'Carries on this week, on the same weekdays.'}
               onPress={() => {
+                settleOther();
                 resumeTrainingPlan(p.id, prefs.week_start, t);
                 done(`Resumed in ${resume.label}`);
               }}
@@ -96,7 +164,7 @@ export function StartPlanSheet({ program: p, visible, onClose, restart = false }
           {rotation
             ? 'Choose the day for day 1 of the rotation. The cycle carries on from there.'
             : 'Weekly plans start on the first day of a week. Days already past this week are left empty, never marked as missed.'}
-          {other ? ` Starting pauses ${other.name}; its completed workouts stay.` : ' Starting pauses any other active training plan.'}
+          {otherNote ? ` ${otherNote}` : ''}
         </Text>
         <Group>
           {choices.map((ch) => (
@@ -105,7 +173,7 @@ export function StartPlanSheet({ program: p, visible, onClose, restart = false }
               title={ch.label ? `${ch.label} · ${formatDay(ch.startDate, 'short')}` : ch.from === t ? `Today · ${formatDay(ch.from, 'short')}` : formatDay(ch.from, 'long')}
               subtitle={firstWorkout(p, names, ch.startDate, ch.from, t)}
               onPress={() => {
-                startProgram(p.id, ch.startDate, { from: ch.from });
+                activatePlan(p.id, ch.startDate, { from: ch.from, other: otherChoice ?? 'pause' });
                 done('Training plan scheduled on your calendar');
               }}
             />

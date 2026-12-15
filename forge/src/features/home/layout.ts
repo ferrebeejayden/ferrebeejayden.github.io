@@ -72,6 +72,20 @@ export function addWidgetFirst(list: readonly WidgetConfig[], id: WidgetId): Wid
   return i < 0 ? shown : reorderVisible(shown, i, 0);
 }
 
+/**
+ * Home after the user activates a training plan: "Today's workout" joins a Home that is still in
+ * its default layout, right after the status window, so the plan is one tap from Home. A Home the
+ * user arranged (or one already showing it) stays exactly as it is: returns null then.
+ */
+export function withTodayWorkout(list: readonly WidgetConfig[]): WidgetConfig[] | null {
+  if (!isDefaultLayout(list) || visibleWidgets(list).some((w) => w.id === 'today_workout')) return null;
+  const shown = addWidget(list, 'today_workout', 'full');
+  const vis = visibleWidgets(shown);
+  const at = vis.findIndex((w) => w.id === 'today_workout');
+  const to = vis[0]?.id === 'status' ? 1 : 0;
+  return at > to ? reorderVisible(shown, at, to) : shown;
+}
+
 export function setSize(list: readonly WidgetConfig[], id: WidgetId, size: WidgetSize): WidgetConfig[] {
   return normalize(list.map((w) => (w.id === id ? { ...w, size } : w)));
 }

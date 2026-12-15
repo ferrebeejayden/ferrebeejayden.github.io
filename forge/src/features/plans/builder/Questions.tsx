@@ -5,10 +5,13 @@ import type { ExplanationKey } from '@/core/explanations';
 import { pickWeekdays } from '@/core/training/planGenerator';
 import { weekOrder } from '@/core/training/planResolve';
 import { EQUIPMENT_PLAN_LABELS, GOAL_LABELS, LEVEL_LABELS, type ExerciseLookup, type PlanEquipment, type PlanGoal, type PlanLevel } from '@/core/training/planTypes';
+import { equipmentKeyLabel, SPECIFIC_EQUIPMENT, type EquipmentKey } from '@/core/training/equipmentItems';
 import { EQUIPMENT_LABELS, type EquipmentPreference, type EquipmentType, type VolumeStyle } from '@/core/types';
+import { activeGymEquipment, setGymMissingKeys } from '@/db/repos/gyms';
 import { openExercisePicker } from '@/features/exercises/picker';
+import { useLive } from '@/hooks/useLive';
 import { TitleWithInfo } from '@/ui/components';
-import { OptionList, Segmented, SwitchRow } from '@/ui/inputs';
+import { OptionList, Segmented, SwitchRow, toast } from '@/ui/inputs';
 import { Group } from '@/ui/layout';
 import { Button, Card, Chip, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -20,7 +23,7 @@ import { PrescriptionFields } from './PrescriptionFields';
 type Patch = (p: Partial<BuilderAnswers>) => void;
 type From = Prefill['from'];
 
-const SOURCE_LABEL: Record<AnswerSource, string> = { profile: 'From your profile', prefs: 'From your training preferences', builder: 'From your last plan' };
+const SOURCE_LABEL: Record<AnswerSource, string> = { profile: 'From your profile', prefs: 'From your training preferences', builder: 'From your last plan', gym: 'From your gym profile' };
 
 const GOAL_HINTS: Record<PlanGoal, string> = {
   hypertrophy: 'Moderate reps close to failure and plenty of weekly sets.',
@@ -151,6 +154,71 @@ export function GoalStep({ a, set, from }: { a: BuilderAnswers; set: Patch; from
   );
 }
 
+/** Specific equipment that matters at each place (a home place has its own kit; a full gym, everything). */
+export const SPECIFIC_FOR_PLACE: Record<PlanEquipment, readonly EquipmentKey[]> = {
+  gym: SPECIFIC_EQUIPMENT,
+  machines: SPECIFIC_EQUIPMENT.filter((k) => !['barbell', 'dumbbell', 'adjustable_bench'].includes(k)),
+  home_dumbbell: ['adjustable_bench'],
+  minimal: ['dumbbell', 'adjustable_bench'],
+  bodyweight: [],
+};
+
+/**
+ * "What's there?": the specific equipment for the chosen place, all ticked unless marked as
+ * missing. Starts from the active gym's profile; changes apply to this plan, and can be saved
+ * back to the gym's profile (the gym page edits the same list).
+ */
+function SpecificEquipment({ a, set, source }: { a: BuilderAnswers; set: Patch; source?: AnswerSource | null }) {
+  const gym = useLive(activeGymEquipment, [], ['gyms', 'preferences']);
+  const keys = SPECIFIC_FOR_PLACE[a.place];
+  if (!keys.length) return null;
+  const missing = a.missing ?? gym?.missing ?? [];
+  const toggle = (k: EquipmentKey) => set({ missing: missing.includes(k) ? missing.filter((x) => x !== k) : [...missing, k] });
+  const atPlace = a.place === 'gym' || a.place === 'machines';
+  const others = atPlace ? missing.filter((k) => !keys.includes(k)) : [];
+  const atGym = !!gym && atPlace;
+  const differs = atGym && [...missing].sort().join() !== [...gym.missing].sort().join();
+  const lacking = keys.filter((k) => missing.includes(k)).length;
+  return (
+    <Question
+      title={atPlace ? (gym ? `What's at ${gym.name}?` : "What's at your gym?") : 'Any of these at home?'}
+      topic="gym_unavailable_equipment"
+      hint={
+        lacking
+          ? `Exercises that need ${lacking === 1 ? 'the unticked one' : `the ${lacking} unticked ones`} are left out; the next best fit for the same movement takes their place.`
+          : 'Optional. Untick anything that isn’t there, and exercises that need it are left out.'
+      }
+      source={source}
+    >
+      <Row gap={space.xs} wrap accessibilityLabel="Specific equipment">
+        {keys.map((k) => {
+          const has = !missing.includes(k);
+          const label = equipmentKeyLabel(k, EQUIPMENT_LABELS);
+          return <Chip key={k} label={label} icon={has ? 'checkmark' : undefined} selected={has} accessibilityLabel={`${label}: ${has ? 'there' : 'not there'}`} onPress={() => toggle(k)} />;
+        })}
+      </Row>
+      {others.length ? (
+        <Text variant="caption" tone="muted">
+          Also left out: {others.map((k) => equipmentKeyLabel(k, EQUIPMENT_LABELS).toLowerCase()).join(', ')}.
+        </Text>
+      ) : null}
+      {differs && gym ? (
+        <Button
+          title={`Save to ${gym.name}`}
+          icon="business-outline"
+          variant="ghost"
+          size="sm"
+          onPress={() => {
+            setGymMissingKeys(gym.id, missing);
+            toast(`${gym.name} updated. Swaps there leave out what isn't there.`);
+          }}
+          style={{ alignSelf: 'flex-start' }}
+        />
+      ) : null}
+    </Question>
+  );
+}
+
 /** Where they train, machines or free weights, and exercises to leave out. */
 export function EquipmentStep({
   a,
@@ -178,7 +246,7 @@ export function EquipmentStep({
     <Stack gap={space.xl}>
       <Question title="Where do you train?" topic="plan_equipment" source={from.place}>
         <OptionList options={(Object.keys(EQUIPMENT_PLAN_LABELS) as PlanEquipment[]).map((p) => ({ value: p, label: EQUIPMENT_PLAN_LABELS[p], hint: PLACE_HINTS[p] }))} value={a.place} onChange={(p) => set({ place: p })} />
-        {gym && gym.unavailable.length > 0 && (a.place === 'gym' || a.place === 'machines') ? (
+        {gym && gym.unavailable.length > 0 && !a.missing && (a.place === 'gym' || a.place === 'machines') ? (
           <Card level={2}>
             <Row gap={space.sm} align="flex-start">
               <Icon name="business-outline" size={16} color={c.textMuted} style={{ marginTop: 2 }} />
@@ -189,6 +257,7 @@ export function EquipmentStep({
           </Card>
         ) : null}
       </Question>
+      <SpecificEquipment a={a} set={set} source={from.missing} />
       {a.place === 'gym' && (
         <Question title="Machines, free weights or a mix?" hint="Forge favours these where there is a good option and still uses others where they fit better." source={from.style}>
           <Segmented accessibilityLabel="Equipment preference" value={a.style} onChange={(s) => set({ style: s })} options={(['mixed', 'machines', 'free_weights', 'cables'] as EquipmentPreference[]).map((s) => ({ value: s, label: STYLE_LABELS[s] }))} />

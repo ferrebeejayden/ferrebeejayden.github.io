@@ -6,12 +6,14 @@
  *
  *   node scripts/build-pwa.mjs --base /forge --out <dist>
  *   node e2e/training-journeys.cjs <dist> [--out DIR] [--only 1,2,17] [--devices iphone13,desktop]
- *        [--port 8340] [--dsf 1] [--curate DIR]
+ *        [--port 8340] [--dsf 1] [--curate DIR] [--suite usability]
  *
  *   --only     journey numbers (the user's Phase 11 numbering, 1–30).
  *   --devices  keys of VIEWPORTS in e2e/lib.cjs (default iphone13,desktop).
  *   --dsf      device scale factor for screenshots (default 1).
  *   --curate   also save each journey's key screenshot as JPEG q80 to DIR/<device>-NN-name.jpg.
+ *   --suite    "usability" runs the Phase 11.1 usability journeys (101–115, e2e/usability-journeys.cjs)
+ *              instead of the Phase 11 journeys; the report is then DIR/usability-journeys.json.
  *
  * Output: DIR/training-journeys.json (per journey and device: result, what was asserted, notes,
  * timings, screenshots) and DIR/<device>/NN-name.png. A failing journey also leaves
@@ -52,7 +54,7 @@ const SEED = require('./seed.cjs');
 // ───────────────────────────── arguments ─────────────────────────────
 
 const argv = process.argv.slice(2);
-const VALUED = new Set(['--out', '--only', '--devices', '--port', '--dsf', '--curate']);
+const VALUED = new Set(['--out', '--only', '--devices', '--port', '--dsf', '--curate', '--suite']);
 const opt = (name, def) => {
   const i = argv.indexOf(`--${name}`);
   return i >= 0 ? argv[i + 1] : def;
@@ -66,6 +68,8 @@ const OUT = path.resolve(opt('out', path.join(os.tmpdir(), 'forge-training-journ
 const PORT = Number(opt('port', 8340));
 const DSF = Number(opt('dsf', 1));
 const CURATE = opt('curate') ? path.resolve(opt('curate')) : null;
+const SUITE = opt('suite', 'phase11');
+const REPORT_FILE = SUITE === 'usability' ? 'usability-journeys.json' : 'training-journeys.json';
 const DEVICES = opt('devices', 'iphone13,desktop')
   .split(',')
   .map((s) => s.trim())
@@ -109,7 +113,7 @@ const longDay = (key) => {
 
 // ───────────────────────────── journeys list ─────────────────────────────
 
-const NAMES = {
+const PHASE11 = {
   1: 'Basic onboarding',
   2: 'Tutorial',
   3: 'Skip, then replay the tutorial',
@@ -141,6 +145,8 @@ const NAMES = {
   29: 'Appearance changes',
   30: 'Gamification disabled',
 };
+/** The suite's journeys (the usability suite fills this from e2e/usability-journeys.cjs). */
+const NAMES = SUITE === 'usability' ? {} : PHASE11;
 /** Journeys that cannot run yet: { id: 'TODO …' }. None at the moment. */
 const PENDING = {};
 const EXTERNAL = {
@@ -185,7 +191,7 @@ const report = {
 function writeReport() {
   const by = (r) => report.journeys.filter((x) => x.result === r).length;
   report.summary = { pass: by('pass'), fail: by('fail'), pending: by('pending'), external: by('external') };
-  fs.writeFileSync(path.join(OUT, 'training-journeys.json'), JSON.stringify(report, null, 2));
+  fs.writeFileSync(path.join(OUT, REPORT_FILE), JSON.stringify(report, null, 2));
 }
 
 // ───────────────────────────── runner ─────────────────────────────
@@ -405,7 +411,10 @@ async function nav(j, page, name) {
  * modals (the one Esc closes) only when its fade-in animation ends, about 250 ms after it shows.
  */
 const animationsDone = (page) => page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === 'running'), null, { timeout: 5000 }).catch(() => {});
-const tourDialog = (page, n, title) => page.getByRole('dialog', { name: n ? `Step ${n} of 7, ${title}` : /^Step \d of 7, / });
+/** The app tour's step titles (1.5.1: the status window and Strength progress steps were added). */
+const TOUR_TITLES = ['Home', 'Your status window', 'Make Home yours', 'Training', 'Strength progress', 'Nutrition', 'Health', 'Profile', 'Create your first plan'];
+const TOUR_N = TOUR_TITLES.length;
+const tourDialog = (page, n, title) => page.getByRole('dialog', { name: n ? `Step ${n} of ${TOUR_N}, ${title}` : new RegExp(`^Step \\d of ${TOUR_N}, `) });
 /**
  * A tour step's bubble is laid out at opacity 0 (centred) while it measures the part it points at,
  * then moves next to it and fades in. Its title, and so the dialog's name, change at once, so wait
@@ -427,6 +436,11 @@ const tourShown = (page) =>
     )
     .catch(() => {});
 const bodyText = (page) => page.evaluate(() => document.body.innerText);
+/** The tour's cut-out ring (a box) is around the element `loc` points at. */
+async function ringAround(ring, loc) {
+  const b = ring ? await loc.boundingBox().catch(() => null) : null;
+  return !!b && b.x >= ring.x - 1 && b.y >= ring.y - 1 && b.x + b.width <= ring.x + ring.width + 1 && b.y + b.height <= ring.y + ring.height + 1;
+}
 /** Presses and holds at a point (a finger on touch devices, the mouse otherwise); returns the release. */
 async function pressAt(j, page, x, y) {
   if (!j.wide) {
@@ -509,9 +523,9 @@ async function savePremade(page, planId, name) {
   await page.waitForURL(/\/programs\/[^/]+$/, { timeout: 15_000 });
   return route(page).split('/').pop();
 }
-/** "Start training plan" on the plan screen, then the start option named `choice`. */
-async function startPlan(page, choice, sheetTitle = 'Start training plan') {
-  await vis(btn(page, 'Start training plan')).click();
+/** "Activate training plan" on a draft's plan screen, then the start option named `choice`. */
+async function startPlan(page, choice, sheetTitle = 'Activate training plan') {
+  await vis(btn(page, 'Activate training plan')).click();
   const sh = sheetOf(page, sheetTitle);
   await sh.waitFor();
   const row = sh.getByRole('button', { name: choice, exact: true });
@@ -559,7 +573,7 @@ async function todayCard(page) {
   const card = page
     .locator('div')
     .filter({ has: page.getByText(/^Today · /i) })
-    .filter({ has: page.getByText(/^(Start workout|Rest day|Workout complete|No workout planned|Resume workout)$/) })
+    .filter({ has: page.getByText(/^(Start workout|Rest day|Workout complete|No workout planned|Nothing planned today|Resume workout)$/) })
     .filter({ visible: true })
     .and(page.locator(':not([inert] *)'))
     .last();
@@ -744,7 +758,7 @@ async function chooseVersion(page, slot, pick) {
 }
 /** Review step: sessions in order with their exercise rows ("Bench Press (Barbell), 3 × 6–10 reps · 2 RIR · 2 warm-ups"). */
 async function reviewSessions(page) {
-  await vis(btn(page, 'Save training plan')).waitFor();
+  await vis(btn(page, 'Save as draft')).waitFor();
   const labels = await page.getByRole('button', { name: /^Rename |\. Edit$/ }).evaluateAll((els) => els.filter((e) => !e.closest('[inert]') && e.getBoundingClientRect().width > 0).map((e) => e.getAttribute('aria-label')));
   const out = [];
   for (const l of labels) {
@@ -778,10 +792,10 @@ async function weeklySets(page) {
   );
 }
 const fact = (page, name) => vis(page.locator(`[aria-label^="${name}: "]`)).getAttribute('aria-label');
-/** Saves the plan on the review step; returns the new plan's id (the app opens its plan screen). */
+/** "Save as draft" on the review step; returns the new plan's id (the app opens its plan screen). */
 async function saveBuiltPlan(page) {
-  await vis(btn(page, 'Save training plan')).click();
-  await toast(page, /^Training plan saved\./);
+  await vis(btn(page, 'Save as draft')).click();
+  await toast(page, /^Saved as a draft\./);
   await page.waitForURL(/\/programs\/[^/]+$/, { timeout: 20_000 });
   await text(page, /^Not started yet\./);
   await vis(page.locator('[aria-label^="Mon: "], [aria-label^="Day 1: "]')).waitFor();
@@ -844,7 +858,7 @@ RUN[1] = async (j) => {
   // The app tour opens on Home after a first setup.
   await tourDialog(page, 1, 'Home').waitFor({ timeout: 20_000 });
   await tourShown(page);
-  j.ok(true, 'Home opens with the app tour at step 1 of 7');
+  j.ok(true, `Home opens with the app tour at step 1 of ${TOUR_N}`);
   await btn(page, 'Skip the tour').click();
   await tourDialog(page).waitFor({ state: 'hidden' });
   const hello = await text(page, /^Good morning, Sam$/);
@@ -872,8 +886,10 @@ RUN[2] = async (j) => {
   await open(page, '');
   const STEPS = [
     ['Home', '/'],
+    ['Your status window', '/'],
     ['Make Home yours', '/'],
     ['Training', '/training'],
+    ['Strength progress', '/training'],
     ['Nutrition', '/nutrition'],
     ['Health', '/health'],
     ['Profile', '/profile'],
@@ -886,29 +902,43 @@ RUN[2] = async (j) => {
     await d.waitFor({ timeout: 20_000 });
     await tourShown(page);
     await page.waitForFunction((p) => location.pathname.replace(/^\/forge/, '').replace(/\/$/, '') === p.replace(/\/$/, ''), path_, { timeout: 10_000 });
-    // The cut-out ring around the highlighted part (an SVG rect with a stroke) once the step settles.
-    const ring = page.locator('svg rect[stroke]');
+    // The cut-out ring around the highlighted part (an SVG rect with a stroke) once the step settles,
+    // inside the tour's modal (the desktop sidebar logo is a stroked SVG rect too).
+    const ring = page.locator('[aria-modal="true"] svg rect[stroke]');
     const hasRing = await shows(ring.first(), 3000);
     const box = hasRing ? await ring.first().boundingBox() : null;
     if (box && box.width > 10 && box.height > 10) ringed.push(title);
     if (i === 0) await j.shot(page, 'step-1');
-    if (i === 2) {
-      await btn(page, 'Back').click();
-      await tourDialog(page, 2, 'Make Home yours').waitFor();
-      await tourShown(page);
-      j.ok(true, 'Back from step 3 returns to step 2');
-      await page.getByRole('button', { name: 'Next: step 3 of 7', exact: true }).click();
-      await tourDialog(page, 3, 'Training').waitFor();
-      await tourShown(page);
-      await j.shot(page, 'step-3', { key: true });
+    if (i === 1) {
+      // The status window step highlights the status window and explains how progression works.
+      const body = await d.innerText();
+      const around = await ringAround(box, page.locator('[aria-label*="start your level"]').first());
+      j.ok(around && /worked out only from what you log/.test(body) && /never give XP/.test(body) && /Game features/.test(body), 'Step 2 rings the status window: only real logs count, games give no XP, Game features turns it off', body.split('\n').slice(0, 3).join(' | '));
+      await j.shot(page, 'step-2-status', { key: true });
     }
-    if (i < STEPS.length - 1) await page.getByRole('button', { name: `Next: step ${i + 2} of 7`, exact: true }).click();
+    if (i === 3) {
+      await btn(page, 'Back').click();
+      await tourDialog(page, 3, 'Make Home yours').waitFor();
+      await tourShown(page);
+      j.ok(true, 'Back from step 4 returns to step 3');
+      await page.getByRole('button', { name: `Next: step 4 of ${TOUR_N}`, exact: true }).click();
+      await tourDialog(page, 4, 'Training').waitFor();
+      await tourShown(page);
+      await j.shot(page, 'step-4', { key: true });
+    }
+    if (i === 4) {
+      const body = await d.innerText();
+      const around = await ringAround(box, page.getByText('Your lifts will show here', { exact: true }).first());
+      j.ok(around && /est\. 1RM/.test(body) && /Choose lifts/.test(body), 'Step 5 rings Strength progress: est. 1RM, records and Choose lifts', body.split('\n').slice(0, 3).join(' | '));
+      await j.shot(page, 'step-5-strength', { key: true });
+    }
+    if (i < STEPS.length - 1) await page.getByRole('button', { name: `Next: step ${i + 2} of ${TOUR_N}`, exact: true }).click();
   }
-  j.ok(true, 'Seven steps in order, each on its own tab', STEPS.map(([t, p]) => `${t} ${p}`).join(' → '));
-  j.ok(ringed.length >= 6, 'Each step highlights a part of the screen', `${ringed.length} of 7 with a ring: ${ringed.join(', ')}`);
+  j.ok(true, `${STEPS.length} steps in order, each on its own tab`, STEPS.map(([t, p]) => `${t} ${p}`).join(' → '));
+  j.ok(ringed.length >= STEPS.length - 1, 'Each step highlights a part of the screen', `${ringed.length} of ${STEPS.length} with a ring: ${ringed.join(', ')}`);
   const skip = await btn(page, 'Skip the tour').count();
   j.ok(skip === 0, 'The last step has no Skip, only "Create my training plan", Back and "Maybe later"');
-  await j.shot(page, 'step-7');
+  await j.shot(page, `step-${TOUR_N}`);
   await btn(page, 'Create my training plan').click();
   await page.waitForURL(/\/plans\/build/, { timeout: 15_000 });
   j.ok(true, '"Create my training plan" opens the plan builder', route(page));
@@ -924,8 +954,8 @@ RUN[3] = async (j) => {
   await open(page, '');
   await tourDialog(page, 1, 'Home').waitFor({ timeout: 20_000 });
   await tourShown(page);
-  await page.getByRole('button', { name: 'Next: step 2 of 7', exact: true }).click();
-  await tourDialog(page, 2, 'Make Home yours').waitFor();
+  await page.getByRole('button', { name: `Next: step 2 of ${TOUR_N}`, exact: true }).click();
+  await tourDialog(page, 2, 'Your status window').waitFor();
   await tourShown(page);
   await btn(page, 'Skip the tour').click();
   await tourDialog(page).waitFor({ state: 'hidden' });
@@ -942,25 +972,24 @@ RUN[3] = async (j) => {
   if (j.wide) {
     // Keyboard on the web: → goes on, ← goes back, Esc closes.
     await page.keyboard.press('ArrowRight');
-    await tourDialog(page, 2, 'Make Home yours').waitFor();
+    await tourDialog(page, 2, TOUR_TITLES[1]).waitFor();
     await tourShown(page);
     await page.keyboard.press('ArrowRight');
-    await tourDialog(page, 3, 'Training').waitFor();
+    await tourDialog(page, 3, TOUR_TITLES[2]).waitFor();
     await tourShown(page);
     await page.keyboard.press('ArrowLeft');
-    await tourDialog(page, 2, 'Make Home yours').waitFor();
+    await tourDialog(page, 2, TOUR_TITLES[1]).waitFor();
     await tourShown(page);
     j.ok(true, 'Keyboard: → and ← move between steps');
-    for (let n = 3; n <= 7; n++) {
+    for (let n = 3; n <= TOUR_N; n++) {
       await page.keyboard.press('ArrowRight');
-      await tourDialog(page, n, ['', '', '', 'Training', 'Nutrition', 'Health', 'Profile', 'Create your first plan'][n]).waitFor();
+      await tourDialog(page, n, TOUR_TITLES[n - 1]).waitFor();
       await tourShown(page);
     }
   } else {
-    const titles = ['Home', 'Make Home yours', 'Training', 'Nutrition', 'Health', 'Profile', 'Create your first plan'];
-    for (let n = 2; n <= 7; n++) {
-      await page.getByRole('button', { name: `Next: step ${n} of 7`, exact: true }).click();
-      await tourDialog(page, n, titles[n - 1]).waitFor();
+    for (let n = 2; n <= TOUR_N; n++) {
+      await page.getByRole('button', { name: `Next: step ${n} of ${TOUR_N}`, exact: true }).click();
+      await tourDialog(page, n, TOUR_TITLES[n - 1]).waitFor();
       await tourShown(page);
     }
   }
@@ -1218,11 +1247,18 @@ RUN[24] = async (j) => {
   let sh = await openDay(page, MON, MON);
   j.ok(/Upper A \| Planned · Training plan/.test(await dayCards(sh)), 'Before: today is Upper A from "Upper / Lower — 4 day"');
   await savePremade(page, 'ppl-3', 'Push Pull Legs · 3 days');
-  await vis(btn(page, 'Start training plan')).click();
-  const st = sheetOf(page, 'Start training plan');
+  await vis(btn(page, 'Activate training plan')).click();
+  const st = sheetOf(page, 'Activate training plan');
   await st.waitFor();
-  const note = (await st.innerText()).includes('Starting pauses Upper / Lower — 4 day; its completed workouts stay.');
-  j.ok(note, 'Start sheet says it pauses "Upper / Lower — 4 day" and keeps its completed workouts');
+  // Another plan is active: the sheet asks first (pause or replace), never changing it silently.
+  const ask = await st.innerText();
+  j.ok(
+    ask.includes('Pause Upper / Lower — 4 day') && ask.includes('Replace Upper / Lower — 4 day') && ask.includes('Its completed workouts stay either way.'),
+    'Activate sheet asks whether to pause or replace "Upper / Lower — 4 day" and keeps its completed workouts',
+  );
+  await st.getByRole('button', { name: /^Pause Upper \/ Lower — 4 day\./ }).click();
+  const note = (await st.innerText()).includes('Upper / Lower — 4 day will be paused.');
+  j.ok(note, 'After "Pause": the sheet says "Upper / Lower — 4 day" will be paused');
   await st.getByRole('button', { name: `This week · ${shortDay(MON)}`, exact: true }).click();
   await toast(page, 'Training plan scheduled on your calendar');
   await open(page, 'programs');
@@ -1795,7 +1831,7 @@ RUN[9] = async (j) => {
   slots = await slotRows(page);
   j.ok(slots.every((s) => s.chosen), 'Both workouts set to "Your own exercises"', slots.map((s) => s.sub).join(' / '));
   await builderNext(page, 'Review plan');
-  j.ok(await vis(btn(page, 'Save training plan')).isDisabled(), 'Save waits until each workout has exercises');
+  j.ok((await vis(btn(page, 'Activate training plan')).isDisabled()) && (await vis(btn(page, 'Save as draft')).isDisabled()), 'Activate and Save as draft wait until each workout has exercises');
   await text(page, /^Add exercises to .+ to save the plan\.$/);
   const WANT = [
     ['Goblet Squat', 'Push-Up'],
@@ -2351,6 +2387,20 @@ RUN[27] = async (j) => {
   await discardWorkout(page);
 };
 
+if (SUITE === 'usability')
+  require('./usability-journeys.cjs')(RUN, NAMES, PENDING, {
+    get server() {
+      return server;
+    },
+    T0, DAY, at, addDays, shortDay, longDay, seed, SEED, makeBackup, VIEWPORTS,
+    btn, vis, esc, appReady, waitSaved, open, reload, route, text, toast, shows, countOf, nav, animationsDone, bodyText,
+    card, setValues, setInputs, tick, sheetOf, exerciseNames, logSets, finishWorkout, saveSummary,
+    savePremade, startPlan, dayLabel, openDay, dayCards, closeSheet, todayCard, strengthRows, strengthRanks,
+    put, uuid, addGym, addTemplate, addSession, epley, freshProfile, templateExercises, startSaved, discardWorkout, historyCount,
+    builderStep, builderNext, builderBack, builderStart, builderAnswers, splitCards, slotRows, chooseVersion,
+    reviewSessions, exName, stripCells, weeklySets, fact, saveBuiltPlan, savedWorkout, equipOf,
+  });
+
 async function main() {
   server = await serve(path.resolve(DIST), { port: PORT, base: '/forge/' });
   browser = await chromium.launch({ headless: true });
@@ -2370,7 +2420,7 @@ async function main() {
     await server.close().catch(() => {});
   }
   const s = report.summary;
-  console.log(`\n${s.pass} passed, ${s.fail} failed, ${s.pending} pending, ${s.external} external — ${path.join(OUT, 'training-journeys.json')}`);
+  console.log(`\n${s.pass} passed, ${s.fail} failed, ${s.pending} pending, ${s.external} external — ${path.join(OUT, REPORT_FILE)}`);
   process.exitCode = s.fail ? 1 : 0;
 }
 

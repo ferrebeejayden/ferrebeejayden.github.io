@@ -6,8 +6,10 @@
  *
  * Pure (no React, no database): the screen passes the profile in and saves what comes out.
  */
+import { cleanKeys, splitKeys, type EquipmentKey } from '@/core/training/equipmentItems';
 import { pickWeekdays, type GeneratedSplit, type GeneratorInput, type PlanExtras } from '@/core/training/planGenerator';
 import { availableFromAccess } from '@/core/training/planResolve';
+import { itemExclusions } from '@/features/plans/equipment';
 import { FOCUS_AREA_INFO, type PlanEquipment, type PlanGoal, type PlanLevel, type PlanScheduleMode, type PremadePlan } from '@/core/training/planTypes';
 import { EQUIPMENT, FOCUS_AREAS, type EquipmentPreference, type EquipmentType, type Experience, type FitnessGoal, type FocusArea, type FocusLevel, type MuscleId, type PrescriptionPrefs, type TrainingPrefs, type TrainingStyle, type VolumeStyle, type WarmupPref } from '@/core/types';
 
@@ -29,6 +31,11 @@ export interface BuilderAnswers {
   place: PlanEquipment;
   /** In a full gym: machines, free weights, cables or a mix. */
   style: EquipmentPreference;
+  /**
+   * 1.5.1: equipment kinds and specific items (leg press, pec deck, adjustable bench…) that are
+   * not there. Starts from the active gym's profile. Missing (older answers): the gym's kinds.
+   */
+  missing?: EquipmentKey[];
   focus: Partial<Record<FocusArea, FocusLevel>>;
   lagging: FocusArea[];
   /** Exercise IDs never to put in the plan (hidden exercises are added when the plan is built). */
@@ -45,7 +52,7 @@ export interface BuilderAnswers {
 }
 
 /** Where a prefilled answer came from (shown next to the question). */
-export type AnswerSource = 'builder' | 'profile' | 'prefs';
+export type AnswerSource = 'builder' | 'profile' | 'prefs' | 'gym';
 
 export const DAY_CHOICES = [1, 2, 3, 4, 5, 6, 7] as const;
 export const MINUTE_CHOICES = [30, 45, 60, 75, 90, 120] as const;
@@ -187,7 +194,7 @@ export interface Prefill {
  * preferences, then the profile; anything unknown gets a sensible default. Rest days are stored
  * Sunday-first in the preferences and converted to Monday-first here.
  */
-export function prefillAnswers(p: ProfileFacts, opts: { goal?: FitnessGoal | null } = {}): Prefill {
+export function prefillAnswers(p: ProfileFacts, opts: { goal?: FitnessGoal | null; gymMissing?: readonly string[] | null } = {}): Prefill {
   const tp: TrainingPrefs = p.training_prefs ?? {};
   const saved = tp.planBuilder ?? {};
   const from: Prefill['from'] = {};
@@ -222,6 +229,10 @@ export function prefillAnswers(p: ProfileFacts, opts: { goal?: FitnessGoal | nul
   const style: EquipmentPreference = tp.equipmentPref ?? 'mixed';
   mark('style', tp.equipmentPref ? 'prefs' : null);
 
+  // Specific equipment: the active gym's profile when there is one, else the last plan's answer.
+  const missing = opts.gymMissing ? cleanKeys(opts.gymMissing) : saved.missing ? cleanKeys(saved.missing) : undefined;
+  mark('missing', opts.gymMissing ? (missing?.length ? 'gym' : null) : saved.missing ? 'builder' : null);
+
   const focus = tp.focus ? cleanFocus(tp.focus) : focusFromMuscles(tp.priorityMuscles);
   mark('focus', tp.focus || tp.priorityMuscles?.length ? 'prefs' : null);
   const lagging = [...new Set((tp.lagging ?? []).filter(isFocusArea))];
@@ -241,7 +252,7 @@ export function prefillAnswers(p: ProfileFacts, opts: { goal?: FitnessGoal | nul
   mark('repRange', repRange ? 'prefs' : null);
 
   return {
-    answers: { days, mode, weekdays, restDays, minutes, goal, level, place, style, focus, lagging, avoid, volumeStyle, extras, workingSets, repRange, prescription, split: null },
+    answers: { days, mode, weekdays, restDays, minutes, goal, level, place, style, ...(missing ? { missing } : null), focus, lagging, avoid, volumeStyle, extras, workingSets, repRange, prescription, split: null },
     from,
   };
 }
@@ -258,10 +269,13 @@ export interface InputEnv {
   unavailable?: readonly EquipmentType[];
 }
 
-/** Equipment for the plan: the profile's kit when it describes this place, minus what the active gym lacks. */
-export function availableFor(a: Pick<BuilderAnswers, 'place'>, env: Pick<InputEnv, 'access' | 'unavailable'>): Set<EquipmentType> | null {
+/**
+ * Equipment for the plan: the profile's kit when it describes this place, minus what isn't there
+ * (the answers' specific equipment, or for older answers the active gym's missing kinds).
+ */
+export function availableFor(a: Pick<BuilderAnswers, 'place' | 'missing'>, env: Pick<InputEnv, 'access' | 'unavailable'>): Set<EquipmentType> | null {
   const own = a.place === placeFromAccess(env.access) ? availableFromAccess(env.access) : null;
-  const missing: EquipmentType[] = (env.unavailable ?? []).filter((e) => e !== 'bodyweight');
+  const missing: EquipmentType[] = (a.missing ? splitKeys(a.missing).kinds : (env.unavailable ?? [])).filter((e) => e !== 'bodyweight');
   if (!missing.length) return own;
   const base = own ?? new Set<EquipmentType>(ALL_EQUIPMENT);
   return new Set([...base].filter((e) => !missing.includes(e)));
@@ -278,6 +292,7 @@ export function toGeneratorInput(a: BuilderAnswers, env: InputEnv): GeneratorInp
     equipment: a.place,
     style: a.place === 'gym' ? a.style : null,
     available: availableFor(a, env),
+    ...(a.missing && itemExclusions(a.missing).size ? { unavailableExercises: itemExclusions(a.missing) } : null),
     focus: cleanFocus(a.focus),
     lagging: lagging.length ? lagging : null,
     avoid: new Set([...(env.hidden ?? []), ...a.avoid]),
@@ -295,7 +310,12 @@ export function toGeneratorInput(a: BuilderAnswers, env: InputEnv): GeneratorInp
 
 /** A stable key for an input (sets as sorted lists), to tell when the plan must be rebuilt. */
 export function inputKey(i: GeneratorInput): string {
-  return JSON.stringify({ ...i, available: i.available ? [...i.available].sort() : null, avoid: i.avoid ? [...i.avoid].sort() : null });
+  return JSON.stringify({
+    ...i,
+    available: i.available ? [...i.available].sort() : null,
+    avoid: i.avoid ? [...i.avoid].sort() : null,
+    unavailableExercises: i.unavailableExercises ? [...i.unavailableExercises].sort() : null,
+  });
 }
 
 /**
@@ -332,6 +352,7 @@ export function savedPrefs(prev: TrainingPrefs | null | undefined, a: BuilderAns
     goal: a.goal,
     place: a.place,
     ...(a.mode === 'calendar' && a.days < 7 ? { weekdays: [...a.weekdays].sort((x, y) => x - y) } : null),
+    ...(a.missing ? { missing: cleanKeys(a.missing) } : null),
   };
   return p;
 }

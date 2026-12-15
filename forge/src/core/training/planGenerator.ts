@@ -63,6 +63,8 @@ export interface GeneratorInput {
   style?: EquipmentPreference | null;
   /** Equipment the user has (null = everything for the chosen place). */
   available?: ReadonlySet<EquipmentType> | null;
+  /** 1.5.1: exercises that need a specific piece of kit the user doesn't have (leg press, pec deck…). Never used. */
+  unavailableExercises?: ReadonlySet<string> | null;
   /** 1.4 priority areas; each becomes its focus areas at normal priority. */
   priorities?: readonly PriorityArea[] | null;
   /** Areas picked on the muscle diagram: `priority` (earlier, a few more sets) or `emphasis` (most extra sets and frequency). */
@@ -174,8 +176,8 @@ const AR = v('active_recovery');
 
 /**
  * Sessions of one cycle for a split and number of days (null = that split does not fit).
- * `lowerFocus` turns the 4-day body-part split's fourth day into a lower day and starts the
- * muscle-priority split with a lower day.
+ * `lowerFocus` turns the 4-day body-part split's fourth day into a lower day. Sessions keep their
+ * order otherwise, so changing the focus never moves a workout to another weekday.
  */
 export function sessionsFor(split: PlanSplit, days: number, mode: PlanScheduleMode = 'calendar', opts: { lowerFocus?: boolean } = {}): SessionSpec[] | null {
   const low = !!opts.lowerFocus;
@@ -228,7 +230,7 @@ export function sessionsFor(split: PlanSplit, days: number, mode: PlanScheduleMo
       return null;
     case 'priority':
       // Upper/lower twice with a focus day in the middle, so focus areas get a third session.
-      if (days === 5) return low ? [v('lower', 'A'), v('upper', 'A'), v('focus'), v('lower', 'B'), v('upper', 'B')] : [v('upper', 'A'), v('lower', 'A'), v('focus'), v('upper', 'B'), v('lower', 'B')];
+      if (days === 5) return [v('upper', 'A'), v('lower', 'A'), v('focus'), v('upper', 'B'), v('lower', 'B')];
       return null;
     default:
       return null;
@@ -1025,7 +1027,7 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
   const perExerciseMax = (role: Role) => (i.workingSets ? Math.max(2, Math.min(5, Math.round(i.workingSets))) : style === 'lvhe' ? (role === 'main' ? 3 : 2) : style === 'high' ? (beginner ? 4 : 5) : beginner ? 3 : 4);
 
   // Equipment: the place first, then the user's own kit; a gym "style" orders the choices.
-  const user: EquipmentContext = { focus: i.equipment === 'gym' && i.style && i.style !== 'mixed' ? i.style : null, available: i.available ?? null };
+  const user: EquipmentContext = { focus: i.equipment === 'gym' && i.style && i.style !== 'mixed' ? i.style : null, available: i.available ?? null, exclude: i.unavailableExercises ?? null };
   const ctx = contextForPlan(i.equipment, user);
   // Heavy main lifts for strength goals favour free weights when there's no other preference.
   const mainCtx: EquipmentContext = strength && i.equipment === 'gym' && !ctx.focus ? { ...ctx, focus: 'free_weights' } : ctx;

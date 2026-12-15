@@ -7,6 +7,7 @@
  * movement slots) and a cycle that places them on days. Premade plans and generated plans both
  * resolve to a draft; saving a draft creates the user's own saved workouts and a training plan.
  */
+import type { DayEquipment } from './dayEquipment';
 import type { EquipmentType, ExerciseCategory, Experience, FocusArea, Mechanic, MovementPattern, MuscleGroup, MuscleId, TrackingMetric } from '../types';
 
 export type PlanLevel = Experience;
@@ -307,6 +308,8 @@ export interface PlanSession {
   notes: string | null;
   warmupNotes: string | null;
   exercises: PlanExercise[];
+  /** 1.5.1: where this workout is trained when that differs from the plan ("Home dumbbells" on Saturday). Optional. */
+  equipment?: DayEquipment | null;
 }
 
 export interface PlanDraft {

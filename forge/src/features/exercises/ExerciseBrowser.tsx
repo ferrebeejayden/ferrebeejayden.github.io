@@ -3,10 +3,12 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useSta
 import { FlatList, Pressable, ScrollView, TextInput, View } from 'react-native';
 
 import type { ExplanationKey } from '@/core/explanations';
+import type { DayEquipment } from '@/core/training/dayEquipment';
+import { equipmentKeyLabel } from '@/core/training/equipmentItems';
 import { likeForLikeNote, TIER_LABELS, type Substitute } from '@/core/training/substitutes';
 import { EQUIPMENT, EQUIPMENT_LABELS, EXERCISE_CATEGORIES, MUSCLE_GROUPS, MUSCLE_LABELS, type MuscleId } from '@/core/types';
-import { exerciseIndex, getExercise, searchExercises, setExerciseHidden, substitutesFor, toggleFavorite, type ExerciseIndexItem } from '@/db/repos/exercises';
-import { gymUnavailableEquipment, listGyms, setEquipmentUnavailable } from '@/db/repos/gyms';
+import { exerciseIndex, getExercise, searchExercises, setExerciseHidden, substituteEquipment, substitutesFor, toggleFavorite, type ExerciseIndexItem } from '@/db/repos/exercises';
+import { listGyms, setEquipmentUnavailable } from '@/db/repos/gyms';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { haptic } from '@/services/haptics';
@@ -24,7 +26,6 @@ import { gymEquipment } from './gymEquipment';
 import { exercisePhotos } from './photos';
 
 /** Filter chips meet the 44 pt minimum touch target. */
-const CHIP = { minHeight: touch.min } as const;
 
 export interface ExerciseBrowserProps {
   /** Selection mode: tap toggles selection instead of opening. */
@@ -39,6 +40,10 @@ export interface ExerciseBrowserProps {
   preferred?: readonly string[] | null;
   /** Gym whose "not available" equipment is left out of substitutes (default: your main gym). */
   gymId?: string | null;
+  /** 1.5.1: the saved workout being swapped in: its own place, if it has one, wins over the gym. */
+  templateId?: string | null;
+  /** 1.5.1: a plan workout's own place (undefined: none given). */
+  equipment?: DayEquipment | null;
   header?: React.ReactNode;
   footerPad?: number;
   /** Pre-select a muscle filter (e.g. tapped on a muscle map). */
@@ -57,8 +62,8 @@ const SCOPES: { value: Scope; label: string; icon: React.ComponentProps<typeof C
 ];
 
 const NONE: string[] = [];
-/** Tables whose changes can change substitutes (favourites, hidden, recent use, gym equipment). */
-const SUB_TABLES = ['exercises', 'exercise_favorites', 'exercise_logs', 'exercise_prefs', 'gyms', 'equipment'];
+/** Tables whose changes can change substitutes (favourites, hidden, recent use, gym equipment, avoid list and level, a workout's place). */
+const SUB_TABLES = ['exercises', 'exercise_favorites', 'exercise_logs', 'exercise_prefs', 'gyms', 'equipment', 'profile', 'workout_templates'];
 
 /** The reason line under a suggested exercise: the main reason and the next one. */
 const reasonLine = (s: Substitute | null) => (s ? s.reasons.slice(0, 2).join(' · ') : undefined);
@@ -68,7 +73,7 @@ interface Suggestion {
   sub: Substitute | null;
 }
 
-export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, onOpen, replacing, preferred, gymId: subGymParam, header, footerPad = 120, initialMuscle }: ExerciseBrowserProps) {
+export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, onOpen, replacing, preferred, gymId: subGymParam, templateId = null, equipment, header, footerPad = 120, initialMuscle }: ExerciseBrowserProps) {
   const { c } = useTheme();
   const { wide } = useBreakpoint();
   const activeGymId = usePrefs().active_gym_id;
@@ -101,9 +106,14 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
   const subGym = gyms.find((g) => g.id === subGymId) ?? null;
   const target = useMemo(() => (replacing ? getExercise(replacing) : null), [replacing]);
   const preferredKey = (preferred ?? []).join(',');
-  const subs = useLive(() => (replacing && !search ? substitutesFor(replacing, { gymId: subGymId, limit: 12, limitPerTier: 6 }) : []), [replacing, search, subGymId], SUB_TABLES);
-  const preferredSubs = useLive(() => (replacing && preferredKey ? substitutesFor(replacing, { gymId: subGymId, only: preferredKey.split(',') }) : []), [replacing, preferredKey, subGymId], SUB_TABLES);
-  const leftOut = useLive(() => (replacing && subGymId ? gymUnavailableEquipment(subGymId) : []), [replacing, subGymId], ['gyms']);
+  // Where the swap is for: the workout's own place (1.5.1), else the gym, else the profile's equipment.
+  const placeOpts = { gymId: subGymId, templateId, ...(equipment !== undefined ? { equipment } : null) };
+  const placeKey = `${subGymId}|${templateId}|${equipment ? JSON.stringify(equipment) : equipment}`;
+  const subs = useLive(() => (replacing && !search ? substitutesFor(replacing, { ...placeOpts, limit: 12, limitPerTier: 6 }) : []), [replacing, search, placeKey], SUB_TABLES);
+  const preferredSubs = useLive(() => (replacing && preferredKey ? substitutesFor(replacing, { ...placeOpts, only: preferredKey.split(',') }) : []), [replacing, preferredKey, placeKey], SUB_TABLES);
+  const kit = useLive(() => (replacing ? substituteEquipment(placeOpts) : null), [replacing, placeKey], ['gyms', 'workout_templates', 'profile']);
+  const kitGym = kit?.gym ? (gyms.find((g) => g.id === kit.gym!.id) ?? null) : null;
+  const leftOut = kitGym && kit ? [...EQUIPMENT.filter((k) => kit.kinds && k !== 'bodyweight' && !kit.kinds.has(k)).map((k) => EQUIPMENT_LABELS[k]), ...kit.items.map((k) => equipmentKeyLabel(k, EQUIPMENT_LABELS))] : [];
   const byId = useMemo(() => new Map(index.map((i) => [i.id, i])), [index]);
   const fromWorkout = useMemo<Suggestion[]>(() => {
     if (search || !preferredKey) return [];
@@ -203,7 +213,7 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
       </Row>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs, paddingVertical: 2 }} keyboardShouldPersistTaps="handled">
         {SCOPES.map((s) => (
-          <Chip key={s.value} label={s.value === 'gym' && gym && scope === 'gym' ? gym.name : s.label} icon={s.icon} selected={scope === s.value} onPress={() => set({ scope: s.value })} style={CHIP} />
+          <Chip key={s.value} label={s.value === 'gym' && gym && scope === 'gym' ? gym.name : s.label} icon={s.icon} selected={scope === s.value} onPress={() => set({ scope: s.value })} />
         ))}
       </ScrollView>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs, paddingVertical: 2 }} keyboardShouldPersistTaps="handled">
@@ -255,13 +265,21 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
               {t.rows.map(renderSuggestion)}
             </Stack>
           ))}
-          {leftOut.length > 0 && subGym && (
+          {leftOut.length > 0 && kitGym && (
             <Row gap={space.sm} style={{ padding: space.sm, borderRadius: radius.md, backgroundColor: c.surface2 }}>
               <Icon name="close-circle-outline" size={16} color={c.textMuted} />
               <Text variant="caption" tone="muted" style={{ flex: 1 }}>
-                {`Leaving out equipment not at ${subGym.name}: ${leftOut.map((k) => EQUIPMENT_LABELS[k]).join(', ')}.`}
+                {`Leaving out equipment not at ${kitGym.name}: ${leftOut.join(', ')}.`}
               </Text>
-              <Button title="Edit" size="sm" variant="ghost" accessibilityLabel={`Edit equipment at ${subGym.name}`} onPress={() => router.push({ pathname: '/gyms/[id]', params: { id: subGym.id } })} />
+              <Button title="Edit" size="sm" variant="ghost" accessibilityLabel={`Edit equipment at ${kitGym.name}`} onPress={() => router.push({ pathname: '/gyms/[id]', params: { id: kitGym.id } })} />
+            </Row>
+          )}
+          {kit && !kit.gym && kit.kinds && (
+            <Row gap={space.sm} style={{ padding: space.sm, borderRadius: radius.md, backgroundColor: c.surface2 }}>
+              <Icon name="home-outline" size={16} color={c.textMuted} />
+              <Text variant="caption" tone="muted" style={{ flex: 1 }}>
+                {`Only exercises you can do with ${[...kit.kinds].filter((k) => k !== 'bodyweight').map((k) => EQUIPMENT_LABELS[k].toLowerCase()).join(', ') || 'no equipment'}${[...kit.kinds].some((k) => k !== 'bodyweight') ? ' or bodyweight' : ''}.`}
+              </Text>
             </Row>
           )}
         </Stack>
@@ -503,14 +521,19 @@ function GroupChip({ group, selected, onPress }: { group: keyof typeof MUSCLE_GR
         gap: 6,
         paddingHorizontal: 14,
         borderRadius: radius.pill,
-        backgroundColor: selected ? c.accentDim : c.surface2,
+        // Selected looks like every other chip (a solid accent fill), not a second style.
+        backgroundColor: selected ? c.accent : c.surface2,
         borderWidth: 1,
         borderColor: selected ? c.accent : c.border,
         opacity: pressed ? 0.85 : 1,
       })}
     >
-      {color ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} /> : <Icon name="body-outline" size={14} color={c.textMuted} />}
-      <Text variant="smallStrong" color={selected ? c.accent : c.text}>
+      {color ? (
+        <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color, borderWidth: selected ? 1.5 : 0, borderColor: c.onAccent }} />
+      ) : (
+        <Icon name="body-outline" size={14} color={selected ? c.onAccent : c.textMuted} />
+      )}
+      <Text variant="smallStrong" color={selected ? c.onAccent : c.text}>
         {group ?? 'All muscles'}
       </Text>
     </Pressable>

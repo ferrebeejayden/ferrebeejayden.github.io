@@ -154,7 +154,7 @@ export default function MyPlans() {
               <ListRow
                 icon="play"
                 title="Make active"
-                subtitle={a.status === 'paused' ? 'Resume where you left off, or start again. Any other active plan is paused.' : 'Puts its workouts on your calendar. Any other active plan is paused.'}
+                subtitle={`${a.status === 'paused' ? 'Resume where you left off, or start again.' : 'Puts its workouts on your calendar.'} If another plan is active, you choose to pause or replace it.`}
                 onPress={act(() => setStarting(a.id))}
               />
             )}

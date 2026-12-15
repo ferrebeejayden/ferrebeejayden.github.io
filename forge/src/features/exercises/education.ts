@@ -6,6 +6,7 @@
 import type { EquipmentType, ExerciseCategory, MovementPattern } from '@/core/types';
 import { REHAB_NOTE } from '@/data/exercises/builder';
 import { guidanceFor } from '@/data/exercises/guidance';
+import { demoImageFor } from '@/data/exercises/demoImages';
 import { builtinSetupSteps } from '@/data/exercises/library';
 import { verifiedVideoFor } from '@/data/exercises/videos';
 
@@ -43,6 +44,8 @@ export interface EducationCoverage {
   withBreathing: number;
   withSafety: number;
   familyGuidance: number;
+  /** Checked line illustrations from an openly licensed source (web app; data/exercises/demoImages.ts). */
+  illustration: number;
   /** Demonstrations beyond the drawings: checked videos, and the labelled YouTube search fallback. */
   verifiedVideo: number;
   searchFallback: number;
@@ -87,6 +90,7 @@ export function educationCoverage(defs: readonly Def[], opts: { userLinks?: Read
     withBreathing: 0,
     withSafety: 0,
     familyGuidance: 0,
+    illustration: 0,
     verifiedVideo: 0,
     searchFallback: 0,
     userLinks: 0,
@@ -110,6 +114,7 @@ export function educationCoverage(defs: readonly Def[], opts: { userLinks?: Read
     if (g.breathing) out.withBreathing++;
     if (g.safety.length) out.withSafety++;
     if (g.source === 'family') out.familyGuidance++;
+    if (demoImageFor(d.id)) out.illustration++;
     if (verifiedVideoFor(d.id)) out.verifiedVideo++;
     else out.searchFallback++;
     if (opts.userLinks?.has(d.id)) out.userLinks++;

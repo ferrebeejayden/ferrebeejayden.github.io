@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
+import type { DayKey } from '@/core/dates';
 import { renamePlan, usedSessions } from '@/core/training/planEdit';
 import { generatePlan, isRecoverySession, type GeneratedSplit } from '@/core/training/planGenerator';
 import { contextForPlan, resolvePlan } from '@/core/training/planResolve';
@@ -9,6 +10,12 @@ import { EQUIPMENT_PLAN_LABELS, FOCUS_AREA_INFO, GOAL_LABELS, LEVEL_LABELS, type
 import { recommendSplits } from '@/core/training/splits';
 import type { FocusArea } from '@/core/types';
 import { getPremadePlan, PREMADE_PLANS, PREMADE_SESSION_MAP } from '@/data/premade';
+import { activeGymEquipment } from '@/db/repos/gyms';
+import { activeProgram, type OtherPlanChoice } from '@/db/repos/programs';
+import { getPreferences, updatePreferences } from '@/db/repos/settings';
+import { addWidget } from '@/features/home/layout';
+import { draftStart, firstWorkout, lengthText, planLength, type LengthChoice } from '@/features/plans/activation';
+import { ActivationCard, whenLabel } from '@/features/plans/builder/ActivationCard';
 import { availableFor, inputKey, prefillAnswers, toGeneratorInput, type BuilderAnswers, type BuilderPath } from '@/features/plans/builder/answers';
 import { loadBuilderEnv, saveBuilderPlan, type BuilderEnv } from '@/features/plans/builder/env';
 import { MuscleFocusPicker } from '@/features/plans/builder/MuscleFocusPicker';
@@ -17,6 +24,7 @@ import { EquipmentStep, GoalStep, minutesLabel, StyleStep, WeekStep } from '@/fe
 import { SlotList, VersionSheet, type SlotRow } from '@/features/plans/builder/SlotPicker';
 import {
   applyChoice,
+  applyDayEquipment,
   builderContext,
   choiceId,
   draftWithoutAvoided,
@@ -34,7 +42,10 @@ import { dayCells, daysOf } from '@/features/plans/format';
 import { usePlanLookup } from '@/features/plans/hooks';
 import { PlanPreview } from '@/features/plans/PlanPreview';
 import { ScheduleStrip } from '@/features/plans/ScheduleStrip';
+import { OtherPlanSheet } from '@/features/training/planManage';
+import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
+import { useToday } from '@/hooks/useToday';
 import { FadeIn, InfoButton } from '@/ui/components';
 import { confirm, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { Group, ListRow, Screen } from '@/ui/layout';
@@ -56,7 +67,7 @@ const STEP_TITLES: Record<Step, string> = {
   style: 'Volume and extras',
   split: 'Split',
   days: 'Your workouts',
-  review: 'Review and save',
+  review: 'Review and start',
 };
 const VOLUME_LABELS = { standard: 'Standard volume', lvhe: 'Low volume, high effort', high: 'Higher volume' } as const;
 const PATHS: readonly BuilderPath[] = ['recommended', 'premade', 'scratch'];
@@ -93,7 +104,9 @@ function StepTitle({ children, sub }: { children: ReactNode; sub?: string }) {
  * questionnaire, then every day filled for the answers), a premade plan to customise, or from
  * scratch (the same questions, then the user fills each day). Known answers come prefilled
  * from the profile and training preferences. Each workout slot can take another version; the
- * preview edits exercises; saving creates the user's own workouts and a draft training plan.
+ * preview edits exercises. The last step activates the plan by default (its length and first
+ * day chosen there), so the calendar, Training and Home fill at once; it can also be saved as a
+ * draft. Another active plan is never changed without asking: pause it or replace it.
  */
 export default function PlanBuilder() {
   const params = useLocalSearchParams<{ path?: string; plan?: string; step?: string }>();
@@ -102,7 +115,7 @@ export default function PlanBuilder() {
   const prefs = usePrefs();
   const lookup = usePlanLookup();
   const [env] = useState(loadBuilderEnv);
-  const [pre] = useState(() => prefillAnswers(env.facts, { goal: env.goal }));
+  const [pre] = useState(() => prefillAnswers(env.facts, { goal: env.goal, gymMissing: activeGymEquipment()?.missing ?? null }));
   const [a, setA] = useState<BuilderAnswers>(pre.answers);
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const startPath = PATHS.includes(params.path as BuilderPath) ? (params.path as BuilderPath) : null;
@@ -122,6 +135,12 @@ export default function PlanBuilder() {
   const [remember, setRemember] = useState(true);
   const [whyOpen, setWhyOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const t = useToday();
+  const [length, setLength] = useState<LengthChoice>('repeat');
+  const [customWeeks, setCustomWeeks] = useState<number | null>(null);
+  const [firstDay, setFirstDay] = useState<DayKey>(t);
+  const [askOther, setAskOther] = useState(false);
+  const active = useLive(activeProgram, [], ['programs']);
 
   const steps = path === 'premade' ? PREMADE_STEPS : QUESTION_STEPS;
   const n = Math.max(0, steps.indexOf(step));
@@ -234,14 +253,37 @@ export default function PlanBuilder() {
     setPath(p);
     if (p !== 'premade') setPlanId(null);
   };
-  const save = () => {
+  /**
+   * Saves the plan, then (`activate`) starts it on the chosen first day and opens Training, or
+   * keeps it as a draft and opens its screen. With another plan active, activating first asks
+   * whether to pause or replace it (OtherPlanSheet) and comes back here with the answer.
+   */
+  const save = (mode: 'activate' | 'draft', other?: OtherPlanChoice) => {
     if (!draft || saving) return;
     if (emptySessions.length) return toast(`Add exercises to ${emptySessions[0]!.name} first`);
+    if (mode === 'activate' && active && !other) return setAskOther(true);
     setSaving(true);
     try {
-      const r = saveBuilderPlan(draft, lookup, { weekStart: prefs.week_start, remember: remember && path !== 'premade' ? { ...a, split: a.split ?? (draft.split as GeneratedSplit) } : null });
-      toast('Training plan saved. Start it when you’re ready.');
-      router.replace({ pathname: '/programs/[id]', params: { id: r.programId } });
+      const len = planLength(length, customWeeks, draft);
+      const start = draftStart(draft, firstDay, prefs.week_start);
+      const r = saveBuilderPlan(draft, lookup, {
+        weekStart: prefs.week_start,
+        remember: remember && path !== 'premade' ? { ...a, split: a.split ?? (draft.split as GeneratedSplit) } : null,
+        length: len,
+        activate: mode === 'activate' ? { ...start, other } : null,
+      });
+      if (mode === 'draft') {
+        toast('Saved as a draft. Activate it when you’re ready.');
+        router.replace({ pathname: '/programs/[id]', params: { id: r.programId } });
+        return;
+      }
+      const first = firstWorkout(draft, start, (k) => !!draft.sessions.find((s) => s.key === k && !isRecoverySession(s)));
+      const firstName = first ? draft.sessions.find((s) => s.key === first.key)?.name : null;
+      const msg = `Training plan active. ${first && firstName ? `First workout: ${firstName} · ${whenLabel(first.date, t)}` : lengthText(len, !!draft.deload)}`;
+      // A Home the user arranged keeps its layout: offer today's workout there instead of adding it.
+      const onHome = r.homeAdded || prefs.dashboard.some((w) => w.id === 'today_workout' && w.visible);
+      toast(msg, onHome ? undefined : { label: 'Add to Home', onPress: () => updatePreferences({ dashboard: addWidget(getPreferences().dashboard, 'today_workout', 'full') }) });
+      router.replace('/training');
     } catch (e) {
       setSaving(false);
       toast(e instanceof Error ? e.message : 'Could not save this plan');
@@ -374,7 +416,7 @@ export default function PlanBuilder() {
               cells={cells.map((x) => ({ key: x.index, label: x.label, title: x.session?.name ?? null, recovery: !!x.session && isRecoverySession(x.session) }))}
               selected={open ? cells.findIndex((x) => x.session?.key === open.key) : null}
             />
-            <SlotList rows={rows} lookup={lookup} onOpen={setSlotOpen} onFill={() => void fillAll()} />
+            <SlotList rows={rows} lookup={lookup} onOpen={setSlotOpen} onFill={() => void fillAll()} planPlace={plan?.equipment ?? a.place} onEquipment={(k, eq) => update((w) => ({ ...w, draft: applyDayEquipment(w.draft, slots.find((s) => s.key === k)!, w.choices[k] ?? null, eq, choiceEnv) }))} />
             <VersionSheet
               slot={open}
               options={open ? optionsFor(open.key) : []}
@@ -449,8 +491,25 @@ export default function PlanBuilder() {
                 </Text>
               </Stack>
             }
+            lengthLabel={(() => {
+              const len = planLength(length, customWeeks, draft);
+              return len.repeat ? 'Repeats' : `${len.weeks} week${len.weeks === 1 ? '' : 's'}`;
+            })()}
             footer={
-              path !== 'premade' ? (
+              <Stack gap={space.md}>
+                <ActivationCard
+                  draft={draft}
+                  today={t}
+                  weekStart={prefs.week_start}
+                  length={length}
+                  onLength={setLength}
+                  custom={customWeeks ?? draft.lengthWeeks}
+                  onCustom={setCustomWeeks}
+                  firstDay={firstDay}
+                  onFirstDay={setFirstDay}
+                  activeName={active?.name ?? null}
+                />
+              {path !== 'premade' ? (
                 <Stack gap={space.xs}>
                   <Group>
                     <SwitchRow icon="bookmark-outline" label="Remember these answers" hint="Saved to your training preferences for your next plan. Session length and training days in your profile stay as they are." value={remember} onChange={setRemember} />
@@ -462,7 +521,8 @@ export default function PlanBuilder() {
                     <InfoButton topic="plan_remember" size={16} label="About remembering your answers" />
                   </Row>
                 </Stack>
-              ) : undefined
+              ) : null}
+              </Stack>
             }
           />
         );
@@ -502,9 +562,26 @@ export default function PlanBuilder() {
       width={review || (wide && step === 'focus') ? 'wide' : 'default'}
       footer={
         <Row gap={space.sm}>
-          {n > 0 && <Button title="Back" variant="secondary" icon="arrow-back" onPress={() => go(-1)} />}
+          {n > 0 && (review && !wide ? <Button icon="arrow-back" variant="secondary" onPress={() => go(-1)} accessibilityLabel="Back" /> : <Button title="Back" variant="secondary" icon="arrow-back" onPress={() => go(-1)} />)}
           {review ? (
-            <Button title="Save training plan" icon="bookmark-outline" onPress={save} loading={saving} disabled={!draft || !draft.name.trim() || emptySessions.length > 0} style={{ flex: 1 }} />
+            <>
+              <Button
+                title={wide ? 'Save as draft' : 'Save draft'}
+                accessibilityLabel="Save as draft"
+                variant="secondary"
+                onPress={() => save('draft')}
+                disabled={saving || !draft || !draft.name.trim() || emptySessions.length > 0}
+              />
+              <Button
+                title={wide ? 'Activate training plan' : 'Activate'}
+                accessibilityLabel="Activate training plan"
+                icon="play"
+                onPress={() => save('activate')}
+                loading={saving}
+                disabled={!draft || !draft.name.trim() || emptySessions.length > 0}
+                style={{ flex: 1 }}
+              />
+            </>
           ) : (
             <Button title={nextTitle} iconRight="arrow-forward" onPress={() => go(1)} disabled={!canNext} style={{ flex: 1 }} />
           )}
@@ -512,6 +589,15 @@ export default function PlanBuilder() {
       }
     >
       <ProgressBar value={(n + 1) / steps.length} />
+      <OtherPlanSheet
+        other={active}
+        visible={askOther}
+        onClose={() => setAskOther(false)}
+        onChoose={(choice) => {
+          setAskOther(false);
+          save('activate', choice);
+        }}
+      />
       <FadeIn key={step}>
         {side ? (
           <Row align="flex-start" gap={space.xl}>

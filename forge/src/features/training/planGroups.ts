@@ -3,7 +3,7 @@
  * saying where each one is. Pure; the screen renders it.
  */
 import { formatDay, type DayKey } from '@/core/dates';
-import { programEnd, programPosition, type ProgramSummary } from '@/db/repos/programs';
+import { planWeekLabel, programEnd, programPosition, repeats, type ProgramSummary } from '@/db/repos/programs';
 
 export type PlanGroupKey = 'active' | 'paused' | 'draft' | 'completed' | 'archived';
 
@@ -27,14 +27,14 @@ export function groupPlans<T extends Pick<ProgramSummary, 'status' | 'archivedAt
 }
 
 /** "Week 3 of 8", "Starts Mon, Dec 14", "Finished", "8 weeks" or "Not started". */
-export function planWhere(p: Pick<ProgramSummary, 'status' | 'startDate' | 'cycleDays' | 'lengthWeeks' | 'scheduleMode'>, today: DayKey): string {
+export function planWhere(p: Pick<ProgramSummary, 'status' | 'startDate' | 'cycleDays' | 'lengthWeeks' | 'scheduleMode' | 'meta'>, today: DayKey): string {
   const unit = p.scheduleMode === 'rotation' || p.cycleDays !== 7 ? 'Cycle' : 'Week';
-  const units = `${p.lengthWeeks} ${unit.toLowerCase()}${p.lengthWeeks === 1 ? '' : 's'}`;
+  const units = repeats(p) ? 'repeats' : `${p.lengthWeeks} ${unit.toLowerCase()}${p.lengthWeeks === 1 ? '' : 's'}`;
   if (p.status === 'draft') return `Not started · ${units}`;
   if (p.status === 'completed') return `Completed · ${units}`;
   const pos = programPosition(p, today);
   if (p.status === 'paused') return `Paused · ${units}`;
-  if (pos) return `${unit} ${pos.week} of ${p.lengthWeeks}`;
+  if (pos) return planWeekLabel(p, pos.week, unit);
   if (p.startDate && today < p.startDate) return `Starts ${formatDay(p.startDate, 'short')}`;
   const end = programEnd(p);
   return end && today > end ? 'Finished · mark it complete' : units;

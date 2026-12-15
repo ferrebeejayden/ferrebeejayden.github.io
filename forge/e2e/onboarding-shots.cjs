@@ -2,7 +2,7 @@
 /**
  * First-run setup and the app tour, driven end to end on a fresh profile in Chromium emulation
  * (not a physical device). For each viewport and look (dark, then light) it walks every setup
- * step, saves, and walks all seven tour steps from Home. Every screen is checked for page errors,
+ * step, saves, and walks all nine tour steps from Home. Every screen is checked for page errors,
  * horizontal overflow, controls under 44 pt and the footer covering content; every tour step for
  * a bubble that stays on screen and never covers the highlighted element. The light pass picks
  * Light on the Appearance step first, then walks back to Welcome and forward again. Desktop also
@@ -35,8 +35,9 @@ VIEWPORTS.narrow = { label: 'Narrow phone (320 wide)', width: 320, height: 568, 
 
 const STEPS = ['Welcome', 'About you', 'Body', 'Goals', 'Daily activity', 'Appearance'];
 const SLUG = { Welcome: 'welcome', 'About you': 'about-you', Body: 'body', Goals: 'goals', 'Daily activity': 'daily-activity', Appearance: 'appearance' };
-const TOUR = ['Home', 'Make Home yours', 'Training', 'Nutrition', 'Health', 'Profile', 'Create your first plan'];
-const TOUR_SLUG = ['home', 'customise', 'training', 'nutrition', 'health', 'profile', 'create-plan'];
+// 1.5.1 added the status window and Strength progress steps.
+const TOUR = ['Home', 'Your status window', 'Make Home yours', 'Training', 'Strength progress', 'Nutrition', 'Health', 'Profile', 'Create your first plan'];
+const TOUR_SLUG = ['home', 'status', 'customise', 'training', 'strength', 'nutrition', 'health', 'profile', 'create-plan'];
 
 function args(argv) {
   const o = { _: [] };
@@ -327,7 +328,7 @@ async function main() {
           await page.keyboard.press('ArrowLeft');
           await waitForBubble(page, TOUR[1]);
           await page.keyboard.press('Escape');
-          await page.getByRole('dialog', { name: /Make Home yours/ }).waitFor({ state: 'detached', timeout: 10000 });
+          await page.getByRole('dialog', { name: new RegExp(TOUR[1]) }).waitFor({ state: 'detached', timeout: 10000 });
           console.log('    keyboard: → → ← moved between steps; Esc closed the tour');
         }
 
