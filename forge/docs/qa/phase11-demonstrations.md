@@ -4,6 +4,11 @@ Can Forge show more real demonstrations (images, GIFs or videos) for its 978 bui
 and under what terms? This page records what was checked, what was decided, and how to add a
 demonstration later without breaking the rule that Forge only ships what it has verified.
 
+> **Updated in Phase 11.1 (1.5.1):** Everkinetic's repository and licence file were checked, and
+> 90 of its illustrations were imported after each was compared with Forge's steps. See
+> [phase11.1-demonstrations.md](phase11.1-demonstrations.md). The rest of this page is the
+> Phase 11 record as written.
+
 **Result for this phase:** no third-party images, GIFs or videos were imported, and no new video
 addresses were added. Forge's own drawings stay, and the YouTube search link is now labelled
 "Search YouTube — results not checked by Forge".
