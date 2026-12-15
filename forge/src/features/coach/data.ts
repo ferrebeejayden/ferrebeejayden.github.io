@@ -249,13 +249,22 @@ export function gatherCoachData(t: DayKey = todayKey()): CoachData {
     const tpl = safe(() => getTemplate(upcoming.template_id!), null);
     if (tpl) {
       const exs = getExercises(tpl.exercises.map((e) => e.exerciseId));
+      // Swaps are only suggested for equipment the gym doesn't have (substitutionAdvice), so only
+      // those exercises need ranked alternatives; ranking every exercise cost ~0.1 s on Progress.
+      const have = gym?.available ? new Set<EquipmentType>([...gym.available, 'bodyweight']) : null;
+      const needsSwap = (equipment: EquipmentType) => !!have && !have.has(equipment);
       nextWorkout = {
         title: upcoming.title ?? upcoming.template_name ?? tpl.name,
         date: upcoming.date,
         exercises: tpl.exercises
           .map((e) => exs.get(e.exerciseId))
           .filter((e): e is NonNullable<typeof e> => !!e)
-          .map((e) => ({ id: e.id, name: e.name, equipment: e.equipment, alternatives: alternativesFor(e.id, 10, gymId).map((a) => ({ id: a.id, name: a.name, equipment: a.equipment })) })),
+          .map((e) => ({
+            id: e.id,
+            name: e.name,
+            equipment: e.equipment,
+            alternatives: needsSwap(e.equipment) ? alternativesFor(e.id, 10, gymId).map((a) => ({ id: a.id, name: a.name, equipment: a.equipment })) : [],
+          })),
       };
     }
   }
