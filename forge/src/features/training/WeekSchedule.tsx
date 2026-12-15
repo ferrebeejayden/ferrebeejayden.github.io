@@ -103,7 +103,7 @@ export function WeekSchedule({ templates }: { templates: { id: string; name: str
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: space.md,
-                minHeight: r.light ? 36 : 44,
+                minHeight: 44,
                 paddingHorizontal: space.lg,
                 backgroundColor: pressed ? c.surface2 : r.date === t ? c.accentSoft : 'transparent',
                 borderRadius: r.date === t ? radius.md : 0,
