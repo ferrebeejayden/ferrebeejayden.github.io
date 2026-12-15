@@ -271,7 +271,7 @@ Chromium with device emulation.
 | Typecheck (`npm run typecheck`) | whole app, typed routes regenerated | clean |
 | Unit and integration (`npx vitest run`) | ⟨files⟩ | ⟨vitest⟩ (2,195 in 1.4.0) |
 | Friends server SQL (`npm run test:db`) | unchanged since 1.4.0 | **323 passed**, 0 failed |
-| Phase 11 journeys (`e2e/training-journeys.cjs`) | the brief's 30 journeys × iPhone 13 and a 1280 px desktop window, on a fixed clock (Monday 14 December 2026, 09:30, Europe/London, en-GB) | build `e8dc4a7`: **58 of 58 passed**, 0 failed. Journey 21 (updating from 1.4) is the upgrade rehearsal below, on both devices. Final build: ⟨training155⟩ |
+| Phase 11 journeys (`e2e/training-journeys.cjs`) | the brief's 30 journeys × iPhone 13 and a 1280 px desktop window, on a fixed clock (Monday 14 December 2026, 09:30, Europe/London, en-GB) | build `e8dc4a7`: **58 of 58 passed**, 0 failed. Journey 21 (updating from 1.4) is the upgrade rehearsal below, on both devices. Final build `1fc7a14`: **58 of 58 passed** again |
 | 1.4 journeys (`e2e/journeys.cjs`) | 14 journeys × iPhone 13 and Pixel 7: onboarding, gym, build a workout, warm-ups, browser killed mid-workout, finish, previous performance, progression, daily logging, check-in, export and restore, share with a friend, install and offline | **28 of 28 passed** |
 | Flows (`e2e/flows.cjs`) | tap counts, reload right after a write | **9 of 9 passed** after one check was updated: "start a saved workout from Training" looked for a list of saved workouts that the 1.5 dashboard replaced with a My workouts link (section 11) |
 | Status window and widgets (`e2e/status-shots.cjs`) | System and Graphite, 390 and 412 | **76 of 76**, 0 of 104 shots flagged |
