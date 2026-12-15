@@ -6,12 +6,14 @@
  *
  *   node scripts/build-pwa.mjs --base /forge --out <dist>
  *   node e2e/training-journeys.cjs <dist> [--out DIR] [--only 1,2,17] [--devices iphone13,desktop]
- *        [--port 8340] [--dsf 1] [--curate DIR]
+ *        [--port 8340] [--dsf 1] [--curate DIR] [--suite usability]
  *
  *   --only     journey numbers (the user's Phase 11 numbering, 1–30).
  *   --devices  keys of VIEWPORTS in e2e/lib.cjs (default iphone13,desktop).
  *   --dsf      device scale factor for screenshots (default 1).
  *   --curate   also save each journey's key screenshot as JPEG q80 to DIR/<device>-NN-name.jpg.
+ *   --suite    "usability" runs the Phase 11.1 usability journeys (101–115, e2e/usability-journeys.cjs)
+ *              instead of the Phase 11 journeys; the report is then DIR/usability-journeys.json.
  *
  * Output: DIR/training-journeys.json (per journey and device: result, what was asserted, notes,
  * timings, screenshots) and DIR/<device>/NN-name.png. A failing journey also leaves
@@ -52,7 +54,7 @@ const SEED = require('./seed.cjs');
 // ───────────────────────────── arguments ─────────────────────────────
 
 const argv = process.argv.slice(2);
-const VALUED = new Set(['--out', '--only', '--devices', '--port', '--dsf', '--curate']);
+const VALUED = new Set(['--out', '--only', '--devices', '--port', '--dsf', '--curate', '--suite']);
 const opt = (name, def) => {
   const i = argv.indexOf(`--${name}`);
   return i >= 0 ? argv[i + 1] : def;
@@ -66,6 +68,8 @@ const OUT = path.resolve(opt('out', path.join(os.tmpdir(), 'forge-training-journ
 const PORT = Number(opt('port', 8340));
 const DSF = Number(opt('dsf', 1));
 const CURATE = opt('curate') ? path.resolve(opt('curate')) : null;
+const SUITE = opt('suite', 'phase11');
+const REPORT_FILE = SUITE === 'usability' ? 'usability-journeys.json' : 'training-journeys.json';
 const DEVICES = opt('devices', 'iphone13,desktop')
   .split(',')
   .map((s) => s.trim())
@@ -109,7 +113,7 @@ const longDay = (key) => {
 
 // ───────────────────────────── journeys list ─────────────────────────────
 
-const NAMES = {
+const PHASE11 = {
   1: 'Basic onboarding',
   2: 'Tutorial',
   3: 'Skip, then replay the tutorial',
@@ -141,6 +145,8 @@ const NAMES = {
   29: 'Appearance changes',
   30: 'Gamification disabled',
 };
+/** The suite's journeys (the usability suite fills this from e2e/usability-journeys.cjs). */
+const NAMES = SUITE === 'usability' ? {} : PHASE11;
 /** Journeys that cannot run yet: { id: 'TODO …' }. None at the moment. */
 const PENDING = {};
 const EXTERNAL = {
@@ -185,7 +191,7 @@ const report = {
 function writeReport() {
   const by = (r) => report.journeys.filter((x) => x.result === r).length;
   report.summary = { pass: by('pass'), fail: by('fail'), pending: by('pending'), external: by('external') };
-  fs.writeFileSync(path.join(OUT, 'training-journeys.json'), JSON.stringify(report, null, 2));
+  fs.writeFileSync(path.join(OUT, REPORT_FILE), JSON.stringify(report, null, 2));
 }
 
 // ───────────────────────────── runner ─────────────────────────────
@@ -559,7 +565,7 @@ async function todayCard(page) {
   const card = page
     .locator('div')
     .filter({ has: page.getByText(/^Today · /i) })
-    .filter({ has: page.getByText(/^(Start workout|Rest day|Workout complete|No workout planned|Resume workout)$/) })
+    .filter({ has: page.getByText(/^(Start workout|Rest day|Workout complete|No workout planned|Nothing planned today|Resume workout)$/) })
     .filter({ visible: true })
     .and(page.locator(':not([inert] *)'))
     .last();
@@ -2354,6 +2360,20 @@ RUN[27] = async (j) => {
   await discardWorkout(page);
 };
 
+if (SUITE === 'usability')
+  require('./usability-journeys.cjs')(RUN, NAMES, PENDING, {
+    get server() {
+      return server;
+    },
+    T0, DAY, at, addDays, shortDay, longDay, seed, SEED, makeBackup, VIEWPORTS,
+    btn, vis, esc, appReady, waitSaved, open, reload, route, text, toast, shows, countOf, nav, animationsDone, bodyText,
+    card, setValues, setInputs, tick, sheetOf, exerciseNames, logSets, finishWorkout, saveSummary,
+    savePremade, startPlan, dayLabel, openDay, dayCards, closeSheet, todayCard, strengthRows, strengthRanks,
+    put, uuid, addGym, addTemplate, addSession, epley, freshProfile, templateExercises, startSaved, discardWorkout, historyCount,
+    builderStep, builderNext, builderBack, builderStart, builderAnswers, splitCards, slotRows, chooseVersion,
+    reviewSessions, exName, stripCells, weeklySets, fact, saveBuiltPlan, savedWorkout, equipOf,
+  });
+
 async function main() {
   server = await serve(path.resolve(DIST), { port: PORT, base: '/forge/' });
   browser = await chromium.launch({ headless: true });
@@ -2373,7 +2393,7 @@ async function main() {
     await server.close().catch(() => {});
   }
   const s = report.summary;
-  console.log(`\n${s.pass} passed, ${s.fail} failed, ${s.pending} pending, ${s.external} external — ${path.join(OUT, 'training-journeys.json')}`);
+  console.log(`\n${s.pass} passed, ${s.fail} failed, ${s.pending} pending, ${s.external} external — ${path.join(OUT, REPORT_FILE)}`);
   process.exitCode = s.fail ? 1 : 0;
 }
 

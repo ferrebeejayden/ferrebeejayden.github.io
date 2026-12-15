@@ -183,6 +183,8 @@ export function TodayWorkoutCard({
                   ? ['walk-outline', kind === 'cardio' ? 'Cardio day' : 'Active recovery', plan?.title ?? 'Planned today', 'Log', () => router.push('/health/cardio'), 'add']
                   : waiting
                     ? ['map-outline', waiting.name, waiting.status === 'draft' ? 'Plan not active yet' : 'Plan paused', waiting.status === 'draft' ? 'Activate' : 'Resume', () => setActivating(true), 'play']
+                  : program && nextText
+                    ? ['calendar-outline', 'Nothing planned today', nextText, 'Train', () => setSheet('choose'), 'add']
                   : last
                     ? ['barbell-outline', 'No workout planned', `Last: ${last.name} · ${relativeDay(last.date, t)}`, 'Repeat', () => repeatSessionFlow(last.id), 'repeat']
                     : ['barbell-outline', 'No workout planned', 'Start a freestyle workout', 'Start', startEmptyFlow, 'play'];
@@ -511,6 +513,14 @@ export function TodayWorkoutCard({
               {waiting.status === 'draft'
                 ? 'Activate it to put its workouts on your calendar and show today’s here.'
                 : 'Resume it to put its workouts back on your calendar.'}
+            </Text>
+          </Stack>
+        ) : program ? (
+          // Following a plan, but nothing on today (a workout moved away, or a plan with no rest rows).
+          <Stack gap={2}>
+            <Text variant="h2">Nothing planned today</Text>
+            <Text variant="small" tone="muted">
+              {nextText ? `${nextText.replace(/^Next: /, 'Next workout: ')}. Train today if you like.` : `${program.name} has nothing planned this week. Train today if you like.`}
             </Text>
           </Stack>
         ) : (

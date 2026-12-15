@@ -160,6 +160,7 @@ export default function ProgramDetail() {
         {deloadNow && <Badge label="Deload week" tone="info" />}
         <MetaRow
           items={[
+            !!pos && repeating && { icon: 'repeat', label: `Repeats · ${p.lengthWeeks}-${rotation ? 'cycle' : 'week'} blocks` },
             { icon: 'calendar-outline', label: rotation ? `${workoutDays} workouts every ${p.cycleDays} days` : `${workoutDays} workouts a week` },
             !!minutes?.average && { icon: 'time-outline', label: `~${durationLabel(minutes.average)} a session` },
             !!p.meta?.split && { icon: 'git-branch-outline', label: p.meta.split },
