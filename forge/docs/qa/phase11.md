@@ -313,7 +313,18 @@ that is the larger download.
 | Progress, switch to 1 year | 288 | 331 |
 | Weight, open | 180 | 186 |
 
-**Logging speed** ⟨tick⟩
+**Logging speed** (`e2e/completion-shots.cjs perf`, three years of history, 3 runs of 8 ticks each,
+the app opened on Home first as in use; build `20261215.001103`):
+
+| Build | Tick to the next frame showing it done, median [range] | Main-thread long tasks in the 1.5 s after a tick, median [max] | Long tasks in the 3 s after opening the workout, median count / total |
+|---|---|---|---|
+| 1.4.0 | 129 ms [99–747] | 373 ms [1,189] | 8 / 1,251 ms |
+| 1.5.0 | 88 ms [71–133] | 173 ms [242] | 6 / 958 ms |
+
+Ticking a set is quicker than in 1.4, and the work behind it is roughly halved: 1.5 saves the
+workout draft to the database at most every 250 ms rather than on every change. The draft is still
+mirrored to browser storage on every change, so nothing typed is lost if the app is closed (journey
+5 checks this).
 
 **Fixed during this pass:**
 
