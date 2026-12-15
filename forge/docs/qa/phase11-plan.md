@@ -253,6 +253,6 @@ explained in the report.
 | 17 | Analytics | Ranges, adherence, duration, direct vs secondary, estimates labelled, no incompatible comparisons | F | ☑ |
 | 18 | Completion | Summary, XP, attributes, ranks, achievements, level-up, save improvised workouts, game features off | F | ☑ |
 | 19 | Design | Themes kept; System keeps its RPG look; responsive; accessible | all | ☑ |
-| 20 | Offline and data | Everything but video works offline; nothing overwritten; backups complete | all | ☐ |
-| 21 | Testing | 30 journeys, unit tests for recommendations, substitutions, scheduling, progression, DB | all | ◐ |
+| 20 | Offline and data | Everything but video works offline; nothing overwritten; backups complete | all | ☑ |
+| 21 | Testing | 30 journeys, unit tests for recommendations, substitutions, scheduling, progression, DB | all | ☑ |
 | 22 | Deploy | Release 1.5.0, guarded deploy, live checks, report | – | ◐ |
