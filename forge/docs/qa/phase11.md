@@ -262,7 +262,91 @@ pain; planned rest days never break a streak.
 
 ## 10. Performance
 
-⟨pending: final measurements against the 1.4.0 baseline⟩
+These numbers come from emulation on a shared Linux machine; none were measured on a phone. "1.4.0" is a fresh build
+of the released commit `f5ad8a4`. A first 1.4.0 build was discarded: two builds had been written into
+one folder and left a duplicate chunk in its offline cache. Each table ran both builds side by
+side in one session (Pixel 7 profile, CPU slowed 4×). Compare within a table, not with the
+Phase 10 report, because the machine's speed varies from day to day.
+
+**Bundle** (`e2e/perf.cjs bundle`, build `20261215.001103`, the release code):
+
+| | 1.4.0 | 1.5.0 | Change |
+|---|---|---|---|
+| Initial JS, gzip | 1,696 KB | 1,770 KB | +4% |
+| All JS, gzip | 2,356 KB | 2,484 KB | +5% |
+| Lazy chunks | 96 | 97 | |
+| Files precached by the service worker | 134 (9.18 MB) | 135 (9.58 MB) | +0.40 MB |
+
+**Start-up** (`e2e/perf.cjs browser --only startup`, 5 runs each, the builds alternating; build
+`2c24c8d`, which differs from the release only in the two Progress fixes below). Small is one
+week of data; large is three years (620 workouts, 8,990 sets). Cold means the browser cache is
+empty but the data is already there; warm is the usual reopen; slow 4G is 150 ms round trips at
+1.6 Mbps. Medians in ms, [range]:
+
+| Scenario | 1.4.0 Home shown | 1.5.0 Home shown | Change | First paint 1.4.0 / 1.5.0 | Tap Training to content 1.4.0 / 1.5.0 |
+|---|---|---|---|---|---|
+| Cold, small | 1,513 [1,230–1,619] | 1,533 [1,520–1,665] | +1% | 820 / 852 | 218 / 257 |
+| Cold, large | 1,592 [1,588–1,704] | 1,678 [1,568–1,754] | +5% | 820 / 840 | 214 / 317 |
+| Warm, small | 1,015 [1,003–1,028] | 1,080 [1,041–1,112] | +6% | 536 / 536 | 186 / 367 |
+| Warm, large | 1,120 [1,104–1,141] | 1,343 [1,247–1,366] | +20% | 536 / 540 | 204 / 264 |
+| Cold, large, slow 4G | 10,292 [10,243–10,379] | 10,712 [10,618–10,754] | +4% | 9,356 / 9,772 | 255 / 384 |
+
+A second run of the warm cases with 9 runs each gave Home +15% (large: 1,318 → 1,521) and +11%
+(small: 1,163 → 1,295). The longest single task before Home is within 11 ms of 1.4's in every
+case, and the JavaScript heap is up to 2 MB larger. On slow 4G, first paint is 0.4 s later too:
+that is the larger download.
+
+**Screens** (`e2e/perf.cjs browser --only ui`, large history, warm, 5 runs; build
+`20261215.001103`). Medians in ms, 1.4.0 → 1.5.0:
+
+| Step | 1.4.0 | 1.5.0 |
+|---|---|---|
+| First visit to Training / Nutrition / Health / Profile, to content | 231 / 118 / 148 / 114 | 344 / 138 / 156 / 128 |
+| Back to Home, to content | 51 | 69 |
+| History, open | 185 | 219 |
+| History, scroll to the end of 3 years | 6,611 | 8,073 (see below) |
+| A workout in History, open | 382 | 393 |
+| Exercises, open | 332 | 352 |
+| Exercise search, per keystroke ("bench") | 63 | 69 |
+| An exercise's screen, open | 442 | 450 |
+| Progress, open | 669 | 838 |
+| Progress, switch to 1 year | 288 | 331 |
+| Weight, open | 180 | 186 |
+
+**Logging speed** ⟨tick⟩
+
+**Fixed during this pass:**
+
+- **Start-up saved the whole database.** The first measurements had Home 13–16% later on most
+  starts. Logging every database write during start-up turned up exactly one: the tour's state was
+  read at launch and then written back unchanged on every start. On the web, any write makes Forge export and save the
+  whole database (tens of ms with three years of data) before Home is idle. Start-up now reads
+  the state without writing it back; a unit test checks this, and start-up now makes no database
+  writes at all, with either data set. Cold starts went from +6% and +16% to +1% and +5%. Warm
+  starts did not clearly improve (+13% and +15% before; +6% to +20% across two runs after).
+- **Progress opened 0.3 s later than in 1.4** (1,082 against 739 ms). The coach behind it looks
+  up alternatives for your lifts. In 1.5 those come from the substitution engine, which read the
+  exercise index, and the index built search data for all ~1,000 exercises up front. Search data
+  is now built only when you search. The coach also ranked swaps for every exercise of the next
+  planned workout, though it only suggests swaps for equipment your gym doesn't have; it now
+  ranks only those. Progress now opens in 838 ms against 1.4's 669 ms in the same run. This also
+  helps the coach widget, exercise pages and a plan's session pages.
+
+**What remains slower:**
+
+- A warm start shows Home about 0.1–0.2 s later (+6% to +20% across runs), and the first visit to
+  Training takes about 0.1 s longer. Both figures are with the CPU slowed 4×; later visits are as quick as in 1.4. CPU
+  profiles of both builds show no single cause. The warm-start difference is spread thinly
+  across start-up, and the Training difference is spread over rendering, database reads and
+  plan calculations for the larger dashboard (week strip, today's workout, strength progress,
+  recent workouts).
+- Progress still opens about 0.17 s later. That is the new adherence, workout length and
+  under-trained sections, and the coach's per-lift alternatives.
+- ⟨history⟩
+
+**Long history in the journeys** (J27, `e2e/training-journeys.cjs`): restoring a backup of 495
+workouts took 5.9 s on the iPhone profile and 5.4 s on the desktop profile; each training screen
+then opened in 0.9–1.3 s.
 
 ## 11. Limitations and remaining work
 
