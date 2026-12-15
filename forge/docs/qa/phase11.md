@@ -342,7 +342,16 @@ that is the larger download.
   recent workouts).
 - Progress still opens about 0.17 s later. That is the new adherence, workout length and
   under-trained sections, and the coach's per-lift alternatives.
-- ⟨history⟩
+- **History scroll to the end (not new in 1.5).** Two 1.5.0 timing runs took 73 and 88 s to
+  scroll to the end, against 6–13 s otherwise. A closer look found that after a fast scroll to the
+  very bottom of three years of workouts, the list sometimes keeps re-rendering on its own: it
+  flips between two sets of rendered cards, keeping the main thread busy most of the time with
+  the CPU slowed 4×.
+  With 10 tries on each version, this happened in 3 of 10 on 1.4.0 and 2–3 of 10 on 1.5.0. The
+  History screen's code did not change in this phase, so it was not introduced here. It looks like
+  React Native Web's list virtualisation fighting itself at the end of a list whose rows differ in
+  height. A fix is left for later: changing the list's render window brought back a blank-screen
+  bug in an earlier phase.
 
 **Long history in the journeys** (J27, `e2e/training-journeys.cjs`): restoring a backup of 495
 workouts took 5.9 s on the iPhone profile and 5.4 s on the desktop profile; each training screen
