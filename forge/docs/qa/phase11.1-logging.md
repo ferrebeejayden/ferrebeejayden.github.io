@@ -251,11 +251,13 @@ mean something else. Worth checking in the substitution engine.
 
 ## 7. What remains
 
-- **Another gym's machine, set values**: with no suggestion at the other gym, the rows still show
-  last time's numbers from the other gym's machine as the values a tick records (marked "at another
-  gym" above the rows and "(other gym)" in the dock). That is a reasonable starting point when the
-  machines are alike, but a tick without a look logs them as they are. Whether to leave these empty
-  for machine loads at another gym is a product decision; not changed.
+- **Another gym's machine, set values** (decided at integration, changed): a machine or cable lift
+  last done on another machine or at another gym still shows last time's numbers for reference,
+  marked, but a tick no longer records that weight (`PreviousSnapshot.otherLoad`, used by
+  `setDefaults`). Reps still fill in; the weight is typed, or copied deliberately by tapping
+  "Previous". A tick with no weight is refused with "Enter weight and reps to complete this set".
+  Free weights at another gym keep last time's weight. Two unit tests in
+  `tests/loggingProgression.test.ts` cover it.
 - **Warm-up "Previous"**: warm-ups line up with last time's warm-ups by position, so a new ramp can
   show a heavier warm-up from last time next to the empty bar (for example 37.5 × 8 beside W1).
   Harmless but a little confusing; not changed.

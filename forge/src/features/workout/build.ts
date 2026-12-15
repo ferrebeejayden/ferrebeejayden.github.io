@@ -186,6 +186,7 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
   }
 
   const previous = previousSnapshot(prev);
+  if (previous && (previous.match === 'other_gym' || previous.match === 'other_machine') && isMachineLoad(loadType, ex.equipment)) previous.otherLoad = true;
   return {
     id: uuid(),
     exerciseId,

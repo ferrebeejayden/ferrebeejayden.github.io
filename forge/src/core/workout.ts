@@ -58,6 +58,12 @@ export interface PreviousSnapshot {
   match: PreviousMatch;
   equipmentId: string | null;
   sets: (PrevSet & { leftReps?: number | null; rightReps?: number | null })[];
+  /**
+   * Machine or cable load last done on another machine or at another gym: its weights are shown
+   * for reference (and copied when "Previous" is tapped) but a tick never records them, because
+   * another stack's numbers are not this one's. Optional: older drafts load as before.
+   */
+  otherLoad?: boolean;
 }
 
 export interface DraftExercise {
@@ -236,7 +242,8 @@ export interface SetDefaults {
  *     (you went up to 62.5 on set 1 → set 2 offers 62.5), unless this set has its own,
  *     different planned target (pyramids keep their plan);
  *  2. the set's target (template, progression suggestion or plan);
- *  3. the previous session's matching set (warm-ups matched to warm-ups);
+ *  3. the previous session's matching set (warm-ups matched to warm-ups); its weight only when
+ *     it was the same machine or gym for machine and cable loads (see PreviousSnapshot.otherLoad);
  *  4. today's last completed set of the same family.
  */
 export function setDefaults(ex: Pick<DraftExercise, 'sets' | 'previous'>, index: number): SetDefaults {
@@ -261,7 +268,7 @@ export function setDefaults(ex: Pick<DraftExercise, 'sets' | 'previous'>, index:
   } else if (s.targetWeightKg != null) {
     weightKg = s.targetWeightKg;
     source = 'target';
-  } else if (prev?.weightKg != null) {
+  } else if (prev?.weightKg != null && !ex.previous?.otherLoad) {
     weightKg = prev.weightKg;
     source = 'previous';
   } else {

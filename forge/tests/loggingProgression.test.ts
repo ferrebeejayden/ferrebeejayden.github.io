@@ -155,6 +155,32 @@ describe('5. equipment changes keep their own history', () => {
     expect(previousPerformance(LEG_EXT, city, undefined, b)?.match).toBe('other_machine');
   });
 
+  it('a tick never records another gym’s or another machine’s weight; reps and a same-gym machine still fill in', () => {
+    setExercisePrefs(LEG_EXT, { rep_min: 10, rep_max: 15 });
+    const a = saveEquipment({ gym_id: city, name: 'Leg extension A', kind: 'machine_selectorized' });
+    const b = saveEquipment({ gym_id: city, name: 'Leg extension B', kind: 'machine_selectorized' });
+    logSession({ date: '2026-11-05', gymId: city, exercises: [{ id: LEG_EXT, equipmentId: a, sets: sets(45, 12) }] });
+    // Same machine: last time's weight and reps are what a tick records.
+    const same = buildDraftExercise(LEG_EXT, ctx(city), null, { equipmentId: a })!;
+    expect(same.previous?.otherLoad).toBeFalsy();
+    expect(setDefaults(same, 0)).toMatchObject({ weightKg: 45, reps: 12, source: 'previous' });
+    // Another machine at the same gym, and the same lift at another gym: shown, not recorded.
+    const other = buildDraftExercise(LEG_EXT, ctx(city), null, { equipmentId: b })!;
+    const away = buildDraftExercise(LEG_EXT, ctx(riverside))!;
+    for (const ex of [other, away]) {
+      expect(ex.previous?.otherLoad).toBe(true);
+      expect(ex.previous?.sets[0]?.weightKg).toBe(45);
+      expect(setDefaults(ex, 0)).toMatchObject({ weightKg: null, reps: 12 });
+    }
+  });
+
+  it('free weights at another gym keep last time’s weight as the tick value', () => {
+    logSession({ date: '2026-11-05', gymId: city, exercises: [{ id: BENCH, sets: sets(80, 7) }] });
+    const away = buildDraftExercise(BENCH, ctx(riverside))!;
+    expect(away.previous?.otherLoad).toBeFalsy();
+    expect(setDefaults(away, 0).weightKg).toBe(80);
+  });
+
   it('free weights still compare across gyms (a 20 kg dumbbell is 20 kg anywhere)', () => {
     setExercisePrefs(BENCH, { rep_min: 6, rep_max: 10 });
     logSession({ date: '2026-11-05', gymId: city, exercises: [{ id: BENCH, sets: sets(80, 7) }] });
