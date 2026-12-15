@@ -10,7 +10,7 @@ import { PanelSheen } from './PanelSheen';
 import { Button, Icon, Row, Text, type IconName } from './primitives';
 import { useBreakpoint } from './responsive';
 import { useTheme } from './theme';
-import { radius, segmentsFit, space, touch } from './tokens';
+import { radius, SEGMENT_BORDER, segmentsFit, space, touch } from './tokens';
 import { useCurrentToast, useReservedBottom, useToastLayer } from './toastHooks';
 import { hideToast, showToast, toastOffset } from './toastStore';
 import { insetFocus, useWebKeyboard } from './web';
@@ -197,7 +197,11 @@ export function Segmented<T extends string | number>({
                 borderRadius: ui.controlRadius,
                 alignItems: 'center',
                 justifyContent: 'center',
+                // The selected pill is outlined in the accent (≥ 3:1 on the track in every theme,
+                // tests/selectedState.test.ts): its raised fill alone is about 1.1:1, too faint to see.
                 backgroundColor: sel ? c.surface3 : 'transparent',
+                borderWidth: SEGMENT_BORDER,
+                borderColor: sel ? c.accent : 'transparent',
                 paddingHorizontal: 6,
               }}
             >

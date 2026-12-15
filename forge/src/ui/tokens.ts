@@ -932,6 +932,11 @@ export function badgeColors(c: Palette): Record<BadgeTone, readonly [string, str
 
 /** Minimum touch target (pt). Workout controls use `large`. */
 export const touch = { min: 44, large: 52 } as const;
+/**
+ * Outline of the selected segment in Segmented (accent; unselected segments keep a transparent
+ * one, so nothing moves). The raised fill alone is about 1.1:1 on the track.
+ */
+export const SEGMENT_BORDER = 1.5;
 
 /** Motion durations (ms). Everything is skipped when reduce motion is on. */
 export const motion = { fast: 140, base: 220, slow: 320 } as const;
