@@ -16,6 +16,9 @@ import { radius, space, touch } from '@/ui/tokens';
 import { formatTimeInput, prevText, showWeight } from './format';
 import { setTypeColor } from './SetRow';
 
+/** Last time was on another machine or at another gym: its numbers are a guide, not a match. */
+const OTHER_PLACE: Record<string, string> = { other_machine: ' (other machine)', other_gym: ' (other gym)' };
+
 /**
  * Thumb-reach controls for the set the lifter is on now: weight −/+ (machine or exercise
  * increment), reps −/+, and one big tick. Values shown are exactly what the tick records.
@@ -82,7 +85,7 @@ export function CurrentSetDock({ draft, cur, compact, onShowRow }: { draft: Work
             </Text>
             <Text variant="smallStrong">{`  ${ex.name}`}</Text>
             <Text variant="small" tone="muted">
-              {prev ? `  · last ${prevText(prev, ex.metric, u, prefs.unit_distance)}` : '  · first time'}
+              {prev ? `  · last ${prevText(prev, ex.metric, u, prefs.unit_distance)}${OTHER_PLACE[ex.previous?.match ?? ''] ?? ''}` : '  · first time'}
             </Text>
           </Text>
         </Pressable>

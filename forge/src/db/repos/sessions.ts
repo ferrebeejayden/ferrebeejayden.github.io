@@ -164,8 +164,13 @@ export function previousPerformance(exerciseId: string, gymId?: string | null, b
  * load type, only sessions logged the same way count (a top weight entered per side isn't
  * comparable with one entered as the total). Exercise and set notes come along (pain notes hold
  * progression).
+ *
+ * `machineLoad` (machine and cable loads, see core/training/prs isMachineLoad): another machine's
+ * or another gym's numbers aren't comparable, so there is no falling back to them. With a machine:
+ * that machine's sessions, else this gym's sessions logged without a machine; without one: this
+ * gym's sessions (sessions without a gym when there is none). Nothing found → [] (no suggestion).
  */
-export function exerciseHistory(exerciseId: string, limit = 8, gymId?: string | null, equipmentId?: string | null, beforeMs?: number, loadType?: LoadType | null): SessionSets[] {
+export function exerciseHistory(exerciseId: string, limit = 8, gymId?: string | null, equipmentId?: string | null, beforeMs?: number, loadType?: LoadType | null, opts: { machineLoad?: boolean } = {}): SessionSets[] {
   const lt = loadType ? ' AND l.load_type = ?' : '';
   const pick = (clause: string, params: (string | number)[]) =>
     db().all<{ id: string; performed_at: number; notes: string | null }>(
@@ -173,8 +178,13 @@ export function exerciseHistory(exerciseId: string, limit = 8, gymId?: string | 
       [exerciseId, beforeMs ?? Number.MAX_SAFE_INTEGER, ...(loadType ? [loadType] : []), ...params, limit],
     );
   let logs = equipmentId ? pick('AND l.equipment_id = ?', [equipmentId]) : [];
-  if (!logs.length && gymId) logs = pick('AND l.gym_id = ?', [gymId]);
-  if (!logs.length) logs = pick('', []);
+  if (opts.machineLoad) {
+    const unnamed = equipmentId ? ' AND l.equipment_id IS NULL' : '';
+    if (!logs.length) logs = gymId ? pick(`AND l.gym_id = ?${unnamed}`, [gymId]) : pick(`AND l.gym_id IS NULL${unnamed}`, []);
+  } else {
+    if (!logs.length && gymId) logs = pick('AND l.gym_id = ?', [gymId]);
+    if (!logs.length) logs = pick('', []);
+  }
   if (!logs.length) return [];
   const sets = db().all<SetRow>(
     `SELECT * FROM sets WHERE exercise_log_id IN (${placeholders(logs.length)}) AND ${ALIVE} ORDER BY position`,

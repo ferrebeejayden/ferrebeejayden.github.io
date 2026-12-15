@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 
 import { dayKey, relativeDay } from '@/core/dates';
@@ -27,6 +27,7 @@ import { fieldsFor } from './format';
 import { livePrLabel } from './livePr';
 import { planLines, restClock, targetSummary, targetSummaryLabel } from './plan';
 import { COL, SetRow, setTypeColor, type PrevLike } from './SetRow';
+import { cleanSetup, setupFields } from './setup';
 import { SuggestionBanner } from './SuggestionBanner';
 import { preferredSwaps, restoreSavedWorkout, savedWorkoutFor } from './swap';
 import { useLivePrs } from './useLivePrs';
@@ -41,8 +42,8 @@ export interface ExerciseCardProps {
   supersetNextName: string | null;
   /** Id of the set the lifter is on now (highlighted), if it is in this exercise. */
   currentSetId: string | null;
-  /** Reports the current set row's y offset inside the card (to keep it in view). */
-  onCurrentRowLayout?: (setId: string, y: number) => void;
+  /** Hands over the current set's row (measured on screen to keep it in view). */
+  onCurrentRow?: (setId: string, node: ComponentRef<typeof View>) => void;
   onReorder: () => void;
 }
 
@@ -63,7 +64,7 @@ function rowLabel(e: DraftExercise, i: number): { label: string; name: string } 
   return { label: tag || String(o.n), name: `${s.setType === 'normal' ? 'Set' : SET_TYPE_LABELS[s.setType].long + ' set'} ${o.n}` };
 }
 
-export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId, before, supersetLetter, supersetNextName, currentSetId, onCurrentRowLayout, onReorder }: ExerciseCardProps) {
+export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId, before, supersetLetter, supersetNextName, currentSetId, onCurrentRow, onReorder }: ExerciseCardProps) {
   const { c } = useTheme();
   const prefs = usePrefs();
   // Under 375 pt the previous column is too narrow for "PREVIOUS" (it broke mid-word): "PREV".
@@ -72,6 +73,7 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
   const w = useWorkout.getState();
   const [menu, setMenu] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
   const [machineOpen, setMachineOpen] = useState(false);
   const [setSheet, setSetSheet] = useState<string | null>(null);
   const [plates, setPlates] = useState(false);
@@ -79,7 +81,6 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
   const [swap, setSwap] = useState<{ id: string; name: string; mode: ReplaceMode | null; saved: { id: string; name: string } | null } | null>(null);
   const [showRir, setShowRir] = useState(ex.targetRir != null || ex.sets.some((s) => s.rir != null || s.targetRir != null));
   const plan = useMemo(() => planLines(ex, u), [ex, u]);
-  const rowsY = useRef(0);
   const exId = ex.id;
 
   // Drafts from older versions have no snapshot: fall back to a live lookup.
@@ -324,9 +325,11 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
         </View>
       )}
       {ex.notes ? (
-        <Text variant="small" tone="muted" style={{ marginTop: space.sm, fontStyle: 'italic' }}>
-          {ex.notes}
-        </Text>
+        <Pressable onPress={() => setNoteOpen(true)} accessibilityRole="button" accessibilityLabel={`Note: ${ex.notes}. Edit`} style={({ pressed }) => ({ marginTop: space.sm, opacity: pressed ? 0.7 : 1 })}>
+          <Text variant="small" tone="muted" style={{ fontStyle: 'italic' }}>
+            {ex.notes}
+          </Text>
+        </Pressable>
       ) : null}
 
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.xs, marginTop: space.md, marginBottom: 2 }}>
@@ -365,12 +368,12 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
         </Text>
       )}
 
-      <View style={{ gap: 2 }} onLayout={(e) => (rowsY.current = e.nativeEvent.layout.y)}>
+      <View style={{ gap: 2 }}>
         {ex.sets.map((s, i) => {
           const l = rowLabel(ex, i);
           const isCur = s.id === currentSetId;
           return (
-            <View key={s.id} onLayout={isCur && onCurrentRowLayout ? (e) => onCurrentRowLayout(s.id, rowsY.current + e.nativeEvent.layout.y) : undefined}>
+            <View key={s.id} ref={isCur && onCurrentRow ? (n) => void (n && onCurrentRow(s.id, n)) : undefined}>
               <SetRow
                 set={s}
                 label={l.label}
@@ -407,13 +410,32 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
           <IconButton name="calculator-outline" label="Plate calculator" onPress={() => setPlates(true)} bg={c.surface2} box={46} style={{ borderRadius: radius.lg }} />
         )}
       </Row>
-      <Text variant="caption" tone="faint" style={{ marginTop: 4 }}>
-        {done} of {ex.sets.length} sets done{ex.sets.length - done > 0 ? ' · stop whenever you like, unticked sets are skipped' : ''}
-      </Text>
+      <Row gap={space.xs} style={{ marginTop: 2 }}>
+        <Text variant="caption" tone="faint" style={{ flex: 1 }}>
+          {done} of {ex.sets.length} sets done{ex.sets.length - done > 0 ? ' · stop whenever you like, unticked sets are skipped' : ''}
+        </Text>
+        {/* A note is one tap from the card (it used to sit at the bottom of the options sheet, behind Apply). */}
+        <Pressable
+          onPress={() => setNoteOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={ex.notes ? `Edit the note for ${ex.name}` : `Add a note to ${ex.name}`}
+          style={({ pressed }) => ({ minHeight: touch.min, paddingHorizontal: space.xs, flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.7 : 1 })}
+        >
+          <Icon name="create-outline" size={16} color={c.accent} />
+          <Text variant="caption" tone="accent">
+            {ex.notes ? 'Edit note' : 'Note'}
+          </Text>
+        </Pressable>
+      </Row>
 
       {/* ── Exercise menu ── */}
       <Sheet visible={menu} onClose={() => setMenu(false)} title={ex.name}>
-        <ExerciseMenu ex={ex} index={index} count={count} showRir={showRir} setShowRir={setShowRir} close={() => setMenu(false)} onReplace={pickReplacement} onReorder={onReorder} />
+        <ExerciseMenu ex={ex} index={index} count={count} showRir={showRir} setShowRir={setShowRir} close={() => setMenu(false)} onReplace={pickReplacement} onReorder={onReorder} onNote={() => setNoteOpen(true)} />
+      </Sheet>
+
+      {/* ── Exercise note: saved as it is typed ── */}
+      <Sheet visible={noteOpen} onClose={() => setNoteOpen(false)} title="Exercise note" footer={<Button title="Done" onPress={() => setNoteOpen(false)} />}>
+        {noteOpen && <NoteEditor ex={ex} />}
       </Sheet>
 
       {/* ── Machine ── */}
@@ -422,8 +444,8 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
       </Sheet>
 
       {/* ── Equipment settings ── */}
-      <Sheet visible={settingsOpen} onClose={() => setSettingsOpen(false)} title="Setup">
-        <SettingsEditor ex={ex} close={() => setSettingsOpen(false)} />
+      <Sheet visible={settingsOpen} onClose={() => setSettingsOpen(false)} title="Setup" footer={<Button title="Done" onPress={() => setSettingsOpen(false)} />}>
+        {settingsOpen && <SettingsEditor ex={ex} equipment={equipment} />}
       </Sheet>
 
       {/* ── Set options ── */}
@@ -500,6 +522,7 @@ function ExerciseMenu({
   close,
   onReplace,
   onReorder,
+  onNote,
 }: {
   ex: DraftExercise;
   index: number;
@@ -509,18 +532,18 @@ function ExerciseMenu({
   close: () => void;
   onReplace: () => void;
   onReorder: () => void;
+  onNote: () => void;
 }) {
   const w = useWorkout.getState();
   const prefs = usePrefs();
   const [rest, setRest] = useState(ex.restSec);
   const [repMin, setRepMin] = useState(ex.repMin);
   const [repMax, setRepMax] = useState(ex.repMax);
-  const [notes, setNotes] = useState(ex.notes ?? '');
   const [loadType, setLoadType] = useState<LoadType>(ex.loadType);
   const save = (remember: boolean) => {
     const lo = Math.min(repMin, repMax);
     const hi = Math.max(repMin, repMax);
-    w.updateExercise(ex.id, { restSec: rest, customRest: rest !== ex.restSec || ex.customRest, repMin: lo, repMax: hi, notes: notes.trim() || null, loadType });
+    w.updateExercise(ex.id, { restSec: rest, customRest: rest !== ex.restSec || ex.customRest, repMin: lo, repMax: hi, loadType });
     if (remember) setExercisePrefs(ex.exerciseId, { rest_sec: rest, rep_min: lo, rep_max: hi, load_type: loadType });
     close();
   };
@@ -542,6 +565,7 @@ function ExerciseMenu({
         {index < count - 1 && <ListRow icon="arrow-down" title="Move down" onPress={() => (w.moveExercise(ex.id, 1), close())} />}
         {index < count - 1 && <ListRow icon="link" title={ex.supersetGroup != null ? 'Add next exercise to superset' : 'Superset with next exercise'} onPress={() => (w.linkSuperset(ex.id), close())} />}
         {ex.supersetGroup != null && <ListRow icon="unlink" title="Remove from superset" onPress={() => (w.unlinkSuperset(ex.id), close())} />}
+        <ListRow icon="create-outline" title={ex.notes ? 'Edit note' : 'Add a note'} subtitle={ex.notes ?? 'Cues, setup, how it felt'} onPress={() => (close(), onNote())} />
         <ListRow icon="stats-chart-outline" title="History & progress" onPress={() => (close(), router.push({ pathname: '/exercises/[id]', params: { id: ex.exerciseId, tab: 'history' } }))} />
       </View>
       {(ex.metric === 'weight_reps' || ex.metric === 'reps_only') && (
@@ -570,7 +594,6 @@ function ExerciseMenu({
           ))}
         </Row>
       </Stack>
-      <TextField label="Notes for this exercise" value={notes} onChangeText={setNotes} multiline placeholder="Cues, setup, how it felt" />
       <Row gap={space.sm}>
         <Button title="Apply" onPress={() => save(false)} style={{ flex: 1 }} />
         <Button title="Apply & remember" variant="tonal" onPress={() => save(true)} style={{ flex: 1.5 }} />
@@ -659,21 +682,79 @@ function MachinePicker({ ex, gymId, close }: { ex: DraftExercise; gymId: string 
   );
 }
 
-function SettingsEditor({ ex, close }: { ex: DraftExercise; close: () => void }) {
+/**
+ * The exercise note. Saved into the workout as it is typed, so a reload, a closed tab or a sheet
+ * dismissed without "Done" keeps it (it used to live in the options sheet, lost unless Apply).
+ */
+function NoteEditor({ ex }: { ex: DraftExercise }) {
+  const [text, setText] = useState(ex.notes ?? '');
+  const exId = ex.id;
+  // Trailing spaces and blank lines are trimmed when the sheet closes.
+  useEffect(
+    () => () => {
+      const cur = useWorkout.getState().draft?.exercises.find((e) => e.id === exId)?.notes;
+      if (cur != null && cur !== cur.trim()) useWorkout.getState().updateExercise(exId, { notes: cur.trim() || null });
+    },
+    [exId],
+  );
+  return (
+    <TextField
+      accessibilityLabel={`Note for ${ex.name}`}
+      value={text}
+      onChangeText={(v) => {
+        setText(v);
+        useWorkout.getState().updateExercise(exId, { notes: v.trim() ? v : null });
+      }}
+      multiline
+      autoFocus
+      placeholder="Cues, setup, how it felt"
+      hint="Saved as you type. Shown on this exercise today and kept with the workout."
+    />
+  );
+}
+
+/**
+ * Seat, pad, cable height … The fields that matter for this kind of equipment are shown straight
+ * away (a pushdown gets cable height and handle, a chest press seat and backrest); the others are
+ * one tap away. Every change is saved into the workout as it is typed, so nothing waits on a button.
+ */
+function SettingsEditor({ ex, equipment }: { ex: DraftExercise; equipment: EquipmentType | null }) {
   const [values, setValues] = useState<Record<string, string>>({ ...ex.settings });
+  const latest = useRef(values);
+  // The fields shown stay put while editing (clearing one does not move it back to the chips).
+  const [shown, setShown] = useState(() => setupFields({ equipment, loadType: ex.loadType, filled: Object.keys(cleanSetup(ex.settings)), all: SETTING_FIELDS.map((f) => f.key) }).fields);
+  // Adding a setup (none yet): the first field is ready to type in. Editing one: nothing pops up.
+  const [focusKey, setFocusKey] = useState<string | null>(() => (Object.keys(cleanSetup(ex.settings)).length ? null : (shown[0] ?? null)));
   const [custom, setCustom] = useState('');
-  const keys = Array.from(new Set([...SETTING_FIELDS.slice(0, 6).map((f) => f.key), ...Object.keys(values)]));
+  const exId = ex.id;
+  const change = (k: string, v: string) => {
+    const next = { ...latest.current, [k]: v };
+    latest.current = next;
+    setValues(next);
+    useWorkout.getState().updateExercise(exId, { settings: cleanSetup(next) });
+  };
+  const show = (k: string) => {
+    setShown((p) => (p.includes(k) ? p : [...p, k]));
+    setFocusKey(k);
+  };
   return (
     <Stack gap={space.md}>
       <Text variant="small" tone="muted">
-        {ex.equipmentName ? `Saved for ${ex.equipmentName} and pre-filled next time you use it.` : 'Saved per gym and pre-filled next time you do this exercise here.'}
+        {ex.equipmentName ? `Saved as you type, for ${ex.equipmentName}, and filled in next time you use it.` : 'Saved as you type, per gym, and filled in next time you do this exercise here.'}
       </Text>
-      {keys.map((k) => (
-        <TextField key={k} label={settingLabel(k)} value={values[k] ?? ''} placeholder={SETTING_FIELDS.find((f) => f.key === k)?.placeholder} onChangeText={(v) => setValues((p) => ({ ...p, [k]: v }))} />
+      {shown.map((k) => (
+        <TextField
+          key={k}
+          label={settingLabel(k)}
+          value={values[k] ?? ''}
+          placeholder={SETTING_FIELDS.find((f) => f.key === k)?.placeholder}
+          onChangeText={(v) => change(k, v)}
+          autoFocus={k === focusKey}
+        />
       ))}
       <Row gap={space.xs} wrap>
-        {SETTING_FIELDS.filter((f) => !keys.includes(f.key)).map((f) => (
-          <Chip key={f.key} label={`+ ${f.label}`} onPress={() => setValues((p) => ({ ...p, [f.key]: '' }))} />
+        {SETTING_FIELDS.filter((f) => !shown.includes(f.key)).map((f) => (
+          <Chip key={f.key} label={`+ ${f.label}`} onPress={() => show(f.key)} />
         ))}
       </Row>
       <Row gap={space.sm}>
@@ -683,24 +764,11 @@ function SettingsEditor({ ex, close }: { ex: DraftExercise; close: () => void })
           variant="secondary"
           disabled={!custom.trim()}
           onPress={() => {
-            const k = custom.trim().toLowerCase().replace(/\s+/g, '_');
-            setValues((p) => ({ ...p, [k]: '' }));
+            show(custom.trim().toLowerCase().replace(/\s+/g, '_'));
             setCustom('');
           }}
         />
       </Row>
-      <Button
-        title="Save setup"
-        onPress={() => {
-          const clean = Object.fromEntries(
-            Object.entries(values)
-              .map(([k, v]) => [k, v.trim()])
-              .filter(([, v]) => v),
-          );
-          useWorkout.getState().updateExercise(ex.id, { settings: clean });
-          close();
-        }}
-      />
     </Stack>
   );
 }

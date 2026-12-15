@@ -886,7 +886,7 @@ J[4] = async (S, j) => {
   await cp.getByRole('button', { name: 'Add machine setup, like seat or pad positions', exact: true }).click();
   await vis(page.getByLabel('Seat height', { exact: true })).fill('4');
   await vis(page.getByLabel('Backrest position', { exact: true })).fill('3');
-  await vis(btn(page, 'Save setup')).click();
+  await vis(btn(page, 'Done')).click();
   const setup = await cp.getByRole('button', { name: /^Setup: / }).getAttribute('aria-label');
   j.ok(/4/.test(setup) && /3/.test(setup), 'machine setup shown on the exercise', setup);
   await logSet(page, EX.cp, 'Set 1', ...W1.cp[0]);
