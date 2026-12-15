@@ -61,6 +61,17 @@ export interface ScreenProps {
   width?: ContentWidth;
 }
 
+/**
+ * The side padding Screen gives its content (Appearance › Layout density on phones, wider on
+ * tablets and desktop). A horizontal chip row uses it as a negative margin, and as padding on its
+ * content, so the row scrolls to the screen edge instead of being cut at the gutter.
+ */
+export function useSidePad(): number {
+  const { ui } = useTheme();
+  const { wide } = useBreakpoint();
+  return wide ? space.xl : ui.screenPad;
+}
+
 export function Screen({
   title,
   subtitle,
@@ -89,7 +100,7 @@ export function Screen({
   const tabBar = tabBarProp && !wide;
   const column: ViewStyle = { width: '100%', maxWidth: CONTENT_WIDTHS[width], alignSelf: 'center' };
   // Side padding and the gap between blocks follow Appearance → Layout density.
-  const sidePad = wide ? space.xl : ui.screenPad;
+  const sidePad = useSidePad();
   // Room for the tab bar (and the workout bar) plus one gap, so the last card ends just above
   // it; without a tab bar, the safe area plus a small margin.
   const bottomPad = tabBar ? TAB_BAR_HEIGHT + insets.bottom + ui.gap + (workoutActive ? WORKOUT_BAR_HEIGHT : 0) : Math.max(insets.bottom, space.md) + space.md;

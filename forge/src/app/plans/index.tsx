@@ -12,7 +12,7 @@ import { COMPARE_KINDS } from '@/features/plans/variations';
 import { useLive } from '@/hooks/useLive';
 import { FadeIn, InfoButton } from '@/ui/components';
 import { OptionList, Segmented, Sheet } from '@/ui/inputs';
-import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
+import { EmptyState, Group, ListRow, Screen, useSidePad } from '@/ui/layout';
 import { Chip, Row, Stack, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
@@ -37,8 +37,10 @@ function filterLabel(k: FilterKey, f: PlanFilters): string | null {
 
 /** A horizontal row of chips that scrolls on narrow screens. */
 function ChipRow({ label, children }: { label: string; children: ReactNode }) {
+  // Runs to the screen edge, so a chip past the gutter is visibly cut there rather than at the padding.
+  const pad = useSidePad();
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingVertical: 4 }} accessibilityLabel={label}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -pad }} contentContainerStyle={{ gap: space.sm, paddingVertical: 4, paddingHorizontal: pad }} accessibilityLabel={label}>
       {children}
     </ScrollView>
   );

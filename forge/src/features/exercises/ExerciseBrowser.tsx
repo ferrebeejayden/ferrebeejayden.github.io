@@ -62,6 +62,9 @@ const SCOPES: { value: Scope; label: string; icon: React.ComponentProps<typeof C
 ];
 
 const NONE: string[] = [];
+/** The list's side padding; chip rows use it as a negative margin so they scroll to the edge. */
+const LIST_PAD = space.lg;
+const EDGE_ROW = { marginHorizontal: -LIST_PAD };
 /** Tables whose changes can change substitutes (favourites, hidden, recent use, gym equipment, avoid list and level, a workout's place). */
 const SUB_TABLES = ['exercises', 'exercise_favorites', 'exercise_logs', 'exercise_prefs', 'gyms', 'equipment', 'profile', 'workout_templates'];
 
@@ -211,12 +214,12 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
           )}
         </Pressable>
       </Row>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs, paddingVertical: 2 }} keyboardShouldPersistTaps="handled">
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={EDGE_ROW} contentContainerStyle={{ gap: space.xs, paddingVertical: 2, paddingHorizontal: LIST_PAD }} keyboardShouldPersistTaps="handled">
         {SCOPES.map((s) => (
           <Chip key={s.value} label={s.value === 'gym' && gym && scope === 'gym' ? gym.name : s.label} icon={s.icon} selected={scope === s.value} onPress={() => set({ scope: s.value })} />
         ))}
       </ScrollView>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs, paddingVertical: 2 }} keyboardShouldPersistTaps="handled">
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={EDGE_ROW} contentContainerStyle={{ gap: space.xs, paddingVertical: 2, paddingHorizontal: LIST_PAD }} keyboardShouldPersistTaps="handled">
         {[null, ...GROUPS].map((g) => (
           <GroupChip key={g ?? 'all'} group={g} selected={group === g && (g ? !f.muscles.some((m) => groupOf(m) === g) : !f.muscles.length)} onPress={() => set({ group: g, muscles: [] })} />
         ))}
@@ -289,7 +292,7 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
           <Text variant="overline" tone="muted">
             Recently used
           </Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingVertical: 2 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={EDGE_ROW} contentContainerStyle={{ gap: space.sm, paddingVertical: 2, paddingHorizontal: LIST_PAD }}>
             {recent.map((it) => (
               <RecentCard key={it.id} item={it} media={photos.get(it.id)} sel={selected.includes(it.id)} onPress={press} />
             ))}
@@ -328,7 +331,7 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
         keyboardDismissMode="on-drag"
         initialNumToRender={16}
         windowSize={11}
-        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: footerPad, gap: cols > 1 ? space.sm : 0 }}
+        contentContainerStyle={{ paddingHorizontal: LIST_PAD, paddingBottom: footerPad, gap: cols > 1 ? space.sm : 0 }}
       />
       <Sheet
         visible={filters}

@@ -301,6 +301,385 @@ module.exports = function register(RUN, names, PENDING, h) {
     j.note(`Plan ${id}`);
   };
 
-  // Generator, equipment and logging journeys are added once those streams are merged.
-  for (const id of [101, 102, 103, 104, 105, 106, 107, 108, 109, 113, 114]) if (!RUN[id]) PENDING[id] = 'Added at integration (needs the generator, equipment and logging changes).';
+  // ───────────── generated plans (U1–U8) ─────────────
+  //
+  // Thresholds come from the brief's report, not from what the generator happens to produce: the
+  // reported beginner plan had 17–20 working sets a session, 90 a week, four chest movements in
+  // Push and strict pull-ups. A beginner session here may hold at most 14 working sets and a
+  // beginner week 70; a session's upper estimate may pass the chosen time by at most 5 minutes; a
+  // beginner session has at most two chest movements (an intermediate's three); a beginner gets no
+  // strict pull-up, chin-up or dip; heavy barbell compounds keep 2 reps in reserve for beginners
+  // and at least 1 for anyone.
+
+  const HARD_BW = /\b(Pull-Up|Chin-Up|Dip)\b/;
+  const EASIER = /Assisted|Band|Eccentric|Scapular|Negative|Bench Dip/;
+  const CHEST = /Bench Press|Chest Press|Pec Deck|\bFly\b|\bFlye\b|Push-Up|Crossover|Chest Dip|Floor Press|Svend/i;
+  const NOT_CHEST = /Reverse|Close-Grip|Rear/i;
+  const HEAVY = /\((Barbell|Trap Bar)\)/;
+  const HEAVY_LIFT = /Squat|Deadlift|Bench Press|Overhead Press|Shoulder Press|Military Press|Row|Lunge|Hip Thrust|Good Morning|Clean/;
+
+  /** "Bench Press (Barbell), 3 × 6–10 reps · 2 RIR, last set 1 · 2 warm-ups" → parts. */
+  function rowOf(row) {
+    const name = exName(row);
+    const m = / (\d+) × (?:(\d+)(?:–(\d+))? reps|(\d+) (s|min)|reps)/.exec(row) || [];
+    const rir = /· (\d) RIR(?:, last set (\d))?/.exec(row);
+    return {
+      name,
+      sets: Number(m[1] || 0),
+      reps: m[2] ? [Number(m[2]), Number(m[3] || m[2])] : null,
+      timed: !!m[4],
+      rir: rir ? Number(rir[1]) : null,
+      lastRir: rir ? Number(rir[2] ?? rir[1]) : null,
+      warmups: Number((/· (\d+) warm-ups?/.exec(row) || [])[1] || 0),
+      row,
+    };
+  }
+  /** "45–55 min", "~50 min", "~1 h 5 min" → { lo, hi } minutes. */
+  function minutesOf(label) {
+    let m = /(\d+)–(\d+) min/.exec(label);
+    if (m) return { lo: Number(m[1]), hi: Number(m[2]), label: m[0] };
+    m = /~(?:(\d+) h)?(?: ?(\d+) min)?/.exec(label);
+    if (m && (m[1] || m[2])) {
+      const v = Number(m[1] || 0) * 60 + Number(m[2] || 0);
+      return { lo: v, hi: v, label: m[0] };
+    }
+    return null;
+  }
+  /**
+   * Review sessions with their header: [{ name, rows: [rowOf], count, sets, time: { lo, hi, label } }].
+   * The header is the session card's "N exercises · N sets · 45–55 min" line.
+   */
+  async function sessionCards(page) {
+    const sessions = await reviewSessions(page);
+    const heads = await page.evaluate(() => {
+      const out = [];
+      for (const b of document.querySelectorAll('[aria-label^="Rename "]')) {
+        if (b.closest('[inert]') || b.getBoundingClientRect().width === 0) continue;
+        let el = b.parentElement;
+        while (el && !(/\b\d+ exercises?\b/.test(el.innerText || '') && /\b\d+ sets\b/.test(el.innerText || ''))) el = el.parentElement;
+        out.push({ name: b.getAttribute('aria-label').slice(7), text: el ? el.innerText : '' });
+      }
+      return out;
+    });
+    return sessions.map((s, i) => {
+      const t = (heads[i] && heads[i].text) || '';
+      const rows = s.exercises.map(rowOf);
+      return {
+        name: s.name,
+        rows,
+        count: Number((/\b(\d+) exercises?\b/.exec(t) || [])[1] || 0),
+        sets: Number((/\b(\d+) sets\b/.exec(t) || [])[1] || 0),
+        rowSets: rows.filter((r) => !r.timed).reduce((a, r) => a + r.sets, 0),
+        time: minutesOf(t.replace(/\n/g, ' ')),
+      };
+    });
+  }
+  const chestMoves = (s) => s.rows.filter((r) => CHEST.test(r.name) && !NOT_CHEST.test(r.name)).map((r) => r.name);
+  const hardForBeginner = (s) => s.rows.filter((r) => HARD_BW.test(r.name) && !EASIER.test(r.name)).map((r) => r.name);
+  const heavyRows = (s) => s.rows.filter((r) => HEAVY.test(r.name) && HEAVY_LIFT.test(r.name) && r.rir != null);
+  const minRir = (r) => Math.min(r.rir, r.lastRir ?? r.rir);
+  const brief = (cards) => cards.map((s) => `${s.name}: ${s.count} ex, ${s.sets} sets, ${s.time ? s.time.label : '?'}`).join(' | ');
+  const weekTotal = (cards) => cards.reduce((a, s) => a + s.sets, 0);
+
+  /** Shared checks for a generated plan; returns the cards. */
+  async function checkGenerated(j, page, { level, minutes, maxSessionSets, maxWeekSets = null, maxChest }) {
+    const cards = await sessionCards(page);
+    j.ok(cards.length > 0 && cards.every((s) => s.sets === s.rowSets && s.count === s.rows.length), 'Each workout’s header matches its exercise rows', cards.map((s) => `${s.name} ${s.sets}/${s.rowSets} sets, ${s.count}/${s.rows.length} ex`).join(' | '));
+    j.ok(cards.every((s) => s.sets <= maxSessionSets), `Every workout has at most ${maxSessionSets} working sets`, brief(cards));
+    if (maxWeekSets != null) j.ok(weekTotal(cards) <= maxWeekSets, `At most ${maxWeekSets} working sets a week`, `${weekTotal(cards)} a week`);
+    j.ok(cards.every((s) => s.time && s.time.lo < s.time.hi), 'Each workout shows its time as a range', cards.map((s) => (s.time ? s.time.label : 'none')).join(', '));
+    j.ok(cards.every((s) => s.time && s.time.hi <= minutes + 5), `Every workout fits the ${minutes} minutes chosen (upper estimate within 5 min)`, cards.map((s) => (s.time ? s.time.label : 'none')).join(', '));
+    const session = await fact(page, 'Session length');
+    j.ok(/^Session length: \d+–\d+ min$/.test(session), 'Review fact: session length as a range', session);
+    j.ok(cards.every((s) => chestMoves(s).length <= maxChest), `No workout has more than ${maxChest} chest movements`, cards.filter((s) => chestMoves(s).length).map((s) => `${s.name}: ${chestMoves(s).join(', ')}`).join(' | ') || 'no chest work');
+    const heavy = cards.flatMap(heavyRows);
+    const floor = level === 'Beginner' ? 2 : 1;
+    j.ok(heavy.every((r) => minRir(r) >= floor), `Heavy barbell compounds keep at least ${floor} rep${floor > 1 ? 's' : ''} in reserve`, heavy.map((r) => `${r.name} ${r.rir}${r.lastRir !== r.rir ? `/${r.lastRir}` : ''} RIR`).join(', ') || 'none in the plan');
+    if (level === 'Beginner') {
+      const hard = cards.flatMap(hardForBeginner);
+      j.ok(hard.length === 0, 'No strict pull-ups, chin-ups or dips for a beginner', hard.join(', ') || cards.flatMap((s) => s.rows.map((r) => r.name)).filter((n) => /Pull|Chin|Dip|Pulldown/.test(n)).join(', '));
+    }
+    return cards;
+  }
+  /** Picks the week (days, fixed weekdays, minutes), goal, level and place; leaves the builder on the focus step. */
+  async function weekAnswers(j, page, { weekdays, minutes, level, place = 'Full gym', goal = 'Build muscle' }) {
+    await vis(btn(page, `${weekdays.length} days a week`)).click();
+    await vis(page.getByRole('tab', { name: 'Fixed weekdays', exact: true })).click();
+    for (const d of Object.values(SHORT)) {
+      const b = vis(btn(page, d));
+      const on = (await b.getAttribute('aria-pressed')) === 'true';
+      if (on !== weekdays.includes(d)) await b.click();
+    }
+    await vis(page.getByLabel('Session length', { exact: true }).getByRole('button', { name: `${minutes} min`, exact: true })).click();
+    const when = await text(page, /^Training on /);
+    j.ok(weekdays.every((d) => when.includes(d)), `Week step: training on ${weekdays.join(', ')}`, when);
+    await builderNext(page);
+    await vis(page.getByRole('radio', { name: new RegExp(`^${esc(goal)}\\b`) })).click();
+    await vis(page.getByRole('tab', { name: level, exact: true })).click();
+    await builderNext(page);
+    await vis(page.getByRole('radio', { name: new RegExp(`^${esc(place)}\\b`) })).click();
+    await builderNext(page);
+    return when;
+  }
+  /** Picks the split card whose name matches `re` (else keeps the suggestion); returns the chosen card. */
+  async function pickSplit(page, re) {
+    const cards = await h.splitCards(page);
+    const want = re ? cards.find((c) => re.test(c.name)) : null;
+    if (want && !want.checked) await vis(page.getByRole('radio', { name: want.label, exact: true })).click();
+    return want || cards.find((c) => c.checked) || cards.find((c) => c.suggested);
+  }
+  /** From the focus step through volume and split to the review. */
+  async function focusToReview(page, { volume = null, split = null } = {}) {
+    await builderNext(page); // › volume and extras
+    if (volume) await vis(page.getByRole('radio', { name: new RegExp(`^${esc(volume)}\\b`) })).click();
+    await builderNext(page); // › split
+    const chosen = await pickSplit(page, split);
+    await builderNext(page, 'Choose workouts');
+    await builderNext(page, 'Review plan');
+    return chosen;
+  }
+  /** The "Why this plan" text on the review (opened if it is folded). */
+  async function whyText(page) {
+    const toggle = page.getByRole('button', { name: /^Why this plan/ }).filter({ visible: true });
+    if ((await toggle.count()) && (await toggle.first().getAttribute('aria-expanded')) === 'false') await toggle.first().click();
+    return (await h.bodyText(page)).replace(/\s+/g, ' ');
+  }
+
+  // ───────────── U1: beginner, 3 days ─────────────
+
+  RUN[101] = async (j) => {
+    const { page } = await j.open();
+    await seed(page, h.server, { empty: true, now: T0 });
+    await builderStart(page, 'Recommended for me');
+    await builderAnswers(j, page, { days: 3, level: 'Beginner', minutes: '60 min' });
+    await focusToReview(page);
+    const cards = await checkGenerated(j, page, { level: 'Beginner', minutes: 60, maxSessionSets: 14, maxWeekSets: 45, maxChest: 2 });
+    j.ok(cards.every((s) => s.count <= 7), 'At most 7 exercises in a beginner workout', cards.map((s) => s.count).join(', '));
+    const why = await whyText(page);
+    j.ok(/Workload: \d+ working sets a week/.test(why), '"Why this plan" states the weekly workload', (/Workload: [^.]+\./.exec(why) || ['none'])[0]);
+    await j.shot(page, 'review', { key: true });
+    const week = planWeek(await stripCells(page));
+    await activate(page);
+    const tc = await todayCard(page);
+    const first = cards.find((s) => s.name === week.Mon);
+    j.ok(!!first && tc.includes(first.name) && tc.includes(first.time.label), 'Training’s card shows the same time range as the review', `${first && first.time.label} · ${tc.replace(/\n+/g, ' | ')}`);
+  };
+
+  // ───────────── U2: the reported plan ─────────────
+
+  RUN[102] = async (j) => {
+    const { page } = await j.open();
+    await seed(page, h.server, { empty: true, now: T0 });
+    await builderStart(page, 'Recommended for me');
+    await weekAnswers(j, page, { weekdays: ['Tue', 'Wed', 'Thu', 'Sat', 'Sun'], minutes: 60, level: 'Beginner' });
+    const split = await focusToReview(page, { split: /^Upper \/ Lower \+ (Push|PPL)/ });
+    j.note(`Split: ${split && split.name}`);
+    const strip = planWeek(await stripCells(page));
+    j.ok(same(strip, { Tue: 'Upper', Wed: 'Lower', Thu: 'Push', Sat: 'Pull', Sun: 'Legs' }), 'Review: Tue Upper, Wed Lower, Thu Push, Sat Pull, Sun Legs (as reported)', show(strip));
+    const cards = await checkGenerated(j, page, { level: 'Beginner', minutes: 60, maxSessionSets: 14, maxWeekSets: 70, maxChest: 2 });
+    const push = cards.find((s) => s.name === 'Push');
+    j.ok(!!push && chestMoves(push).length <= 2, 'Push: at most two chest movements (was four)', push ? chestMoves(push).join(', ') : 'no Push');
+    const pull = cards.find((s) => s.name === 'Pull');
+    const vertical = pull ? pull.rows.filter((r) => /Pull-Up|Chin-Up|Pulldown/.test(r.name)).map((r) => r.row) : [];
+    j.ok(!!pull && vertical.every((r) => !HARD_BW.test(r) || EASIER.test(r)), 'Pull: a pulldown or assisted pull-up, not a strict pull-up at 6–15 reps', vertical.join(' | ') || 'no vertical pull');
+    j.note(`Week: ${weekTotal(cards)} working sets (reported: 90); ${brief(cards)}`);
+    await j.shot(page, 'review', { key: true });
+    await activate(page);
+    const rows = await weekRows(page);
+    j.ok(same(rowWeek(rows), strip), 'Training’s week list keeps the same weekdays', show(rowWeek(rows)));
+    await goToDay(page, addDays(MON, 1));
+    await open(page, 'training');
+    const tc = await todayCard(page);
+    j.ok(tc.includes('Upper') && tc.includes('Start workout'), 'Tuesday: Upper with Start', tc.replace(/\n+/g, ' | '));
+  };
+
+  // ───────────── U3: intermediate, 5 days ─────────────
+
+  RUN[103] = async (j) => {
+    const { page } = await j.open();
+    await seed(page, h.server, { empty: true, now: T0 });
+    await builderStart(page, 'Recommended for me');
+    await builderAnswers(j, page, { days: 5, level: 'Intermediate', minutes: '60 min' });
+    await focusToReview(page);
+    const cards = await checkGenerated(j, page, { level: 'Intermediate', minutes: 60, maxSessionSets: 20, maxWeekSets: 100, maxChest: 3 });
+    const sets = await h.weeklySets(page);
+    const low = Object.entries(sets).filter(([, v]) => v.sets < 4).map(([k, v]) => `${k} ${v.sets}`);
+    j.ok(Object.keys(sets).length >= 6 && low.length === 0, 'Every muscle listed gets at least 4 direct sets a week', Object.entries(sets).map(([k, v]) => `${k} ${v.sets}`).join(', '));
+    j.note(`Week: ${weekTotal(cards)} working sets; ${brief(cards)}`);
+    await j.shot(page, 'review', { key: true });
+  };
+
+  // ───────────── U4: advanced, 6-day PPL, higher volume ─────────────
+
+  RUN[104] = async (j) => {
+    const { page } = await j.open();
+    await seed(page, h.server, { empty: true, now: T0 });
+    await builderStart(page, 'Recommended for me');
+    await builderAnswers(j, page, { days: 6, level: 'Advanced', minutes: '75 min' });
+    const split = await focusToReview(page, { volume: 'Standard', split: /^Push \/ Pull \/ Legs$|^Push \/ Pull \/ Legs ×2/ });
+    j.note(`Split: ${split && split.name}`);
+    const standard = await sessionCards(page);
+    await h.builderBack(page, 3);
+    j.ok(/· Volume and extras$/i.test(await h.builderStep(page)), 'Back on the volume step', await h.builderStep(page));
+    await vis(page.getByRole('radio', { name: /^Higher volume\b/ })).click();
+    await builderNext(page);
+    await pickSplit(page, split ? new RegExp(`^${esc(split.name)}$`) : null);
+    await builderNext(page, 'Choose workouts');
+    await builderNext(page, 'Review plan');
+    const cards = await checkGenerated(j, page, { level: 'Advanced', minutes: 75, maxSessionSets: 25, maxChest: 4 });
+    j.ok(weekTotal(cards) > weekTotal(standard) && weekTotal(cards) >= 100, 'Higher volume: more weekly sets than standard, and at least 100', `${weekTotal(standard)} → ${weekTotal(cards)} a week`);
+    j.ok(cards.length === 6, 'Six workouts a week', cards.map((s) => s.name).join(', '));
+    j.note(brief(cards));
+    await j.shot(page, 'review', { key: true });
+  };
+
+  // ───────────── U5: low volume, high effort ─────────────
+
+  RUN[105] = async (j) => {
+    const { page } = await j.open();
+    await seed(page, h.server, { empty: true, now: T0 });
+    await builderStart(page, 'Recommended for me');
+    await builderAnswers(j, page, { days: 4, level: 'Intermediate', minutes: '45 min' });
+    await builderNext(page); // › volume
+    const sel = await pressed(page);
+    j.ok(!sel.some((s) => /^2$/.test(String(s).trim())), 'Sets per exercise is not preset to 2', sel.join(' | '));
+    await vis(page.getByRole('radio', { name: /^Low volume, high effort\b/ })).click();
+    await j.shot(page, 'volume');
+    await builderNext(page);
+    await pickSplit(page, null);
+    await builderNext(page, 'Choose workouts');
+    await builderNext(page, 'Review plan');
+    const cards = await checkGenerated(j, page, { level: 'Intermediate', minutes: 45, maxSessionSets: 14, maxChest: 3 });
+    const rows = cards.flatMap((s) => s.rows).filter((r) => r.rir != null);
+    const light = rows.filter((r) => !(HEAVY.test(r.name) && HEAVY_LIFT.test(r.name)));
+    j.ok(light.length > 0 && light.filter((r) => minRir(r) <= 1).length >= light.length / 2, 'Most machine, cable and isolation sets are taken to 0–1 reps in reserve', light.map((r) => `${r.name} ${r.rir}${r.lastRir !== r.rir ? `/${r.lastRir}` : ''}`).join(', '));
+    j.ok(rows.every((r) => r.sets <= 3), 'No exercise has more than 3 working sets', rows.filter((r) => r.sets > 3).map((r) => r.row).join(' | ') || 'all ≤ 3');
+    j.note(`Week: ${weekTotal(cards)} working sets; ${brief(cards)}`);
+    await j.shot(page, 'review', { key: true });
+  };
+
+  // ───────────── U6: machine-based gym ─────────────
+
+  RUN[106] = async (j) => {
+    const { page } = await j.open();
+    await seed(page, h.server, { empty: true, now: T0 });
+    await builderStart(page, 'Recommended for me');
+    await builderAnswers(j, page, { days: 3, level: 'Beginner', minutes: '45 min', place: 'Machines only' });
+    await focusToReview(page);
+    const cards = await checkGenerated(j, page, { level: 'Beginner', minutes: 45, maxSessionSets: 14, maxChest: 2 });
+    const all = cards.flatMap((s) => s.rows.map((r) => r.name));
+    const FREE = /Barbell|Dumbbell|Kettlebell|EZ|Trap Bar|Landmine/i;
+    const bad = all.filter((n) => FREE.test(h.equipOf(n) || ''));
+    j.ok(all.length >= 9 && bad.length === 0, 'No barbell, dumbbell or kettlebell exercises', `${all.length} exercises: ${[...new Set(all.map((n) => h.equipOf(n) || '(bodyweight)'))].join(', ')}${bad.length ? `; not allowed: ${bad.join(', ')}` : ''}`);
+    await j.shot(page, 'review', { key: true });
+  };
+
+  // ───────────── U7: home dumbbells ─────────────
+
+  RUN[107] = async (j) => {
+    const { page } = await j.open();
+    await seed(page, h.server, { empty: true, now: T0 });
+    await builderStart(page, 'Recommended for me');
+    await builderAnswers(j, page, { days: 4, level: 'Beginner', minutes: '45 min', place: 'Home dumbbells' });
+    await focusToReview(page);
+    const cards = await checkGenerated(j, page, { level: 'Beginner', minutes: 45, maxSessionSets: 14, maxChest: 2 });
+    const all = cards.flatMap((s) => s.rows.map((r) => r.name));
+    const NOT = /Barbell|Cable|Machine|Smith|Plate-Loaded|Selectorized|Hammer|EZ|Trap Bar|Landmine|Sled|Lever|Assisted/i;
+    const bad = all.filter((n) => NOT.test(h.equipOf(n) || ''));
+    j.ok(all.length >= 12 && bad.length === 0, 'Every exercise uses dumbbells, a bench or bodyweight', `${all.length} exercises: ${[...new Set(all.map((n) => h.equipOf(n) || '(bodyweight)'))].join(', ')}${bad.length ? `; not allowed: ${bad.join(', ')}` : ''}`);
+    await j.shot(page, 'review', { key: true });
+  };
+
+  // ───────────── U8: several priority muscles ─────────────
+
+  RUN[108] = async (j) => {
+    const { page } = await j.open();
+    await seed(page, h.server, { empty: true, now: T0 });
+    await builderStart(page, 'Recommended for me');
+    await builderAnswers(j, page, { days: 4, level: 'Intermediate', minutes: '60 min' });
+    await focusToReview(page);
+    const base = await h.weeklySets(page);
+    const baseCards = await sessionCards(page);
+    await h.builderBack(page, 4);
+    j.ok(/· Focus muscles$/i.test(await h.builderStep(page)), 'Back to the focus step', await h.builderStep(page));
+    const AREAS = ['Chest', 'Side delts', 'Biceps', 'Glutes', 'Calves'];
+    for (const m of AREAS) await vis(page.getByRole('button', { name: new RegExp(`^${esc(m)}: not chosen\\.`) })).click();
+    await j.shot(page, 'focus');
+    await focusToReview(page);
+    const prio = await h.weeklySets(page);
+    const cards = await checkGenerated(j, page, { level: 'Intermediate', minutes: 60, maxSessionSets: 20, maxChest: 3 });
+    j.ok(AREAS.every((m) => prio[m] && prio[m].priority), 'Every focus area is listed in the weekly breakdown and marked', AREAS.map((m) => `${m} ${prio[m] ? `${prio[m].sets}${prio[m].priority ? ' ★' : ''}` : 'missing'}`).join(', '));
+    j.ok(AREAS.filter((m) => prio[m] && base[m] && prio[m].sets > base[m].sets).length >= 4, 'Focus areas get more direct sets than without a focus', AREAS.map((m) => `${m} ${base[m] ? base[m].sets : '?'} → ${prio[m] ? prio[m].sets : '?'}`).join(', '));
+    j.ok(weekTotal(cards) <= weekTotal(baseCards) + 4, 'The week does not grow: focus sets are moved, not added', `${weekTotal(baseCards)} → ${weekTotal(cards)} working sets a week`);
+    const labels = await page.locator('[aria-label*=" sets a week"]').evaluateAll((els) => els.filter((e) => !e.closest('[inert]')).map((e) => e.getAttribute('aria-label')));
+    const split = labels.filter((l) => /direct work/.test(l) && /plus about [\d.]+ from exercises where it helps/.test(l));
+    j.ok(split.length >= 3, 'The breakdown shows direct sets apart from secondary sets', split.slice(0, 4).join(' | '));
+    const why = await whyText(page);
+    const moved = /[^.]*(moved|from )[^.]*focus[^.]*\.|[^.]*focus[^.]*(moved|taken from)[^.]*\./i.exec(why);
+    j.ok(!!moved, '"Why this plan" explains where the focus sets came from', moved ? moved[0].trim() : why.slice(0, 300));
+    j.note(Object.entries(prio).map(([k, v]) => `${k} ${base[k] ? base[k].sets : '-'}→${v.sets}`).join(', '));
+    await j.shot(page, 'review', { key: true });
+  };
+
+  // ───────────── U9: a fully custom routine ─────────────
+
+  RUN[109] = async (j) => {
+    const { page } = await j.open();
+    await seed(page, h.server, { empty: true, now: T0 });
+    await builderStart(page, 'Build from scratch');
+    await builderAnswers(j, page, { days: 2, level: 'Intermediate', minutes: '45 min' });
+    await builderNext(page);
+    await builderNext(page);
+    await builderNext(page, 'Choose workouts');
+    for (const s of await h.slotRows(page)) await h.chooseVersion(page, s.name, (l) => /^Your own exercises/.test(l));
+    await builderNext(page, 'Review plan');
+    const WANT = [
+      ['Goblet Squat', 'Push-Up', 'Plank'],
+      ['Romanian Deadlift (Dumbbell)', 'Lat Pulldown', 'Biceps Curl (Dumbbell)'],
+    ];
+    const sessions = await reviewSessions(page);
+    for (const [i] of sessions.entries()) {
+      await page.getByRole('button', { name: 'Add exercise', exact: true }).filter({ visible: true }).nth(i).click();
+      await page.waitForURL(/\/exercises\/pick/);
+      for (const q of WANT[i]) {
+        const search = vis(page.getByLabel('Search exercises', { exact: true }));
+        await search.fill(q);
+        await vis(page.getByRole('checkbox', { name: new RegExp(`^${esc(q)}( \\([^)]+\\))?, `) })).first().click();
+        await search.fill('');
+      }
+      await vis(page.getByRole('button', { name: /^Add 3$/ })).click();
+      await page.waitForURL(/\/plans\/build/);
+    }
+    // Two sets on the first exercise (a custom choice, not the default).
+    const first = (await reviewSessions(page))[0];
+    const row = first.exercises[0];
+    j.ok(!/^.+, 2 × /.test(row), 'Added exercises do not default to 2 sets', row);
+    await vis(page.getByRole('button', { name: `${row}. Edit`, exact: true })).click();
+    const ed = page.locator('[aria-modal="true"]').last();
+    await ed.waitFor();
+    const setsField = ed.getByRole('button', { name: /^(Fewer sets|One set fewer|Decrease sets|Remove a set)/ });
+    const target = Number((/, (\d+) × /.exec(row) || [])[1] || 3);
+    for (let k = target; k > 2; k--) await setsField.first().click();
+    await ed.getByRole('button', { name: /^(Done|Save)$/ }).first().click();
+    await ed.waitFor({ state: 'hidden' }).catch(() => {});
+    const after = (await reviewSessions(page))[0].exercises[0];
+    j.ok(/, 2 × /.test(after), 'The first exercise now has 2 sets', after);
+    await page.getByLabel('Plan name', { exact: true }).fill('Two-day routine');
+    await j.shot(page, 'review', { key: true });
+    const t = await activate(page);
+    j.ok(/^Training plan active\./.test(t), 'The custom routine is activated in one tap', t);
+    const rows = await weekRows(page);
+    j.ok(rows.filter((r) => r.title !== 'Rest').length === 2, 'Training lists both workouts this week', show(rowWeek(rows)));
+    const tc = await todayCard(page);
+    if (/Start workout/.test(tc)) {
+      await vis(btn(page, 'Start workout')).click();
+      await page.waitForURL(/\/workout$/, { timeout: 20_000 });
+      const names = await exerciseNames(page);
+      j.ok(names.length === 3, 'Start opens the custom workout', names.join(', '));
+      await discardWorkout(page);
+    } else j.note(`Today: ${tc.replace(/\n+/g, ' | ')}`);
+  };
+
+  // Logging journeys are added once the logging changes are merged.
+  for (const id of [113, 114]) if (!RUN[id]) PENDING[id] = 'Added at integration (needs the logging changes).';
 };
