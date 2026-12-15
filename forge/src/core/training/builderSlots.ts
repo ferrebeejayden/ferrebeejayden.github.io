@@ -103,6 +103,27 @@ export function addSlotGroup<E extends BuilderExercise>(list: readonly E[], slot
   return [...list, ...added];
 }
 
+/** What `loadsComparable` compares. */
+export interface LoadFacts {
+  equipment: string;
+  family?: string | null;
+  pattern?: string | null;
+  mechanic?: string | null;
+  unilateral?: boolean;
+}
+
+/**
+ * True when one exercise's planned weights make sense for another (1.5.1): the same equipment and
+ * either the same exercise family, or the same movement pattern and mechanic done the same way
+ * (both arms or one). A dumbbell fly is not done at dumbbell bench press weights, even though
+ * both use dumbbells.
+ */
+export function loadsComparable(a: LoadFacts | null | undefined, b: LoadFacts | null | undefined): boolean {
+  if (!a || !b || a.equipment !== b.equipment) return false;
+  if (a.family && a.family === b.family) return true;
+  return !!a.pattern && a.pattern === b.pattern && (a.mechanic ?? null) === (b.mechanic ?? null) && !!a.unilateral === !!b.unilateral;
+}
+
 /**
  * Swaps an exercise for another one in the same slot. Sets, rep ranges, effort, rest, notes and
  * position stay; the machine and weight method belong to the old exercise and are cleared,

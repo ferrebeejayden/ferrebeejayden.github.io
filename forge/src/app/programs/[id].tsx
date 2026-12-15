@@ -388,6 +388,7 @@ export default function ProgramDetail() {
         templateId={preview}
         visible={preview != null}
         onClose={() => setPreview(null)}
+        programId={p.id}
         onStart={
           p.status === 'active' && preview
             ? () => {

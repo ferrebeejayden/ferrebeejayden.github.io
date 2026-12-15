@@ -1,3 +1,4 @@
+import { cleanKeys, EQUIPMENT_ITEMS, isEquipmentItem, splitKeys, type EquipmentItem, type EquipmentKey } from '@/core/training/equipmentItems';
 import { EQUIPMENT, type EquipmentType } from '@/core/types';
 import { validateVideoUrl } from '@/core/videoLinks';
 
@@ -5,6 +6,7 @@ import { emit } from '../bus';
 import { db } from '../driver';
 import { ALIVE, insert, json, now, parseJson, remove, update } from '../helpers';
 import { equipmentUsedAtGym } from './analytics';
+import { getPreferences } from './settings';
 
 export interface Gym {
   id: string;
@@ -96,10 +98,53 @@ export function gymUnavailableEquipment(gymId: string | null | undefined): Equip
   return Array.isArray(list) ? [...new Set(list.filter((k): k is EquipmentType => typeof k === 'string' && KNOWN_EQUIPMENT.has(k) && k !== 'bodyweight'))] : [];
 }
 
-/** Replaces the list of equipment kinds that are not available at a gym (bodyweight is ignored). */
+/**
+ * Replaces the list of equipment kinds that are not available at a gym (bodyweight is ignored).
+ * Specific items marked missing (a leg press, a pec deck…) are kept as they are.
+ */
 export function setGymUnavailableEquipment(gymId: string, kinds: readonly EquipmentType[]): void {
   const clean = EQUIPMENT.filter((k) => k !== 'bodyweight' && kinds.includes(k));
+  writeMissing(gymId, [...clean, ...gymMissingItems(gymId)]);
+}
+
+function writeMissing(gymId: string, keys: readonly EquipmentKey[]): void {
+  const clean = cleanKeys(keys);
   update('gyms', gymId, { unavailable_json: clean.length ? json(clean) : null });
+}
+
+/**
+ * 1.5.1: everything marked as not at a gym: equipment kinds and specific items (leg press, pec
+ * deck, adjustable bench…), in one list. Stored in the same column as the kinds; older versions
+ * read the kinds and ignore the items.
+ */
+export function gymMissingKeys(gymId: string | null | undefined): EquipmentKey[] {
+  if (!gymId) return [];
+  const r = db().get<{ unavailable_json: string | null }>(`SELECT unavailable_json FROM gyms WHERE id = ? AND ${ALIVE}`, [gymId]);
+  return cleanKeys(parseJson<unknown>(r?.unavailable_json, []));
+}
+
+/** Specific items marked as not at a gym. */
+export function gymMissingItems(gymId: string | null | undefined): EquipmentItem[] {
+  return gymMissingKeys(gymId).filter(isEquipmentItem);
+}
+
+/** Replaces everything marked as not at a gym (kinds and items). */
+export function setGymMissingKeys(gymId: string, keys: readonly string[]): void {
+  const { kinds, items } = splitKeys(keys);
+  writeMissing(gymId, [...kinds, ...EQUIPMENT_ITEMS.filter((k) => items.includes(k))]);
+}
+
+/** Marks one kind or item as not at a gym (or there again). */
+export function setGymKeyMissing(gymId: string, key: EquipmentKey, missing = true): void {
+  const current = gymMissingKeys(gymId);
+  setGymMissingKeys(gymId, missing ? [...current, key] : current.filter((k) => k !== key));
+}
+
+/** The active gym's name and what is marked as not there (null: no active gym). */
+export function activeGymEquipment(): { id: string; name: string; missing: EquipmentKey[] } | null {
+  const id = getPreferences().active_gym_id;
+  const gym = id ? getGym(id) : null;
+  return gym ? { id: gym.id, name: gym.name, missing: gymMissingKeys(gym.id) } : null;
 }
 
 /** Marks one kind of equipment as not available (or available again) at a gym. */

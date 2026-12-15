@@ -10,6 +10,7 @@ import { EQUIPMENT_PLAN_LABELS, FOCUS_AREA_INFO, GOAL_LABELS, LEVEL_LABELS, type
 import { recommendSplits } from '@/core/training/splits';
 import type { FocusArea } from '@/core/types';
 import { getPremadePlan, PREMADE_PLANS, PREMADE_SESSION_MAP } from '@/data/premade';
+import { activeGymEquipment } from '@/db/repos/gyms';
 import { activeProgram, type OtherPlanChoice } from '@/db/repos/programs';
 import { getPreferences, updatePreferences } from '@/db/repos/settings';
 import { addWidget } from '@/features/home/layout';
@@ -23,6 +24,7 @@ import { EquipmentStep, GoalStep, minutesLabel, StyleStep, WeekStep } from '@/fe
 import { SlotList, VersionSheet, type SlotRow } from '@/features/plans/builder/SlotPicker';
 import {
   applyChoice,
+  applyDayEquipment,
   builderContext,
   choiceId,
   draftWithoutAvoided,
@@ -113,7 +115,7 @@ export default function PlanBuilder() {
   const prefs = usePrefs();
   const lookup = usePlanLookup();
   const [env] = useState(loadBuilderEnv);
-  const [pre] = useState(() => prefillAnswers(env.facts, { goal: env.goal }));
+  const [pre] = useState(() => prefillAnswers(env.facts, { goal: env.goal, gymMissing: activeGymEquipment()?.missing ?? null }));
   const [a, setA] = useState<BuilderAnswers>(pre.answers);
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const startPath = PATHS.includes(params.path as BuilderPath) ? (params.path as BuilderPath) : null;
@@ -414,7 +416,7 @@ export default function PlanBuilder() {
               cells={cells.map((x) => ({ key: x.index, label: x.label, title: x.session?.name ?? null, recovery: !!x.session && isRecoverySession(x.session) }))}
               selected={open ? cells.findIndex((x) => x.session?.key === open.key) : null}
             />
-            <SlotList rows={rows} lookup={lookup} onOpen={setSlotOpen} onFill={() => void fillAll()} />
+            <SlotList rows={rows} lookup={lookup} onOpen={setSlotOpen} onFill={() => void fillAll()} planPlace={plan?.equipment ?? a.place} onEquipment={(k, eq) => update((w) => ({ ...w, draft: applyDayEquipment(w.draft, slots.find((s) => s.key === k)!, w.choices[k] ?? null, eq, choiceEnv) }))} />
             <VersionSheet
               slot={open}
               options={open ? optionsFor(open.key) : []}
