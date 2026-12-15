@@ -255,4 +255,4 @@ explained in the report.
 | 19 | Design | Themes kept; System keeps its RPG look; responsive; accessible | all | ☑ |
 | 20 | Offline and data | Everything but video works offline; nothing overwritten; backups complete | all | ☑ |
 | 21 | Testing | 30 journeys, unit tests for recommendations, substitutions, scheduling, progression, DB | all | ☑ |
-| 22 | Deploy | Release 1.5.0, guarded deploy, live checks, report | – | ◐ |
+| 22 | Deploy | Release 1.5.0, guarded deploy, live checks, report | – | ☑ |

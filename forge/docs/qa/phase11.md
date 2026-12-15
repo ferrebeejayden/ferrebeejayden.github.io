@@ -496,4 +496,30 @@ Screen lengths on iPhone 13 with the demo data, 1.4.0 → 1.5.0: Training 2.0 �
 
 ## 14. Deployment
 
-⟨pending⟩
+Deployed on 15 December 2026 (times UTC):
+
+1. `main` fast-forwarded from `d4a5d4e` (the Phase 10 report) to `75b16e7` at 01:43:53. The Pages
+   guard **cancelled** the automatic "pages build and deployment" run before it published, and
+   the site still served 1.4.0 at 01:44:20.
+2. "Deploy site + Forge to GitHub Pages", dispatched on `main` at 01:44:24: build (with the
+   typecheck and unit tests), deploy and verify all **succeeded**, finished 01:48:20.
+3. Live: https://ferrebeejayden.github.io/forge/ serves **1.5.0, build
+   `20261215.014631-75b16e7`** (commit `75b16e7`). `version.json`, the page's build stamp and the
+   service worker agree.
+4. The deployed code differs from the tested final build (`1fc7a14`) only in the release date
+   in the notes (14 → 15 December) and in two tests' clean-up callbacks (a typecheck fix);
+   everything else since then is documentation.
+
+Checks against the live site afterwards (`e2e/prod.cjs` and `e2e/upgrade.cjs`; Chromium with
+iPhone 13 and Pixel 7 emulation through this environment's proxy, **not physical phones**):
+
+| Run | Result |
+|---|---|
+| Two phone profiles saved on the live 1.4.0 just before the deploy (a workout with 2 sets, a food entry and 16 oz of water) reopened | **18 of 18 passed**: the old version kept until "Update ready" and Restart; same workout, sets, food and water; "What's new in Forge 1.5.0" shown once; Profile shows 1.5.0; no console errors |
+| The customised 1.4.0 user (journey 21): Light theme, lime accent, Habits-first Home with the workout card hidden | **5 of 5 passed**: update offered and applied (`20261208.225618-f5ad8a4` → `20261215.014631-75b16e7`); look and Home kept; 19 workouts, 274 sets, 158 food entries, 219 water logs, 39 weigh-ins and 4 saved workouts, all still there |
+| Fresh visitor on the new version, both phones | **42 of 42 passed**: app shell, manifest, all 135 precached files match their hashes, no source or docs published, portfolio page byte-identical, onboarding to Home, deep links, a workout with the rest timer, bundled food search, an Open Food Facts barcode lookup, offline use of all five tabs, backup and restore; Welcome visible in 1,453 ms (iPhone) and 1,558 ms (Pixel) on a cold cache |
+| The same suite on the live 1.4.0 before the deploy | 42 of 42 on the second run. The first run's iPhone profile lost one navigation (`net::ERR_ABORTED` opening Nutrition through the proxy), so its food entry was never logged and three later checks followed from that (38 of 42); the Pixel profile passed everything. The second run's profiles are the ones reopened above |
+
+**Rollback**, if 1.5.0 has to be withdrawn: dispatch "Deploy site + Forge to GitHub Pages" with
+`ref` = the 1.4.0 commit `f5ad8a4` (`docs/12-RELEASES-AND-ROLLBACK.md`). Section 9 shows 1.4.0
+opening data that 1.5.0 has migrated, with nothing lost; section 11 lists what 1.4 ignores.
