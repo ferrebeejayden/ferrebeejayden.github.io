@@ -65,7 +65,7 @@ export default function Records() {
             icon="trophy-outline"
             title="No records yet"
             message="Records are found automatically when you beat a previous best, from your second session of an exercise onward."
-            action="Go to training"
+            action="Go to Training"
             onAction={() => router.push('/training')}
           />
         </Card>
