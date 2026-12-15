@@ -680,6 +680,182 @@ module.exports = function register(RUN, names, PENDING, h) {
     } else j.note(`Today: ${tc.replace(/\n+/g, ' | ')}`);
   };
 
-  // Logging journeys are added once the logging changes are merged.
-  for (const id of [113, 114]) if (!RUN[id]) PENDING[id] = 'Added at integration (needs the logging changes).';
+  // ───────────── U13: log a realistic Push workout ─────────────
+
+  /** A plausible first-time working weight by equipment (null = bodyweight). */
+  const startKg = (name) => {
+    const e = h.equipOf(name) || '';
+    if (/Barbell|Smith|EZ|Trap/.test(e)) return 50;
+    if (/Dumbbell|Kettlebell/.test(e)) return 16;
+    if (/Cable|Machine|Plate|Selectorized|Lever|Hammer/.test(e)) return 30;
+    return null;
+  };
+  /** Where set `label` of card `c` sits relative to the rest timer and dock. */
+  async function besideDock(c, label) {
+    return vis(c.getByRole('checkbox', { name: new RegExp(`^(Complete ${esc(label)}|${esc(label)} done\\. Tap to undo)$`) }))
+      .evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const skip = [...document.querySelectorAll('[aria-label="Skip rest"]')].pop();
+        let top = window.innerHeight;
+        for (let p = skip; p; p = p.parentElement) {
+          const pr = p.getBoundingClientRect();
+          if (pr.width >= window.innerWidth - 2) {
+            top = pr.top;
+            break;
+          }
+        }
+        return { rowTop: Math.round(r.top), rowBottom: Math.round(r.bottom), dockTop: Math.round(top), visible: r.top >= 0 && r.bottom <= top };
+      })
+      .catch(() => null);
+  }
+  const skipRest = async (page) => {
+    if (await shows(vis(btn(page, 'Skip rest')), 1500)) await vis(btn(page, 'Skip rest')).click();
+  };
+
+  RUN[113] = async (j) => {
+    const { page } = await j.open();
+    await seed(page, h.server, { empty: true, now: T0 });
+    await builderStart(page, 'Recommended for me');
+    await builderAnswers(j, page, { days: 3, level: 'Intermediate', minutes: '60 min' });
+    await focusToReview(page, { split: /^Push \/ Pull \/ Legs$/ });
+    const week = planWeek(await stripCells(page));
+    const push = (await sessionCards(page)).find((s) => s.name === week.Mon);
+    j.ok(!!push && /Push/.test(push.name), 'Monday’s workout is Push', show(week));
+    await activate(page);
+    await vis(btn(page, 'Start workout')).click();
+    await page.waitForURL(/\/workout$/, { timeout: 20_000 });
+    const names = await exerciseNames(page);
+    j.ok(names.length === push.rows.length && names.every((n, i) => n === push.rows[i].name), 'The workout opens with the reviewed Push exercises', names.join(', '));
+
+    let taps = 0;
+    let fields = 0;
+    let logged = 0;
+    const NOTE = 'Elbows tucked, pause on the chest';
+    const half = Math.ceil(names.length / 2);
+    for (const [i, name] of names.entries()) {
+      if (i === half) {
+        // Mid-workout reload: everything ticked, typed and noted comes back.
+        await reload(page);
+        await page.waitForURL(/\/workout$/, { timeout: 20_000 });
+        const c0 = card(page, names[0]);
+        const back = [];
+        for (let k = 1; k <= push.rows[0].sets; k++) back.push(await h.setInputs(c0, `Set ${k}`));
+        j.ok(back.every((x) => x.done && x.reps), 'After a reload mid-workout: the first exercise’s sets are still ticked with their numbers', back.map((x) => `${x.kg ?? '–'}×${x.reps}${x.done ? ' ✓' : ''}`).join(', '));
+        j.ok(await shows(vis(c0.getByRole('button', { name: `Note: ${NOTE}. Edit`, exact: true }))), 'The note typed earlier is still there after the reload');
+      }
+      const row = push.rows[i];
+      const c = card(page, name);
+      const kg = startKg(name);
+      const reps = row.reps ? row.reps[1] : 10;
+      await h.setValues(c, 'Set 1', kg, reps, row.rir);
+      fields += (kg != null ? 1 : 0) + 1 + ((await c.getByLabel('Set 1 reps in reserve', { exact: true }).count()) && row.rir != null ? 1 : 0);
+      await h.tick(c, 'Set 1');
+      taps++;
+      logged++;
+      if (i === 0) {
+        await page.waitForTimeout(400);
+        const pos = await besideDock(c, 'Set 2');
+        j.ok(!!pos && pos.visible, 'After the first tick, Set 2 stays in view above the rest timer', JSON.stringify(pos));
+        const timer = await text(page, /^Next: /).catch(() => '');
+        j.ok(/Set 2/.test(timer), 'The rest timer names the next set', timer);
+        await j.shot(page, 'resting', { key: true });
+        await skipRest(page);
+        await vis(c.getByRole('button', { name: `Add a note to ${name}`, exact: true })).click();
+        taps++;
+        const field = vis(page.getByLabel(`Note for ${name}`, { exact: true }));
+        await field.fill(NOTE);
+        await page.locator('[aria-modal="true"]').last().getByRole('button', { name: 'Done', exact: true }).click();
+        taps++;
+      } else await skipRest(page);
+      for (let k = 2; k <= row.sets; k++) {
+        await h.tick(c, `Set ${k}`);
+        taps++;
+        logged++;
+        await skipRest(page);
+      }
+      const s2 = row.sets > 1 ? await h.setInputs(c, 'Set 2') : null;
+      if (i === 0) j.ok(!s2 || (s2.done && s2.kg === (kg == null ? s2.kg : String(kg)) && s2.reps === String(reps)), 'Set 2 records Set 1’s numbers with one tap', s2 ? `${s2.kg}×${s2.reps}` : 'one set');
+    }
+    j.note(`${logged} working sets: ${taps} taps and ${fields} typed fields (${(taps / logged).toFixed(2)} taps a set; numbers typed only on each exercise’s first set). Rest timers skipped by the test, not counted.`);
+    await h.finishWorkout(page);
+    await j.shot(page, 'summary');
+    await h.saveSummary(page);
+    await open(page, 'training');
+    const rows = await weekRows(page);
+    j.ok(rows.find((r) => r.day === 'Monday').state === 'done' && /^1 of 3 done$/.test(await weekDone(page)), 'Training: Monday’s Push is done, 1 of 3 this week', await weekDone(page));
+    j.ok((await h.historyCount(page)) === 1, 'History has the workout');
+  };
+
+  // ───────────── U14: complete a workout, then progression ─────────────
+
+  RUN[114] = async (j) => {
+    const { page } = await j.open();
+    let tpl;
+    const BENCH = 'Bench Press (Barbell)';
+    const LATERAL = 'Lateral Raise (Dumbbell)';
+    await seed(page, h.server, {
+      empty: true,
+      now: T0,
+      extend: (b) => {
+        tpl = h.addTemplate(b, 'Push', [
+          { id: 'bench-press-barbell', sets: 3, repMin: 6, repMax: 8, rir: 2 },
+          { id: 'lateral-raise-dumbbell', sets: 3, repMin: 12, repMax: 15, rir: 1 },
+        ]);
+        h.addSession(b, {
+          date: '2026-12-10',
+          name: 'Push',
+          templateId: tpl,
+          exercises: [
+            { id: 'bench-press-barbell', name: BENCH, load: 'total', repMin: 6, repMax: 8, rir: 2, sets: [[70, 7, 2], [70, 7, 2], [70, 7, 2]] },
+            { id: 'lateral-raise-dumbbell', name: LATERAL, load: 'per_dumbbell', repMin: 12, repMax: 15, rir: 1, sets: [[10, 13, 1], [10, 13, 1], [10, 13, 1]] },
+          ],
+        });
+      },
+    });
+    const planned = await h.templateExercises(page, tpl);
+    const plannedRows = await page.getByRole('button', { name: /^\d+\. .+\. \d+ working sets?\./ }).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+    await h.startSaved(page, tpl);
+    const bench = card(page, BENCH);
+    const lat = card(page, LATERAL);
+    const sugOf = async (c) => {
+      const l = c.locator('[aria-label^="Suggestion: "]');
+      return (await l.count()) ? l.first().getAttribute('aria-label') : null;
+    };
+    const ph = async (c, label) => `${await c.getByLabel(`${label} weight in kg`, { exact: true }).getAttribute('placeholder')} × ${await c.getByLabel(`${label} reps`, { exact: true }).getAttribute('placeholder')}`;
+    const b1 = await sugOf(bench);
+    j.ok(/^Suggestion: Try 70 kg × 8\. .{12,}/.test(b1 || ''), 'Bench (3 × 7 at 70 kg last time, range 6–8): “Try 70 kg × 8” with a reason', b1);
+    j.ok((await ph(bench, 'Set 1')) === '70 × 7', 'Nothing changes before approval: Set 1 still shows last time, 70 × 7', await ph(bench, 'Set 1'));
+    const l1 = await sugOf(lat);
+    j.ok(/^Suggestion: Try 10 kg each × 14\. .{12,}/.test(l1 || ''), 'Lateral raise (3 × 13 at 10 kg each, range 12–15): “Try 10 kg each × 14” with a reason', l1);
+    await j.shot(page, 'suggestions', { key: true });
+
+    // The bench is logged by hand (no "Use"); the lateral raise takes the suggestion.
+    await h.logSets(page, BENCH, [[70, 8, 2], [70, 8, 2], [70, 8, 2]]);
+    await skipRest(page);
+    await lat.getByRole('button', { name: /^Use suggestion for / }).click();
+    j.ok((await ph(lat, 'Set 1')) === '10 × 14', '“Use” fills the lateral raise with 10 × 14', await ph(lat, 'Set 1'));
+    for (const k of [1, 2, 3]) {
+      await h.tick(lat, `Set ${k}`);
+      await skipRest(page);
+    }
+    await h.finishWorkout(page);
+    await h.saveSummary(page);
+    const after = await h.templateExercises(page, tpl);
+    const afterRows = await page.getByRole('button', { name: /^\d+\. .+\. \d+ working sets?\./ }).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+    j.ok(JSON.stringify(after) === JSON.stringify(planned) && JSON.stringify(afterRows) === JSON.stringify(plannedRows), 'The saved workout is unchanged: no weights or reps rewritten without approval', afterRows.join(' | '));
+
+    // Next Push, three days later: the bench reached the top of its range on every set.
+    await goToDay(page, addDays(MON, 3));
+    await h.startSaved(page, tpl);
+    const b2 = await sugOf(card(page, BENCH));
+    j.ok(/^Suggestion: Try 72\.5 kg × 6\. .{12,}/.test(b2 || ''), 'Next time: 3 × 8 at 70 kg (the top of 6–8, 2 RIR) → “Try 72.5 kg × 6”, with the reason', b2);
+    j.ok((await ph(card(page, BENCH), 'Set 1')) === '70 × 8', 'Still not applied: Set 1 shows last time, 70 × 8, until “Use”', await ph(card(page, BENCH), 'Set 1'));
+    const l2 = await sugOf(card(page, LATERAL));
+    j.ok(/^Suggestion: Try 10 kg each × 15\. /.test(l2 || ''), 'Lateral raise after 3 × 14: “Try 10 kg each × 15”', l2);
+    await j.shot(page, 'next-time');
+    await discardWorkout(page);
+    await open(page, 'training');
+    const strength = await h.strengthRows(page).catch(() => []);
+    j.note(`Strength progress: ${JSON.stringify(strength).slice(0, 300)}`);
+  };
 };
