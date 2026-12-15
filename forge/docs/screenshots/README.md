@@ -154,6 +154,22 @@ Chromium emulation at 1×, not physical devices.
 | Appearance | Look previews, Custom, layout, text, motion, navigation, widgets | [dark](tablet/dark/settings-appearance.jpg) · [light](tablet/light/settings-appearance.jpg) | [dark](desktop/dark/settings-appearance.jpg) · [light](desktop/light/settings-appearance.jpg) |
 | Home widgets | Add, remove, move and resize widgets | [dark](tablet/dark/settings-dashboard.jpg) · [light](tablet/light/settings-dashboard.jpg) | [dark](desktop/dark/settings-dashboard.jpg) · [light](desktop/light/settings-dashboard.jpg) |
 
+## Before and after: 1.4.0 → 1.5.0
+
+Each image shows 1.4.0 on the left and 1.5.0 on the right at iPhone 13 size, dark (Chromium emulation, demo backup; 1.4.0 from the released commit `f5ad8a4`, 1.5.0 from build `20261215.012020-1fc7a14`). Single images are `phase11/before-*` and `phase11/after-*`; `-full` files show the whole scrolled screen. Length is in iPhone 13 screens.
+
+| Screen | Before and after | Length, 1.4.0 → 1.5.0 |
+| --- | --- | --- |
+| Training | [compare](phase11/compare/01-training.jpg) | 2.0 → 2.3 (adds the missed-workout choices; saved workouts move to My workouts) |
+| Training, no plan yet | [compare](phase11/compare/02-training-empty.jpg) | 1.4 → 1.7 |
+| Explore plans | [compare](phase11/compare/03-plans.jpg) | 7.0 → 3.5 (25 plans and 84 workouts as compact rows) |
+| Plan builder, first step | [compare](phase11/compare/04-plan-builder.jpg) | 1 → 1 (now starts with the three ways to build) |
+| My workouts | [compare](phase11/compare/05-my-workouts.jpg) | 1.5 → 1.5 |
+| Exercise library | [compare](phase11/compare/06-exercises.jpg) | 5.7 → 5.7 |
+| An exercise | [compare](phase11/compare/07-exercise-detail.jpg) | 4.6 → 5.9 (adds breathing and safety, your notes, the progression method, alternatives in two tiers with reasons, and Hide exercise) |
+| Progress | [compare](phase11/compare/08-progress.jpg) | 5.4 → 6.5 (the new analytics in section 2 of the [Phase 11 report](../qa/phase11.md)) |
+| Onboarding, first screen | [compare](phase11/compare/09-onboarding.jpg) | 1 → 1 |
+
 ## Before and after: 1.2.0 → 1.3.0
 
 Each image shows 1.2.0 on the left and 1.3.0 on the right at iPhone 13 size (Chromium emulation). Single images are in `phase9.1/before/` and `phase9.1/after/`.

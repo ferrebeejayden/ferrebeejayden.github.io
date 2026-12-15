@@ -1,0 +1,65 @@
+[
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "shot": "training",
+    "height": 1961,
+    "screens": 2.32
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "shot": "plans",
+    "height": 2916,
+    "screens": 3.45
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "shot": "plan-builder",
+    "height": 844,
+    "screens": 1
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "shot": "my-workouts",
+    "height": 1243,
+    "screens": 1.47
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "shot": "exercises",
+    "height": 4841,
+    "screens": 5.74
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "shot": "exercise-detail",
+    "height": 4989,
+    "screens": 5.91
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "shot": "progress",
+    "height": 5489,
+    "screens": 6.5
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "shot": "training-empty",
+    "height": 1403,
+    "screens": 1.66
+  },
+  {
+    "viewport": "iphone13",
+    "theme": "dark",
+    "shot": "onboarding",
+    "height": 844,
+    "screens": 1
+  }
+]

@@ -470,7 +470,24 @@ screen locked, offline use, and installing an update over existing data.
 
 ## 13. Screenshots
 
-⟨pending⟩
+All are Chromium emulation, PNG at 2× (iPhone 13, 390 × 844 CSS px, unless the name says SE,
+tablet or desktop), under [`docs/screenshots/phase11/`](../screenshots/phase11/). The full list is
+in the [screenshots README](../screenshots/README.md).
+
+| Files | What |
+|---|---|
+| `before-*`, `after-*`, `compare/` | The same training screens on 1.4.0 (`f5ad8a4`) and 1.5.0 (`20261215.012020-1fc7a14`), and side by side ([table with screen lengths](../screenshots/README.md#before-and-after-140--150)) |
+| `onboarding-*`, `tutorial-*` | The six setup screens and the seven tour steps on iPhone SE, iPhone 13, tablet and desktop |
+| `builder-rec-*`, `builder-pre-*`, `builder-scr-*` | The three builder paths: questionnaire, muscle map, split cards, versions, review and save |
+| `library-*` | The premade library, a plan, a Push version and an active-recovery session |
+| `exercises-*` | The guide, alternatives with reasons, the picker's tiers, hidden exercises, gym equipment, the swap sheet |
+| `schedule-*`, `dashboard-*` | Plans, the week editor, two sessions on a day, a rotation, missed and rescheduled days; the Training dashboard in each state on phone, tablet, desktop and the System look |
+| `workout-*` | A suggestion before and after "Use", the swap choice, timed and rep sets |
+| `analytics-*` | Coach cards, exercise charts with a machine change flagged, muscles over 12 weeks, consistency, workout length, game features off |
+| `journeys/` | Six moments from the Phase 11 journeys |
+
+Screen lengths on iPhone 13 with the demo data, 1.4.0 → 1.5.0: Training 2.0 → 2.3, Explore plans
+7.0 → 3.5, Exercise library 5.7 → 5.7, an exercise 4.6 → 5.9, Progress 5.4 → 6.5.
 
 ## 14. Deployment
 
