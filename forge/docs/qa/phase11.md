@@ -258,7 +258,56 @@ pain; planned rest days never break a streak.
 
 ## 9. Test results
 
-⟨pending: final unit, SQL and e2e numbers⟩
+Two release builds were tested. Most suites ran on build `20261215.004643-e8dc4a7` (and
+`20261215.004813-5efd5d9`, the same code built with the stand-in Friends server,
+`EXPO_PUBLIC_SOCIAL_STUB=1`). The UI audit then found one cut-off label (below). After that fix
+(`1fc7a14`, one style value in the plan facts), the final build `20261215.012020-1fc7a14` (and
+`20261215.012120-1fc7a14` with the stand-in server) was used for the training journeys, the plan
+screens' audit, install, offline and update, and the upgrade rehearsal. All browser suites are
+Chromium with device emulation.
+
+| Suite | Scope | Result |
+|---|---|---|
+| Typecheck (`npm run typecheck`) | whole app, typed routes regenerated | clean |
+| Unit and integration (`npx vitest run`) | ⟨files⟩ | ⟨vitest⟩ (2,195 in 1.4.0) |
+| Friends server SQL (`npm run test:db`) | unchanged since 1.4.0 | **323 passed**, 0 failed |
+| Phase 11 journeys (`e2e/training-journeys.cjs`) | the brief's 30 journeys × iPhone 13 and a 1280 px desktop window, on a fixed clock (Monday 14 December 2026, 09:30, Europe/London, en-GB) | build `e8dc4a7`: **58 of 58 passed**, 0 failed. Journey 21 (updating from 1.4) is the upgrade rehearsal below, on both devices. Final build: ⟨training155⟩ |
+| 1.4 journeys (`e2e/journeys.cjs`) | 14 journeys × iPhone 13 and Pixel 7: onboarding, gym, build a workout, warm-ups, browser killed mid-workout, finish, previous performance, progression, daily logging, check-in, export and restore, share with a friend, install and offline | **28 of 28 passed** |
+| Flows (`e2e/flows.cjs`) | tap counts, reload right after a write | **9 of 9 passed** after one check was updated: "start a saved workout from Training" looked for a list of saved workouts that the 1.5 dashboard replaced with a My workouts link (section 11) |
+| Status window and widgets (`e2e/status-shots.cjs`) | System and Graphite, 390 and 412 | **76 of 76**, 0 of 104 shots flagged |
+| Completion and achievements (`e2e/completion-shots.cjs`) | System and Graphite, 390 and 412, reduced motion | **81 of 81** |
+| System look (`e2e/system-look.cjs`) | System, Graphite and Light | **38 of 38** |
+| Games (`e2e/games.cjs`) | iPhone 13 and Pixel 7 | **45 of 45** |
+| Phone UI audit, default looks (`e2e/ui-audit.cjs`) | every route on iPhone 13, Pixel 7 and iPhone SE, dark and light, plus an empty profile | 828 screen checks: overflow 0, targets under 44 pt 0, contrast below AA 0, missing ARIA state 0, safe area 0, inputs 0, console errors 0, navigation errors 0. 36 toast-over-controls are the 4-second Undo toast, as in 1.4. 304 truncations reviewed (below) |
+| Phone UI audit, System look | every route on iPhone 13 and Pixel 7 | 276 screen checks: all zero except 102 reviewed truncations and 13 toast-over-controls |
+| Plan screens re-audited on the final build | the plan list, filtered list, a plan, a plan's workout and the builder; iPhone 13, Pixel 7 and iPhone SE in dark and light, and the System look | default looks: 30 screen checks, every category 0 except the 132 plan-list descriptions; "Workouts a week" shown in full. System look: 10 screen checks, the same (45 plan-list descriptions) |
+| Install, offline and update (`e2e/pwa.spec.cjs`) | iPhone 13, Pixel 7 and desktop: installability, offline reload and logging, reload and renderer crash right after a write, browser restart, the update prompt (also during a workout), deep links, two tabs, large-database save cost | ⟨pwa⟩ |
+| Upgrade rehearsal from the live 1.4.0 (`e2e/upgrade.cjs --local`) | a copy of the 1.4.0 test user saved on the live site (Light theme, lime accent, Habits-first Home) | **5 of 5 passed** each way: 1.5.0 opens the data (19 workouts, 274 sets, 158 food entries, 219 water logs, 39 weigh-ins, 4 saved workouts; theme, accent and Home kept); the migrated copy opens in 1.4.0 (`f5ad8a4`) with the same rows and settings; and again in 1.5.0 |
+
+**Truncations.** All were looked at on the screenshots. They are text clamped on purpose: plan
+descriptions on the plan list (two lines, 132), the secondary-muscle line and the equipment and
+"done 10×" line on exercise rows (128, as in 1.4), and the one-line exercise list on My workouts
+and History cards (42). The one real case was **"Workouts a we…"** on a plan's facts on Pixel 7
+(412 px), in every look: four fact tiles fitted three to a row there. They now need 140 pt each,
+so phones show two per row, as iPhone 13 already did.
+
+Found and fixed during this pass:
+
+- **A rotation day started from the plan preview stayed open** (journey 15). Starting a
+  rotation plan's next workout from the plan page's preview sheet logged the workout but did not
+  complete that day, so the rotation did not move on. The preview's Start now finds the planned
+  day and completes it, as starting from Training does.
+- **Typed numbers could be lost if the browser was killed straight after typing** (journey 5 of
+  the 1.4 suite). 1.5 had batched the workout draft's saves every 250 ms; the browser copy is now
+  written on every change again (about 0.06 ms per keystroke on an 84-set workout) and the newer
+  copy wins on restore. Only the database write stays batched.
+- **Start-up saved the whole database** and **Progress waited for unneeded search work**
+  (section 10).
+- **UI audit:** the orange Endurance icon on Home's status window reached only 2.88:1 on white
+  in light looks (now 3:1); Exercise filters' "Show 978 results" and a premade plan's "Save to my
+  plans" were cut off on 360 px phones; and the plan facts label above.
+- **Two readiness tests failed between midnight and 07:00** (a wake time "in the future"). The
+  tests now fix the clock at noon; the app's rule is unchanged and was right.
 
 ## 10. Performance
 
