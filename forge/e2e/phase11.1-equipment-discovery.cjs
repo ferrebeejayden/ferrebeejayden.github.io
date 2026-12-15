@@ -245,7 +245,9 @@ async function slotRows(page) {
   });
 }
 async function reviewSessions(page) {
-  await vis(btn(page, 'Save training plan')).waitFor();
+  // The builder's last step ends with "Activate training plan" and "Save as draft" (1.5.1);
+  // "Save training plan" was the 1.5.0 button.
+  await vis(btn(page, 'Save as draft')).waitFor();
   const labels = await page
     .getByRole('button', { name: /^Rename |\. Edit$/ })
     .evaluateAll((els) => els.filter((e) => !e.closest('[inert]') && e.getBoundingClientRect().width > 0).map((e) => e.getAttribute('aria-label')));
