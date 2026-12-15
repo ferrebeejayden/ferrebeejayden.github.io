@@ -192,13 +192,16 @@ export const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 
 /**
  * Files the service worker precaches: the whole exported app except the worker itself,
- * build metadata, source maps and iOS launch images (Safari reads those at install time; they
- * aren't needed offline and are ~1.7 MB).
+ * build metadata, source maps, iOS launch images (Safari reads those at install time; they
+ * aren't needed offline and are ~1.7 MB) and the exercise illustrations under demos/ (~1.6 MB,
+ * cached one by one as they are shown; the drawings cover them offline).
  */
 export function shouldPrecache(rel) {
   if (rel === 'sw.js' || rel === 'metadata.json' || rel === 'version.json' || rel === 'assetmap.json') return false;
   if (rel.endsWith('.map') || rel.endsWith('.DS_Store')) return false;
   if (rel.startsWith('splash/')) return false;
+  // Exercise illustrations: cached by the service worker when first shown (sw.template.js, MEDIA).
+  if (rel.startsWith('demos/')) return false;
   return true;
 }
 

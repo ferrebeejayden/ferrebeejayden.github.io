@@ -6,17 +6,24 @@
  * stops (no endless loop); with reduced or no motion it shows the start and end positions side
  * by side, and the animation only runs when the person taps Play. The drawing is always
  * described in words, and the card says plainly that it is a simplified drawing.
+ *
+ * On the web app, built-ins with a checked line illustration (data/exercises/demoImages.ts) show
+ * it first, with its credit and licence, and a switch back to the drawing. If the illustration
+ * cannot load (it needs a connection the first time), the card shows the drawing instead.
  */
 import { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { demoImageFor } from '@/data/exercises/demoImages';
 import type { Exercise } from '@/db/repos/exercises';
 import { mixColor } from '@/ui/color';
+import { Segmented } from '@/ui/inputs';
 import { Button, Card, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 
+import { DemoIllustration } from './DemoIllustration';
 import { mainGroup, useGroupColor } from './ExerciseVisuals';
 import { MOVEMENTS, movementDrawing, movementFor, REP_SECONDS, repProgress, VIEW_BOX, type MovementDrawing, type MovementKey } from './movements';
 import { PATTERN_LABELS, pictogramFor } from './pictograms';
@@ -173,19 +180,55 @@ function Still({ ex, size }: { ex: Exercise; size: number }) {
   );
 }
 
+/** Checked illustrations are web files (public/demos), so native builds keep the drawing. */
+const ILLUSTRATIONS = Platform.OS === 'web';
+
 /** The "Demonstration" card. `width` is the space available inside the card. */
 export function MovementDemo({ ex, width = 280 }: { ex: Exercise; width?: number }) {
   const move = movementFor(ex);
   const size = Math.max(160, Math.min(260, Math.round(width)));
+  const image = ILLUSTRATIONS && ex.isBuiltin ? demoImageFor(ex.id) : null;
+  const [view, setView] = useState<'illustration' | 'drawing'>('illustration');
+  // Remembered per exercise, so moving to another exercise tries its illustration afresh.
+  const [failedId, setFailedId] = useState<string | null>(null);
+  const failed = failedId === ex.id;
+  const showImage = !!image && !failed && view === 'illustration';
+  const drawingCaption = move
+    ? 'A simplified drawing of the movement, not a technique video. Follow the written steps.'
+    : `A simplified drawing of the movement pattern (${PATTERN_LABELS[ex.pattern].toLowerCase()}). Follow the written steps.`;
   return (
-    <Card style={{ gap: space.md }}>
+    <Card style={{ gap: space.md }} testID="movement-demo">
       <Stack gap={2}>
         <Text variant="h3">Demonstration</Text>
         <Text variant="caption" tone="muted">
-          {move ? 'A simplified drawing of the movement, not a technique video. Follow the written steps.' : `A simplified drawing of the movement pattern (${PATTERN_LABELS[ex.pattern].toLowerCase()}). Follow the written steps.`}
+          {showImage ? 'A line illustration of the start and end positions, checked against the steps for this exercise. Follow the written steps.' : drawingCaption}
         </Text>
       </Stack>
-      {move ? <Animated ex={ex} move={move} size={size} /> : <Still ex={ex} size={Math.min(size, 180)} />}
+      {image && !failed && (
+        <Segmented
+          size="sm"
+          accessibilityLabel="Demonstration style"
+          options={[
+            { value: 'illustration', label: 'Illustration' },
+            { value: 'drawing', label: move ? 'Animated drawing' : 'Drawing' },
+          ]}
+          value={view}
+          onChange={setView}
+        />
+      )}
+      {showImage ? (
+        <DemoIllustration image={image} name={ex.name} size={Math.max(size, Math.min(320, Math.round(width)))} onError={() => setFailedId(ex.id)} />
+      ) : (
+        <View testID="movement-drawing">{move ? <Animated ex={ex} move={move} size={size} /> : <Still ex={ex} size={Math.min(size, 180)} />}</View>
+      )}
+      {image && failed && (
+        <Stack gap={space.xs}>
+          <Text variant="caption" tone="muted" testID="demo-offline-note">
+            The illustration couldn’t load. It needs a connection the first time; after that it works offline.
+          </Text>
+          <Button size="sm" variant="secondary" icon="refresh" title="Try again" accessibilityLabel="Try loading the illustration again" onPress={() => setFailedId(null)} style={{ alignSelf: 'flex-start' }} />
+        </Stack>
+      )}
     </Card>
   );
 }

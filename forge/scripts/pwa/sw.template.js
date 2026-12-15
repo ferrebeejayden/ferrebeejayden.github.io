@@ -7,7 +7,10 @@
  * - Navigations inside the scope get the cached shell (the app works fully offline and deep
  *   links resolve without the network). Other in-scope requests: cache first, network fallback.
  * - Never touches cross-origin requests (Supabase, USDA, Open Food Facts…) or anything outside
- *   the scope, and never stores responses at runtime. Never touches IndexedDB (user data).
+ *   the scope. Never touches IndexedDB (user data).
+ * - The only responses stored at runtime are the exercise illustrations under demos/ (not
+ *   precached, to keep the install small): each is kept in the MEDIA cache the first time it is
+ *   shown, so it still shows offline after that. Without one, the app shows its drawing.
  * - A new version installs in the background and WAITS. The page shows "Update ready" and
  *   sends SKIP_WAITING only when the user chooses to restart. Only the very first install
  *   activates immediately (there is no older version to conflict with).
@@ -21,6 +24,9 @@ const CACHE = PREFIX + BUILD;
 const KEEP = 2;
 const SCOPE = new URL(self.registration.scope);
 const SHELL = SCOPE.href;
+/** Exercise illustrations, cached on first use. The folder is versioned (demos/v1), and so is this name. */
+const MEDIA = 'forge-media-v1';
+const MEDIA_PATH = SCOPE.pathname + 'demos/';
 
 const toUrl = (rel) => new URL(rel, SCOPE).href;
 
@@ -104,6 +110,9 @@ self.addEventListener('activate', (event) => {
         .sort()
         .reverse();
       await Promise.all(old.slice(KEEP - 1).map((n) => caches.delete(n)));
+      // Illustration caches from an older set of files.
+      const media = (await caches.keys()).filter((n) => n.startsWith('forge-media-') && n !== MEDIA);
+      await Promise.all(media.map((n) => caches.delete(n)));
       await self.clients.claim();
     })(),
   );
@@ -141,6 +150,20 @@ async function fromCaches(request) {
   return hit || fetch(request);
 }
 
+/** Cache first; a successful same-origin response is kept. Offline and not cached: a network error. */
+async function media(request) {
+  const cache = await caches.open(MEDIA);
+  const hit = await cache.match(request, { ignoreSearch: true });
+  if (hit) return hit;
+  try {
+    const res = await fetch(request);
+    if (res.status === 200 && res.type !== 'opaque') await cache.put(request, res.clone());
+    return res;
+  } catch (err) {
+    return Response.error();
+  }
+}
+
 async function shell() {
   const own = await caches.open(CACHE);
   const hit = await own.match(SHELL);
@@ -160,5 +183,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (req.headers.has('range')) return;
+  if (url.pathname.startsWith(MEDIA_PATH)) {
+    event.respondWith(media(req));
+    return;
+  }
   event.respondWith(fromCaches(req));
 });

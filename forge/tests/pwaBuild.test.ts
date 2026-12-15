@@ -138,6 +138,12 @@ describe('precache manifest', () => {
     expect(shouldPrecache('splash/iphone-1170x2532.png')).toBe(false);
   });
 
+  it('leaves the exercise illustrations to the runtime cache', () => {
+    expect(shouldPrecache('demos/v1/everkinetic/push-up-start.webp')).toBe(false);
+    expect(shouldPrecache('demos/v1/everkinetic/ATTRIBUTION.txt')).toBe(false);
+    expect(shouldPrecache('assets/demos.png')).toBe(true);
+  });
+
   it('maps index.html to the scope URL, hashes content and keeps URLs as browsers send them', () => {
     const enc = new TextEncoder();
     const entries = precacheEntries([
