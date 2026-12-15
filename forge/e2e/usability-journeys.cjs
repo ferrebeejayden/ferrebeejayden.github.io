@@ -36,7 +36,7 @@ const SHORT = { Monday: 'Mon', Tuesday: 'Tue', Wednesday: 'Wed', Thursday: 'Thu'
 
 module.exports = function register(RUN, names, PENDING, h) {
   Object.assign(names, NAMES);
-  const { T0, at, addDays, shortDay, btn, vis, esc, open, reload, route, text, toast, shows, sheetOf, todayCard, dayLabel, openDay, dayCards, closeSheet, exerciseNames, discardWorkout } = h;
+  const { T0, at, addDays, shortDay, btn, vis, esc, open, reload, route, text, toast, shows, sheetOf, todayCard, dayLabel, openDay, dayCards, closeSheet, exerciseNames, discardWorkout, card } = h;
   const { builderStart, builderAnswers, builderNext, stripCells, reviewSessions, exName, fact, seed } = h;
   const MON = '2026-12-14';
 
@@ -122,7 +122,7 @@ module.exports = function register(RUN, names, PENDING, h) {
     j.ok(route(page) === '/training' && t.startsWith(`Training plan active. First workout: ${todayName}`), 'One tap: back on Training with a confirmation', `${route(page)} · ${t}`);
     const today = await todayCard(page);
     j.ok(today.includes(todayName) && today.includes('Start workout'), 'Training shows today’s workout with Start, without starting the plan by hand', today);
-    j.ok(/\d+ exercises/.test(today) && /\d+ working sets/.test(today) && /≈ .*(min|h)/.test(today), 'Today’s card: exercises, working sets and time', today);
+    j.ok(/\d+ exercises/.test(today) && /\d+ working sets/.test(today) && /\b\d+–\d+ min\b|~\d+ min\b/.test(today), 'Today’s card: exercises, working sets and time (as a range)', today);
     const rows = await weekRows(page);
     j.ok(same(rowWeek(rows), week), 'This week lists each workout by name on its weekday, as reviewed', show(rowWeek(rows)));
     j.ok((await weekDone(page)) === `0 of ${Object.keys(week).length} done`, 'Weekly completion starts at 0', await weekDone(page));
@@ -615,7 +615,8 @@ module.exports = function register(RUN, names, PENDING, h) {
     const split = labels.filter((l) => /direct work/.test(l) && /plus about [\d.]+ from exercises where it helps/.test(l));
     j.ok(split.length >= 3, 'The breakdown shows direct sets apart from secondary sets', split.slice(0, 4).join(' | '));
     const why = await whyText(page);
-    const moved = /[^.]*(moved|from )[^.]*focus[^.]*\.|[^.]*focus[^.]*(moved|taken from)[^.]*\./i.exec(why);
+    // The reason names the sets moved and where they came from ("… by moving them …: 2 to glutes from quads …").
+    const moved = /Focus areas get their extra sets by moving them[^.]*\d+ to [a-z ]+ from [a-z ]+[^.]*\./.exec(why);
     j.ok(!!moved, '"Why this plan" explains where the focus sets came from', moved ? moved[0].trim() : why.slice(0, 300));
     j.note(Object.entries(prio).map(([k, v]) => `${k} ${base[k] ? base[k].sets : '-'}→${v.sets}`).join(', '));
     await j.shot(page, 'review', { key: true });
@@ -657,11 +658,10 @@ module.exports = function register(RUN, names, PENDING, h) {
     await vis(page.getByRole('button', { name: `${row}. Edit`, exact: true })).click();
     const ed = page.locator('[aria-modal="true"]').last();
     await ed.waitFor();
-    const setsField = ed.getByRole('button', { name: /^(Fewer sets|One set fewer|Decrease sets|Remove a set)/ });
+    const setsField = ed.getByRole('button', { name: 'Decrease Working sets', exact: true });
     const target = Number((/, (\d+) × /.exec(row) || [])[1] || 3);
     for (let k = target; k > 2; k--) await setsField.first().click();
-    await ed.getByRole('button', { name: /^(Done|Save)$/ }).first().click();
-    await ed.waitFor({ state: 'hidden' }).catch(() => {});
+    await closeSheet(ed);
     const after = (await reviewSessions(page))[0].exercises[0];
     j.ok(/, 2 × /.test(after), 'The first exercise now has 2 sets', after);
     await page.getByLabel('Plan name', { exact: true }).fill('Two-day routine');

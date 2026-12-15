@@ -174,7 +174,9 @@ describe('finding 6: a workout’s own place', () => {
     // Without the place, the gym applies.
     expect(substitutesFor('goblet-squat-dumbbell', { gymId: gym, limit: 30 }).some((s) => eq(s.id) === 'barbell' || eq(s.id) === 'smith_machine')).toBe(true);
     // The template editor's movement picks are filtered the same way.
-    expect(blockedSwaps('goblet-squat-dumbbell', ['back-squat-barbell', 'goblet-squat-kettlebell'], { templateId: tpl })).toEqual(new Set(['back-squat-barbell']));
+    // (1.5.1: "Home dumbbells" means dumbbells and a bench, as the place says; kettlebells and bands
+    // are the "Minimal equipment" place.)
+    expect(blockedSwaps('goblet-squat-dumbbell', ['back-squat-barbell', 'goblet-squat-kettlebell', 'bulgarian-split-squat-dumbbell'], { templateId: tpl })).toEqual(new Set(['back-squat-barbell', 'goblet-squat-kettlebell']));
     expect(blockedSwaps('goblet-squat-dumbbell', ['back-squat-barbell'], { anyEquipment: true }).size).toBe(0);
   });
 });

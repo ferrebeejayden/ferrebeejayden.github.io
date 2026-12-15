@@ -158,9 +158,9 @@ export function GoalStep({ a, set, from }: { a: BuilderAnswers; set: Patch; from
 export const SPECIFIC_FOR_PLACE: Record<PlanEquipment, readonly EquipmentKey[]> = {
   gym: SPECIFIC_EQUIPMENT,
   machines: SPECIFIC_EQUIPMENT.filter((k) => !['barbell', 'dumbbell', 'adjustable_bench'].includes(k)),
-  home_dumbbell: ['adjustable_bench'],
-  minimal: ['dumbbell', 'adjustable_bench'],
-  bodyweight: [],
+  home_dumbbell: ['adjustable_bench', 'pullup_bar'],
+  minimal: ['dumbbell', 'adjustable_bench', 'pullup_bar'],
+  bodyweight: ['pullup_bar'],
 };
 
 /**

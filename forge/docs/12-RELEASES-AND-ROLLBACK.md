@@ -8,7 +8,7 @@ is in [09-DEPLOYMENT.md](09-DEPLOYMENT.md).
 
 | What | Example | Where it comes from | Where you see it |
 |---|---|---|---|
-| Version | `1.5.0` | `package.json` and `app.json` (tests keep them equal) | Bottom of Profile, Profile › Release notes, Install & offline, About, problem reports |
+| Version | `1.5.1` | `package.json` and `app.json` (tests keep them equal) | Bottom of Profile, Profile › Release notes, Install & offline, About, problem reports |
 | Build | `20261215.014631-75b16e7` | Build time (UTC) and commit, stamped by `scripts/build-pwa.mjs` | Same places, plus `<meta name="forge-build">`, `sw.js` and `/forge/version.json` |
 | Data format | `v11` | Highest schema migration applied (`PRAGMA user_version`) | Install & offline, problem reports |
 

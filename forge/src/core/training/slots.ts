@@ -516,7 +516,7 @@ const PREFERRED_EQUIPMENT: Record<EquipmentPreference | 'home_dumbbell' | 'bodyw
   free_weights: ['barbell', 'dumbbell', 'ez_bar', 'trap_bar', 'kettlebell', 'landmine', 'bodyweight'],
   cables: ['cable', 'machine_selectorized', 'dumbbell'],
   mixed: [],
-  home_dumbbell: ['dumbbell', 'bodyweight', 'band', 'kettlebell'],
+  home_dumbbell: ['dumbbell', 'bodyweight'],
   bodyweight: ['bodyweight', 'suspension', 'band'],
   minimal: ['dumbbell', 'band', 'bodyweight', 'kettlebell'],
 };

@@ -18,6 +18,7 @@
  * The same inputs always give the same plan.
  */
 import { FOCUS_AREAS, type EquipmentPreference, type EquipmentType, type FocusArea, type FocusLevel, type MuscleId, type PrescriptionPrefs, type VolumeStyle, type WarmupPref } from '../types';
+import { RANGE_HIGH } from './templateStats';
 import { areaVolume, chooseExercise, contextForPlan, HYPERTROPHY_RANGES, MACHINE_EQUIPMENT, sessionMinutes, sessionSeconds, slotCandidates, weeklyAreaSets, weeklyVolume, type EquipmentContext } from './planResolve';
 import {
   EQUIPMENT_PLAN_LABELS,
@@ -1759,7 +1760,11 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
   // 5. Warm-up sets, then fit each session to the time available (the same estimate every
   //    screen shows), then use spare time for optional work an area still needs, within the
   //    workload budget and never past a muscle's weekly cap.
-  const budget = i.sessionMinutes * 60;
+  // Every screen shows a likely range whose top end is RANGE_HIGH × the estimate, rounded to 5
+  // minutes. Fit to that top end, not the middle: a 75-minute choice must not read "70–85 min".
+  // (The top end stays within 5 minutes of the time chosen; for 60 minutes or less the plain
+  // time is already the tighter limit.)
+  const budget = Math.min(i.sessionMinutes * 60, Math.floor(((i.sessionMinutes + 7.5) / RANGE_HIGH) * 60) - 1);
   const capChecks = checks.filter((c) => !c.incline);
   const warmPref: WarmupPref = P.warmups ?? 'auto';
   const restLocked = (x: Item) => (getSlot(x.slot)?.compound ? P.compoundRestSec : P.isolationRestSec) != null;

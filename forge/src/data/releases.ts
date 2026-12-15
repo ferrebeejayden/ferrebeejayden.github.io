@@ -7,6 +7,29 @@ import type { Release } from '@/core/app/release';
 
 export const RELEASES: readonly Release[] = [
   {
+    version: '1.5.1',
+    date: '2026-12-15',
+    title: 'Plans that start when you build them, and workouts that fit your time',
+    notes: [
+      "Finishing the plan builder now starts your plan: pick a start date (today by default) and tap Activate. Training shows today's workout straight away, the week and calendar fill in, and Home gets a Today's workout card you can remove. Save as draft is still there, and a saved draft on Training offers to activate it.",
+      "If another plan is active you're asked whether to pause or replace it. Nothing is overwritten without asking, and completed workouts stay either way.",
+      "The weekdays you choose are kept. A plan built for Tuesday, Wednesday, Thursday, Saturday and Sunday keeps each workout on its day through the review and after activation, whichever day your week starts on.",
+      "Plans repeat until you stop them, in blocks with deloads, or end after 4, 6, 8 or 12 weeks or a length you choose.",
+      "Generated workouts are sized for you: a weekly and per-session workload budget for your experience and time, about 12 working sets in an hour for beginners, at most 2 chest movements a session for beginners and 3 for others, assisted or machine options instead of strict pull-ups and dips for beginners, and heavy barbell lifts kept a rep or two from failure. Experienced lifters who choose high volume still get it.",
+      "Focus muscles get their extra sets by moving them from other work, not by making the week longer, and the plan says where they came from. The weekly breakdown shows direct sets apart from the sets a muscle gets from exercises where it only helps.",
+      "Volume and effort are separate choices. Set sets per exercise, rep ranges for compound and isolation lifts, reps in reserve, rests and warm-ups yourself, or leave them automatic. The \"Two hard sets per exercise\" style is one tap, never the default.",
+      "Workout times are shown as a range everywhere (for example 45–55 min) and count reps, one-sided work, timed sets, warm-ups, set-up and rests. Generated workouts keep the top of that range within 5 minutes of the time you chose.",
+      "Tell the builder exactly what's there: an adjustable bench, leg press, hack squat, pec deck, leg curl and leg extension machines, a cable station, Smith machine, plate-loaded chest press, assisted pull-up machine and, for training at home, a pull-up bar. Save it to your gym, or set a different place for one workout. \"Home dumbbells\" now means dumbbells and a bench, as it says.",
+      "Compare the versions of a premade workout (focus, equipment, difficulty, time, sets and why it fits), save one as your own, or switch the version on your active plan.",
+      "Swaps follow your equipment answers when no gym is set up, your experience, your exercises to avoid and a workout's own place, and close matches now always share a main muscle.",
+      "90 exercises now have start and end illustrations from Everkinetic (CC BY-SA 4.0, credited under each image and in About › Data sources), including 16 of the 20 most popular. The others keep their drawing and written steps. No video is shown as a demonstration unless it has been checked, and none could be yet.",
+      "During a workout the next set stays in view above the rest timer, which shows last time's numbers for it. Notes and machine settings are a tap away and save as you type, and a machine at another gym no longer takes its suggestion from the first gym's machine.",
+      "The app tour now explains your status window (level, attributes and exercise ranks come only from what you log; rest days and recovery breaks never break a streak; games give no XP) and Strength progress. Replay it from Profile › Help & about › Show the app tour.",
+      "Smaller fixes: the selected option in a choice is outlined as well as coloured, the first-run welcome is centred on wide screens, the sidebar shows the current page in bold, and filter chips no longer cut off at the screen edge.",
+    ],
+    data: "No database changes (still v11). Workouts, history, records, saved workouts, plans and drafts, settings, achievements, your look and any Home layout you changed are kept exactly as they are; a draft saved in 1.5.0 stays a draft until you activate it. Nutrition calculations and calorie targets are unchanged.",
+  },
+  {
     version: '1.5.0',
     date: '2026-12-15',
     title: 'Guided plan builder, a Training dashboard and smarter swaps',

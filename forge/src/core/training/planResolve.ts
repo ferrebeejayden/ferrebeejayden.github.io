@@ -27,7 +27,8 @@ export const FOCUS_EQUIPMENT: Record<EquipmentFocus, readonly EquipmentType[]> =
   free_weights: ['barbell', 'dumbbell', 'ez_bar', 'trap_bar', 'kettlebell', 'landmine', 'bodyweight'],
   cables: ['cable', 'machine_selectorized', 'dumbbell'],
   mixed: [],
-  home_dumbbell: ['dumbbell', 'bodyweight', 'band', 'kettlebell'],
+  // Dumbbells and a bench, as the place says (bands and kettlebells are "Minimal equipment").
+  home_dumbbell: ['dumbbell', 'bodyweight'],
   bodyweight: ['bodyweight', 'suspension', 'band'],
   minimal: ['dumbbell', 'band', 'bodyweight', 'kettlebell'],
 };

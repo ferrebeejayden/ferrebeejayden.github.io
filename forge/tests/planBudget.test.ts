@@ -49,6 +49,8 @@ describe('workload budget matrix (levels × 2–6 days × 30–90 min × three v
         expect(lifts(s).length, `${label} ${s.name} exercises`).toBeLessThanOrEqual(B.sessionExercises);
         // Time: the shared estimate never runs more than 5 minutes past the time chosen.
         expect(sessionSeconds(s, lookup) / 60, `${label} ${s.name} minutes`).toBeLessThanOrEqual(minutes + 5);
+        // …and so does the top of the range every screen shows ("70–85 min" for 75 was the bug).
+        expect(sessionEstimate(s, lookup).high, `${label} ${s.name} range`).toBeLessThanOrEqual(minutes + 5);
         // Redundancy: at most 2 chest movements a session for beginners, 3 for others.
         expect(chestMoves(s), `${label} ${s.name} chest movements`).toBeLessThanOrEqual(level === 'beginner' ? 2 : 3);
         // Two sets is the least an exercise gets (one set is better left out).

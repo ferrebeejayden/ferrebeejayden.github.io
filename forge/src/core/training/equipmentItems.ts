@@ -14,7 +14,7 @@
 import { EQUIPMENT, type EquipmentType, type MovementPattern, type MuscleId } from '../types';
 
 /** Items finer than an equipment kind. */
-export const EQUIPMENT_ITEMS = ['adjustable_bench', 'leg_press', 'hack_squat', 'pec_deck', 'leg_curl_machine', 'leg_extension_machine', 'plate_chest_press'] as const;
+export const EQUIPMENT_ITEMS = ['adjustable_bench', 'leg_press', 'hack_squat', 'pec_deck', 'leg_curl_machine', 'leg_extension_machine', 'plate_chest_press', 'pullup_bar'] as const;
 export type EquipmentItem = (typeof EQUIPMENT_ITEMS)[number];
 
 /** Something a place can have or lack: an equipment kind or a specific item. */
@@ -52,6 +52,7 @@ export const SPECIFIC_EQUIPMENT_LABELS: Readonly<Record<string, string>> = {
   pec_deck: 'Pec deck',
   plate_chest_press: 'Plate-loaded chest press',
   assisted_machine: 'Assisted pull-up machine',
+  pullup_bar: 'Pull-up bar',
 };
 
 /** A label for any key (specific equipment first, then the kind's own label). */
@@ -121,6 +122,9 @@ const BENCH_FAMILIES = new Set([
 /** Seated or lying variants in families that are otherwise done standing. */
 const BENCH_IDS = new Set(['shoulder-press-dumbbell', 'shoulder-press-dumbbell-neutral-grip', 'shoulder-press-barbell-seated', 'arnold-press', 'rear-delt-fly-dumbbell-chest-supported', 'lateral-raise-dumbbell-lying']);
 
+/** Bodyweight and band movements done hanging from a bar (a home place may not have one). */
+const BAR_FAMILIES = new Set(['pull-up', 'chin-up', 'muscle-up', 'front-lever', 'dead-hang', 'windshield-wiper', 'skin-the-cat']);
+
 /** Whether an exercise needs this key (an item or a kind). */
 export function blocks(key: EquipmentKey, e: ItemFacts): boolean {
   const family = e.family ?? null;
@@ -137,6 +141,8 @@ export function blocks(key: EquipmentKey, e: ItemFacts): boolean {
       return e.pattern === 'knee_flexion' && MACHINES.has(e.equipment);
     case 'leg_extension_machine':
       return e.pattern === 'knee_extension' && MACHINES.has(e.equipment);
+    case 'pullup_bar':
+      return (e.equipment === 'bodyweight' || e.equipment === 'band') && ((!!family && BAR_FAMILIES.has(family)) || /hanging|toes-to-bar/.test(e.id));
     case 'plate_chest_press':
       return PRESSES.has(e.pattern) && (e.equipment === 'machine_plate' || e.equipment === 'hammer_strength') && (!e.primary || e.primary.includes('chest'));
     default:
