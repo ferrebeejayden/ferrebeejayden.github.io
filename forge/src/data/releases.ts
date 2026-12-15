@@ -8,7 +8,7 @@ import type { Release } from '@/core/app/release';
 export const RELEASES: readonly Release[] = [
   {
     version: '1.5.0',
-    date: '2026-12-14',
+    date: '2026-12-15',
     title: 'Guided plan builder, a Training dashboard and smarter swaps',
     notes: [
       "A shorter setup: about you, body basics, goals, daily activity and an optional look, then straight to Home. Your training plan is built later, from the Training tab, when you're ready.",

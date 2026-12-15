@@ -5,7 +5,7 @@ update. Every release gets an entry here and in `src/data/releases.ts` (tests/re
 checks that both match `package.json`). How to cut a release and how to roll one back:
 [docs/12-RELEASES-AND-ROLLBACK.md](docs/12-RELEASES-AND-ROLLBACK.md).
 
-## 1.5.0 (2026-12-14)
+## 1.5.0 (2026-12-15)
 
 Guided plan builder, a Training dashboard and smarter swaps.
 
