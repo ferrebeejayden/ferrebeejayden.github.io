@@ -12,7 +12,10 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { MAX_STRENGTH_LIFTS, setStrengthLifts, strengthData, STRENGTH_TABLES } from '@/db/repos/trainingTab';
+import type { DayKey } from '@/core/dates';
+import { tableVersion } from '@/db/bus';
+import { db, hasDb } from '@/db/driver';
+import { MAX_STRENGTH_LIFTS, setStrengthLifts, strengthData, STRENGTH_TABLES, type StrengthData } from '@/db/repos/trainingTab';
 import { openExercisePicker } from '@/features/exercises/picker';
 import { ProgressionWaitsForPaint, useProgression } from '@/features/progression/useProgression';
 import { InfoSection } from '@/features/settings/ui';
@@ -34,21 +37,45 @@ import { insetFocus } from '@/ui/web';
 import { PrPill } from './history/SessionCard';
 import { liftRanks, summarizeLifts, type LiftSummary } from './strength';
 
-/** False on the first render, true just after the first paint (a frame, then a task). */
-function usePainted(): boolean {
-  const [painted, setPainted] = useState(false);
+/**
+ * False on the first render, true once the browser is idle after the first paint (a frame, then
+ * an idle callback, at most `IDLE_WAIT_MS` later). With `ready` it is true at once.
+ */
+const IDLE_WAIT_MS = 400;
+function usePainted(ready: boolean): boolean {
+  const [painted, setPainted] = useState(ready);
   useEffect(() => {
     if (painted) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const done = () => (timer = setTimeout(() => setPainted(true), 0));
+    let idle: number | null = null;
+    const ric = (globalThis as { requestIdleCallback?: (cb: () => void, o: { timeout: number }) => number }).requestIdleCallback;
+    const done = () => {
+      if (ric) idle = ric(() => setPainted(true), { timeout: IDLE_WAIT_MS });
+      else timer = setTimeout(() => setPainted(true), 0);
+    };
     const frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(done) : null;
     if (frame == null) done();
     return () => {
       if (frame != null) cancelAnimationFrame(frame);
       if (timer) clearTimeout(timer);
+      if (idle != null) (globalThis as { cancelIdleCallback?: (h: number) => void }).cancelIdleCallback?.(idle);
     };
   }, [painted]);
   return painted;
+}
+
+/**
+ * The last strength data read, kept while nothing it reads has changed (same database, day and
+ * table versions): coming back to Training shows the lifts at once instead of reading them again.
+ */
+let memo: { db: unknown; key: string; data: StrengthData } | null = null;
+const memoKey = (t: DayKey) => `${t}|${STRENGTH_TABLES.map(tableVersion).join(',')}`;
+const hasMemo = (t: DayKey) => !!memo && memo.db === db() && memo.key === memoKey(t);
+function strengthDataCached(t: DayKey): StrengthData {
+  if (hasMemo(t)) return memo!.data;
+  const data = strengthData(t);
+  memo = { db: db(), key: memoKey(t), data };
+  return data;
 }
 
 const EMPTY = { ids: [], automatic: true, info: new Map(), series: new Map(), records: new Map() };
@@ -59,8 +86,8 @@ export function StrengthProgress() {
   const prefs = usePrefs();
   const unit = prefs.unit_weight;
   // Read after the first paint, so opening Training never waits on a long history.
-  const painted = usePainted();
-  const data = useLive(() => (painted ? strengthData(t) : null), [t, painted], STRENGTH_TABLES) ?? EMPTY;
+  const painted = usePainted(hasDb() && hasMemo(t));
+  const data = useLive(() => (painted ? strengthDataCached(t) : null), [t, painted], STRENGTH_TABLES) ?? EMPTY;
   const lifts = useMemo(() => summarizeLifts(data, unit, t), [data, unit, t]);
   const [choosing, setChoosing] = useState(false);
   const mastery = prefs.progression.mastery;
@@ -165,7 +192,7 @@ function LiftRow({ lift: l, rank }: { lift: LiftSummary; rank: ReactNode }) {
                 </Text>
               )}
             </View>
-            {l.trend.length > 1 && (
+            {l.trend.length > 0 && (
               <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
                 <Sparkline values={l.trend} width={64} height={28} color={c.accent} />
               </View>

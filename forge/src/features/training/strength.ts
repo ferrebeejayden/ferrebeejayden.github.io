@@ -17,6 +17,7 @@ import { fromKg, trimNumber, type WeightUnit } from '@/core/units';
 import type { ExercisePoint } from '@/db/repos/analytics';
 import type { LiftInfo, LiftRecord, StrengthData } from '@/db/repos/trainingTab';
 import { comparableSeries } from '@/features/analytics/exerciseChart';
+import { MIN_TREND_POINTS, seriesKey } from '@/features/analytics/strengthSeries';
 
 /** Sessions drawn in a lift's trend line. */
 export const TREND_POINTS = 10;
@@ -37,7 +38,7 @@ export interface LiftSummary {
   best: string | null;
   /** The latest session set a weight or est. 1RM record. */
   prLatest: boolean;
-  /** Values for the trend line, oldest first (est. 1RM, else weight, else reps). */
+  /** Values for the trend line, oldest first (est. 1RM, else weight, else reps), from the latest session's machine; empty below MIN_TREND_POINTS sessions (two points are not a trend). */
   trend: number[];
   /** What the trend line shows, for its label. */
   trendOf: 'est. 1RM' | 'weight' | 'reps' | null;
@@ -97,17 +98,21 @@ export function summarizeLift(info: LiftInfo, points: readonly ExercisePoint[], 
       : loadType === 'none' || loadType === 'assisted' || !s.points.some((p) => (p.topWeightKg ?? 0) > 0)
         ? 'reps'
         : 'weight';
-  const trend = s.points
+  // The trend follows the machine (or gym, for machine loads) of the latest session: weights on
+  // another machine are not the same weights, so they are not one line (the records rule).
+  const key = latest ? seriesKey(latest, info.equipment) : null;
+  const same = key ? s.points.filter((p) => seriesKey(p, info.equipment) === key) : s.points;
+  const trend = same
     .map((p) => trendValue(p, trendOf))
     .filter((v): v is number => v != null)
     .slice(-TREND_POINTS);
+  if (trend.length < MIN_TREND_POINTS) trend.length = 0;
   const weightRecord = [...records].reverse().find((r) => r.kind === 'weight' && (r.loadType ?? 'total') === loadType && r.weightKg != null);
   const top = latest ? setText(latest.topWeightKg, latest.topReps, loadType, unit, info.unilateral) : null;
   const heaviest = loadType === 'assisted' || loadType === 'none' || !weightRecord ? null : setText(weightRecord.weightKg, weightRecord.reps, loadType, unit, info.unilateral);
-  const note = s.mixed
-    ? s.mixed === 'machines'
-      ? 'Different machines: the weights may not compare.'
-      : 'More than one gym: machine weights may not compare.'
+  const note =
+    same.length < s.points.length
+      ? `Trend: ${s.mixed === 'gyms' ? 'latest gym' : 'latest machine'} only (${s.points.length - same.length} session${s.points.length - same.length === 1 ? '' : 's'} elsewhere).`
     : s.hidden
       ? `${LOAD_TYPE_LABELS[loadType]} only (${s.hidden} session${s.hidden === 1 ? '' : 's'} logged another way).`
       : null;
@@ -119,7 +124,8 @@ export function summarizeLift(info: LiftInfo, points: readonly ExercisePoint[], 
     lastDate,
     lastWhen: lastDate ? relativeDay(lastDate, today) : null,
     top,
-    e1rm: est ? `est. 1RM ${w(est.kg, unit)} ${unit}${est.qualifier ? ` ${est.qualifier}` : ''}` : null,
+    // An estimate to the whole unit: a decimal would be false precision.
+    e1rm: est ? `est. 1RM ${Math.round(fromKg(est.kg, unit))} ${unit}${est.qualifier ? ` ${est.qualifier}` : ''}` : null,
     // Not repeated when the latest top set is the heaviest.
     best: heaviest === top ? null : heaviest,
     prLatest: !!latest && records.some((r) => r.sessionId === latest.sessionId),
