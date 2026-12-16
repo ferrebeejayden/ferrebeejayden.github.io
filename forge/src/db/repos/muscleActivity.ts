@@ -6,17 +6,19 @@
  * Set rules are the analytics module's (`muscleSetsByDay`): completed, non-warm-up sets of
  * strength-type exercises with RIR ≤ 4 (or RPE ≥ 6, failure/AMRAP, or no effort logged); a
  * one-sided set counts ½. "Weekly sets" are effective sets: sets where the muscle is a main
- * mover, plus half the sets where it assists (`SECONDARY_SET_WEIGHT`), as on Progress.
+ * mover, plus half the sets where it meaningfully assists, as on Progress. Weights come from the
+ * one contribution model (core/training/contribution.ts); stabilisers count 0 and never appear.
  *
  * Two queries: an overview for every muscle (the map colours) and a detail for one muscle.
  * Both read only the window they need and aggregate per exercise and day in SQL.
  */
 import { addDays, dayKey, diffDays, startOfDayMs, startOfWeek, type DayKey } from '@/core/dates';
+import { combinedSets, roleWeight } from '@/core/training/contribution';
 import { MUSCLES, type MuscleId, type TrackingMetric } from '@/core/types';
 
 import { db, type Param } from '../driver';
 import { ALIVE } from '../helpers';
-import { exerciseSeries, muscleLastTrained, muscleSetsByDay, muscleVolume, SECONDARY_SET_WEIGHT, type MuscleDayRow } from './analytics';
+import { exerciseSeries, muscleLastTrained, muscleSetsByDay, muscleVolume, type MuscleDayRow } from './analytics';
 import type { PrRow } from './sessions';
 
 /** Weeks shown in the detail chart and used for the long frequency figure. */
@@ -43,9 +45,9 @@ export interface MuscleActivitySummary {
 export type SetCount = 'effective' | 'direct' | 'secondary';
 
 /** One figure from direct and assisting sets, by `count`. */
-export const countSets = (direct: number, secondary: number, count: SetCount) => (count === 'direct' ? direct : count === 'secondary' ? secondary : direct + SECONDARY_SET_WEIGHT * secondary);
+export const countSets = (direct: number, secondary: number, count: SetCount) => (count === 'direct' ? direct : count === 'secondary' ? secondary : combinedSets(direct, secondary));
 
-const effective = (direct: number, secondary: number) => direct + SECONDARY_SET_WEIGHT * secondary;
+const effective = combinedSets;
 
 /** Every muscle's recent activity (muscles never trained have zeros). */
 export function muscleActivityOverview(today: DayKey, weekStart = 0): Map<MuscleId, MuscleActivitySummary> {
@@ -61,7 +63,7 @@ export function muscleActivityOverview(today: DayKey, weekStart = 0): Map<Muscle
     const s = out.get(r.muscle);
     if (!s) continue;
     const primary = r.role === 'primary';
-    const w = primary ? r.sets : SECONDARY_SET_WEIGHT * r.sets;
+    const w = roleWeight(r.role) * r.sets;
     if (r.day >= week) {
       s.thisWeek += w;
       if (primary) s.thisWeekDirect += r.sets;

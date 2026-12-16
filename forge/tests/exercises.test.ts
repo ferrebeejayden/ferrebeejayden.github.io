@@ -32,8 +32,11 @@ describe('exercise library: shape', () => {
     expect(EXERCISE_LIBRARY_PROBLEMS).toEqual([]);
   });
 
+  // 1.6.0 bumped the version to 3: built-in muscle roles were regraded
+  // (stabilisers split out), and a higher version makes existing installs
+  // re-seed the built-in rows on upgrade.
   it('has a library version', () => {
-    expect(EXERCISE_LIBRARY_VERSION).toBe(2);
+    expect(EXERCISE_LIBRARY_VERSION).toBe(3);
   });
 
   it('has between 800 and 1200 entries', () => {

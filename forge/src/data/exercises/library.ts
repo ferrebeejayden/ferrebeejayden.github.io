@@ -23,7 +23,8 @@ import { STRETCHING } from './stretching';
 import { STRONGMAN } from './strongman';
 
 /** Bump whenever entries are added or changed so the app can re-seed its exercise table. */
-export const EXERCISE_LIBRARY_VERSION = 2;
+// 3 (1.6): muscles graded into main movers, assisting muscles and stabilisers (muscleRoles.ts).
+export const EXERCISE_LIBRARY_VERSION = 3;
 
 const FAMILIES = [...CHEST, ...BACK, ...SHOULDERS, ...ARMS, ...LEGS, ...CORE, ...OLYMPIC, ...STRONGMAN, ...PLYOMETRIC, ...CALISTHENICS, ...CARDIO, ...MOBILITY, ...STRETCHING, ...REHAB];
 

@@ -108,10 +108,15 @@ function searchText(e: Pick<Exercise, 'name' | 'aliases' | 'equipment' | 'primar
   return [e.name, ...e.aliases, EQUIPMENT_LABELS[e.equipment], ...e.primary.map((m) => MUSCLE_LABELS[m]), ...e.secondary.map((m) => MUSCLE_LABELS[m]), e.pattern.replace(/_/g, ' '), e.category].join(' ').toLowerCase();
 }
 
-function writeMuscles(id: string, primary: MuscleId[], secondary: MuscleId[]) {
+/**
+ * The derived muscle index. 1.6: built-ins also list their stabilisers (role 'stabiliser'), which
+ * count 0 for volume (core/training/contribution.ts); custom exercises have none.
+ */
+function writeMuscles(id: string, primary: MuscleId[], secondary: MuscleId[], stabilisers: readonly MuscleId[] = []) {
   db().run('DELETE FROM exercise_muscles WHERE exercise_id = ?', [id]);
   for (const m of primary) db().run('INSERT OR IGNORE INTO exercise_muscles (exercise_id, muscle, role) VALUES (?, ?, ?)', [id, m, 'primary']);
   for (const m of secondary) db().run('INSERT OR IGNORE INTO exercise_muscles (exercise_id, muscle, role) VALUES (?, ?, ?)', [id, m, 'secondary']);
+  for (const m of stabilisers) db().run('INSERT OR IGNORE INTO exercise_muscles (exercise_id, muscle, role) VALUES (?, ?, ?)', [id, m, 'stabiliser']);
 }
 
 /**
@@ -161,7 +166,7 @@ export function seedExercises(library: readonly ExerciseDef[] | (() => readonly 
            search_text=excluded.search_text, updated_at=excluded.updated_at WHERE is_builtin = 1`,
         params,
       );
-      writeMuscles(d.id, d.primary, d.secondary);
+      writeMuscles(d.id, d.primary, d.secondary, d.stabilisers);
     }
     kvSet('exercise_library_version', version);
   });

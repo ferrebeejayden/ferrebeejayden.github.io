@@ -5,10 +5,11 @@
 import { addDays, diffDays, startOfWeek, today as todayKey, type DayKey } from '@/core/dates';
 import type { CoachData, CoachExercise, CoachNutrition, CoachRecentMuscle, CoachSession } from '@/core/coach/types';
 import { goalProjection } from '@/core/health/weight';
+import { roleWeight } from '@/core/training/contribution';
 import type { ProgressionMethod } from '@/core/training/progression';
 import { plannedCompletion } from '@/core/training/stats';
 import { MUSCLE_LABELS, type EquipmentType, type MuscleId } from '@/core/types';
-import { averageRest, equipmentUsedAtGym, exerciseLogNotes, exerciseSeriesMany, muscleSetsByDay, plannedWorkoutDays, recentExerciseSets, SECONDARY_SET_WEIGHT, trainedExercises, weeklySeries } from '@/db/repos/analytics';
+import { averageRest, equipmentUsedAtGym, exerciseLogNotes, exerciseSeriesMany, muscleSetsByDay, plannedWorkoutDays, recentExerciseSets, trainedExercises, weeklySeries } from '@/db/repos/analytics';
 import { latestWeightKg, weighIns, weightTrendThrough } from '@/db/repos/body';
 import { alternativesFor, getEffectiveExercise, getExercises } from '@/db/repos/exercises';
 import { getEquipment, getEquipmentSettings, getGym, gymUnavailableEquipment, listEquipment } from '@/db/repos/gyms';
@@ -145,7 +146,7 @@ export function gatherRecentMuscles(t: DayKey): CoachRecentMuscle[] {
     const direct = r.role === 'primary';
     if (direct) m.direct += r.sets;
     else m.secondary += r.sets;
-    m.ex.set(r.exerciseId, (m.ex.get(r.exerciseId) ?? 0) + r.sets * (direct ? 1 : SECONDARY_SET_WEIGHT));
+    m.ex.set(r.exerciseId, (m.ex.get(r.exerciseId) ?? 0) + r.sets * roleWeight(r.role));
     byMuscle.set(r.muscle, m);
   }
   const names = getExercises([...new Set(rows.map((r) => r.exerciseId))]);

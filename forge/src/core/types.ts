@@ -228,6 +228,8 @@ export interface ExerciseDef {
   aliases: string[];
   primary: MuscleId[];
   secondary: MuscleId[];
+  /** 1.6: muscles that only stabilise, grip or brace (count 0 for volume; see core/training/contribution.ts). */
+  stabilisers?: MuscleId[];
   equipment: EquipmentType;
   category: ExerciseCategory;
   pattern: MovementPattern;
