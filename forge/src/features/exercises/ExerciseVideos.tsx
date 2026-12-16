@@ -15,7 +15,7 @@ import { useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 
 import { formatDuration } from '@/core/dates';
-import { parseVideoLink, validateVideoUrl, videoSearchQuery, videoSiteName, VIDEO_URL_MAX, youtubeSearchUrl, type VideoLink } from '@/core/videoLinks';
+import { parseVideoLink, safeVideoUrl, validateVideoUrl, videoSearchQuery, videoSiteName, VIDEO_URL_MAX, youtubeSearchUrl, type VideoLink } from '@/core/videoLinks';
 import { verifiedVideoFor } from '@/data/exercises/videos';
 import type { Exercise } from '@/db/repos/exercises';
 import type { MachineVideo } from '@/db/repos/gyms';
@@ -35,15 +35,20 @@ export function shortUrl(url: string, max = 48): string {
 }
 
 function openLink(url: string) {
-  Linking.openURL(url).catch(() => toast('Couldn’t open that link.'));
+  // Re-checked here too: a link from a backup, sync or an older version may not be https (AW-3).
+  const safe = safeVideoUrl(url);
+  if (!safe) return toast('That link can’t be opened safely.');
+  Linking.openURL(safe).catch(() => toast('Couldn’t open that link.'));
 }
 
 /** One saved link: what it is, an embedded player where possible, and Open / Edit / Remove. */
 export function VideoLinkCard({ url, title, heading, note, onEdit, onRemove }: { url: string; title: string; heading: string; note?: string; onEdit?: () => void; onRemove?: () => void }) {
   const { c } = useTheme();
-  const link = parseVideoLink(url) ?? ({ kind: 'link', host: shortUrl(url), url } as const);
+  // Not a secure web link (e.g. restored from a damaged backup): no player and no Open button.
+  const unsafe = !safeVideoUrl(url);
+  const link = unsafe ? ({ kind: 'link', host: 'unsafe', url } as const) : (parseVideoLink(url) ?? ({ kind: 'link', host: shortUrl(url), url } as const));
   const site = videoSiteName(link);
-  const embeddable = CAN_EMBED && link.kind !== 'link';
+  const embeddable = CAN_EMBED && link.kind !== 'link' && !unsafe;
   return (
     <Stack gap={space.sm} style={{ padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
       <Row gap={space.sm} align="flex-start">
@@ -52,8 +57,8 @@ export function VideoLinkCard({ url, title, heading, note, onEdit, onRemove }: {
           <Text variant="smallStrong" numberOfLines={2}>
             {heading}
           </Text>
-          <Text variant="caption" tone="muted" numberOfLines={1}>
-            {link.kind === 'link' ? shortUrl(url) : `${site} · ${shortUrl(url, 36)}`}
+          <Text variant="caption" tone={unsafe ? 'warning' : 'muted'} numberOfLines={unsafe ? 2 : 1}>
+            {unsafe ? 'This link isn’t a secure web address, so it can’t be opened.' : link.kind === 'link' ? shortUrl(url) : `${site} · ${shortUrl(url, 36)}`}
           </Text>
           {note ? (
             <Text variant="caption" tone="muted">
@@ -64,7 +69,7 @@ export function VideoLinkCard({ url, title, heading, note, onEdit, onRemove }: {
       </Row>
       {embeddable && <VideoPlayer link={link} title={title} />}
       <Row gap={space.xs} wrap>
-        <Button size="sm" variant="secondary" icon="open-outline" title={link.kind === 'link' ? 'Open link' : `Open in ${site}`} accessibilityLabel={`Open ${heading} in ${link.kind === 'link' ? 'the browser' : site}`} onPress={() => openLink(url)} />
+        {!unsafe && <Button size="sm" variant="secondary" icon="open-outline" title={link.kind === 'link' ? 'Open link' : `Open in ${site}`} accessibilityLabel={`Open ${heading} in ${link.kind === 'link' ? 'the browser' : site}`} onPress={() => openLink(url)} />}
         {onEdit && <Button size="sm" variant="ghost" title="Edit" accessibilityLabel={`Edit ${heading}`} onPress={onEdit} />}
         {onRemove && <Button size="sm" variant="ghost" title="Remove" accessibilityLabel={`Remove ${heading}`} onPress={onRemove} />}
       </Row>
