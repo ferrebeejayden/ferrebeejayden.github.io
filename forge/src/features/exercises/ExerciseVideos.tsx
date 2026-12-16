@@ -2,6 +2,9 @@
  * Video links on the exercise detail and the machine screen.
  *
  * - A verified video (none ship yet; see `data/exercises/videos.ts`) is embedded behind a tap.
+ * - Some built-ins have a YouTube link whose title names the same exercise and which YouTube
+ *   reported as available on the date shown; it is labelled "not reviewed by Forge" because no
+ *   one at Forge has watched it (data/exercises/demoManifest.json).
  * - The person's own link for an exercise (`exercise_prefs.video_url`) or a machine
  *   (`equipment.video_url`): add, edit, remove; YouTube and Vimeo play here on the web after a
  *   "Load video" tap, everything else opens in the browser.
@@ -16,7 +19,7 @@ import { Linking, Pressable, View } from 'react-native';
 
 import { formatDuration } from '@/core/dates';
 import { parseVideoLink, validateVideoUrl, videoSearchQuery, videoSiteName, VIDEO_URL_MAX, youtubeSearchUrl, type VideoLink } from '@/core/videoLinks';
-import { verifiedVideoFor } from '@/data/exercises/videos';
+import { unreviewedVideoFor, verifiedVideoFor } from '@/data/exercises/videos';
 import type { Exercise } from '@/db/repos/exercises';
 import type { MachineVideo } from '@/db/repos/gyms';
 import { confirm, Sheet, TextField, toast } from '@/ui/inputs';
@@ -163,6 +166,7 @@ function SearchRow({ name }: { name: string }) {
 export function ExerciseVideos({ ex, userUrl, machines, onSave }: { ex: Exercise; userUrl: string | null; machines: MachineVideo[]; onSave: (url: string | null) => void }) {
   const [editing, setEditing] = useState(false);
   const verified = verifiedVideoFor(ex.id);
+  const lead = ex.isBuiltin ? unreviewedVideoFor(ex.id) : null;
   return (
     <Card style={{ gap: space.md }}>
       <Stack gap={2}>
@@ -178,6 +182,16 @@ export function ExerciseVideos({ ex, userUrl, machines, onSave }: { ex: Exercise
           heading={verified.title}
           note={[verified.attribution ?? verified.channel, verified.licence, `checked by Forge on ${verified.verifiedOn}`].filter(Boolean).join(' · ')}
         />
+      )}
+      {lead && (
+        <View testID="video-unreviewed">
+          <VideoLinkCard
+            url={lead.url}
+            title={lead.title}
+            heading="Video link (not reviewed by Forge)"
+            note={`“${lead.title}” by ${lead.channel}. The link was checked on ${lead.checkedOn}, but Forge has not watched the video. If it differs from the written steps, follow the steps.`}
+          />
+        </View>
       )}
       {userUrl ? (
         <VideoLinkCard
