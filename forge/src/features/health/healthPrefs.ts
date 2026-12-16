@@ -13,3 +13,14 @@ export function useWaterContainers(): WaterContainer[] {
   const u = usePrefs().unit_fluid;
   return containersFor(useHealthPrefs().waterContainers, u);
 }
+
+/**
+ * What a one-tap water button adds: the user's first container (Health › Water lets them set
+ * these), else a glass in their unit. Home's water buttons and Quick log all use it, so "+" adds
+ * the same amount everywhere.
+ */
+export function useQuickWater(): { ml: number; name: string } {
+  const first = useWaterContainers()[0];
+  const u = usePrefs().unit_fluid;
+  return first ? { ml: first.ml, name: first.name } : { ml: u === 'oz' ? 236.6 : 250, name: 'Glass' };
+}

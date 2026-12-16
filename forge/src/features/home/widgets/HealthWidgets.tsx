@@ -16,6 +16,7 @@ import { WeightSheet } from '@/features/body/WeightSheet';
 import { HabitRow } from '@/features/health/HabitParts';
 import { ReadinessCard, readinessBand, useReadiness } from '@/features/health/ReadinessCard';
 import { SupplementRow } from '@/features/health/SupplementParts';
+import { useQuickWater } from '@/features/health/healthPrefs';
 import { withSource } from '@/features/health/ui';
 import { addWater } from '@/features/health/WaterQuickAdd';
 import { useLive } from '@/hooks/useLive';
@@ -32,8 +33,6 @@ import { lastDays, loggedDays, valuesFor } from '../history';
 import { CompactTile, TILE_ACTION_BOX, useWidgetTint, WidgetCard, WidgetEmpty } from '../WidgetCard';
 import { WeekBars } from './WeekBars';
 
-const glassMl = (u: 'ml' | 'oz') => (u === 'oz' ? 236.6 : 250);
-
 function useSummary(date: DayKey) {
   return useLive(() => todaySummary(date), [date], HEALTH_TABLES);
 }
@@ -44,7 +43,7 @@ type MetricProps = { date: DayKey; size: WidgetSize; style?: StyleProp<ViewStyle
 function AddGlass({ date }: { date: DayKey }) {
   const { c } = useTheme();
   const prefs = usePrefs();
-  const glass = glassMl(prefs.unit_fluid);
+  const glass = useQuickWater().ml;
   return <IconButton name="add-circle" color={c.info} size={26} box={TILE_ACTION_BOX} label={`Add ${formatFluid(glass, prefs.unit_fluid)} of water`} onPress={() => addWater({ amountMl: glass, beverage: 'water', date }, prefs.unit_fluid)} />;
 }
 
