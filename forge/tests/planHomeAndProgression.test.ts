@@ -16,7 +16,7 @@ import { availableFromAccess, isLightWork } from '@/core/training/planResolve';
 import type { ExerciseInfo, PlanDraft } from '@/core/training/planTypes';
 import { exerciseLibrary } from '@/data/exercises';
 import { toTemplateExercises } from '@/db/repos/premade';
-import { availableFor, missingFor, prefillAnswers, savedPrefs, toGeneratorInput, type BuilderAnswers } from '@/features/plans/builder/answers';
+import { availableFor, missingFor, prefillAnswers, savedPrefs, toGeneratorInput, withAnswers, type BuilderAnswers } from '@/features/plans/builder/answers';
 import { itemExclusions } from '@/features/plans/equipment';
 
 const byId = new Map(exerciseLibrary().map((e) => [e.id, e]));
@@ -164,5 +164,29 @@ describe('TR-10: progression methods', () => {
     const ex = [newPlanExercise('push-up', lookup)!, { ...newPlanExercise('back-squat-barbell', lookup)!, progression: 'linear' as const }, { ...newPlanExercise('lateral-raise-dumbbell', lookup)!, progression: undefined }];
     const rows = toTemplateExercises({ exercises: ex }, lookup);
     expect(rows.map((r) => r.progression)).toEqual(['bodyweight', 'linear', 'double']);
+  });
+});
+
+describe('TR-17: the split step follows the answers', () => {
+  const { answers } = prefillAnswers(facts());
+
+  it('drops a picked split when the days or focus change, and keeps it otherwise', () => {
+    const picked = withAnswers(answers, { split: 'ppl' });
+    expect(picked.split).toBe('ppl');
+    expect(withAnswers(picked, { days: 5 }).split).toBeNull();
+    expect(withAnswers(picked, { focus: { side_delts: 'priority' } }).split).toBeNull();
+    expect(withAnswers(picked, { lagging: ['calves'] }).split).toBeNull();
+    // The same value again, or other answers, keep the pick.
+    expect(withAnswers(picked, { days: picked.days }).split).toBe('ppl');
+    expect(withAnswers(picked, { minutes: 75 }).split).toBe('ppl');
+    expect(withAnswers(picked, { days: 5, split: 'upper_lower' }).split).toBe('upper_lower');
+  });
+
+  it('builds the suggested split for the current focus when none was picked', () => {
+    const env = { access: ['commercial_gym'] };
+    const gym = { ...answers, place: 'gym' as const, days: 4, split: null };
+    expect(generatePlan(toGeneratorInput(gym, env), lookup).split).toBe('upper_lower');
+    const focused = withAnswers(gym, { focus: { side_delts: 'priority', rear_delts: 'priority', biceps: 'emphasis', triceps: 'emphasis' } });
+    expect(generatePlan(toGeneratorInput(focused, env), lookup).split).toBe('ppl_upper');
   });
 });

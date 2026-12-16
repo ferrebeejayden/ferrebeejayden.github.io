@@ -274,6 +274,16 @@ export interface InputEnv {
   unavailable?: readonly EquipmentType[];
 }
 
+/**
+ * The answers after a change. A split picked on the split step belongs to the days and focus it
+ * was picked for: changing either goes back to the suggestion, which follows the new answers
+ * (1.6, TR-17; going back used to keep the old split, so a new focus was never re-suggested).
+ */
+export function withAnswers(prev: BuilderAnswers, patch: Partial<BuilderAnswers>): BuilderAnswers {
+  const resplit = !('split' in patch) && !!prev.split && (['days', 'focus', 'lagging'] as const).some((k) => k in patch && JSON.stringify(patch[k]) !== JSON.stringify(prev[k]));
+  return { ...prev, ...patch, ...(resplit ? { split: null } : null) };
+}
+
 /** Places where a pull-up bar is not assumed. */
 export const HOME_PLACES: readonly PlanEquipment[] = ['home_dumbbell', 'minimal', 'bodyweight'];
 
