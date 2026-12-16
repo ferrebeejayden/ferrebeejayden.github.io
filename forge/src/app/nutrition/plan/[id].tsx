@@ -4,7 +4,8 @@ import { ScrollView, View } from 'react-native';
 
 import { addDays, formatDay, relativeDay, startOfWeek, today, WEEKDAY_SHORT, type DayKey } from '@/core/dates';
 import { checkableAllergies, checkableDiets, findingsSummary, hasAllergyFinding, type DietPrefs } from '@/core/nutrition/diet';
-import { describeGrams, formatKcal, isLiquidFood } from '@/core/nutrition/servings';
+import { mealDistribution } from '@/core/nutrition/mealDistribution';
+import { describeGrams, formatGrams, formatKcal, isLiquidFood } from '@/core/nutrition/servings';
 import { EMPTY_NUTRIENTS } from '@/core/types';
 import {
   addPlanFood,
@@ -27,8 +28,12 @@ import {
   updatePlanItem,
   type PlanItem,
 } from '@/db/repos/nutrition';
+import { applyPantryUse, planPantryUse, undoPantryUse } from '@/db/repos/nutrition/pantry';
+import { loggedMealAmounts } from '@/db/repos/nutrition/planner';
+import { MAX_PLAN_PEOPLE, planDayIngredients } from '@/db/repos/nutrition/plans';
 import { AmountSheet } from '@/features/nutrition/AmountSheet';
 import { macroLine, MacroBars } from '@/features/nutrition/components';
+import { MealDistributionView } from '@/features/nutrition/MealDistribution';
 import { useMealSlots } from '@/features/nutrition/hooks';
 import { nutritionNav, param } from '@/features/nutrition/nav';
 import { targetsForDay } from '@/features/nutrition/plan';
@@ -36,7 +41,7 @@ import { beginPick } from '@/features/nutrition/picker';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { haptic } from '@/services/haptics';
-import { confirm, Sheet, Stepper, SwitchRow, TextField, toast } from '@/ui/inputs';
+import { confirm, Segmented, Sheet, Stepper, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
 import { Button, Card, Chip, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -69,6 +74,8 @@ export default function PlanEditorScreen() {
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [editing, setEditing] = useState<PlanItem | null>(null);
   const [name, setName] = useState<string | null>(null);
+  const [distFrom, setDistFrom] = useState<'plan' | 'logged'>('plan');
+  const logged = useLive(() => (distFrom === 'logged' ? loggedMealAmounts(addDays(today(), -14), addDays(today(), -1)) : null), [distFrom], ['food_entries']);
 
   if (!plan) {
     return (
@@ -117,6 +124,18 @@ export default function PlanEditorScreen() {
     }
     haptic('success');
     toast(`Logged ${ids.length} item${ids.length === 1 ? '' : 's'} to ${relativeDay(to)}`, { label: 'Undo', onPress: () => deleteEntries(ids) });
+    void offerPantryUse(d);
+  };
+
+  /** After logging a cooked day: optionally take what it used out of the pantry (asks first). */
+  const offerPantryUse = async (dayIndex: number) => {
+    const uses = planPantryUse(planDayIngredients(plan.id, dayIndex));
+    if (!uses.length) return;
+    const list = uses.map((u) => `${u.name.split(',')[0]} ${formatGrams(u.grams)}`).join(', ');
+    const ok = await confirm({ title: 'Use up pantry items?', message: `Cooking this day uses ${list} from your pantry. Take them off?`, confirm: 'Take off', cancel: 'Not now' });
+    if (!ok) return;
+    applyPantryUse(uses);
+    toast(`Updated ${uses.length} pantry item${uses.length === 1 ? '' : 's'}`, { label: 'Undo', onPress: () => undoPantryUse(uses) });
   };
 
   const copyTo = async (to: number) => {
@@ -211,7 +230,7 @@ export default function PlanEditorScreen() {
             {items.length ? (
               <Group>
                 {items.map((it) => (
-                  <PlanItemRow key={it.id} it={it} prefs={dietPrefs} onPress={() => setEditing(it)} />
+                  <PlanItemRow key={it.id} it={it} prefs={dietPrefs} leftoverFrom={it.prepDayIndex != null && it.prepDayIndex !== it.dayIndex ? dayLabel(it.prepDayIndex) : null} onPress={() => setEditing(it)} />
                 ))}
               </Group>
             ) : (
@@ -227,6 +246,39 @@ export default function PlanEditorScreen() {
           </Section>
         );
       })}
+
+      {plan.items.length > 0 && (
+        <Card>
+          <Stack gap={space.sm}>
+            <Row justify="space-between" wrap>
+              <Text variant="h3">By meal</Text>
+              <Segmented
+                size="sm"
+                accessibilityLabel="Show meal distribution for"
+                options={[
+                  { value: 'plan', label: 'This plan' },
+                  { value: 'logged', label: 'Logged, 14 days' },
+                ]}
+                value={distFrom}
+                onChange={setDistFrom}
+                style={{ minWidth: 220 }}
+              />
+            </Row>
+            <MealDistributionView
+              dist={
+                distFrom === 'logged' && logged
+                  ? mealDistribution(logged.items, slots, logged.days)
+                  : mealDistribution(
+                      plan.items.filter((i) => i.dayIndex < plan.days).map((i) => ({ meal: i.meal, kcal: i.nutrients.kcal, protein: i.nutrients.protein })),
+                      slots,
+                      new Set(plan.items.filter((i) => i.dayIndex < plan.days).map((i) => i.dayIndex)).size,
+                    )
+              }
+              empty={distFrom === 'logged' ? 'Nothing logged in the last 14 days.' : 'Nothing planned yet.'}
+            />
+          </Stack>
+        </Card>
+      )}
 
       <Button title={`Log ${fullDayLabel(d)} to my diary`} icon="checkmark-done-outline" variant="secondary" full disabled={!dayItems.length} onPress={() => setSheet('log')} />
       <Text variant="caption" tone="faint">
@@ -323,6 +375,15 @@ export default function PlanEditorScreen() {
               }}
             />
           </Row>
+          <Row justify="space-between">
+            <Stack gap={0} style={{ flex: 1 }}>
+              <Text variant="bodyStrong">People</Text>
+              <Text variant="caption" tone="muted">
+                Multiplies the shopping list
+              </Text>
+            </Stack>
+            <Stepper value={plan.people} min={1} max={MAX_PLAN_PEOPLE} label="People the plan feeds" onChange={(v) => updatePlan(plan.id, { people: v })} />
+          </Row>
           {plan.items.some((i) => i.dayIndex >= plan.days) && (
             <Text variant="caption" tone="muted">
               Items on removed days are kept and come back if you lengthen the plan.
@@ -356,7 +417,7 @@ export default function PlanEditorScreen() {
   );
 }
 
-function PlanItemRow({ it, prefs, onPress }: { it: PlanItem; prefs: DietPrefs; onPress: () => void }) {
+function PlanItemRow({ it, prefs, leftoverFrom, onPress }: { it: PlanItem; prefs: DietPrefs; leftoverFrom: string | null; onPress: () => void }) {
   const { c } = useTheme();
   const findings = prefs.diets?.length || prefs.allergies?.length ? planItemFindings(it, prefs) : [];
   const warn = findingsSummary(findings);
@@ -365,7 +426,7 @@ function PlanItemRow({ it, prefs, onPress }: { it: PlanItem; prefs: DietPrefs; o
       icon={it.recipeId ? 'restaurant-outline' : findings.length ? 'alert-circle-outline' : undefined}
       iconColor={findings.length && hasAllergyFinding(findings) ? c.danger : undefined}
       title={it.name}
-      subtitle={`${it.amountLabel} · ${formatKcal(it.nutrients.kcal)} kcal · ${macroLine(it.nutrients)}${warn ? `\n${warn} (check the label)` : ''}`}
+      subtitle={`${leftoverFrom ? `Leftovers, cooked ${leftoverFrom} · ` : ''}${it.amountLabel} · ${formatKcal(it.nutrients.kcal)} kcal · ${macroLine(it.nutrients)}${warn ? `\n${warn} (check the label)` : ''}`}
       onPress={onPress}
       accessibilityLabel={`${it.name}, ${it.amountLabel}.${warn ? ` ${warn}.` : ''} Edit`}
     />
