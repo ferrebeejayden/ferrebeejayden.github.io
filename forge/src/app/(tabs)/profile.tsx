@@ -51,6 +51,7 @@ export default function Profile() {
     syncOn: prefs.sync_enabled,
     friendsServer: backendConfigured(),
     aiServer: aiAvailable(),
+    syncServer: backendConfigured(),
     web: Platform.OS === 'web',
     version: APP_VERSION,
   });

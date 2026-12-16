@@ -43,6 +43,8 @@ export interface ProfileState {
   friendsServer?: boolean;
   /** False when this copy has no assistant server (the row says so instead of On/Off). */
   aiServer?: boolean;
+  /** False when this copy has no sync server. */
+  syncServer?: boolean;
   /** Running as the web app (install & offline instead of app & storage). */
   web: boolean;
   version: string;
@@ -80,7 +82,7 @@ export function profileGroups(s: ProfileState): SettingsGroupDef[] {
       rows: [
         { key: 'connections', title: 'Health connections', subtitle: 'Import Apple Health and CSV files', icon: 'heart-outline', tone: 'heart', href: '/health/connections' },
         { key: 'ai', title: 'AI assistant', subtitle: s.aiServer === false ? 'Not set up in this copy' : 'Optional and off by default', value: s.aiServer === false ? undefined : s.aiOn ? 'On' : 'Off', icon: 'sparkles-outline', tone: 'info', href: '/settings/ai' },
-        { key: 'sync', title: 'Backup & sync', subtitle: 'Keep a copy in your account', value: s.syncOn ? 'On' : 'Off', icon: 'cloud-outline', tone: 'info', href: '/settings/sync' },
+        { key: 'sync', title: 'Backup & sync', subtitle: s.syncServer === false ? 'Sync isn’t set up; back up to a file' : 'Keep a copy in your account', value: s.syncServer === false ? undefined : s.syncOn ? 'On' : 'Off', icon: 'cloud-outline', tone: 'info', href: '/settings/sync' },
         { key: 'data', title: 'Export & import', subtitle: 'Backups and spreadsheets', icon: 'download-outline', tone: 'success', href: '/settings/data' },
         s.web
           ? { key: 'app', title: 'Install & offline', subtitle: 'Add Forge to your home screen', icon: 'phone-portrait-outline', tone: 'muted', href: '/settings/app' }
