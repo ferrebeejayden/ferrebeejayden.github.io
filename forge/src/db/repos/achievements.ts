@@ -11,7 +11,8 @@ import type { DayKey } from '@/core/dates';
 
 import { emit } from '../bus';
 import { db } from '../driver';
-import { ALIVE, json, now, parseJson, placeholders } from '../helpers';
+import { ALIVE, json, now, placeholders } from '../helpers';
+import { jsonObjectOrNull, jsonStringRecord } from '../jsonShape';
 
 export const MAX_PINNED = 3;
 
@@ -37,7 +38,7 @@ const toStored = (r: Row): StoredAchievement => ({
   id: r.id,
   earnedOn: r.earned_on,
   earnedAt: r.earned_at,
-  detail: parseJson<Record<string, string> | null>(r.detail, null),
+  detail: r.detail == null ? null : jsonObjectOrNull(r.detail) ? jsonStringRecord(r.detail) : null,
   seenAt: r.seen_at,
   pinnedAt: r.pinned_at,
 });

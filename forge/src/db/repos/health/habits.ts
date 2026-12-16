@@ -4,7 +4,8 @@ import { addDays, dayKey, type DayKey } from '@/core/dates';
 
 import { emit } from '../../bus';
 import { db } from '../../driver';
-import { ALIVE, insert, json, parseJson, remove, update } from '../../helpers';
+import { ALIVE, insert, json, remove, update } from '../../helpers';
+import { jsonNumbers } from '../../jsonShape';
 
 export interface Habit {
   id: string;
@@ -30,7 +31,7 @@ export interface HabitInput {
 }
 
 type Raw = Omit<Habit, 'days' | 'active'> & { days_json: string; active: number };
-const map = (r: Raw): Habit => ({ ...r, days: parseJson<number[]>(r.days_json, [0, 1, 2, 3, 4, 5, 6]), active: !!r.active });
+const map = (r: Raw): Habit => ({ ...r, days: jsonNumbers(r.days_json, [0, 1, 2, 3, 4, 5, 6], { min: 0, max: 6, int: true }), active: !!r.active });
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 

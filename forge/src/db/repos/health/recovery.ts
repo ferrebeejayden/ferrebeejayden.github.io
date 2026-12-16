@@ -6,11 +6,12 @@
 import { baseline, loadRatio } from '@/core/health/baseline';
 import { ADVICE_TEXT, readiness, type ReadinessAdvice, type ReadinessContext, type ReadinessInput, type ReadinessResult } from '@/core/health/readiness';
 import { addDays, endOfDayMs, startOfDayMs, type DayKey } from '@/core/dates';
-import { MUSCLE_LABELS, type MuscleId } from '@/core/types';
+import { MUSCLE_LABELS, MUSCLES, type MuscleId } from '@/core/types';
 
 import { emit } from '../../bus';
 import { db } from '../../driver';
-import { ALIVE, insert, json, now, parseJson, update } from '../../helpers';
+import { ALIVE, insert, json, now, update } from '../../helpers';
+import { jsonStrings } from '../../jsonShape';
 import { totalsForRange } from '../sessions';
 import { getPreferences } from '../settings';
 import { latestMetric, metricValues } from './activity';
@@ -41,7 +42,7 @@ export interface CheckinInput {
 }
 
 type Raw = Omit<RecoveryCheckin, 'sore_muscles'> & { sore_muscles_json: string; deleted_at: number | null };
-const map = (r: Raw): RecoveryCheckin => ({ ...r, sore_muscles: parseJson<MuscleId[]>(r.sore_muscles_json, []) });
+const map = (r: Raw): RecoveryCheckin => ({ ...r, sore_muscles: jsonStrings<MuscleId>(r.sore_muscles_json, [], { allowed: MUSCLES }) });
 const scale = (v: number | null | undefined) => (v == null ? null : Math.max(1, Math.min(5, Math.round(v))));
 
 export function getCheckin(date: DayKey): RecoveryCheckin | null {

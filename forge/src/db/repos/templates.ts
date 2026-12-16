@@ -5,7 +5,8 @@ import type { LoadType, MuscleId, SetType } from '@/core/types';
 
 import { batch, emit } from '../bus';
 import { db } from '../driver';
-import { ALIVE, json, now, parseJson, placeholders } from '../helpers';
+import { ALIVE, json, now, placeholders } from '../helpers';
+import { jsonObject, jsonStrings } from '../jsonShape';
 import { getExercises } from './exercises';
 import { getSession } from './sessions';
 
@@ -232,7 +233,7 @@ export function getTemplate(id: string): Template | null {
     lastUsedAt: (t.last_used_at as number) ?? null,
     archived: !!t.archived,
     favorite: !!t.favorite,
-    defaults: parseJson<TemplateDefaults>(t.defaults_json, {}),
+    defaults: jsonObject<TemplateDefaults & Record<string, unknown>>(t.defaults_json, {}) as TemplateDefaults,
     sourceId: (t.source_id as string) ?? null,
     variantGroup: (t.variant_group as string) ?? null,
     variantLabel: (t.variant_label as string) ?? null,
@@ -248,7 +249,7 @@ export function getTemplate(id: string): Template | null {
       loadType: (e.load_type as LoadType) ?? null,
       progression: (e.progression as string) ?? null,
       notes: (e.notes as string) ?? null,
-      alternatives: parseJson(e.alternatives_json, []),
+      alternatives: jsonStrings(e.alternatives_json),
       targetRpe: (e.target_rpe as number) ?? null,
       tempo: (e.tempo as string) ?? null,
       unilateral: !!e.unilateral,

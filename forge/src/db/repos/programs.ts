@@ -25,7 +25,8 @@ import { dayStatus, type DayStatus, type PlannedDay } from '@/core/training/stat
 
 import { batch, emit } from '../bus';
 import { db } from '../driver';
-import { ALIVE, insert, json, kvGet, kvSet, now, parseJson, placeholders, remove, update } from '../helpers';
+import { ALIVE, insert, json, kvGet, kvSet, now, placeholders, remove, update } from '../helpers';
+import { jsonObject } from '../jsonShape';
 
 export type DayKind = 'workout' | 'rest' | 'cardio' | 'active_recovery';
 
@@ -166,7 +167,7 @@ function mapProgram(r: Record<string, unknown>): Omit<Program, 'days' | 'blocks'
     notes: (r.notes as string) ?? null,
     scheduleMode: r.schedule_mode === 'rotation' ? 'rotation' : 'calendar',
     sourceId: (r.source_id as string) ?? null,
-    meta: parseJson<ProgramMeta>(r.meta_json, {}),
+    meta: jsonObject<ProgramMeta & Record<string, unknown>>(r.meta_json, {}) as ProgramMeta,
     archivedAt: r.archived_at == null ? null : Number(r.archived_at),
   };
 }
@@ -196,7 +197,7 @@ export function getProgram(id: string): Program | null {
         kind: b.kind as ProgramBlock['kind'],
         startWeek: Number(b.start_week),
         endWeek: Number(b.end_week),
-        volumeTargets: parseJson(b.volume_targets_json, {}),
+        volumeTargets: jsonObject(b.volume_targets_json, {}),
         intensityNote: (b.intensity_note as string) ?? null,
       }),
     );
@@ -471,7 +472,7 @@ export function startProgram(id: string, startDate: DayKey = today(), opts: { fr
     db().tx(() => {
       for (const other of db().all<{ id: string }>(`SELECT id FROM programs WHERE status = 'active' AND id != ? AND ${ALIVE}`, [id])) pauseProgram(other.id, { emit: false });
       const row = db().get<{ meta_json: string; cycle_days: number; schedule_mode: string | null }>('SELECT meta_json, cycle_days, schedule_mode FROM programs WHERE id = ?', [id]);
-      const meta = parseJson<ProgramMeta>(row?.meta_json, {});
+      const meta = jsonObject<ProgramMeta & Record<string, unknown>>(row?.meta_json, {}) as ProgramMeta;
       // A weekly plan keeps the weekday its first day falls on from now on (see planAnchor).
       const weekly = row?.cycle_days === 7 && row.schedule_mode !== 'rotation';
       const anchor = weekly && typeof meta.weekStart !== 'number' ? { weekStart: weekday(startDate) } : null;
