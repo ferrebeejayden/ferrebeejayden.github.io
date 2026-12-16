@@ -20,6 +20,7 @@ export * from './health/cardio';
 export * from './health/habits';
 export * from './health/hydration';
 export * from './health/imports';
+export * from './health/measurements';
 export * from './health/prefs';
 export * from './health/recovery';
 export * from './health/sleep';
