@@ -322,7 +322,7 @@ export default function DataSettings() {
           <Stack gap={space.sm}>
             <Text variant="body">Everything on this device is replaced by {pending.name}: workouts, plans, food log, body data and settings.</Text>
             <Text variant="small" tone="muted">
-              A copy of what’s here now is saved first. Until you restore again, you can put it back with Undo restore in Export & import. Progress photos stay.
+              A copy of what’s here now is saved first, so you can undo this from Export & import. Progress photos stay.
             </Text>
             <TextField label="Type REPLACE to confirm" value={replaceText} onChangeText={setReplaceText} autoCapitalize="characters" autoCorrect={false} />
           </Stack>
