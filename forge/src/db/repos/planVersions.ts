@@ -6,7 +6,7 @@
  * for something else and the old saved workout itself stay exactly as they were. Every switch
  * returns an undo.
  */
-import { today, type DayKey } from '@/core/dates';
+import { addDays, today, weekday, type DayKey } from '@/core/dates';
 import type { ExerciseLookup, PlanSession } from '@/core/training/planTypes';
 import { getPremadeSession, premadeKindOf, versionsOf } from '@/data/premade';
 
@@ -77,6 +77,64 @@ function upcomingRows(programId: string, templateId: string, dayIds: readonly st
     [programId, templateId, from],
   );
   return dayIds ? rows.filter((r) => r.program_day_id != null && dayIds.includes(r.program_day_id)) : rows.filter((r) => r.program_day_id != null);
+}
+
+/** One plan day (every week of the plan) that holds a workout, for picking which days switch. */
+export interface PlanDayGroup {
+  dayIndex: number;
+  /** The plan's day rows for it (one per week when the plan writes weeks out). */
+  dayIds: string[];
+  /** ISO weekday (0 = Monday … 6 = Sunday) on a weekly plan; null on a rotation. */
+  weekday: number | null;
+  /** Planned calendar rows from `from` on it that hold the workout. */
+  upcoming: number;
+}
+
+/**
+ * The plan days that hold a saved workout, grouped by day of the cycle: Push A on Monday and
+ * Thursday is two groups. A weekly plan's weekday comes from the calendar rows it laid out (or
+ * its start date when none are left).
+ */
+export function workoutDayGroups(programId: string, templateId: string, from: DayKey = today()): PlanDayGroup[] {
+  const p = db().get<{ cycle_days: number; schedule_mode: string | null; start_date: string | null }>(`SELECT cycle_days, schedule_mode, start_date FROM programs WHERE id = ?`, [programId]);
+  const weekly = Number(p?.cycle_days) === 7 && p?.schedule_mode !== 'rotation';
+  const days = db().all<{ id: string; day_index: number }>(
+    `SELECT id, day_index FROM program_days WHERE program_id = ? AND template_id = ? AND kind IN ('workout', 'active_recovery') AND ${ALIVE} ORDER BY day_index, week`,
+    [programId, templateId],
+  );
+  const groups = new Map<number, string[]>();
+  for (const d of days) groups.set(Number(d.day_index), [...(groups.get(Number(d.day_index)) ?? []), d.id]);
+  return [...groups.entries()].map(([dayIndex, dayIds]) => {
+    const rows = upcomingRows(programId, templateId, dayIds, from);
+    let wd: number | null = null;
+    if (weekly) {
+      const any = rows[0]?.date ?? db().get<{ date: DayKey }>(`SELECT date FROM scheduled_workouts WHERE program_day_id IN (${dayIds.map(() => '?').join(', ')}) AND ${ALIVE} ORDER BY date DESC LIMIT 1`, dayIds)?.date;
+      wd = any ? weekday(any) : p?.start_date ? weekday(addDays(p.start_date as DayKey, dayIndex % 7)) : null;
+    }
+    return { dayIndex, dayIds, weekday: wd, upcoming: rows.length };
+  });
+}
+
+/**
+ * The plan's workout on the day of the cycle that `programDayId` is ("every Wednesday"), and the
+ * plan days that hold it on that day. Null when the day holds no saved workout.
+ */
+export function sameDayGroup(programId: string, programDayId: string): (PlanDayGroup & { templateId: string }) | null {
+  const d = db().get<{ day_index: number; template_id: string | null }>(`SELECT day_index, template_id FROM program_days WHERE id = ? AND program_id = ? AND ${ALIVE}`, [programDayId, programId]);
+  if (!d?.template_id) return null;
+  const g = workoutDayGroups(programId, d.template_id).find((x) => x.dayIndex === Number(d.day_index));
+  return g ? { ...g, templateId: d.template_id } : null;
+}
+
+/**
+ * "Every Wednesday from now on": the plan day `programDayId` (every week of the plan) and its
+ * planned rows from `from` switch to another saved workout. Other days with the same workout
+ * (Push A on Monday too) keep it. Returns null when nothing would change; undo puts it back.
+ */
+export function switchPlanDay(programId: string, programDayId: string, toTemplateId: string, from: DayKey = today()): VersionSwitch | null {
+  const g = sameDayGroup(programId, programDayId);
+  if (!g) return null;
+  return switchPlanVersion(programId, g.templateId, toTemplateId, { dayIds: g.dayIds, from });
 }
 
 export interface VersionChoices {

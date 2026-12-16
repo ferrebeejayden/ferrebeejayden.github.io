@@ -4,13 +4,13 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { addDays, today } from '@/core/dates';
+import { addDays, today, weekday } from '@/core/dates';
 import { contextForPlan, resolvePlan, resolveStandalone } from '@/core/training/planResolve';
 import { EXERCISES, EXERCISE_LIBRARY_VERSION } from '@/data/exercises';
 import { getPremadePlan, getPremadeSession, PREMADE_SESSION_MAP } from '@/data/premade';
 import { db } from '@/db/driver';
 import { seedExercises } from '@/db/repos/exercises';
-import { planWorkouts, switchPlanVersion, switchToSessionVersion, versionChoices, versionName } from '@/db/repos/planVersions';
+import { planWorkouts, sameDayGroup, switchPlanDay, switchPlanVersion, switchToSessionVersion, versionChoices, versionName, workoutDayGroups } from '@/db/repos/planVersions';
 import { exerciseLookup, savePlanCopy } from '@/db/repos/premade';
 import { getProgram, moveScheduled, saveProgram, skipScheduled, startProgram } from '@/db/repos/programs';
 import { getTemplate, listTemplates } from '@/db/repos/templates';
@@ -140,5 +140,61 @@ describe('switching a version', () => {
   it('names the new saved workout after the old one and the version, never twice the same', () => {
     expect(versionName('Push A', 'Shoulders')).toBe('Push A · Shoulders');
     expect(versionName('Push A · Chest', 'Shoulders')).toBe('Push A · Shoulders');
+  });
+});
+
+describe('one weekday from now on (1.6)', () => {
+  /** Push A on two weekdays: Push B's plan day (and its calendar rows) use Push A too. */
+  function pushTwice() {
+    const list = planWorkouts(programId);
+    const a = list.find((w) => w.sourceId === 'push-a')!;
+    const b = list.find((w) => w.sourceId === 'push-b')!;
+    db().run(`UPDATE program_days SET template_id = ? WHERE program_id = ? AND template_id = ?`, [a.templateId, programId, b.templateId]);
+    db().run(`UPDATE scheduled_workouts SET template_id = ? WHERE program_id = ? AND template_id = ?`, [a.templateId, programId, b.templateId]);
+    return { a: a.templateId, other: b.templateId };
+  }
+
+  it('groups a workout by the weekday it is planned on', () => {
+    const { a } = pushTwice();
+    const groups = workoutDayGroups(programId, a);
+    expect(groups).toHaveLength(2);
+    expect(new Set(groups.map((g) => g.weekday)).size).toBe(2);
+    for (const g of groups) {
+      const mine = rows(programId).filter((r) => r.program_day_id && g.dayIds.includes(r.program_day_id));
+      expect(mine.length).toBeGreaterThan(0);
+      // Every row of a group falls on its weekday.
+      for (const r of mine) expect(weekday(r.date)).toBe(g.weekday);
+      expect(g.upcoming).toBe(mine.filter((r) => r.date >= start && r.status === 'planned' && r.template_id === a).length);
+    }
+  });
+
+  it('"Every <weekday>" switches that day only, every week, with undo', () => {
+    const { a, other } = pushTwice();
+    const [first, second] = workoutDayGroups(programId, a);
+    const g = sameDayGroup(programId, second!.dayIds[0]!)!;
+    expect(g).toMatchObject({ templateId: a, dayIndex: second!.dayIndex });
+
+    const res = switchPlanDay(programId, second!.dayIds[0]!, other)!;
+    expect(res).toBeTruthy();
+    for (const id of second!.dayIds) expect(dayTemplates(programId).get(id)).toBe(other);
+    for (const id of first!.dayIds) expect(dayTemplates(programId).get(id)).toBe(a);
+    const after = rows(programId);
+    for (const r of after.filter((x) => x.date >= start && x.status === 'planned' && x.program_day_id)) {
+      if (second!.dayIds.includes(r.program_day_id!)) expect(r.template_id, r.date).toBe(other);
+      if (first!.dayIds.includes(r.program_day_id!)) expect(r.template_id, r.date).toBe(a);
+    }
+    expect(res.rowIds.length).toBe(second!.upcoming);
+    // Already that workout: nothing to do.
+    expect(switchPlanDay(programId, second!.dayIds[0]!, other)).toBeNull();
+
+    res.undo();
+    for (const id of [...first!.dayIds, ...second!.dayIds]) expect(dayTemplates(programId).get(id)).toBe(a);
+    expect(rows(programId).filter((r) => res.rowIds.includes(r.id)).every((r) => r.template_id === a)).toBe(true);
+  });
+
+  it('a day without a saved workout has no group', () => {
+    const rest = getProgram(programId)!.days.find((d) => !d.templateId);
+    if (rest) expect(sameDayGroup(programId, rest.id)).toBeNull();
+    expect(sameDayGroup(programId, 'nope')).toBeNull();
   });
 });

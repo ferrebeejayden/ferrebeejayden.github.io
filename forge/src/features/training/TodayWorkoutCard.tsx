@@ -10,6 +10,7 @@ import { getTemplate, listTemplates, statsForTemplate, type TemplateExercise } f
 import { ChooseWorkoutSheet } from '@/features/home/ChooseWorkoutSheet';
 import { upcomingDayLabel } from '@/features/home/dates';
 import { CALENDAR_TABLES } from '@/features/training/CalendarCard';
+import { ChangeTodaySheet } from '@/features/training/ChangeTodaySheet';
 import { BUILD_PLAN_HREF } from '@/features/training/PlanCard';
 import { DaySheet } from '@/features/training/DaySheet';
 import { StartPlanSheet } from '@/features/training/planManage';
@@ -140,10 +141,22 @@ export function TodayWorkoutCard({
   const recoverySession = resolved === 'recovery' && plan?.template_id ? plan.template_id : null;
   const startRecovery = () => recoverySession && plan && startTemplateFlow(recoverySession, { scheduledId: plan.id, programId: plan.program_id });
 
+  // A planned day of the active plan: "Change" can also give this weekday another workout from now on.
+  const planDay = plan?.program_id && plan.program_day_id && program && plan.program_id === program.id ? { programId: program.id, dayId: plan.program_day_id } : null;
   const sheets = (
     <>
+      {planDay && (
+        <ChangeTodaySheet
+          visible={sheet === 'change'}
+          onClose={() => setSheet(null)}
+          date={t}
+          programId={planDay.programId}
+          programDayId={planDay.dayId}
+          currentTemplateId={kind === 'planned' ? templateId : null}
+        />
+      )}
       <ChooseWorkoutSheet
-        visible={sheet != null}
+        visible={sheet === 'choose' || (sheet === 'change' && !planDay)}
         mode={sheet ?? 'choose'}
         date={t}
         currentTemplateId={kind === 'planned' ? templateId : null}
