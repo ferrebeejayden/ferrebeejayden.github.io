@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { currentSet, draftStats, incompleteFilledSets } from '@/core/workout';
 import { listGyms } from '@/db/repos/gyms';
+import { getLoggerPrefs } from '@/db/repos/loggerPrefs';
 import { openExercisePicker } from '@/features/exercises/picker';
 import { CurrentSetDock } from '@/features/workout/CurrentSetDock';
 import { ElapsedClock } from '@/features/workout/ElapsedClock';
@@ -51,6 +52,7 @@ export default function ActiveWorkout() {
   const [reorderOpen, setReorderOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const gyms = useLive(listGyms, [], ['gyms']);
+  const effortColumn = useLive(() => getLoggerPrefs().effortColumn, [], ['preferences']);
   useScreenAwake(prefs.keep_awake && !!draft);
   // Toasts sit above the dock (rest timer, effort/undo row, current set), never on it.
   const [dockH, setDockH] = useState(0);
@@ -206,6 +208,7 @@ export default function ActiveWorkout() {
                 currentSetId={isCur ? cur!.setId : null}
                 onCurrentRow={isCur ? onCurrentRow : undefined}
                 onReorder={openReorder}
+                effortColumn={effortColumn}
               />
             </View>
           );

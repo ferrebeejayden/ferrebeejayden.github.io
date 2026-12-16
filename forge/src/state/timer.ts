@@ -36,6 +36,8 @@ interface TimerStore {
   restart: () => void;
   skip: () => void;
   markAlerted: () => void;
+  /** Rewrites the "Next: …" line (after a set is added while resting). */
+  setReason: (reason: string | null) => void;
   /** End-of-rest feedback, once per timer (on-screen watcher and the web wake-up both call it). */
   fireEnd: (now?: number) => void;
   hydrate: () => void;
@@ -110,6 +112,14 @@ export const useRestTimer = create<TimerStore>((set, get) => {
       if (t) apply({ ...t, ...restartTimer(t, Date.now()), alerted: false });
     },
     skip: () => apply(null),
+    setReason: (reason) => {
+      const t = get().timer;
+      if (t && t.reason !== reason) {
+        const n = { ...t, reason };
+        set({ timer: n });
+        persist(n);
+      }
+    },
     markAlerted: () => {
       const t = get().timer;
       if (t && !t.alerted) {

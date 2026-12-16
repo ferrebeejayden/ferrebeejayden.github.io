@@ -2,13 +2,13 @@ import { router } from 'expo-router';
 import { Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 
-import { formatDuration } from '@/core/dates';
 import { overtimeMs, progress, remainingMs } from '@/core/training/timer';
+import { setFamily } from '@/core/workout';
 import { GAMES_ROUTE, gamesEnabled, showPlayEntry } from '@/features/games/gate';
 import { useNow } from '@/hooks/useNow';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useRestTimer } from '@/state/timer';
-import { useWorkout } from '@/state/workout';
+import { nextSetLabel, useWorkout } from '@/state/workout';
 import { Icon, ProgressBar, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space, touch } from '@/ui/tokens';
@@ -22,10 +22,14 @@ const EFFORT: { label: string; a11y: string; value: number | 'failure' }[] = [
   { label: '4+', a11y: '4 or more reps in reserve', value: 4 },
 ];
 
+/** "1:30", "0:05", "12:00" (no leading zero on the minutes: a clock, not a stopwatch). */
+const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
 /**
  * Compact rest timer: −30s · countdown · +30s · skip, plus one-tap effort (failure / reps in
- * reserve) and undo for the set that started it, and "Play" for the optional rest-time games
- * while the rest counts down (Workout settings → Games while resting).
+ * reserve, the exercise's target marked) and undo for the set that started it, "+ Set" when that
+ * set finished its exercise (one more without scrolling back), and "Play" for the optional
+ * rest-time games while the rest counts down (Workout settings → Games while resting).
  */
 export function RestTimerPanel() {
   const { c } = useTheme();
@@ -37,7 +41,19 @@ export function RestTimerPanel() {
     useShallow((s) => {
       const e = timer?.exerciseLogId ? s.draft?.exercises.find((x) => x.id === timer.exerciseLogId) : null;
       const set = e && timer?.setId ? e.sets.find((x) => x.id === timer.setId) : null;
-      return { exId: e?.id ?? null, setId: set?.completed ? set.id : null, rir: set?.rir ?? null, failure: set?.setType === 'failure', warmup: set?.setType === 'warmup' };
+      return {
+        exId: e?.id ?? null,
+        setId: set?.completed ? set.id : null,
+        rir: set?.rir ?? null,
+        failure: set?.setType === 'failure',
+        warmup: set?.setType === 'warmup',
+        target: e?.targetRir ?? null,
+        // Its exercise has no working sets left: offer one more.
+        finished: !!e && !!set?.completed && set.setType !== 'warmup' && !e.sets.some((x) => !x.completed && setFamily(x.setType) === 'work'),
+        name: e?.name ?? '',
+        // Reps in reserve only means something for sets counted in reps (not a plank or a run).
+        reps: e?.metric === 'weight_reps' || e?.metric === 'reps_only',
+      };
     }),
   );
   const lastSet = last.exId && last.setId ? { ...last, exId: last.exId, setId: last.setId } : null;
@@ -46,7 +62,7 @@ export function RestTimerPanel() {
   const over = overtimeMs(timer, now);
   const finished = rem <= 0 && timer.pausedRemainingMs == null;
   const paused = timer.pausedRemainingMs != null;
-  const display = finished ? (prefs.timer_count_up ? `+${formatDuration(Math.floor(over / 1000))}` : '0:00') : formatDuration(Math.ceil(rem / 1000));
+  const display = finished ? (prefs.timer_count_up ? `+${clock(Math.floor(over / 1000))}` : '0:00') : clock(Math.ceil(rem / 1000));
   const selected = lastSet ? (lastSet.failure ? 'failure' : lastSet.rir != null ? Math.min(4, lastSet.rir) : null) : null;
   const play = showPlayEntry(timer, now, gamesEnabled(prefs));
 
@@ -88,14 +104,15 @@ export function RestTimerPanel() {
         </Pressable>
       </View>
       {/* Full width so "Next: <exercise> · Set 2 · last 75 × 6" isn't cut off between the buttons. */}
-      {play ? (
+      {play || lastSet?.finished ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: -2 }}>
           {/* Two lines: "Next: <exercise> · Set 2 · last 75 × 6" must not lose last time's numbers beside "Play". */}
-          <Text variant="caption" tone="muted" numberOfLines={2} style={{ flex: 1, paddingLeft: 2 }} accessibilityElementsHidden importantForAccessibility="no">
-            {paused ? 'Paused · ' : ''}
+          <Text variant="caption" tone={finished ? 'accent' : 'muted'} numberOfLines={2} style={{ flex: 1, paddingLeft: 2 }} accessibilityElementsHidden importantForAccessibility="no">
+            {finished ? 'Rest complete — ' : paused ? 'Paused · ' : ''}
             {timer.reason ?? timer.label}
           </Text>
-          <PlayButton />
+          {lastSet?.finished && <OneMoreButton exId={lastSet.exId} setId={lastSet.setId} name={lastSet.name} />}
+          {play && <PlayButton short={!!lastSet?.finished} />}
         </View>
       ) : (
         <Text variant="caption" tone={finished ? 'accent' : 'muted'} numberOfLines={2} center style={{ marginTop: -2 }} accessibilityElementsHidden importantForAccessibility="no">
@@ -104,20 +121,22 @@ export function RestTimerPanel() {
         </Text>
       )}
       <ProgressBar value={finished ? 1 : progress(timer, now)} height={3} />
-      {lastSet && !lastSet.warmup && (
+      {lastSet && !lastSet.warmup && lastSet.reps && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
           <Text variant="caption" tone="muted" style={{ marginHorizontal: 2 }} accessibilityElementsHidden importantForAccessibility="no">
             RIR
           </Text>
           {EFFORT.map((e) => {
             const on = selected === e.value;
+            // The exercise's target effort, outlined (4+ covers a target of 4 or more).
+            const aim = !on && lastSet.target != null && e.value !== 'failure' && (e.value === 4 ? lastSet.target >= 4 : Math.round(lastSet.target) === e.value);
             return (
               <Pressable
                 key={String(e.value)}
                 onPress={() => useWorkout.getState().setEffort(lastSet.exId, lastSet.setId, on ? null : e.value)}
                 accessibilityRole="button"
                 {...(Platform.OS === 'web' ? { 'aria-pressed': on } : { 'aria-selected': on })}
-                accessibilityLabel={`Last set: ${e.a11y}`}
+                accessibilityLabel={`Last set: ${e.a11y}${aim ? ' (the target)' : ''}`}
                 style={({ pressed }) => ({
                   flex: 1,
                   height: 44,
@@ -125,6 +144,9 @@ export function RestTimerPanel() {
                   alignItems: 'center',
                   justifyContent: 'center',
                   backgroundColor: on ? (e.value === 'failure' ? c.danger : c.accent) : pressed ? c.surface3 : c.surface,
+                  borderWidth: aim ? 1 : 0,
+                  borderColor: c.accent,
+                  borderStyle: 'dashed',
                 })}
               >
                 <Text variant="smallStrong" style={{ color: on ? c.onAccent : e.value === 'failure' ? c.danger : c.text }} tabular>
@@ -144,10 +166,11 @@ export function RestTimerPanel() {
  * returns to the same place). A small pill, so the dock barely grows; the 44 pt target reaches
  * into the gaps around it.
  */
-function PlayButton() {
+function PlayButton({ short }: { short?: boolean }) {
   const { c } = useTheme();
-  // On the narrowest phones (iPhone SE, 360 pt Androids) a shorter label leaves room for "Next: …".
-  const narrow = useWindowDimensions().width < 380;
+  // On the narrowest phones (iPhone SE, 360 pt Androids), or beside "+ Set", a shorter label leaves room for "Next: …".
+  const width = useWindowDimensions().width;
+  const narrow = short || width < 380;
   return (
     <Pressable
       onPress={() => router.push(GAMES_ROUTE)}
@@ -160,6 +183,38 @@ function PlayButton() {
           <Icon name="game-controller-outline" size={15} color={c.accent} />
           <Text variant="caption" tone="accent" weight="700">
             {narrow ? 'Play' : 'Play while resting'}
+          </Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+/**
+ * "+ Set": the set just logged finished its exercise; one more of it, without scrolling back to
+ * the card. The new set becomes the next one and the "Next" line says so.
+ */
+function OneMoreButton({ exId, setId, name }: { exId: string; setId: string; name: string }) {
+  const { c } = useTheme();
+  const prefs = usePrefs();
+  return (
+    <Pressable
+      onPress={() => {
+        const w = useWorkout.getState();
+        w.addSet(exId);
+        w.update({ focusExerciseId: exId });
+        const d = useWorkout.getState().draft;
+        if (d) useRestTimer.getState().setReason(nextSetLabel(d, exId, setId, { weight: prefs.unit_weight, distance: prefs.unit_distance }));
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={`One more set of ${name}`}
+      style={{ minHeight: touch.min, marginVertical: -8, justifyContent: 'center' }}
+    >
+      {({ pressed }) => (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, height: 28, paddingHorizontal: space.sm, borderRadius: radius.pill, backgroundColor: pressed ? c.surface3 : c.surface }}>
+          <Icon name="add" size={15} color={c.accent} />
+          <Text variant="caption" tone="accent" weight="700">
+            Set
           </Text>
         </View>
       )}

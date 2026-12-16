@@ -466,8 +466,23 @@ const card = (page, name) =>
 async function setValues(c, label, kg, reps, rir) {
   if (kg != null) await c.getByLabel(`${label} weight in kg`, { exact: true }).fill(String(kg));
   if (reps != null) await c.getByLabel(`${label} reps`, { exact: true }).fill(String(reps));
-  // The RIR column shows when the exercise has an effort target (or it was turned on).
-  if (rir != null && (await c.getByLabel(`${label} reps in reserve`, { exact: true }).count())) await c.getByLabel(`${label} reps in reserve`, { exact: true }).fill(String(rir));
+  if (rir == null) return;
+  // 1.6: the RIR column is off by default (effort is one tap on the rest timer). Typing RIR on
+  // every row is what a lifter who wants it does: switch on "RIR column on every set" once.
+  const field = c.getByLabel(`${label} reps in reserve`, { exact: true });
+  if (!(await field.count())) await effortColumn(c);
+  await field.fill(String(rir));
+}
+/** Switches on the logger's RIR column from an exercise card's menu (a setting kept for every exercise). */
+async function effortColumn(c) {
+  const page = c.page();
+  // The card's "<exercise> options" menu (not a set's "Set type, effort and options").
+  await c.getByRole('button', { name: /^(?!.*, effort and options$).+ options$/ }).first().click();
+  const sw = page.getByRole('switch', { name: 'RIR column on every set', exact: true });
+  await sw.waitFor();
+  if ((await sw.getAttribute('aria-checked')) !== 'true') await sw.click();
+  await page.keyboard.press('Escape');
+  await sw.waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {});
 }
 async function setInputs(c, label) {
   await vis(c.getByRole('checkbox', { name: new RegExp(`^(Complete ${esc(label)}|${esc(label)} done\\. Tap to undo)$`) })).waitFor();

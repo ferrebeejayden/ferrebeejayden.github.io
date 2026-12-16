@@ -15,6 +15,8 @@ import type { SetType } from '@/core/types';
 import type { DistanceUnit, WeightUnit } from '@/core/units';
 import {
   applySuggestion,
+  dropChainEnd,
+  dropWeight,
   emptyDraft,
   hasSides,
   hasValues,
@@ -117,6 +119,12 @@ interface WorkoutStore {
   /** Removes the last unticked set (logged sets are never removed this way). */
   removeLastSet: (exId: string) => boolean;
   duplicateSet: (exId: string, setId: string) => void;
+  /**
+   * Adds a drop set after the chain that `setId` starts or belongs to: about 20% lighter than the
+   * last set in the chain (what was lifted, else what it would record), rounded to the load step.
+   * Returns the new set's id.
+   */
+  addDrop: (exId: string, setId: string) => string | null;
   updateSet: (exId: string, setId: string, patch: Partial<DraftSet>) => void;
   /** Tick a set (filling empty fields from setDefaults and starting rest), or untick it (cancelling the rest it started). */
   completeSet: (exId: string, setId: string, opts?: { noTimer?: boolean }) => boolean;
@@ -602,6 +610,26 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
           return { ...e, sets };
         }),
       ),
+
+    addDrop: (exId, setId) => {
+      let id: string | null = null;
+      commit('Add drop set', (d) =>
+        mapEx(d, exId, (e) => {
+          const at = e.sets.findIndex((s) => s.id === setId);
+          if (at < 0) return e;
+          const end = dropChainEnd(e.sets, at);
+          const from = e.sets[end];
+          const kg = from.weightKg ?? filledSet(e, end).weightKg;
+          const s = newSet({ setType: 'drop', side: from.side, targetWeightKg: dropWeight(kg, e.incrementKg) });
+          id = s.id;
+          const sets = [...e.sets];
+          sets.splice(end + 1, 0, s);
+          return { ...e, sets };
+        }),
+      );
+      haptic('selection');
+      return id;
+    },
 
     updateSet: (exId, setId, patch) => commit('Edit set', (d) => mapEx(d, exId, (e) => ({ ...e, sets: e.sets.map((s) => (s.id === setId ? { ...s, ...patch } : s)) })), `${setId}:${Object.keys(patch).sort().join(',')}`),
 

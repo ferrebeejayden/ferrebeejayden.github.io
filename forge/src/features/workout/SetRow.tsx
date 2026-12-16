@@ -110,6 +110,7 @@ export const SetRow = memo(function SetRow({ set, label, a11yName, previous, def
   const done = set.completed;
   const typeColor = setTypeColor(set.setType, c);
   const prevLine = previousLine(previous, metric, unit, distUnit);
+  const prevRir = previous?.rir != null && metric === 'weight_reps' && previous.leftReps == null && previous.rightReps == null ? previous.rir : null;
   const inputs = useRef<(InputRef | null)[]>([]);
   const inputCount = fields.reduce((n, f) => n + (f === 'reps' && splitSides ? 2 : 1), 0) + (showRir ? 1 : 0);
   const nav = (i: number): CellNav => ({
@@ -189,11 +190,17 @@ export const SetRow = memo(function SetRow({ set, label, a11yName, previous, def
       <Pressable
         onPress={copyPrevious}
         accessibilityRole="button"
-        accessibilityLabel={previous ? `Last time ${prevLine}. Tap to copy` : 'No previous set'}
+        accessibilityLabel={previous ? `Last time ${prevLine}${prevRir != null ? ` @${prevRir}` : ''}. Tap to copy` : 'No previous set'}
         style={{ flex: splitSides ? COL.prevSplit : COL.prev, minHeight: 44, justifyContent: 'center' }}
       >
         <Text variant="small" tone="muted" numberOfLines={2} tabular>
           {prevLine}
+          {/* Last time's effort, smaller, so "24 × 8 @1" stays on one line. */}
+          {prevRir != null ? (
+            <Text variant="caption" tone="faint" tabular>
+              {` @${prevRir}`}
+            </Text>
+          ) : null}
         </Text>
       </Pressable>
       {fields.map((f) =>
@@ -232,7 +239,8 @@ export const SetRow = memo(function SetRow({ set, label, a11yName, previous, def
         <View style={{ width: COL.rir }}>
           <NumCell
             value={set.rir}
-            placeholder="RIR"
+            placeholder="–"
+            subtle
             decimals={1}
             done={done}
             onChange={(v) => onChange({ rir: v == null ? null : Math.max(0, Math.min(10, v)) })}
@@ -277,7 +285,7 @@ function previousLine(p: PrevLike | null, metric: TrackingMetric, u: WeightUnit,
     const w = metric === 'weight_reps' && p.weightKg != null ? `${showWeight(p.weightKg, u)} × ` : '';
     return `${w}L${p.leftReps ?? '–'} R${p.rightReps ?? '–'}`;
   }
-  return `${prevText(p, metric, u, du)}${p.rir != null && metric === 'weight_reps' ? ` @${p.rir}` : ''}`;
+  return prevText(p, metric, u, du);
 }
 
 function Cell({
@@ -363,6 +371,7 @@ function NumCell({
   onChange,
   label,
   nav,
+  subtle,
 }: {
   value: number | null;
   placeholder: string;
@@ -371,11 +380,14 @@ function NumCell({
   onChange: (v: number | null) => void;
   label: string;
   nav: CellNav;
+  /** No field box until it is used (the optional RIR column). */
+  subtle?: boolean;
 }) {
   return (
     <TextCell
       value={value == null ? '' : String(decimals ? Number(value.toFixed(decimals)) : value)}
       placeholder={placeholder}
+      subtle={subtle}
       inputMode={decimals ? 'decimal' : 'numeric'}
       done={done}
       label={label}
@@ -400,6 +412,7 @@ function TextCell({
   label,
   onCommit,
   nav,
+  subtle,
 }: {
   value: string;
   placeholder: string;
@@ -408,6 +421,7 @@ function TextCell({
   label: string;
   onCommit: (text: string) => void;
   nav: CellNav;
+  subtle?: boolean;
 }) {
   const { c } = useTheme();
   const [text, setText] = useState(value);
@@ -436,7 +450,7 @@ function TextCell({
         setText(last.current);
       }}
       placeholder={placeholder}
-      placeholderTextColor={c.textMuted}
+      placeholderTextColor={subtle ? c.textFaint : c.textMuted}
       keyboardType={KEYBOARD[inputMode]}
       inputMode={inputMode}
       selectTextOnFocus
@@ -453,7 +467,7 @@ function TextCell({
         minWidth: 0,
         width: '100%',
         borderRadius: radius.md,
-        backgroundColor: done ? 'transparent' : c.surface,
+        backgroundColor: done || (subtle && !focus && !text) ? 'transparent' : c.surface,
         color: c.text,
         textAlign: 'center',
         fontSize: 17,

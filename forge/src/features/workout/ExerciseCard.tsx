@@ -10,6 +10,7 @@ import { LOAD_TYPE_LABELS, LOAD_TYPES, SET_TYPE_LABELS, SET_TYPES, type Equipmen
 import { fromKg, platesPerSide, toKg, trimNumber } from '@/core/units';
 import { newSet, setDefaults, setOrdinal, type DraftExercise, type DraftSet } from '@/core/workout';
 import { getEffectiveExercise, getExercise, setExercisePrefs } from '@/db/repos/exercises';
+import { setEffortColumn } from '@/db/repos/loggerPrefs';
 import { listEquipment, saveEquipment, saveGym, SETTING_FIELDS, settingLabel } from '@/db/repos/gyms';
 import { previousPerformance } from '@/db/repos/sessions';
 import { updatePreferences } from '@/db/repos/settings';
@@ -45,6 +46,8 @@ export interface ExerciseCardProps {
   /** Hands over the current set's row (measured on screen to keep it in view). */
   onCurrentRow?: (setId: string, node: ComponentRef<typeof View>) => void;
   onReorder: () => void;
+  /** An RIR field on every set row (Workout logger setting; off: effort is logged on the rest timer). */
+  effortColumn: boolean;
 }
 
 /** Equipment where "which one" matters for the numbers (stacks, cams and pulleys differ). */
@@ -64,7 +67,7 @@ function rowLabel(e: DraftExercise, i: number): { label: string; name: string } 
   return { label: tag || String(o.n), name: `${s.setType === 'normal' ? 'Set' : SET_TYPE_LABELS[s.setType].long + ' set'} ${o.n}` };
 }
 
-export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId, before, supersetLetter, supersetNextName, currentSetId, onCurrentRow, onReorder }: ExerciseCardProps) {
+export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId, before, supersetLetter, supersetNextName, currentSetId, onCurrentRow, onReorder, effortColumn }: ExerciseCardProps) {
   const { c } = useTheme();
   const prefs = usePrefs();
   // Under 375 pt the previous column is too narrow for "PREVIOUS" (it broke mid-word): "PREV".
@@ -79,7 +82,10 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
   const [plates, setPlates] = useState(false);
   /** Swap in progress: the exercise picked, what happens to logged sets (null = ask), and the saved workout it could also change. */
   const [swap, setSwap] = useState<{ id: string; name: string; mode: ReplaceMode | null; saved: { id: string; name: string } | null } | null>(null);
-  const [showRir, setShowRir] = useState(ex.targetRir != null || ex.sets.some((s) => s.rir != null || s.targetRir != null));
+  // Effort is one tap on the rest timer after each set, and shows by a ticked set's number; the
+  // column is for those who want to type it on every row (it used to show whenever the exercise
+  // had an RIR target, as a grey "RIR" on every row).
+  const showRir = effortColumn;
   const plan = useMemo(() => planLines(ex, u), [ex, u]);
   const exId = ex.id;
 
@@ -110,7 +116,7 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
       })),
     };
   }, [ex.previous, live]);
-  const exWithPrev = useMemo(() => ({ sets: ex.sets, previous: prev }), [ex.sets, prev]);
+  const exWithPrev = useMemo(() => ({ sets: ex.sets, previous: prev, suggestion: ex.suggestion, suggestionStatus: ex.suggestionStatus }), [ex.sets, prev, ex.suggestion, ex.suggestionStatus]);
   const prevSets = useMemo(() => alignPrevious(ex.sets, prev?.sets ?? []) as (PrevLike | null)[], [ex.sets, prev]);
   const machines = useLive(() => (gymId ? listEquipment(gymId) : []), [gymId], ['equipment']);
   const prMarks = useLivePrs(ex, before, gymId);
@@ -242,12 +248,14 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
             </Text>
           ) : null}
         </Pressable>
+        <IconButton name="play-circle-outline" color={c.accent} label={`How to do ${ex.name}`} onPress={openGuide} />
         <IconButton name="swap-horizontal" label={`Swap ${ex.name} for another exercise`} onPress={pickReplacement} />
         <IconButton name="ellipsis-horizontal" label={`${ex.name} options`} onPress={() => setMenu(true)} />
       </Row>
 
-      {/* Machine + setup: visible without a tap, tap to change. */}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.xs }}>
+      {/* Machine + setup (visible without a tap, tap to change) and the one-line target. The load
+          type ("per dumbbell") is in the weight column's heading, so it isn't repeated here. */}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.sm, rowGap: 0, marginTop: 2 }}>
         {machineLike && (
           <Pressable
             onPress={() => setMachineOpen(true)}
@@ -277,30 +285,12 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
             </Text>
           </View>
         </Pressable>
-        <View style={[chipHit, chipStyle(c), { backgroundColor: 'transparent', borderColor: 'transparent', paddingHorizontal: 2 }]}>
-          <Text variant="caption" tone="muted">
-            {LOAD_TYPE_LABELS[ex.loadType]}
+        {target ? (
+          <Text variant="caption" tone="muted" style={{ flexShrink: 1, paddingVertical: space.xs }} numberOfLines={2} accessibilityLabel={targetSummaryLabel(ex, plan.length > 0) || undefined}>
+            {target}
           </Text>
-        </View>
+        ) : null}
       </View>
-
-      {/* One-line target ("8–12 reps · RIR 2 · 2:00 rest") and the how-to, one tap away. */}
-      <Row gap={space.xs} style={{ marginTop: 2 }}>
-        <Text variant="caption" tone="muted" style={{ flex: 1 }} numberOfLines={2} accessibilityLabel={targetSummaryLabel(ex, plan.length > 0) || undefined}>
-          {target}
-        </Text>
-        <Pressable
-          onPress={openGuide}
-          accessibilityRole="button"
-          accessibilityLabel={`How to do ${ex.name}`}
-          style={({ pressed }) => ({ minHeight: touch.min, paddingHorizontal: space.xs, flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.7 : 1 })}
-        >
-          <Icon name="play-circle-outline" size={16} color={c.accent} />
-          <Text variant="caption" tone="accent">
-            How to
-          </Text>
-        </Pressable>
-      </Row>
 
       {!allDone && (
         <SuggestionBanner ex={ex} unit={u} distUnit={prefs.unit_distance} onUse={onUseSuggestion} onDismiss={onDismissSuggestion} onUndo={onUndoSuggestion} onAlternatives={pickReplacement} />
@@ -372,6 +362,8 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
         {ex.sets.map((s, i) => {
           const l = rowLabel(ex, i);
           const isCur = s.id === currentSetId;
+          // The end of a drop chain: one tap adds the next drop, about 20% lighter.
+          const chainEnd = s.setType === 'drop' && ex.sets[i + 1]?.setType !== 'drop';
           return (
             <View key={s.id} ref={isCur && onCurrentRow ? (n) => void (n && onCurrentRow(s.id, n)) : undefined}>
               <SetRow
@@ -392,6 +384,7 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
                 onComplete={onSetComplete}
                 onLabelPress={onSetLabel}
               />
+              {chainEnd && <AddDropButton ex={ex} setId={s.id} />}
             </View>
           );
         })}
@@ -411,8 +404,9 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
         )}
       </Row>
       <Row gap={space.xs} style={{ marginTop: 2 }}>
+        {/* Unticked sets are simply left out when the workout is finished (the Finish sheet says so). */}
         <Text variant="caption" tone="faint" style={{ flex: 1 }}>
-          {done} of {ex.sets.length} sets done{ex.sets.length - done > 0 ? ' · stop whenever you like, unticked sets are skipped' : ''}
+          {done} of {ex.sets.length} sets done
         </Text>
         {/* A note is one tap from the card (it used to sit at the bottom of the options sheet, behind Apply). */}
         <Pressable
@@ -430,7 +424,7 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
 
       {/* ── Exercise menu ── */}
       <Sheet visible={menu} onClose={() => setMenu(false)} title={ex.name}>
-        <ExerciseMenu ex={ex} index={index} count={count} showRir={showRir} setShowRir={setShowRir} close={() => setMenu(false)} onReplace={pickReplacement} onReorder={onReorder} onNote={() => setNoteOpen(true)} />
+        <ExerciseMenu ex={ex} index={index} count={count} showRir={showRir} close={() => setMenu(false)} onReplace={pickReplacement} onReorder={onReorder} onNote={() => setNoteOpen(true)} />
       </Sheet>
 
       {/* ── Exercise note: saved as it is typed ── */}
@@ -497,6 +491,28 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
   );
 });
 
+/** "+ Drop" under the last set of a drop chain, lined up with the Previous column. */
+function AddDropButton({ ex, setId }: { ex: DraftExercise; setId: string }) {
+  const { c } = useTheme();
+  return (
+    <Pressable
+      onPress={() => useWorkout.getState().addDrop(ex.id, setId)}
+      accessibilityRole="button"
+      accessibilityLabel={`Add another drop to ${ex.name}, about 20% lighter`}
+      style={{ minHeight: touch.min, marginLeft: COL.set + space.xs, alignSelf: 'flex-start', justifyContent: 'center' }}
+    >
+      {({ pressed }) => (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingHorizontal: space.sm, borderRadius: radius.pill, borderWidth: 1, borderColor: c.info, opacity: pressed ? 0.7 : 1 }}>
+          <Icon name="trending-down" size={14} color={c.info} />
+          <Text variant="caption" weight="700" style={{ color: c.info }}>
+            Add drop
+          </Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
 /** Chips look 36 pt tall but take a full 44 pt touch target (hitSlop does nothing on web). */
 const chipHit = { minHeight: touch.min, justifyContent: 'center' as const, maxWidth: '100%' as const };
 
@@ -518,7 +534,6 @@ function ExerciseMenu({
   index,
   count,
   showRir,
-  setShowRir,
   close,
   onReplace,
   onReorder,
@@ -528,7 +543,6 @@ function ExerciseMenu({
   index: number;
   count: number;
   showRir: boolean;
-  setShowRir: (v: boolean) => void;
   close: () => void;
   onReplace: () => void;
   onReorder: () => void;
@@ -576,7 +590,12 @@ function ExerciseMenu({
           hint={ex.unilateral ? 'Enter reps for each side. History, PRs and progression use the weaker side.' : 'For single-arm or single-leg work. History and PRs use the weaker side.'}
         />
       )}
-      <SwitchRow label="Show RIR column" value={showRir} onChange={setShowRir} hint="Reps in reserve — how many more reps you could have done. Tap a set number for quick effort." />
+      <SwitchRow
+        label="RIR column on every set"
+        value={showRir}
+        onChange={setEffortColumn}
+        hint="Reps in reserve: how many more you could have done. For every exercise. Without it, tap the effort on the rest timer after a set, or tap a set number."
+      />
       <Stepper label="Rest between sets" value={rest} step={15} min={0} max={900} onChange={setRest} format={(v) => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`} />
       <Row gap={space.sm}>
         <View style={{ flex: 1 }}>
@@ -799,6 +818,19 @@ function SetOptions({ ex, set, close }: { ex: DraftExercise; set: DraftSet; clos
           })}
         </Row>
       </Stack>
+      {/* Straight after the set type: a drop is usually decided with the bar still in hand. */}
+      {set.setType !== 'warmup' && (
+        <Button
+          title={set.setType === 'drop' ? 'Add another drop' : 'Add a drop set after this'}
+          icon="trending-down"
+          variant="secondary"
+          onPress={() => {
+            w.addDrop(ex.id, set.id);
+            close();
+          }}
+          accessibilityLabel={`Add a drop set after this set of ${ex.name}, about 20% lighter`}
+        />
+      )}
       <Stack gap={space.xs}>
         <Text variant="smallStrong">Effort (reps left in the tank)</Text>
         <Row gap={space.xs} wrap>
