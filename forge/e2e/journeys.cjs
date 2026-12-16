@@ -1232,35 +1232,33 @@ J[11] = async (S, j) => {
   const day = (x) => x.replace(/^(\w)(\w+)/, (_, a, b) => a.toUpperCase() + b.toLowerCase());
   // 1.6 reads the 28 days to yesterday; days not marked complete are left out, not counted as zero.
   j.ok(range && day(range[1]) === 'Oct 30' && day(range[2]) === 'Nov 26', 'check-in reads the 28 days through yesterday', range && range[0]);
-  // The card rounds to 10 kcal; "How this was worked out" gives the exact figures.
+  // One week after setup is too little to judge expenditure: 1.6 leaves out the first 10 days
+  // after a target change (water and glycogen), needs 14 complete days and 8 weigh-ins, and
+  // says so instead of guessing. The calculation itself is covered by tests/adaptiveKalman and
+  // tests/nutrition.calc; this journey checks that the screen is honest and changes nothing.
+  const days = /(\d+) of 28 days complete/.exec(body);
+  j.ok(days && days[1] === '8', 'the 8 fully logged days are counted, out of the 28-day window', days && days[0]);
+  const wait = /Not enough data to update your estimate yet\. Still needed: (.*?)\. The estimate needs/.exec(body);
+  j.ok(wait && /first 10 days of your new target/.test(wait[1]) && /complete days? of logging/.test(wait[1]) && /weigh-in/.test(wait[1]), 'it says what is still needed: days past the 10-day settling period, complete days and weigh-ins', wait && wait[1]);
+  const plan = S.plan.toLocaleString('en-US');
+  await text(page, new RegExp(`^${plan} kcal$`));
+  await text(page, 'Keep your current target');
+  j.ok(true, `recommendation: keep the current ${plan} kcal`);
   await vis(btn(page, 'How this was worked out')).click();
-  const how = await text(page, /^• Average intake on \d+ complete days/);
-  const intake = /Average intake on (\d+) complete days: ([\d,]+) kcal/.exec(how);
-  j.ok(intake && Math.abs(Number(intake[2].replace(/,/g, '')) - DAY_KCAL) <= 1, 'average intake equals the logged days', intake && `${intake[2]} kcal`);
-  j.ok(intake && intake[1] === '8', '8 complete days counted', intake && `${intake[1]} complete days`);
-  const shown = await text(page, /^[\d,]+ complete days \(\d+%\)$/);
-  j.ok(shown.startsWith('8 complete days'), 'the card shows the same 8 complete days', shown);
-  const trendLine = await text(page, /^• Weight trend: /);
-  const trend = /Weight trend: ([+−])([\d.]+) (lb|kg) a week from (\d+) weigh-ins/.exec(trendLine);
-  j.ok(trend && trend[1] === '+' && Number(trend[2]) > 0 && trend[3] === 'lb', 'weight trend rises over the week, shown in lb', trend && trend[0]);
-  const rec = await vis(page.getByLabel(/^[\d,]+ to [\d,]+ kilocalories$/)).getAttribute('aria-label');
-  const m = /^([\d,]+) to ([\d,]+)/.exec(rec);
-  const from = Number(m[1].replace(/,/g, ''));
-  const to = Number(m[2].replace(/,/g, ''));
-  j.ok(from === S.plan && Math.abs(to - from) <= 150, 'recommendation starts from the current target and changes it by at most 150 kcal/day', `${m[1]} → ${m[2]} kcal`);
   const lines = await page.getByText(/^• /).allInnerTexts();
   j.note(`Check-in explanation: ${lines.join(' ')}`);
-  j.ok(lines.length > 0 && !lines.some((l) => /\bkg\b/.test(l)), 'the explanation gives weight changes in lb, like the rest of the screen', `${lines.length} lines, no kg`);
+  j.ok(lines.some((l) => /^• Starting point: the formula estimate/.test(l)) && lines.some((l) => /first 10 days after your target changed are left out/.test(l)), 'the explanation starts from the formula estimate and names the left-out days', `${lines.length} lines`);
+  j.ok(!lines.some((l) => /\bkg\b/.test(l)), 'no kilograms in a pounds user\'s explanation');
   await j.shot(page, 'checkin', { key: true });
-  const apply = vis(page.getByRole('button', { name: /^(Apply|Confirm)$/ }));
-  await apply.click();
-  await toast(page, /New targets applied/);
-  j.ok(true, 'Apply → "New targets applied"');
-  await vis(page.getByText(/^Applied$/)).waitFor();
-  j.ok(true, 'check-in history shows the week as Applied');
+  await vis(page.getByRole('button', { name: 'Confirm and keep your target', exact: true })).click();
+  await toast(page, /Check-in done\. Your target stays the same/);
+  j.ok(true, 'Confirm → "Check-in done. Your target stays the same"');
+  await vis(page.getByText(/^Kept$/)).waitFor();
+  j.ok(true, 'check-in history shows the week as Kept');
+  const to = S.plan;
   await home(page);
   const cal = await calories(page);
-  j.ok(cal.target === to, 'Nutrition uses the new calorie target from today', cal.label);
+  j.ok(cal.target === to, 'Nutrition keeps the same calorie target', cal.label);
   S.newTarget = to;
   await waitSaved(page);
 };

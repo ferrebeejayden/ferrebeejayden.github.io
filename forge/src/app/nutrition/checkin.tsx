@@ -12,7 +12,7 @@ import { CheckinQuestions } from '@/features/nutrition/checkinUi';
 import { KeyValue, Notice } from '@/features/nutrition/components';
 import { RangeBar } from '@/features/nutrition/editor';
 import { Disclosure } from '@/features/nutrition/forgeUi';
-import { answerCheckin, applyCheckin, checkinStatus, lastAutoAdjust, previewCheckin, runCheckin, skipCheckin, undoAutoAdjust, type CheckinPreview } from '@/features/nutrition/checkin';
+import { answerCheckin, applyCheckin, CHECKIN_WINDOW_DAYS, checkinStatus, lastAutoAdjust, previewCheckin, runCheckin, skipCheckin, undoAutoAdjust, type CheckinPreview } from '@/features/nutrition/checkin';
 import { nutritionNav } from '@/features/nutrition/nav';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -88,12 +88,18 @@ function Expenditure({ p, unit }: { p: CheckinPreview; unit: 'kg' | 'lb' }) {
       </Stack>
       <Divider />
       <Row gap={space.md} align="flex-start">
-        <Stat label="Average intake" value={a.avgIntake != null ? k10(a.avgIntake) : '—'} unit={a.avgIntake != null ? 'kcal' : undefined} sub={`${a.completeDays} complete day${a.completeDays === 1 ? '' : 's'} (${Math.round(a.completeShare * 100)}%)`} />
+        {/* Both counts use one base: the days behind the average, or the whole window while the estimate waits. */}
+        <Stat
+          label="Average intake"
+          value={a.avgIntake != null ? k10(a.avgIntake) : '—'}
+          unit={a.avgIntake != null ? 'kcal' : undefined}
+          sub={a.observation ? `${a.observation.completeDays} of ${a.observation.spanDays} days complete` : `${Math.round(a.completeShare * CHECKIN_WINDOW_DAYS)} of ${CHECKIN_WINDOW_DAYS} days complete`}
+        />
         <Stat
           label="Weight trend"
           value={trend != null ? `${trend >= 0 ? '+' : '−'}${Math.abs(fromKg(trend, unit)).toFixed(2)}` : '—'}
           unit={trend != null ? `${unit}/week` : undefined}
-          sub={`${a.weighIns} weigh-in${a.weighIns === 1 ? '' : 's'}`}
+          sub={`${a.weighIns} weigh-in${a.weighIns === 1 ? '' : 's'}${a.observation ? '' : ' counted so far'}`}
         />
       </Row>
       <Text variant="caption" tone="faint" tabular>
@@ -177,9 +183,10 @@ export default function CheckinScreen() {
     }
     id = r.id;
     if (apply) {
+      const unchanged = preview.ok && preview.preview.decision.change === 0;
       if (applyCheckin(id)) {
         haptic('success');
-        toast('New targets applied');
+        toast(unchanged ? 'Check-in done. Your target stays the same' : 'New targets applied');
       } else toast('Set your targets first.');
     } else {
       skipCheckin(id);
@@ -291,7 +298,12 @@ export default function CheckinScreen() {
                     ? `${formatKcal(h.previousKcal)} → ${formatKcal(h.recommendedKcal)} kcal${h.estTdee != null ? ` · maintenance ≈ ${k10(h.estTdee)}` : ''}`
                     : undefined
                 }
-                right={<Badge label={(h.details?.autoAdjust as { applied?: boolean } | undefined)?.applied ? 'Auto' : STATUS[h.status].label} tone={STATUS[h.status].tone} />}
+                right={
+                  <Badge
+                    label={(h.details?.autoAdjust as { applied?: boolean } | undefined)?.applied ? 'Auto' : h.status === 'applied' && h.previousKcal === h.recommendedKcal ? 'Kept' : STATUS[h.status].label}
+                    tone={h.status === 'applied' && h.previousKcal === h.recommendedKcal ? 'muted' : STATUS[h.status].tone}
+                  />
+                }
               />
             ))}
           </Group>

@@ -13,7 +13,7 @@ import { SharePreview } from '@/features/share/SharePreview';
 import { previewSnapshot, programSnapshot, templateSnapshot } from '@/features/social/share';
 import { saveAndShare } from '@/services/files';
 import { shareMessage, shareText } from '@/services/share';
-import { backendConfigured } from '@/services/supabase';
+import { friendsConfigured } from '@/services/supabase';
 import { ErrorBoundary } from '@/ui/ErrorBoundary';
 import { toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
@@ -81,7 +81,7 @@ function Body({ kind, id }: { kind: 'template' | 'program'; id: string }) {
             onPress={() => void copyText()}
             right={busy === 'text' ? <Text tone="muted">…</Text> : undefined}
           />
-          {backendConfigured() && <ListRow icon="people-outline" title="Send to friends in Forge" subtitle="Needs a Forge account" onPress={() => router.push({ pathname: '/social/share', params: { kind, id } })} />}
+          {friendsConfigured() && <ListRow icon="people-outline" title="Send to friends in Forge" subtitle="Needs a Forge account" onPress={() => router.push({ pathname: '/social/share', params: { kind, id } })} />}
         </Group>
         <Text variant="caption" tone="faint">
           Anyone who gets the file or text can see this {what}. Forge doesn’t upload it anywhere.

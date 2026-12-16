@@ -39,6 +39,8 @@ const secureStorage = {
 let client: SupabaseClient | null = null;
 
 export const backendConfigured = () => !!URL_ && !!ANON;
+/** Friends works in this build: the optional server, or the stand-in Friends server of test builds (EXPO_PUBLIC_SOCIAL_STUB). */
+export const friendsConfigured = () => process.env.EXPO_PUBLIC_SOCIAL_STUB === '1' || backendConfigured();
 
 export function supabase(): SupabaseClient | null {
   if (!backendConfigured()) return null;
