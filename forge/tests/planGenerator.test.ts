@@ -173,7 +173,16 @@ describe('plan generator', () => {
     expect(chooseSplit({ ...base, daysPerWeek: 2 }).split).toBe('full_body');
     expect(chooseSplit({ ...base, daysPerWeek: 3, level: 'beginner' }).split).toBe('full_body');
     expect(chooseSplit({ ...base, daysPerWeek: 1 }).split).toBe('full_body');
-    expect(chooseSplit({ ...base, daysPerWeek: 3, sessionMinutes: 75 }).split).toBe('ppl');
+    // Revised in 1.6: three long sessions used to suggest push/pull/legs. With the shared
+    // contribution model squats no longer count as hamstring work, and one leg day a week can't
+    // hold an intermediate's minimum for both quads and hamstrings in one session's budget, so
+    // upper/lower/full body (legs twice a week) is suggested; push/pull/legs can still be picked.
+    expect(chooseSplit({ ...base, daysPerWeek: 3, sessionMinutes: 75 }).split).toBe('ulf');
+    // 1.6 (TR-2): one upper-body focus area keeps upper/lower.
+    expect(chooseSplit({ ...base, daysPerWeek: 4, focus: { side_delts: 'priority' } }).split).toBe('upper_lower');
+    // Revised in 1.6: an advanced lifter with long sessions used to get the body-part split (legs
+    // once a week); for the same reason as above upper/lower is suggested instead.
+    expect(chooseSplit({ ...base, daysPerWeek: 4, level: 'advanced', sessionMinutes: 90 }).split).toBe('upper_lower');
     expect(chooseSplit({ ...base, daysPerWeek: 3 }).split).toBe('ulf');
     expect(chooseSplit({ ...base, daysPerWeek: 4 }).split).toBe('upper_lower');
     expect(chooseSplit({ ...base, daysPerWeek: 4, focus: { side_delts: 'emphasis', chest: 'priority' } }).split).toBe('ppl_upper');
@@ -312,10 +321,15 @@ describe('every split, one to seven days', () => {
 
 describe('focus areas', () => {
   it('trains priority areas before other accessories', () => {
+    // Revised in 1.6: a priority may now gain a day, with an exercise on a day that doesn't
+    // usually train the area (side delts on a pull day). Like extra emphasis on such a day it
+    // goes last, so the order rule applies to the sessions that host the area anyway.
+    const hosts: Record<string, readonly string[]> = { biceps: ['upper', 'pull', 'full_body'], rear_delts: ['upper', 'pull', 'full_body'], calves: ['lower', 'legs', 'full_body'], side_delts: ['upper', 'push', 'full_body'] };
     for (const [a, days] of [['biceps', 4], ['rear_delts', 4], ['calves', 4], ['side_delts', 6]] as [FocusArea, number][]) {
       const d = gen({ daysPerWeek: days, focus: { [a]: 'priority' } });
       let checked = 0;
       for (const s of hard(d)) {
+        if (!hosts[a]!.includes(s.group ?? '')) continue;
         const list = lifts(s);
         const first = list.findIndex((e) => trains(e, a));
         if (first < 0) continue;

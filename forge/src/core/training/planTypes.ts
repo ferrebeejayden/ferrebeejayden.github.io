@@ -8,6 +8,7 @@
  * resolve to a draft; saving a draft creates the user's own saved workouts and a training plan.
  */
 import type { DayEquipment } from './dayEquipment';
+import type { ProgressionMethod } from './progression';
 import type { EquipmentType, ExerciseCategory, Experience, FocusArea, Mechanic, MovementPattern, MuscleGroup, MuscleId, TrackingMetric } from '../types';
 
 export type PlanLevel = Experience;
@@ -222,6 +223,11 @@ export interface PlanExercise {
   /** Warm-up sets before the working sets (main lifts). */
   warmups?: number;
   notes?: string | null;
+  /**
+   * 1.6 (TR-10): how the lift progresses once saved (core/training/progression.ts). Missing =
+   * the usual default: double progression for weight × reps, reps for reps-only work.
+   */
+  progression?: ProgressionMethod | null;
 }
 
 /** A premade exercise: the preferred exercise is optional (the slot's best fit is used otherwise). */

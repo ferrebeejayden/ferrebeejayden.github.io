@@ -25,7 +25,7 @@ export const LEG_SESSIONS: PremadeSession[] = [
     exercises: [
       x('squat', 'back-squat-barbell', 3, [5, 8], 2, 210, { warmups: 2 }),
       x('hinge', 'romanian-deadlift-barbell', 3, [8, 10], 2, 180),
-      x('squat', 'leg-press-45-degree', 2, [10, 15], 2, 150),
+      x('squat', 'leg-press-45-degree', 3, [10, 15], 2, 150),
       x('hamstring_curl', 'leg-curl-seated', 3, [10, 15], 1, 90),
       x('quad_isolation', 'leg-extension', 2, [12, 15], 1, 90),
       x('calves', 'standing-calf-raise-selectorized', 3, [10, 15], 1, 75),

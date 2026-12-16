@@ -78,7 +78,7 @@ export const STRENGTH_SESSIONS: PremadeSession[] = [
     group: 'pl-squat',
     kind: 'strength',
     tags: ['strength'],
-    emphasis: ['quads', 'glutes'],
+    emphasis: ['quads'],
     description: 'Competition squat, a paused variation, then leg press, hamstrings and abs.',
     focus: 'Squat',
     category: 'strength',

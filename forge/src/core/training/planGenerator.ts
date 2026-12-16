@@ -17,9 +17,9 @@
  *
  * The same inputs always give the same plan.
  */
-import { FOCUS_AREAS, type EquipmentPreference, type EquipmentType, type FocusArea, type FocusLevel, type MuscleId, type PrescriptionPrefs, type VolumeStyle, type WarmupPref } from '../types';
+import { FOCUS_AREAS, type EquipmentPreference, type EquipmentType, type FocusArea, type FocusLevel, type MovementPattern, type MuscleId, type PrescriptionPrefs, type VolumeStyle, type WarmupPref } from '../types';
 import { RANGE_HIGH } from './templateStats';
-import { areaVolume, chooseExercise, contextForPlan, HYPERTROPHY_RANGES, MACHINE_EQUIPMENT, sessionMinutes, sessionSeconds, slotCandidates, weeklyAreaSets, weeklyVolume, type EquipmentContext } from './planResolve';
+import { areaVolume, chooseExercise, contextForPlan, HYPERTROPHY_RANGES, isLightWork, MACHINE_EQUIPMENT, sessionMinutes, sessionSeconds, slotCandidates, weeklyAreaSets, weeklyVolume, type EquipmentContext } from './planResolve';
 import {
   EQUIPMENT_PLAN_LABELS,
   FOCUS_AREA_INFO,
@@ -39,6 +39,7 @@ import {
   type PriorityArea,
   type SessionKind,
 } from './planTypes';
+import { defaultProgression } from './planProgression';
 import { getSlot, type SlotId } from './slots';
 
 /** Short pieces added to sessions on request. */
@@ -267,9 +268,8 @@ export function chooseSplit(i: SplitInput): { split: GeneratedSplit; reason: str
   const focus = resolveFocus(i);
   const balance = focusBalance(focus);
   const upperFocus = balance < 0;
-  // Splits that drop a leg day (four-day push/pull/legs + upper) only when no leg area is a focus:
-  // otherwise the leg focus areas would end up with less than a plan without any focus.
   const legFocus = [...focus.keys()].some((a) => FOCUS_AREA_INFO[a].group === 'Legs');
+  const upperAreas = [...focus.keys()].filter((a) => FOCUS_AREA_INFO[a].group !== 'Legs' && FOCUS_AREA_INFO[a].group !== 'Core' && !(a === 'upper_chest' && focus.has('chest'))).length;
   const strongFocus = [...focus.values()].includes('emphasis') || !!i.lagging?.length;
   const pick = (split: GeneratedSplit, reason: string) => ({ split, reason });
   switch (d) {
@@ -280,12 +280,20 @@ export function chooseSplit(i: SplitInput): { split: GeneratedSplit; reason: str
     case 3:
       if (i.level === 'beginner') return pick('full_body', 'Three full-body sessions train each muscle three times a week and practise the main lifts often, which suits beginners.');
       if (!muscle) return pick('full_body', strength ? 'Three full-body sessions practise the main lifts three times a week, which suits strength.' : 'Three full-body sessions keep every muscle trained often with moderate effort.');
-      if (minutes >= 75) return pick('ppl', 'Three longer sessions suit push, pull and legs: one focus per day with plenty of work for each muscle.');
+      // 1.6: longer sessions no longer switch to push/pull/legs. It trains each muscle once a
+      // week, and one leg day can't hold the minimum for quads and hamstrings now that squats
+      // no longer count as hamstring work. Push/pull/legs is still there to pick by hand.
       return pick('ulf', 'Upper, lower and full-body days train each muscle twice a week in sessions that fit your time.');
     case 4:
+      // 1.6 (TR-2): one upper-body focus area keeps upper/lower. Push/pull/legs + upper trains
+      // the legs once a week, so a single focus area used to halve leg work; that focus now gets
+      // its extra sets inside the same split. Two or more upper-body areas (chest and upper chest
+      // count as one) and no leg focus still switch, and the plan states what the legs lose.
+      // The body-part split is no longer suggested for long sessions: its one leg day can't hold
+      // an advanced lifter's minimum for quads and hamstrings. Both stay there to pick by hand.
       if (i.level === 'beginner' || !muscle) return pick('upper_lower', 'Four days fit upper/lower: each muscle twice a week with a day to recover in between.');
-      if (upperFocus && !legFocus) return pick('ppl_upper', 'Your focus is on the upper body: push, pull and legs plus an upper day train chest, back, shoulders and arms twice a week.');
-      if (i.level === 'advanced' && minutes >= 75 && balance === 0) return pick('bro', 'Long sessions and your experience suit a body-part split: paired muscle groups with several exercises each, and the upper body trained twice.');
+      if (upperFocus && !legFocus && upperAreas >= 2)
+        return pick('ppl_upper', `Your focus is on ${upperAreas} upper-body areas: push, pull and legs plus an upper day train chest, back, shoulders and arms twice a week. Legs train once a week instead of twice.`);
       return pick('upper_lower', 'Four days fit upper/lower: each muscle twice a week with a day to recover in between.');
     case 5:
       if (i.level === 'beginner' || !muscle) return pick('ul_ppl', 'Five days combine upper/lower with push/pull/legs, so every muscle is trained about twice a week.');
@@ -742,6 +750,14 @@ export function workloadBudget(i: { level: PlanLevel; sessionMinutes: number; vo
   };
 }
 
+/** Muscles a compound needs to hold steady, by its pattern: their isolation work waits until after it. */
+const HOLDS: Partial<Record<MuscleId, readonly MovementPattern[]>> = {
+  calves: ['squat', 'lunge'],
+  forearms: ['hinge', 'horizontal_pull', 'vertical_pull', 'carry'],
+  abs: ['squat', 'hinge'],
+  obliques: ['squat', 'hinge'],
+};
+
 /** Muscles that are co-movers in compound lifts: not counted when limiting exercises per muscle. */
 const REDUNDANCY_EXEMPT: ReadonlySet<MuscleId> = new Set(['glutes', 'upper_back', 'traps', 'forearms', 'lower_back', 'adductors', 'abductors', 'hip_flexors', 'neck']);
 
@@ -788,6 +804,29 @@ export function rirFloor(info: ExerciseInfo | null, level: PlanLevel): number {
   return heavyUnsupported(info) ? (level === 'beginner' ? 2 : 1) : 0;
 }
 
+/** Lowering-only versions and nordic curls: a few slow, hard reps. */
+const SLOW_REPS = /eccentric|negative|^nordic-curl/;
+/** Body-weight lifts most people can do only for a handful of reps (pull-ups, dips, pistols…). */
+const HARD_BODYWEIGHT_PATTERNS: ReadonlySet<string> = new Set(['vertical_pull', 'decline_push', 'vertical_push']);
+const HARD_BODYWEIGHT = /pistol|archer|one-arm|muscle-up|handstand|planche|dragon-flag|l-sit|reverse-nordic/;
+
+/**
+ * Rep range for reps-only (body-weight) work, 1.6 (TR-8). It used to be widened to 15 reps for
+ * everything, which gave "Pull-Up 4×3–15" on a strength plan and 10–15 nordic curls. Now:
+ * lowering-only versions and nordic curls 3–6; strength main lifts 3–6 and secondary lifts 5–8
+ * (add load or a harder version past the top); hard body-weight lifts at most 12; easier ones
+ * (push-ups, inverted rows, lunges, calf raises) up to 15, because body weight can't be
+ * adjusted in small steps.
+ */
+export function repsOnlyRange(info: Pick<ExerciseInfo, 'id' | 'pattern'>, goal: PlanGoal, role: LiftRole, rx: Pick<Prescription, 'repMin' | 'repMax'>): [number, number] {
+  if (SLOW_REPS.test(info.id)) return [3, 6];
+  const strength = goal === 'strength' || goal === 'powerlifting';
+  if (strength && role === 'main') return [3, 6];
+  if (strength && role === 'secondary') return [5, 8];
+  if (HARD_BODYWEIGHT_PATTERNS.has(info.pattern) || HARD_BODYWEIGHT.test(info.id)) return [Math.min(rx.repMin, 8), Math.max(Math.min(rx.repMax, 12), rx.repMin + 4)];
+  return [rx.repMin, Math.max(rx.repMax, 15)];
+}
+
 // ── Building ─────────────────────────────────────────────────────────────────
 
 type ExtraKind = 'mobility' | 'stretch' | 'cardio' | 'conditioning';
@@ -800,6 +839,12 @@ interface Item extends PlanExercise {
   extra: ExtraKind | null;
   /** Extra emphasis work on a day that doesn't usually train the area (done last). */
   bonus?: boolean;
+  /**
+   * 1.6 (TR-7, TR-20): the week's only direct exercise for a small muscle (side or rear delts,
+   * arms; calves and abs on short plans). Kept through the usual time trims, before warm-ups
+   * and main-lift sets are cut.
+   */
+  cover?: boolean;
 }
 
 interface Work {
@@ -871,22 +916,51 @@ const EMPTY: ReadonlySet<string> = new Set();
 const LEVEL_RANK: Record<FocusLevel, number> = { emphasis: 0, priority: 1 };
 const stronger = (a: FocusLevel | null, b: FocusLevel | null): FocusLevel | null => (!a ? b : !b ? a : LEVEL_RANK[a] <= LEVEL_RANK[b] ? a : b);
 
+/** Movement patterns that share warm-up sets: one ramp-up covers the pattern for the session. */
+const WARMUP_GROUP: Partial<Record<string, string>> = {
+  squat: 'knee',
+  lunge: 'knee',
+  hinge: 'hip',
+  hip_extension: 'hip',
+  horizontal_push: 'press',
+  incline_push: 'press',
+  decline_push: 'press',
+  vertical_push: 'press',
+  horizontal_pull: 'pull',
+  vertical_pull: 'pull',
+};
+
+/** Sets a week a focus area gains at least over the same answers without focus areas. */
+const FOCUS_GAIN = 2;
+
 /** Extras are only left out when the session would run more than this over its time (estimates are rough). */
 const EXTRA_SLACK_SEC = 60;
 
 /**
  * Reduce a session until it fits `budget` seconds, least important work first. Warm-ups the user
  * asked for on every compound, and rests they chose themselves, are kept until late.
+ *
+ * 1.6: `room(x, n)` says whether taking `n` sets from `x` keeps every muscle it trains at or above
+ * its floor (its weekly minimum, or what a focus area must keep), and `score(x)` how far above
+ * its floors it is. Work with room to spare goes first (the most room first, other work before
+ * focus work); then rests are shortened; only then does anything drop below a floor. Cover
+ * work (a small muscle's only direct exercise of the week) is kept until rests are shortened.
  */
-function fit(w: Work, budget: number, lookup: ExerciseLookup, opts: { keepWarmups?: boolean; restLocked?: (x: Item) => boolean } = {}) {
+function fit(w: Work, budget: number, lookup: ExerciseLookup, opts: { keepWarmups?: boolean; restLocked?: (x: Item) => boolean; room?: (x: Item, sets: number) => boolean; score?: (x: Item) => number } = {}) {
   const free = (x: Item) => !opts.restLocked?.(x);
   const over = () => sessionSeconds({ exercises: w.items }, lookup) > budget;
   const wayOver = () => sessionSeconds({ exercises: w.items }, lookup) > budget + EXTRA_SLACK_SEC;
   const dropExtra = (kind: ExtraKind) => wayOver() && dropLast(w, (x) => x.extra === kind) && (w.lostExtra = true);
   const less = (x: Item) => ({ ...x, sets: x.sets - 1 });
   const lifts = () => lifting(w).length;
-  // Focus work (the user's chosen muscles) is the last thing to go at every stage; the extras the
-  // user asked for are shortened first and only dropped as a last resort.
+  const score = opts.score ?? (() => 0);
+  const room = opts.room ?? ((x: Item) => !x.focus);
+  /** One set less on the matching item with the most room (the latest on a tie). */
+  const cut = (pred: (x: Item) => boolean) => trimBest(w, pred, less, score);
+  /** Leave out the matching item with the most room beyond its own sets. */
+  const drop = (pred: (x: Item) => boolean) => dropBest(w, pred, (x) => score(x) - x.sets);
+  const lift = (x: Item) => !x.extra;
+  const later = (x: Item, i: number) => lift(x) && i > firstLift(w) && (x.warmups ?? 0) > 0;
   const steps: (() => boolean)[] = [
     // 0. Shorter extras: cardio to 10 minutes, one warm-up drill.
     () =>
@@ -896,32 +970,28 @@ function fit(w: Work, budget: number, lookup: ExerciseLookup, opts: { keepWarmup
         (x) => ({ ...x, durationSec: 600 }),
       ),
     () => lifts() > 0 && w.items.filter((x) => x.extra === 'mobility').length > 1 && dropLast(w, (x) => x.extra === 'mobility'),
-    // 1. Optional extras that are not a focus, latest first.
-    () => dropLast(w, (x) => !x.extra && x.optional && !x.focus),
-    // 2. Fewer warm-ups beyond the first exercise.
+    // 1. Optional work its muscles can spare (not focus or cover work).
+    () => drop((x) => lift(x) && x.optional && !x.focus && !x.cover && room(x, x.sets)),
+    // 2. One ramp set (not two) before later lifts.
     () =>
       !opts.keepWarmups &&
       trim(
         w,
-        (x, i) => !x.extra && i > firstLift(w) && (x.warmups ?? 0) > 0,
-        (x) => ({ ...x, warmups: 0 }),
+        (x, i) => later(x, i) && (x.warmups ?? 0) > 1,
+        (x) => ({ ...x, warmups: 1 }),
       ),
-    // 3. Accessories down to 2 sets and 60 s rests, secondary lifts down to 2 sets.
-    () => trim(w, (x) => x.role === 'accessory' && !x.focus && x.sets > 2, less),
+    // 3. Sets its muscles can spare, down to 2 (other work, then focus work); 60 s rests on accessories.
+    () => cut((x) => lift(x) && x.role !== 'main' && !x.focus && !x.cover && x.sets > 2 && room(x, 1)),
     () =>
       trim(
         w,
         (x) => x.role === 'accessory' && x.restSec > 60 && free(x),
         (x) => ({ ...x, restSec: 60 }),
       ),
-    () => trim(w, (x) => x.role === 'accessory' && !!x.focus && x.sets > 3, less),
-    () => trim(w, (x) => x.role === 'secondary' && !x.focus && x.sets > 2, less),
-    // 4. Drop accessories (keep three exercises), focus ones last.
-    () => lifts() > 3 && dropLast(w, (x) => x.role === 'accessory' && !x.focus),
-    () => dropLast(w, (x) => !x.extra && x.optional),
-    () => trim(w, (x) => x.role === 'accessory' && x.sets > 2, less),
-    () => lifts() > 3 && dropLast(w, (x) => x.role === 'accessory'),
-    () => trim(w, (x) => x.role === 'secondary' && x.sets > 2, less),
+    () => cut((x) => lift(x) && x.role !== 'main' && !!x.focus && x.sets > 2 && room(x, 1)),
+    // 4. Exercises their muscles can spare (keep three).
+    () => lifts() > 3 && drop((x) => lift(x) && x.role !== 'main' && !x.focus && !x.cover && room(x, x.sets)),
+    () => lifts() > 3 && drop((x) => lift(x) && x.role !== 'main' && !x.cover && room(x, x.sets)),
     // 5. Shorter rests on the bigger lifts.
     () =>
       trim(
@@ -935,11 +1005,25 @@ function fit(w: Work, budget: number, lookup: ExerciseLookup, opts: { keepWarmup
         (x) => x.role === 'main' && x.restSec > 150 && free(x),
         (x) => ({ ...x, restSec: x.restSec >= 240 ? 180 : 150 }),
       ),
-    // 6. Fewer warm-ups (beyond the first exercise, then on the first lift), then main lifts down to 2 sets.
+    // 6. Cover work, then ramp sets before later lifts and the first lift's second ramp set.
+    () => lifts() > 2 && dropLast(w, (x) => !!x.cover && !x.focus),
+    () =>
+      !opts.keepWarmups &&
+      trim(
+        w,
+        (x, i) => later(x, i),
+        (x) => ({ ...x, warmups: 0 }),
+      ),
+    // 7. Now below the floors: sets (other work first, then focus), then exercises.
+    () => cut((x) => lift(x) && x.role !== 'main' && !x.focus && x.sets > 2),
+    () => cut((x) => lift(x) && x.role !== 'main' && x.sets > 2),
+    () => lifts() > 3 && drop((x) => lift(x) && x.role !== 'main' && !x.focus),
+    () => lifts() > 3 && drop((x) => lift(x) && x.role !== 'main'),
+    // 8. Fewer warm-ups, then main lifts down to 2 sets.
     () =>
       trim(
         w,
-        (x, i) => !x.extra && i > firstLift(w) && (x.warmups ?? 0) > 0,
+        (x, i) => later(x, i),
         (x) => ({ ...x, warmups: 0 }),
       ),
     () =>
@@ -948,9 +1032,9 @@ function fit(w: Work, budget: number, lookup: ExerciseLookup, opts: { keepWarmup
         (x) => (x.warmups ?? 0) > 1,
         (x) => ({ ...x, warmups: 1 }),
       ),
-    () => trim(w, (x) => x.role === 'main' && x.sets > 2, less),
-    // 7. Fewer exercises (keep two lifts), then the extras (only when clearly over).
-    () => lifts() > 2 && dropLast(w, (x) => !x.extra && x.role !== 'main'),
+    () => cut((x) => x.role === 'main' && x.sets > 2),
+    // 9. Fewer exercises (keep two lifts), then the extras (only when clearly over).
+    () => lifts() > 2 && drop((x) => lift(x) && x.role !== 'main'),
     () => dropExtra('conditioning'),
     () => dropExtra('cardio'),
     () => lifts() > 0 && dropExtra('mobility'),
@@ -964,6 +1048,42 @@ function fit(w: Work, budget: number, lookup: ExerciseLookup, opts: { keepWarmup
 }
 
 const firstLift = (w: Work) => w.items.findIndex((x) => !x.extra);
+
+/** Drops the matching item with the highest score (the latest on a tie). */
+function dropBest(w: Work, pred: (x: Item) => boolean, score: (x: Item) => number): boolean {
+  let best = -1;
+  let bestScore = -Infinity;
+  for (let i = w.items.length - 1; i >= 0; i--) {
+    const x = w.items[i]!;
+    if (!pred(x)) continue;
+    const sc = score(x);
+    if (best < 0 || sc > bestScore) {
+      best = i;
+      bestScore = sc;
+    }
+  }
+  if (best < 0) return false;
+  const target = w.items[best]!;
+  return dropLast(w, (x) => x === target);
+}
+
+/** Applies `fn` to the matching item with the highest score (the latest on a tie). */
+function trimBest(w: Work, pred: (x: Item, i: number) => boolean, fn: (x: Item) => Item, score: (x: Item) => number): boolean {
+  let best = -1;
+  let bestScore = -Infinity;
+  for (let i = w.items.length - 1; i >= 0; i--) {
+    const x = w.items[i]!;
+    if (!pred(x, i)) continue;
+    const sc = score(x);
+    if (best < 0 || sc > bestScore) {
+      best = i;
+      bestScore = sc;
+    }
+  }
+  if (best < 0) return false;
+  w.items[best] = fn(w.items[best]!);
+  return true;
+}
 
 function dropLast(w: Work, pred: (x: Item) => boolean): boolean {
   for (let i = w.items.length - 1; i >= 0; i--)
@@ -1004,6 +1124,12 @@ interface Check {
   level: FocusLevel | null;
   /** Focus areas: the weekly sets the area had before its focus bonus (to share room fairly). */
   from?: number;
+  /**
+   * 1.6: what trimming for time may not take the area below. Minimums: their target, or what the
+   * same answers without focus areas give when that is lower (time already limits it). Focus
+   * areas: two sets a week above that plan (the least a focus must gain). Others: 0.
+   */
+  floor: number;
 }
 
 /** A note about an exercise the user avoids (for the reasons). */
@@ -1027,6 +1153,38 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
   const T = volumeTargets(i.goal, i.level, style);
   const P: PrescriptionPrefs = i.prescription ?? {};
   const beginner = i.level === 'beginner';
+  // 1.6 (TR-1, TR-3): the same answers without focus areas. Each focus area must gain on it and
+  // never lose ground; other muscles keep what it gives them where they can; the reasons describe
+  // the difference.
+  const baseline = focus.size ? generatePlan({ ...input, focus: null, priorities: null, lagging: null }, lookup) : null;
+  const baseVol = baseline ? weeklyVolume(baseline, lookup).muscles : null;
+  const baseAreas = baseline ? new Map(weeklyAreaSets(baseline, lookup).map((x) => [x.area, x])) : null;
+  /** In the baseline, per session: where each area's first direct exercise sits among the lifts (1 = first). */
+  const baseFirst = new Map<string, Map<FocusArea, number>>();
+  /** In the baseline, per area: sessions a week with direct work, and direct exercises a week. */
+  const baseCount = new Map<FocusArea, { days: number; exercises: number }>();
+  if (baseline) {
+    const scale = baseline.scheduleMode === 'rotation' && baseline.cycle.length ? 7 / baseline.cycle.length : 1;
+    for (const s of baseline.sessions) {
+      const first = new Map<FocusArea, number>();
+      s.exercises.filter((e) => !isLightWork(e, lookup)).forEach((e, n) => {
+        for (const a of areasOfExercise(lookup(e.exerciseId))) if (!first.has(a)) first.set(a, n + 1);
+      });
+      baseFirst.set(s.key, first);
+    }
+    for (const a of FOCUS_AREAS) {
+      let days = 0;
+      let exercises = 0;
+      for (const k of baseline.cycle) {
+        const s = k ? baseline.sessions.find((x) => x.key === k) : null;
+        if (!s || s.category === 'recovery') continue;
+        const n = s.exercises.filter((e) => !isLightWork(e, lookup) && areasOfExercise(lookup(e.exerciseId)).includes(a)).length;
+        if (n) days += scale;
+        exercises += n * scale;
+      }
+      baseCount.set(a, { days, exercises });
+    }
+  }
   /** Exercises whose chosen effort was raised to the safety limit (named in the reasons). */
   const clampedRir = new Set<string>();
   /** Sets per exercise at most: the user's own number, else spread extra volume over more exercises rather than piling it on one. */
@@ -1147,9 +1305,8 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       if (customRir != null) clampedRir.add(exerciseId);
       rir = floor;
     }
-    // Bodyweight reps (push-ups, pull-ups) need a wider range: load can't be added in small steps.
-    const [repMin, repMax0] = customReps ? [customReps[0], customReps[1]] : [rx.repMin, rx.repMax];
-    const repMax = info?.metric === 'reps_only' && !customReps ? Math.max(repMax0, 15) : repMax0;
+    // Reps-only body-weight work gets its own range (1.6, TR-8): load can't be added in small steps.
+    const [repMin, repMax] = customReps ? [customReps[0], customReps[1]] : info?.metric === 'reps_only' ? repsOnlyRange(info, i.goal, role, rx) : [rx.repMin, rx.repMax];
     const restSec = (compound ? P.compoundRestSec : P.isolationRestSec) ?? rx.restSec;
     const lastSetRir = P.lastSetHarder && !timed && sets > 1 && rir - 1 >= floor ? rir - 1 : null;
     return {
@@ -1163,6 +1320,7 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       restSec,
       durationSec: timed ? 45 : null,
       warmups: 0,
+      progression: defaultProgression(info, { goal: i.goal, level: i.level, role }),
       role,
       optional,
       focus: level,
@@ -1225,7 +1383,9 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
 
   /** The strongest focus level among the areas a slot trains. */
   const focusOfSlot = (slot: string): FocusLevel | null => areasOfSlot(slot).reduce<FocusLevel | null>((l, a) => stronger(l, focus.get(a) ?? null), null);
-  const focusOfItem = (x: Item): FocusLevel | null => (x.extra ? null : areasOfExercise(lookup(x.exerciseId)).reduce<FocusLevel | null>((l, a) => stronger(l, focus.get(a) ?? null), focusOfSlot(x.slot)));
+  // 1.6 (TR-4): an exercise is focus work only for the muscles it trains itself (a chest dip in
+  // the dip slot is chest work, not triceps work because the slot lists both).
+  const focusOfItem = (x: Item): FocusLevel | null => (x.extra ? null : areasOfExercise(lookup(x.exerciseId)).reduce<FocusLevel | null>((l, a) => stronger(l, focus.get(a) ?? null), null));
   const trainsArea = (x: Item, a: FocusArea) => !x.extra && areasOfExercise(lookup(x.exerciseId)).includes(a);
 
   /** Slots for a focus day: the chosen areas (emphasis first), topped up to a full session. */
@@ -1335,8 +1495,34 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
     }
   }
 
-  // 2. Order: a focus compound leads (upper chest → incline press first), main lifts next, then
-  //    focus work, then the rest. Strength plans keep their main lifts first.
+  // 2. Order (1.6, TR-1 and TR-4). Main lifts first; a loaded focus compound may lead instead
+  //    (upper chest → incline press first). Then focus work, extra emphasis before priority and
+  //    compounds before isolation, ahead of the other secondary lifts; then the rest. One rule
+  //    overrides the order: an isolation exercise never comes before a compound that still needs
+  //    that muscle (triceps work after the presses, curls after the pulldowns, lateral raises after
+  //    an overhead press). Such a compound is brought forward instead, so focus work stays early.
+  //    Strength plans keep their main lifts first.
+  const comp = (x: Item) => !!getSlot(x.slot)?.compound;
+  /** A loaded lift: body-weight and reps-only movements never lead ahead of a loaded press. */
+  const loadedLift = (x: Item) => {
+    const info = lookup(x.exerciseId);
+    return !!info && info.equipment !== 'bodyweight' && info.equipment !== 'suspension' && info.metric === 'weight_reps';
+  };
+  const musclesOf = (x: Item) => {
+    const info = lookup(x.exerciseId);
+    return info ? [...info.primary, ...info.secondary].filter((m) => !REDUNDANCY_EXEMPT.has(m)) : [];
+  };
+  /**
+   * Whether compound `c` uses a muscle isolation `x` trains (so `x` waits until after it). That
+   * includes a muscle the compound needs to hold steady: calf raises wait for squats and lunges,
+   * grip work for pulls and hinges, ab work for squats and hinges.
+   */
+  const needs = (c: Item, x: Item) => {
+    if (!comp(c) || comp(x)) return false;
+    const target = lookup(x.exerciseId)?.primary ?? [];
+    const pattern = lookup(c.exerciseId)?.pattern;
+    return target.some((m) => (!REDUNDANCY_EXEMPT.has(m) && musclesOf(c).includes(m)) || (!!pattern && !!HOLDS[m]?.includes(pattern)));
+  };
   const arrange = (w: Work) => {
     const bonus = lifting(w).filter((x) => x.bonus);
     const lifts = lifting(w)
@@ -1344,9 +1530,10 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       .map((x) => ({ ...x, focus: focusOfItem(x) }));
     if (!strength && w.spec.kind !== 'focus') {
       const rank = (x: Item) => [x.focus ? LEVEL_RANK[x.focus] : 9, trainsArea(x, 'upper_chest') && focus.has('upper_chest') ? 0 : 1, x.role === 'main' ? 0 : x.role === 'secondary' ? 1 : 2];
+      const anyLoadedMain = lifts.some((y) => y.role === 'main' && loadedLift(y));
       const cands = lifts
         .map((x, n) => ({ x, n }))
-        .filter(({ x }) => x.focus && getSlot(x.slot)?.compound)
+        .filter(({ x }) => x.focus && comp(x) && (loadedLift(x) || !anyLoadedMain))
         .sort((p, q) => {
           const a = rank(p.x);
           const c = rank(q.x);
@@ -1357,30 +1544,42 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
         if (lead.x.role !== 'main') {
           const group = getSlot(lead.x.slot)?.group;
           const same = lifts.findIndex((y) => y.role === 'main' && getSlot(y.slot)?.group === group);
-          if (same >= 0) lifts[same] = { ...makeItem(lifts[same]!.slot as SlotId, 'secondary', lifts[same]!.optional, lifts[same]!.focus, lifts[same]!.exerciseId) };
-          lifts[lead.n] = makeItem(lead.x.slot as SlotId, 'main', lead.x.optional, lead.x.focus, lead.x.exerciseId);
+          if (same >= 0) lifts[same] = { ...makeItem(lifts[same]!.slot as SlotId, 'secondary', lifts[same]!.optional, lifts[same]!.focus, lifts[same]!.exerciseId), cover: lifts[same]!.cover };
+          lifts[lead.n] = { ...makeItem(lead.x.slot as SlotId, 'main', lead.x.optional, lead.x.focus, lead.x.exerciseId), cover: lead.x.cover };
         }
         const [l] = lifts.splice(lead.n, 1);
         lifts.unshift(l!);
       }
     }
-    const comp = (x: Item) => !!getSlot(x.slot)?.compound;
     const mains = lifts.filter((x) => x.role === 'main');
     const rest = lifts.filter((x) => x.role !== 'main');
-    const emph = rest.filter((x) => x.focus === 'emphasis');
-    const prio = rest.filter((x) => x.focus === 'priority');
     const plain = rest.filter((x) => !x.focus);
-    const ordered = [
-      ...mains,
-      ...emph.filter(comp),
-      ...emph.filter((x) => !comp(x)),
-      ...prio.filter(comp),
-      ...plain.filter((x) => x.role === 'secondary'),
-      ...prio.filter((x) => !comp(x)),
-      ...plain.filter((x) => x.role !== 'secondary'),
-      ...bonus,
-    ];
-    w.items = [...w.items.filter((x) => x.extra === 'mobility'), ...ordered, ...w.items.filter((x) => x.extra && x.extra !== 'mobility')];
+    const rankOf = (x: Item) => (x.focus === 'emphasis' ? 0 : 2) + (comp(x) ? 0 : 1);
+    const focused = rest.filter((x) => x.focus).sort((p, q) => rankOf(p) - rankOf(q));
+    const ordered: Item[] = [...mains];
+    const pending = [...focused, ...plain.filter((x) => x.role === 'secondary'), ...plain.filter((x) => x.role !== 'secondary')];
+    const place = (x: Item) => {
+      const at = pending.indexOf(x);
+      if (at < 0) return;
+      pending.splice(at, 1);
+      // Compounds that still need this muscle go first.
+      for (const c of pending.filter((y) => needs(y, x))) place(c);
+      ordered.push(x);
+    };
+    // Focus work in turn. An area's first exercise must not come later than in the plan without
+    // focus areas, so the one due soonest goes first (then extra emphasis before priority,
+    // compounds before isolation, and whatever needs the fewest compounds brought forward).
+    const due = baseFirst.get(w.key);
+    const deadline = (x: Item) =>
+      Math.min(Infinity, ...areasOfExercise(lookup(x.exerciseId)).filter((a) => focus.has(a) && !ordered.some((y) => trainsArea(y, a))).map((a) => due?.get(a) ?? Infinity));
+    const cost = (x: Item) => pending.filter((y) => y !== x && needs(y, x)).length;
+    for (let next = pending.filter((x) => x.focus); next.length; next = pending.filter((x) => x.focus)) {
+      const pick = next.map((x, n) => ({ x, n, d: deadline(x), r: rankOf(x), c: cost(x) })).sort((p, q) => p.d - q.d || p.r - q.r || p.c - q.c || p.n - q.n)[0]!;
+      place(pick.x);
+    }
+    while (pending.length) place(pending[0]!);
+    // Extra emphasis on a day that doesn't usually train the area stays last, after its compounds too.
+    w.items = [...w.items.filter((x) => x.extra === 'mobility'), ...ordered, ...bonus, ...w.items.filter((x) => x.extra && x.extra !== 'mobility')];
   };
   for (const w of hard) arrange(w);
 
@@ -1424,33 +1623,45 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
   // about 6), at least its level's target and never past its cap.
   const start = volume();
   const FOCUS_BONUS: Record<FocusLevel, number> = { priority: 3, emphasis: 6 };
+  /** What the plan without focus areas gives an area (null for that plan itself). */
+  const before = (incline: boolean, muscles: readonly MuscleId[]) => (!baseVol ? null : incline ? (baseAreas?.get('upper_chest')?.direct ?? 0) : Math.max(0, ...muscles.map((x) => baseVol[x] ?? 0)));
   for (const [a, l] of focus) {
     if (a === 'upper_chest' && focus.has('chest')) continue;
     const t = levelTarget(l);
     const incline = a === 'upper_chest';
-    const now = incline ? inclineSets() : Math.max(0, ...FOCUS_AREA_INFO[a].muscles.map((x) => start[x] ?? 0));
+    const muscles = FOCUS_AREA_INFO[a].muscles;
+    const now = incline ? inclineSets() : Math.max(0, ...muscles.map((x) => start[x] ?? 0));
+    const was = before(incline, muscles) ?? now;
     const base = incline ? Math.ceil(t.target / 2) : t.target;
-    const target = Math.min(t.cap, Math.max(base, Math.ceil(now + (incline ? Math.ceil(FOCUS_BONUS[l] / 2) : FOCUS_BONUS[l]))));
-    checks.push({ area: a, muscles: FOCUS_AREA_INFO[a].muscles, incline, target, cap: t.cap, fill: target, level: l, from: now });
+    // 1.6: measured from the plan without focus areas (not from this plan's first draft, which
+    // already holds the focus exercises), so extra emphasis aims higher than priority.
+    const target = Math.min(t.cap, Math.max(base, Math.ceil(was + (incline ? Math.ceil(FOCUS_BONUS[l] / 2) : FOCUS_BONUS[l]))));
+    checks.push({ area: a, muscles, incline, target, cap: t.cap, fill: target, level: l, from: now, floor: Math.min(target, was + FOCUS_GAIN) });
   }
+  // Minimums. 1.6: front and rear delts and calves joined the list (they are major areas in the
+  // volume breakdown); like the arms they get a smaller minimum, as compound lifts train them too.
   const majors: [string, MuscleId[], number, boolean][] = [
     ['chest', ['chest'], T.lo, false],
     ['back', ['lats', 'upper_back'], T.lo, false],
     ['quads', ['quads'], T.lo, false],
     ['hamstrings', ['hamstrings'], T.lo, false],
+    ['front_delts', ['front_delts'], T.minor, true],
     ['side_delts', ['side_delts'], T.minor, true],
+    ['rear_delts', ['rear_delts'], T.minor, true],
     ['biceps', ['biceps'], T.minor, true],
     ['triceps', ['triceps'], T.minor, true],
     ['glutes', ['glutes'], T.minor, true],
+    ['calves', ['calves'], T.minor, true],
   ];
   for (const [area, muscles, target, minor] of majors)
-    if (!checks.some((c) => !c.incline && c.muscles.some((m) => muscles.includes(m)))) checks.push({ area, muscles, target, cap: T.hi, fill: fillLevel(target, T.hi, null, minor), level: null });
+    if (!checks.some((c) => !c.incline && c.muscles.some((m) => muscles.includes(m))))
+      checks.push({ area, muscles, target, cap: T.hi, fill: fillLevel(target, T.hi, null, minor), level: null, floor: Math.min(target, before(false, muscles) ?? target) });
   // Everything else is only capped; core work (trained alongside everything) stays at the low end.
   const core = (a: FocusArea) => FOCUS_AREA_INFO[a].group === 'Core';
   for (const a of FOCUS_AREAS)
     if (a !== 'upper_chest' && !checks.some((c) => !c.incline && c.muscles.some((m) => FOCUS_AREA_INFO[a].muscles.includes(m)))) {
       const cap = core(a) ? T.lo : T.hi;
-      checks.push({ area: a, muscles: FOCUS_AREA_INFO[a].muscles, target: 0, cap, fill: fillLevel(0, cap, null, true), level: null });
+      checks.push({ area: a, muscles: FOCUS_AREA_INFO[a].muscles, target: 0, cap, fill: fillLevel(0, cap, null, true), level: null, floor: 0 });
     }
   // A focus cap also lifts the cap of any check sharing its muscles (lats emphasis vs "back").
   for (const c of checks) for (const f of checks) if (f.level && !f.incline && f.muscles.some((m) => c.muscles.includes(m))) c.cap = Math.max(c.cap, f.cap);
@@ -1458,62 +1669,67 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
   const raises = (x: Item, c: Check) => !x.extra && !x.durationSec && (c.incline ? trainsArea(x, 'upper_chest') : primaryOf(x).some((m) => c.muscles.includes(m)));
   /** How far above its target the tightest area an exercise trains would be after giving `perWeek` sets (negative: below). */
   const surplus = (x: Item, perWeek: number, m: Partial<Record<MuscleId, number>>) => Math.min(Infinity, ...checks.filter((c) => raises(x, c)).map((c) => measure(m, c) - perWeek - c.target));
-  /** Whether taking `perWeek` sets a week from `x` keeps every area it trains at or above its target. */
-  const canGive = (x: Item, perWeek: number, m: Partial<Record<MuscleId, number>>) => surplus(x, perWeek, m) >= 0;
+  /** Like `surplus`, against each area's floor (what trimming may not go below). */
+  const slack = (x: Item, perWeek: number, m: Partial<Record<MuscleId, number>>) => Math.min(Infinity, ...checks.filter((c) => raises(x, c)).map((c) => measure(m, c) - perWeek - c.floor));
+  /** Whether taking `perWeek` sets a week from `x` keeps every area it trains at or above its floor. */
+  const canGive = (x: Item, perWeek: number, m: Partial<Record<MuscleId, number>>) => slack(x, perWeek, m) >= 0;
   /** The user chose their sets per exercise: sessions keep that number and hold fewer exercises instead. */
   const keepSets = !!i.workingSets;
 
-  /** Keep every session within its budget: sets per muscle, total working sets and exercises. */
+  /**
+   * Keep every session within its budget: sets per muscle, total working sets and exercises.
+   * Sets and exercises come first from work whose muscles stay at or above their floors (the one
+   * with the most room first, other work before focus work), and only then from anything else.
+   */
   const capSession = (w: Work) => {
+    const occ = occurrences(w);
     for (let guard = 0; guard < 80; guard++) {
       const over = (Object.keys(PRIORITY_MUSCLES) as MuscleId[]).find((m) => direct(w, m) > muscleCap(m));
       const tooMany = total(w) > B.sessionSets;
       const tooLong = lifting(w).length > B.sessionExercises;
       if (!over && !tooMany && !tooLong) return;
+      const m = volume();
       const hits = (x: Item) => !x.extra && (over ? primaryOf(x).includes(over) : true);
-      // An exercise that can go without leaving its muscles short for the week.
-      const spareable = (x: Item) => hits(x) && x.role !== 'main' && !x.focus && canGive(x, x.sets * occurrences(w), volume());
+      const roomAfterDrop = (x: Item) => slack(x, x.sets * occ, m);
+      /** The exercise to leave out: room to spare first (other work before focus), else the least harm. */
+      const dropPick = (pred: (x: Item) => boolean) => {
+        const pool = lifting(w).filter((x) => hits(x) && x.role !== 'main' && pred(x));
+        const best = (list: Item[]) => list.sort((p, q) => roomAfterDrop(q) - roomAfterDrop(p) || (p.role === 'accessory' ? 0 : 1) - (q.role === 'accessory' ? 0 : 1))[0];
+        return best(pool.filter((x) => !x.focus && !x.cover && roomAfterDrop(x) >= 0)) ?? best(pool.filter((x) => roomAfterDrop(x) >= 0)) ?? best(pool.filter((x) => !x.focus && !x.cover)) ?? best(pool.filter((x) => !x.focus)) ?? best(pool);
+      };
+      const dropIt = (x: Item | undefined) => !!x && dropLast(w, (y) => y === x);
       // With the user's own sets per exercise, an exercise goes before its sets are cut.
-      if (keepSets && lifting(w).length > 3 && (dropLast(w, (x) => x.role === 'accessory' && spareable(x)) || dropLast(w, spareable) || dropLast(w, (x) => hits(x) && x.role === 'accessory' && !x.focus))) continue;
+      if (keepSets && lifting(w).length > 3 && dropIt(dropPick(() => true))) continue;
       if (!over && !tooMany) {
-        // Too many exercises: the least important goes (non-focus accessories first, latest first).
-        if (!dropLast(w, (x) => x.role === 'accessory' && !x.focus) && !dropLast(w, (x) => !x.extra && x.role !== 'main' && !x.focus) && !dropLast(w, (x) => !x.extra && x.role !== 'main')) return;
+        // Too many exercises: the one whose muscles can best spare it goes.
+        if (!dropIt(dropPick(() => true))) return;
         continue;
       }
-      // Fewer sets on non-focus work first, then drop a non-focus accessory, then focus work.
-      const reducible = (focusToo: boolean) =>
-        lifting(w)
-          .filter((x) => hits(x) && x.role !== 'main' && x.sets > setFloor && (focusToo || !x.focus))
-          .sort((p, q) => q.sets - p.sets || (p.role === 'accessory' ? 0 : 1) - (q.role === 'accessory' ? 0 : 1))[0];
-      const pick = reducible(false);
+      // One set less: from work with room to spare (other work before focus work), then from
+      // focus work beyond three sets, then from anything that can lose a set.
+      const reducible = lifting(w).filter((x) => hits(x) && x.role !== 'main' && x.sets > setFloor);
+      const byRoom = (list: Item[]) => list.sort((p, q) => slack(q, occ, m) - slack(p, occ, m) || q.sets - p.sets)[0];
+      const pick =
+        byRoom(reducible.filter((x) => !x.focus && slack(x, occ, m) >= 0)) ??
+        byRoom(reducible.filter((x) => !!x.focus && slack(x, occ, m) >= 0)) ??
+        byRoom(reducible.filter((x) => !!x.focus && x.sets > 3)) ??
+        byRoom(reducible.filter((x) => !x.focus));
       if (pick) {
         pick.sets -= 1;
         continue;
       }
-      // Focus work beyond three sets gives a set before another muscle loses its only exercise.
-      const bigFocus = lifting(w)
-        .filter((x) => hits(x) && x.role !== 'main' && x.focus && x.sets > 3)
-        .sort((p, q) => q.sets - p.sets)[0];
-      if (bigFocus) {
-        bigFocus.sets -= 1;
-        continue;
-      }
-      if (dropLast(w, (x) => x.role === 'accessory' && spareable(x))) continue;
-      const focusPick = reducible(true);
+      if (dropIt(dropPick(() => true))) continue;
+      const focusPick = byRoom(reducible);
       if (focusPick) {
         focusPick.sets -= 1;
         continue;
       }
-      if (dropLast(w, (x) => hits(x) && x.role === 'accessory' && !x.focus)) continue;
-      if (dropLast(w, (x) => hits(x) && x.role !== 'main' && !x.focus)) continue;
-      if (!dropLast(w, (x) => hits(x) && x.role !== 'main')) {
-        // Only main lifts left: trim their sets, never below two.
-        const main = lifting(w)
-          .filter((x) => hits(x) && x.sets > 2)
-          .sort((p, q) => q.sets - p.sets)[0];
-        if (!main) return;
-        main.sets -= 1;
-      }
+      // Only main lifts left: trim their sets, never below two.
+      const main = lifting(w)
+        .filter((x) => hits(x) && x.sets > 2)
+        .sort((p, q) => q.sets - p.sets)[0];
+      if (!main) return;
+      main.sets -= 1;
     }
   };
   for (const w of hard) capSession(w);
@@ -1535,8 +1751,34 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
           return true;
         }
       }
+    // 1.6: no optional slot left for it. A session that trains the area as a matter of course
+    // takes one more exercise for it (the least loaded session first): a second hamstring
+    // exercise on a legs day, say, now that squats no longer count for the hamstrings.
+    const fs = slotsFor(c);
+    if (fs)
+      for (const w of [...hard].sort((p, q) => total(p) - total(q))) {
+        if (!(HOSTS[fs.area].native.includes(w.spec.kind) || w.focusAreas?.includes(fs.area))) continue;
+        if (lifting(w).length >= B.sessionExercises || total(w) + 2 > B.sessionSets || weekTotal() + 2 * occurrences(w) > B.weeklySets) continue;
+        for (const slot of fs.slots) {
+          const sl = getSlot(slot);
+          if (!sl || sl.primary.some((m) => direct(w, m) + 2 > muscleCap(m))) continue;
+          const item = add(w, b(slot, sl.compound ? 'secondary' : 'accessory', true), focusOfSlot(slot));
+          if (!item) continue;
+          item.sets = 2;
+          capSession(w);
+          arrange(w);
+          if (w.items.some((x) => x.exerciseId === item.exerciseId)) return true;
+        }
+      }
     return false;
   };
+  /** Slots that add direct work for a check's area, most useful first. */
+  function slotsFor(c: Check): { area: FocusArea; slots: SlotId[] } | null {
+    const a: FocusArea | null = c.incline ? 'upper_chest' : c.area === 'back' ? 'lats' : (FOCUS_AREAS as readonly string[]).includes(c.area) ? (c.area as FocusArea) : null;
+    if (!a) return null;
+    const list: SlotId[] = c.area === 'back' ? ['horizontal_row', 'vertical_pull', 'lat_isolation'] : [ADD_SLOT[a], ...FOCUS_DAY_SLOTS[a]];
+    return { area: a, slots: [...new Set(list)] };
+  }
 
   /**
    * How far above target the areas `donors` train (and `taker` doesn't) stay after each donor gives
@@ -1659,7 +1901,12 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
   for (let guard = 0; guard < 200; guard++) {
     const m = volume();
     const share = (c: Check) => (measure(m, c) - (c.from ?? 0)) / Math.max(1, c.target - (c.from ?? 0));
-    const ordered = [...minimums, ...[...focusChecks].sort((p, q) => share(p) - share(q) || LEVEL_RANK[p.level!] - LEVEL_RANK[q.level!])];
+    // 1.6: the big muscles' minimums first, and among them the one furthest below its minimum
+    // (relative to it), so one muscle does not take a whole session's room before the next is
+    // looked at (quads, then hamstrings).
+    const big = (c: Check) => (c.target >= T.lo ? 0 : 1);
+    const short = (c: Check) => (c.target ? measure(m, c) / c.target : Infinity);
+    const ordered = [...[...minimums].sort((p, q) => big(p) - big(q) || short(p) - short(q)), ...[...focusChecks].sort((p, q) => share(p) - share(q) || LEVEL_RANK[p.level!] - LEVEL_RANK[q.level!])];
     let changed = false;
     for (const c of ordered) {
       const have = measure(m, c);
@@ -1716,6 +1963,59 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
     if (!changed) break;
   }
 
+  // 3b. Cover (1.6, TR-7, TR-20): side and rear delts, biceps and triceps get at least one direct
+  //     exercise a week (short or casual plans: calves and abs too), when the workload budget has
+  //     room. Presses and pulls train them only as helpers. Room in a full session comes from work
+  //     whose muscles stay at or above their floors; casual plans may also take a main lift from
+  //     three sets to two. Time decides later: cover work is kept through the usual trims, until
+  //     rests have been shortened.
+  const coverAreas: FocusArea[] = ['side_delts', 'rear_delts', 'biceps', 'triceps'];
+  const casual = i.goal === 'general' || i.sessionMinutes <= 45 || hardPerWeek <= 2;
+  if (casual) coverAreas.push('calves', 'abs');
+  /** Frees `sets` working sets (and an exercise place when the session is full), or changes nothing. */
+  const makeRoom = (w: Work, sets: number, mainsToo: boolean): boolean => {
+    const occ = occurrences(w);
+    const saved = { items: w.items.map((x) => ({ ...x })), used: new Set(w.used), spare: [...w.spare] };
+    const undo = () => {
+      w.items = saved.items;
+      w.used = saved.used;
+      w.spare = saved.spare;
+      return false;
+    };
+    if (lifting(w).length >= B.sessionExercises) {
+      const m = volume();
+      const out = lifting(w)
+        .filter((x) => x.role !== 'main' && !x.focus && !x.cover && canGive(x, x.sets * occ, m))
+        .sort((p, q) => slack(q, q.sets * occ, m) - slack(p, p.sets * occ, m))[0];
+      if (!out || !dropLast(w, (y) => y === out)) return undo();
+    }
+    for (let short = total(w) + sets - B.sessionSets; short > 0; short--) {
+      const m = volume();
+      const d = lifting(w)
+        .filter((x) => (x.role !== 'main' || mainsToo) && !x.focus && !x.cover && x.sets > setFloor && canGive(x, occ, m))
+        .sort((p, q) => slack(q, occ, m) - slack(p, occ, m) || (p.role === 'main' ? 1 : 0) - (q.role === 'main' ? 1 : 0))[0];
+      if (!d) return undo();
+      d.sets -= 1;
+    }
+    return true;
+  };
+  for (const a of coverAreas) {
+    if (hard.some((w) => w.items.some((x) => trainsArea(x, a)))) continue;
+    const slot = ADD_SLOT[a];
+    const hosts = hard.filter((w) => HOSTS[a].native.includes(w.spec.kind) || w.focusAreas?.includes(a)).sort((p, q) => total(p) - total(q));
+    for (const w of hosts) {
+      if (weekTotal() + 2 * occurrences(w) > B.weeklySets) break;
+      if (!slotFits(w, slot) || !choose(slot, w.used, ctx, { fits: fitsSession(w) })) continue;
+      if (!makeRoom(w, 2, i.goal === 'general')) continue;
+      const item = add(w, b(slot, 'accessory', true), focus.get(a) ?? null);
+      if (!item) continue;
+      item.sets = 2;
+      item.cover = true;
+      arrange(w);
+      break;
+    }
+  }
+
   // 4. Extras: mobility drills to start, a conditioning finisher and cardio to finish.
   const byPreference = [...hard].sort((p, q) => (KIND_INFO[p.spec.kind].region === 'lower' ? 1 : 0) - (KIND_INFO[q.spec.kind].region === 'lower' ? 1 : 0) || Math.min(...p.positions) - Math.min(...q.positions));
   const pickSessions = (count: number, avoidWith?: ExtraKind) => {
@@ -1769,17 +2069,50 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
   const warmPref: WarmupPref = P.warmups ?? 'auto';
   const restLocked = (x: Item) => (getSlot(x.slot)?.compound ? P.compoundRestSec : P.isolationRestSec) != null;
   for (const w of hard) {
-    // Warm-up sets before the first heavy lift (not for bodyweight movements); with "every
-    // compound", one more before each later compound lift.
+    // Warm-up sets (1.6, TR-9): ramp sets before the first loaded compound of each movement
+    // pattern (squat, hinge, press, pull), not only before the session's first lift. The first
+    // gets the usual 1–3; a later pattern gets one (two before a strength plan's main lift).
+    // Body-weight lifts get none. With "every compound", one before each later loaded compound.
     for (const x of w.items) if (!x.extra) x.warmups = 0;
-    const first = w.items[firstLift(w)];
-    const loaded = (x: Item) => lookup(x.exerciseId)?.equipment !== 'bodyweight';
-    if (warmPref !== 'none' && first && first.role === 'main' && loaded(first)) first.warmups = strength ? (beginner ? 2 : 3) : beginner ? 1 : 2;
-    if (warmPref === 'compounds') for (const x of lifting(w)) if (x !== first && getSlot(x.slot)?.compound && loaded(x)) x.warmups = 1;
-    fit(w, budget, lookup, { keepWarmups: warmPref === 'compounds', restLocked });
+    if (warmPref !== 'none') {
+      const warmed = new Set<string>();
+      for (const x of lifting(w)) {
+        const info = lookup(x.exerciseId);
+        const group = info ? (WARMUP_GROUP[info.pattern] ?? (warmPref === 'compounds' ? info.pattern : undefined)) : undefined;
+        if (!info || !group || !comp(x) || info.equipment === 'bodyweight' || info.equipment === 'suspension' || info.metric !== 'weight_reps') continue;
+        const firstOne = warmed.size === 0;
+        if (warmed.has(group) && warmPref !== 'compounds') continue;
+        warmed.add(group);
+        x.warmups = firstOne ? (strength ? (beginner ? 2 : 3) : beginner ? 1 : 2) : strength && x.role === 'main' ? 2 : 1;
+      }
+    }
+    const occ = occurrences(w);
+    fit(w, budget, lookup, {
+      keepWarmups: warmPref === 'compounds',
+      restLocked,
+      room: (x, n) => canGive(x, n * occ, volume()),
+      score: (x) => slack(x, 0, volume()),
+    });
     // Time freed by leaving out a requested extra is not given to more lifting.
     if (w.lostExtra) continue;
-    for (const bs of [...w.spare]) {
+    // 1.6: spare time goes first to the areas furthest below their target (a second hamstring
+    // exercise before a third quad one), including an area's usual exercise when no optional
+    // slot trains it.
+    const gapOf = (slot: SlotId) => {
+      const sl = getSlot(slot);
+      if (!sl) return -Infinity;
+      const m = volume();
+      return Math.max(-Infinity, ...capChecks.filter((ch) => sl.primary.some((mm) => ch.muscles.includes(mm))).map((ch) => ch.target - measure(m, ch)));
+    };
+    const extraSlots: BlueSlot[] = [];
+    for (const ch of capChecks) {
+      const a: FocusArea | null = ch.area === 'back' ? 'lats' : (FOCUS_AREAS as readonly string[]).includes(ch.area) ? (ch.area as FocusArea) : null;
+      if (!a || !ch.target || measure(volume(), ch) >= ch.target || !HOSTS[a].native.includes(w.spec.kind)) continue;
+      const slot = ADD_SLOT[a];
+      if (!w.spare.some((x) => x.slot === slot) && !extraSlots.some((x) => x.slot === slot)) extraSlots.push({ slot, role: 'accessory', optional: true });
+    }
+    const spareOrder = [...w.spare, ...extraSlots].map((bs, n) => ({ bs, n, gap: gapOf(bs.slot) })).sort((p, q) => (q.gap > 0 ? q.gap : 0) - (p.gap > 0 ? p.gap : 0) || p.n - q.n);
+    for (const { bs } of spareOrder) {
       if (lifting(w).length >= B.sessionExercises) break;
       if (!slotFits(w, bs.slot)) continue;
       const fits = fitsSession(w);
@@ -1815,6 +2148,166 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
     }
   }
 
+
+  // 5b. Every focus area gains on the plan without focus areas (1.6, TR-1), in at least two of:
+  //     two more sets a week (direct sets plus half the sets where it helps), one more training
+  //     day, an earlier place in a session, one more exercise a week. It is never placed later.
+  //     The ordering above handles the place. Here a focus area short of two takes one more set,
+  //     then one more exercise (on a day without it first, so it gains a day too), paid for by
+  //     work whose areas stay at or above their floors, within the workload budget and the time.
+  //     A change that costs another focus area one of its gains is undone. Chest and upper chest
+  //     count as one area when both are chosen.
+  const addedDays = new Map<FocusArea, string>();
+  type Gain = { sets: boolean; day: boolean; exercise: boolean; earlier: boolean; later: boolean; count: number; gain: number };
+  const firstAt = (w: Work, a: FocusArea) => {
+    const n = lifting(w).findIndex((x) => trainsArea(x, a));
+    return n < 0 ? null : n + 1;
+  };
+  const gainOf = (a: FocusArea, m: Partial<Record<MuscleId, number>>): Gain => {
+    const incline = a === 'upper_chest';
+    const muscles = FOCUS_AREA_INFO[a].muscles;
+    const now = incline ? inclineSets() : Math.max(0, ...muscles.map((x) => m[x] ?? 0));
+    const was = before(incline, muscles) ?? now;
+    let days = 0;
+    let exercises = 0;
+    let earlier = false;
+    let later = false;
+    for (const w of hard) {
+      const n = lifting(w).filter((x) => trainsArea(x, a)).length;
+      if (n) days += occurrences(w);
+      exercises += n * occurrences(w);
+      const f = firstAt(w, a);
+      const bf = baseFirst.get(w.key)?.get(a);
+      if (f != null && bf != null) {
+        if (f < bf) earlier = true;
+        if (f > bf) later = true;
+      }
+    }
+    const b = baseCount.get(a) ?? { days: 0, exercises: 0 };
+    const sets = now - was >= FOCUS_GAIN - 0.01;
+    const day = days >= b.days + 0.99;
+    const exercise = exercises >= b.exercises + 0.99;
+    return { sets, day, exercise, earlier, later, count: [sets, day, exercise, earlier].filter(Boolean).length, gain: now - was };
+  };
+  const focusList = [...focus.keys()].filter((a) => !(a === 'upper_chest' && focus.has('chest')));
+  const gains = () => {
+    const m = volume();
+    return new Map(focusList.map((a) => [a, gainOf(a, m)] as const));
+  };
+  if (baseline && focusList.length) {
+    const snapshot = () => ({ moved: moved.length, works: hard.map((w) => ({ w, items: [...w.items], sets: w.items.map((x) => x.sets), used: new Set(w.used), spare: [...w.spare] })) });
+    const restore = (s: ReturnType<typeof snapshot>) => {
+      moved.length = s.moved;
+      for (const x of s.works) {
+        x.w.items = x.items;
+        x.items.forEach((y, n) => (y.sets = x.sets[n]!));
+        x.w.used = x.used;
+        x.w.spare = x.spare;
+      }
+    };
+    const fitsBudget = (w: Work) =>
+      total(w) <= B.sessionSets &&
+      lifting(w).length <= B.sessionExercises &&
+      weekTotal() <= B.weeklySets &&
+      (Object.keys(PRIORITY_MUSCLES) as MuscleId[]).every((m) => direct(w, m) <= muscleCap(m)) &&
+      sessionSeconds({ exercises: w.items }, lookup) <= budget;
+    /** Whether a change helped `a` without costing another focus area a gain or a place. */
+    const better = (a: FocusArea, prev: Map<FocusArea, Gain>) => {
+      const now = gains();
+      const g = now.get(a)!;
+      const p = prev.get(a)!;
+      if (g.later && !p.later) return false;
+      if (!(g.count > p.count || (!p.sets && g.gain > p.gain + 0.01))) return false;
+      for (const [o, x] of now) {
+        if (o === a) continue;
+        const q = prev.get(o)!;
+        if (x.count < Math.min(q.count, 2) || (x.later && !q.later)) return false;
+      }
+      return true;
+    };
+    /** One set from other work in `w` whose areas keep their floors (other work before focus work). */
+    const takeSet = (w: Work, a: FocusArea, keep: Item | null): boolean => {
+      if (keepSets) return false;
+      const occ = occurrences(w);
+      const m = volume();
+      const d = lifting(w)
+        .filter((y) => y !== keep && !trainsArea(y, a) && y.sets > (y.role === 'main' ? 3 : setFloor) && canGive(y, occ, m))
+        .sort((p, q) => (p.focus ? 1 : 0) - (q.focus ? 1 : 0) || slack(q, occ, m) - slack(p, occ, m) || (p.role === 'main' ? 1 : 0) - (q.role === 'main' ? 1 : 0))[0];
+      if (!d) return false;
+      d.sets -= 1;
+      moved.push({ to: a, from: [...new Set(checks.filter((c) => !c.incline && raises(d, c)).map((c) => c.area))], sets: occ });
+      return true;
+    };
+    const addSet = (a: FocusArea): boolean => {
+      if (keepSets) return false;
+      const takers = hard
+        .flatMap((w) => lifting(w).map((x, n) => ({ w, n, x })))
+        .filter(({ x }) => trainsArea(x, a) && x.sets < maxSets(x))
+        .sort((p, q) => (p.x.role === 'main' ? 1 : 0) - (q.x.role === 'main' ? 1 : 0) || p.x.sets - q.x.sets);
+      for (const { w, x } of takers) {
+        const prev = gains();
+        const snap = snapshot();
+        x.sets += 1;
+        let ok = fitsBudget(w);
+        for (let n = 0; !ok && n < 2 && takeSet(w, a, x); n++) ok = fitsBudget(w);
+        if (ok && better(a, prev)) return true;
+        restore(snap);
+      }
+      return false;
+    };
+    const SMALL: ReadonlySet<FocusArea> = new Set(['side_delts', 'rear_delts', 'biceps', 'triceps', 'forearms', 'traps', 'calves', 'abs', 'obliques']);
+    const addExercise = (a: FocusArea): boolean => {
+      const slot = ADD_SLOT[a];
+      const has = (w: Work) => lifting(w).some((x) => trainsArea(x, a));
+      const native = (w: Work) => HOSTS[a].native.includes(w.spec.kind) || !!w.focusAreas?.includes(a);
+      const hosts = hard
+        .filter((w) => native(w) || (SMALL.has(a) && HOSTS[a].extra.includes(w.spec.kind)))
+        .sort((p, q) => (has(p) ? 1 : 0) - (has(q) ? 1 : 0) || (native(p) ? 0 : 1) - (native(q) ? 0 : 1) || total(p) - total(q));
+      for (const w of hosts) {
+        if (!slotFits(w, slot)) continue;
+        const prev = gains();
+        const snap = snapshot();
+        const occ = occurrences(w);
+        const newDay = !has(w);
+        if (lifting(w).length >= B.sessionExercises) {
+          const m = volume();
+          const out = lifting(w)
+            .filter((x) => x.role !== 'main' && !x.focus && !x.cover && !trainsArea(x, a) && canGive(x, x.sets * occ, m))
+            .sort((p, q) => slack(q, q.sets * occ, m) - slack(p, p.sets * occ, m))[0];
+          if (!out || !dropLast(w, (y) => y === out)) {
+            restore(snap);
+            continue;
+          }
+        }
+        const item = add(w, b(slot, getSlot(slot)!.compound ? 'secondary' : 'accessory', true), focus.get(a) ?? null);
+        if (!item) {
+          restore(snap);
+          continue;
+        }
+        item.sets = 2;
+        // On a day that doesn't usually train the area it goes last, like extra emphasis.
+        if (!native(w)) item.bonus = true;
+        arrange(w);
+        let ok = fitsBudget(w);
+        for (let n = 0; !ok && n < 3 && takeSet(w, a, null); n++) ok = fitsBudget(w);
+        if (ok && better(a, prev)) {
+          if (newDay) addedDays.set(a, sessionName(w));
+          return true;
+        }
+        restore(snap);
+      }
+      return false;
+    };
+    for (let pass = 0; pass < 2; pass++)
+      for (const a of focusList)
+        for (let guard = 0; guard < 6; guard++) {
+          const g = gains().get(a)!;
+          if (g.count >= 2) break;
+          if (!g.sets && addSet(a)) continue;
+          if ((!g.exercise || !g.day) && addExercise(a)) continue;
+          break;
+        }
+  }
   // 6. Sessions.
   const category = strength ? 'strength' : 'hypertrophy';
   const sessions: PlanSession[] = works.map((w) => {
@@ -1888,40 +2381,50 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
   // The same numbers as the plan's weekly breakdown: direct sets, then the estimated half sets from
   // exercises where the muscle only helps (presses for side delts, rows for biceps).
   const areaSets = new Map(weeklyAreaSets(draft, lookup).map((x) => [x.area, x]));
+  const finalGains = baseline ? gains() : null;
+  /** What a focus area gains on the plan without focus areas, in words (only what is true). */
+  const gainWords = (a: FocusArea) => {
+    const g = finalGains?.get(a === 'upper_chest' && focus.has('chest') ? 'chest' : a);
+    if (!g) return '';
+    const parts: string[] = [];
+    if (g.gain >= 1) parts.push(`${round(g.gain)} more set${round(g.gain) === '1' ? '' : 's'} a week`);
+    if (g.day) parts.push('one more day');
+    if (g.exercise && !g.day) parts.push('one more exercise');
+    if (g.earlier) parts.push('earlier in the session');
+    return parts.length ? `: ${listJoin(parts)} than without a focus` : '';
+  };
   const describe = (a: FocusArea) => {
     const x = areaSets.get(a);
     const extra = x && x.secondary >= 1 ? ` (about ${round(x.direct + x.secondary)} counting exercises where it helps)` : '';
-    return `${FOCUS_AREA_INFO[a].label.toLowerCase()} ${round(x?.direct ?? 0)} direct sets a week${extra} over ${times(sessionsTraining(a))}`;
+    return `${FOCUS_AREA_INFO[a].label.toLowerCase()} ${round(x?.direct ?? 0)} direct sets a week${extra} over ${times(sessionsTraining(a))}${gainWords(a)}`;
   };
   const lagging = new Set(i.lagging ?? []);
   const emphasised = [...focus].filter(([, l]) => l === 'emphasis').map(([a]) => a);
   const prioritised = [...focus].filter(([a, l]) => l === 'priority' && !lagging.has(a)).map(([a]) => a);
   if (emphasised.length) {
     const extra = emphasised.filter((a) => extraDays.has(a)).map((a) => `${FOCUS_AREA_INFO[a].label.toLowerCase()} on ${extraDays.get(a)}`);
-    draft.reasons.push(
-      `Extra emphasis (the most extra sets, trained early while you are fresh): ${listJoin(emphasised.map(describe))}.${extra.length ? ` An extra exercise adds a further day: ${listJoin(extra)}.` : ''}`,
-    );
+    draft.reasons.push(`Extra emphasis (the most extra sets): ${emphasised.map(describe).join('; ')}.${extra.length ? ` An extra exercise adds a further day: ${listJoin(extra)}.` : ''}`);
   }
-  if (prioritised.length) draft.reasons.push(`Priority (trained earlier in the session, a few extra sets): ${listJoin(prioritised.map(describe))}.`);
+  if (prioritised.length) draft.reasons.push(`Priority (a few extra sets, trained before other accessories): ${prioritised.map(describe).join('; ')}.`);
   if (lagging.size) {
     const list = [...lagging].filter((a) => focus.has(a));
-    if (list.length) draft.reasons.push(`Marked as lagging, so treated as a priority and trained while you are fresh: ${listJoin(list.map(describe))}.`);
+    if (list.length) draft.reasons.push(`Marked as lagging, so treated as a priority: ${list.map(describe).join('; ')}.`);
   }
+  const label = (a: string) => (FOCUS_AREA_INFO[a as FocusArea]?.label ?? PRIORITY_AREAS[a as keyof typeof PRIORITY_AREAS]?.label ?? a.replace(/_/g, ' ')).toLowerCase();
   if (focus.size) {
-    // Sets moved from other areas (all still at or above their targets), summed per focus area.
-    const gains = new Map<string, { sets: number; from: Set<string> }>();
+    // Sets moved from other areas, summed per focus area.
+    const shiftsBy = new Map<string, { sets: number; from: Set<string> }>();
     for (const mv of moved) {
-      const g = gains.get(mv.to) ?? { sets: 0, from: new Set<string>() };
+      const g = shiftsBy.get(mv.to) ?? { sets: 0, from: new Set<string>() };
       g.sets += mv.sets;
       for (const f of mv.from) g.from.add(f);
-      gains.set(mv.to, g);
+      shiftsBy.set(mv.to, g);
     }
-    const label = (a: string) => (FOCUS_AREA_INFO[a as FocusArea]?.label ?? PRIORITY_AREAS[a as keyof typeof PRIORITY_AREAS]?.label ?? a.replace(/_/g, ' ')).toLowerCase();
-    const shifts = [...gains].filter(([, g]) => g.sets >= 1).map(([a, g]) => `${round(g.sets)} to ${label(a)}${g.from.size ? ` from ${listJoin([...g.from].map(label))}` : ''}`);
+    const shifts = [...shiftsBy].filter(([, g]) => g.sets >= 1).map(([a, g]) => `${round(g.sets)} to ${label(a)}${g.from.size ? ` from ${listJoin([...g.from].map(label))}` : ''}`);
     draft.reasons.push(
       shifts.length
-        ? `Focus areas get their extra sets by moving them, not by making the week longer: ${listJoin(shifts)} (sets a week). Every other major muscle stays at or above its minimum.`
-        : 'Focus areas get their extra sets within the same weekly workload, and every other major muscle keeps at least its minimum, so nothing is neglected for the focus.',
+        ? `Focus areas get their extra sets by moving them, not by making the week longer: ${listJoin(shifts)} (sets a week).`
+        : 'Focus areas get their extra sets within the same weekly workload.',
     );
     // Chest and upper chest are one muscle: counted once.
     const distinct = [...focus.keys()].filter((a) => !(a === 'upper_chest' && focus.has('chest'))).length;
@@ -1929,15 +2432,36 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       draft.reasons.push(
         `You chose ${distinct} focus areas. The extra work is shared between them, so each gets less than it would as one of two or three; prioritising everything is close to prioritising nothing. It works, but fewer focus areas would get more from it.`,
       );
-    // A focus area that ends up with no more direct sets than the same answers without any focus
-    // (the sessions are full with the other focus areas and the minimums) is named, not glossed over.
-    const plain = new Map(weeklyAreaSets(generatePlan({ ...input, focus: null, priorities: null, lagging: null }, lookup), lookup).map((x) => [x.area, x.direct]));
-    const flat = [...focus.keys()].filter((a) => !(a === 'upper_chest' && focus.has('chest')) && (areaSets.get(a)?.direct ?? 0) <= (plain.get(a) ?? 0));
-    if (flat.length) {
-      const names = listJoin(flat.map(label));
-      draft.reasons.push(
-        `${names.charAt(0).toUpperCase()}${names.slice(1)} ${flat.length === 1 ? 'gets' : 'get'} no more direct sets than without focus areas: the other focus areas and every main muscle's minimum take the room first. Fewer focus areas, longer sessions or another training day would make room.`,
-      );
+    // 1.6 (TR-3): the difference from the plan without focus areas, measured, not assumed.
+    if (baseline) {
+      // A split change is stated with what the legs lose.
+      if (baseline.split !== split) {
+        const legDays = (d: PlanDraft) =>
+          d.cycle.filter((k) => {
+            const ss = k ? d.sessions.find((x) => x.key === k) : null;
+            return !!ss && ss.exercises.some((e) => !isLightWork(e, lookup) && areasOfExercise(lookup(e.exerciseId)).some((a) => a === 'quads' || a === 'hamstrings'));
+          }).length;
+        const was = legDays(baseline);
+        const now = legDays(draft);
+        draft.reasons.push(
+          `Your focus areas change the split from ${SPLIT_LABELS[baseline.split as GeneratedSplit] ?? baseline.split} to ${SPLIT_LABELS[split]}${now !== was ? `: legs go from ${was} day${was === 1 ? '' : 's'} a week to ${now}` : ''}. You can keep ${SPLIT_LABELS[baseline.split as GeneratedSplit] ?? baseline.split} by picking it.`,
+        );
+      }
+      // Every other area that loses two sets a week or more is named, with the numbers.
+      const before2 = new Map(weeklyAreaSets(baseline, lookup).map((x) => [x.area, x.total]));
+      const losers = FOCUS_AREAS.filter((a) => !focus.has(a) && !(a === 'upper_chest' && focus.has('chest')) && (before2.get(a) ?? 0) - (areaSets.get(a)?.total ?? 0) >= 2 - 1e-9);
+      if (losers.length)
+        draft.reasons.push(
+          `To make room, ${losers.length === 1 ? 'one area gets' : 'these areas get'} fewer sets a week than without focus areas (counting half sets where a muscle helps): ${listJoin(losers.map((a) => `${label(a)} ${fmt1(before2.get(a) ?? 0)} → ${fmt1(areaSets.get(a)?.total ?? 0)}`))}.`,
+        );
+      // A focus area that still gains on fewer than two counts is named, not glossed over.
+      const thin = focusList.filter((a) => (finalGains?.get(a)?.count ?? 0) < 2);
+      if (thin.length) {
+        const names = listJoin(thin.map(label));
+        draft.reasons.push(
+          `${names.charAt(0).toUpperCase()}${names.slice(1)} ${thin.length === 1 ? 'gains' : 'gain'} little on the plan without focus areas: the sessions are full with the other focus areas and every main muscle's minimum. Fewer focus areas, longer sessions or another training day would make room.`,
+        );
+      }
     }
   }
   if (focus.size && split === 'priority') {
@@ -2006,6 +2530,18 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
     draft.reasons.push(n ? `Cardio: 10–15 minutes at an easy to moderate pace at the end of ${n} session${n === 1 ? '' : 's'} a week.` : 'Cardio: no session has time for it. Longer sessions would make room.');
   }
 
+  // 1.6 (TR-3): the smaller major areas are named too when they end below their minimum, and the
+  // arms and delts when no session has time for a direct exercise for them.
+  const smallShort = (['side_delts', 'rear_delts', 'biceps', 'triceps', 'glutes', 'calves'] as const).filter((a) => !focus.has(a) && (areaSets.get(a)?.total ?? 0) < T.minor - 0.5);
+  if (smallShort.length)
+    draft.reasons.push(
+      `${listJoin(smallShort.map((a) => FOCUS_AREA_INFO[a].label.toLowerCase())).replace(/^./, (c) => c.toUpperCase())} get fewer than ${T.minor} sets a week, counting half sets from lifts where they help. ${timeBound ? 'Longer sessions or another training day would add more.' : 'The higher volume setting would add more.'}`,
+    );
+  const noDirect = coverAreas.filter((a) => (a === 'side_delts' || a === 'rear_delts' || a === 'biceps' || a === 'triceps') && !hard.some((w) => w.items.some((x) => trainsArea(x, a))));
+  if (noDirect.length)
+    draft.reasons.push(
+      `No session has room for a direct ${listJoin(noDirect.map((a) => FOCUS_AREA_INFO[a].label.toLowerCase()))} exercise within your time and set budget; presses and pulls train ${noDirect.length === 1 ? 'it' : 'them'} as helpers.`,
+    );
   const short = (['chest', 'back', 'quads', 'hamstrings'] as const).filter((a) => areaSetsOf(vol, a) < T.lo - 0.5);
   if (short.length) {
     const names = listJoin(short.map((a) => PRIORITY_AREAS[a].label.toLowerCase()));
@@ -2030,6 +2566,7 @@ function areaSetsOf(muscles: Partial<Record<MuscleId, number>>, area: 'chest' | 
 }
 
 const round = (n: number) => String(Math.round(n));
+const fmt1 = (n: number) => String(Math.round(n * 10) / 10);
 const times = (n: number) => (n === 1 ? 'one session' : `${Number.isInteger(n) ? n : n.toFixed(1)} sessions`);
 /** "a, b and c". */
 export const listJoin = (xs: readonly string[], last = ' and ') => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')}${last}${xs[xs.length - 1]}`);

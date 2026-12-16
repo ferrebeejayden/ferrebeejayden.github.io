@@ -355,7 +355,7 @@ export default function PlanBuilder() {
                 <InfoButton topic="plan_focus_map" />
               </Row>
               <Text variant="small" tone="muted">
-                Optional. Priority muscles come earlier in the session and get a few more sets; extra emphasis gets the most, and another day where the split has room.
+                Optional. Priority muscles get more sets, an earlier place or another exercise, and never come later; extra emphasis gets the most, and another day where the split has room.
               </Text>
               {from.focus ? (
                 <Row gap={4}>
