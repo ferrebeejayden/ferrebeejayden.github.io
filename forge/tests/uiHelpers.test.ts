@@ -18,11 +18,14 @@ describe('inlineTarget', () => {
 describe('segmentsFit', () => {
   const periods = ['4W', '12W', '6M', '1Y', 'All', 'Dates'];
   it('keeps equal segments when every label fits', () => {
-    expect(segmentsFit(358, periods)).toBe(true); // iPhone 13 width
+    expect(segmentsFit(358, ['4W', '12W', '6M', '1Y', 'All'])).toBe(true); // iPhone 13 width
     expect(segmentsFit(358, ['Week', 'Month'])).toBe(true);
     expect(segmentsFit(0, [])).toBe(true);
   });
   it('switches to label-sized segments when the longest label would be cut off', () => {
+    // Six periods on an iPhone 13 (358 px of content) cut "Dates" off as equal segments: seen in
+    // the Progress screen, so they size by label there.
+    expect(segmentsFit(358, periods)).toBe(false);
     expect(segmentsFit(328, periods)).toBe(false); // 360 pt phone
     expect(segmentsFit(280, ['Hard sets', 'Volume (kg)', 'Workouts'])).toBe(false);
   });
@@ -52,5 +55,20 @@ describe('muscle map captions', () => {
     expect(m.fontSize * pxPerUnit).toBeCloseTo(MIN_LABEL_PX);
     expect(m.baseline).toBeGreaterThan(FIGURE_HEIGHT);
     expect(m.baseline).toBeLessThan(FIGURE_HEIGHT + m.height);
+  });
+});
+
+describe('chart axis labels', () => {
+  it('keeps the month where it changes between labelled weeks, and edge labels inside the chart', async () => {
+    const { compactWeekLabel } = await import('@/features/analytics/axis');
+    const { edgeLabel } = await import('@/ui/chartAxis');
+    const weeks = ['Sep 21', 'Sep 28', 'Oct 5', 'Oct 12', 'Oct 19', 'Oct 26', 'Nov 2', 'Nov 9', 'Nov 16', 'Nov 23', 'Nov 30', 'Dec 7', 'Dec 14'];
+    const shown = weeks.map((_, i) => (i % 2 ? '' : compactWeekLabel(weeks, i, 2)));
+    expect(shown.filter(Boolean)).toEqual(['Sep 21', 'Oct 5', '19', 'Nov 2', '16', '30', 'Dec 14']);
+    expect(compactWeekLabel(['Dec 7', 'Dec 14'], 1)).toBe('Dec 14'); // 8 or fewer: always whole
+    expect(compactWeekLabel([...weeks.slice(0, 9).map(() => 'Q3 ’26')], 3)).toBe('Q3 ’26');
+    expect(edgeLabel(12, 'Sep 21', 300)).toEqual({ x: 0, textAnchor: 'start' });
+    expect(edgeLabel(150, 'Oct 5', 300)).toEqual({ x: 150, textAnchor: 'middle' });
+    expect(edgeLabel(295, 'Dec 14', 300)).toEqual({ x: 300, textAnchor: 'end' });
   });
 });

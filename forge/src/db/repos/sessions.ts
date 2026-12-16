@@ -405,16 +405,19 @@ export function listSessions(opts: { limit?: number; offset?: number; query?: st
     params.push(opts.to);
   }
   if (opts.query?.trim()) {
-    where.push(`(s.name LIKE ? OR s.notes LIKE ? OR EXISTS (SELECT 1 FROM exercise_logs q WHERE q.session_id = s.id AND q.${ALIVE} AND q.exercise_name LIKE ?))`);
+    // Matches the name an exercise has now as well as the one it was logged under (exercises renamed in 1.5).
+    where.push(
+      `(s.name LIKE ? OR s.notes LIKE ? OR EXISTS (SELECT 1 FROM exercise_logs q LEFT JOIN exercises e ON e.id = q.exercise_id WHERE q.session_id = s.id AND q.${ALIVE} AND (q.exercise_name LIKE ? OR e.name LIKE ?)))`,
+    );
     const q = `%${opts.query.trim()}%`;
-    params.push(q, q, q);
+    params.push(q, q, q, q);
   }
   return db().all<SessionSummary>(
     `SELECT s.*,
       (SELECT COUNT(*) FROM exercise_logs l WHERE l.session_id = s.id AND l.${ALIVE}) AS exercise_count,
       (SELECT COUNT(*) FROM sets x WHERE x.session_id = s.id AND x.${ALIVE} AND x.completed = 1) AS set_count,
       (SELECT COUNT(*) FROM personal_records p WHERE p.session_id = s.id AND p.${ALIVE}) AS pr_count,
-      (SELECT GROUP_CONCAT(exercise_name, ' · ') FROM (SELECT exercise_name FROM exercise_logs l WHERE l.session_id = s.id AND l.${ALIVE} ORDER BY position)) AS exercise_names
+      (SELECT GROUP_CONCAT(name, ' · ') FROM (SELECT COALESCE(e.name, l.exercise_name) AS name FROM exercise_logs l LEFT JOIN exercises e ON e.id = l.exercise_id WHERE l.session_id = s.id AND l.${ALIVE} ORDER BY l.position)) AS exercise_names
      FROM workout_sessions s WHERE ${where.join(' AND ')} ORDER BY s.started_at DESC LIMIT ? OFFSET ?`,
     [...params, opts.limit ?? 50, opts.offset ?? 0],
   );

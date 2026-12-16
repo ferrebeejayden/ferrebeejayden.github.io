@@ -99,7 +99,7 @@ describe('weekly and monthly buckets', () => {
     // 11 weeks before 14 December.
     expect(w[0].from).toBe('2026-09-28');
     expect(w[0].to).toBe('2026-10-04');
-    expect(w[0].label).toBe('28 Sep');
+    expect(w[0].label).toBe('Sep 28');
     expect(w.every((b) => b.avgPerDay === 7000)).toBe(true);
     expect(w[0].daysAtGoal).toBe(7);
   });

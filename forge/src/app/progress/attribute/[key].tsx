@@ -31,7 +31,7 @@ const n = (v: number) => Math.round(v).toLocaleString('en-GB');
 const isAttribute = (v: unknown): v is Attribute => typeof v === 'string' && (ATTRIBUTES as readonly string[]).includes(v);
 const shortDate = (k: DayKey) => {
   const d = parseDay(k);
-  return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
+  return `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
 };
 
 export default function AttributeScreen() {

@@ -138,3 +138,16 @@ describe('history list rows have fixed heights', () => {
     expect(historyRows([s('a', '2026-12-10'), s('b', '2026-12-02'), s('c', '2026-12-01')], 2).filter((r) => r.kind === 'cards')).toHaveLength(2);
   });
 });
+
+describe('history names exercises as they are called now', () => {
+  it('lists and finds a workout by the current name of an exercise renamed since it was logged', async () => {
+    const { db } = await import('@/db/driver');
+    // The library renames an exercise (as 1.5 did: "Barbell Back Squat" → "Back Squat (Barbell)").
+    db().run(`UPDATE exercises SET name = 'Back Squat (Bar)' WHERE id = ?`, [squat]);
+    const rows = listHistory({}, 50);
+    expect(rows[0]!.exercise_names).toBe('Sled Press · Back Squat (Bar)');
+    expect(countHistory({ query: 'Back Squat' })).toBe(6);
+    // The name it was logged under still finds it.
+    expect(countHistory({ query: 'Bar Squat' })).toBe(6);
+  });
+});

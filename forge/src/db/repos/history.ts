@@ -42,9 +42,12 @@ function where(f: HistoryFilter): { sql: string; params: (string | number)[] } {
   if (f.prsOnly) w.push(`EXISTS (SELECT 1 FROM personal_records p WHERE p.session_id = s.id AND p.${ALIVE})`);
   const q = f.query?.trim();
   if (q) {
-    w.push(`(s.name LIKE ? OR s.notes LIKE ? OR EXISTS (SELECT 1 FROM exercise_logs q WHERE q.session_id = s.id AND q.${ALIVE} AND q.exercise_name LIKE ?))`);
+    // The name an exercise has now, and the one it was logged under (exercises renamed in 1.5).
+    w.push(
+      `(s.name LIKE ? OR s.notes LIKE ? OR EXISTS (SELECT 1 FROM exercise_logs q LEFT JOIN exercises e ON e.id = q.exercise_id WHERE q.session_id = s.id AND q.${ALIVE} AND (q.exercise_name LIKE ? OR e.name LIKE ?)))`,
+    );
     const like = `%${q.replace(/[%_]/g, (m) => `\\${m}`)}%`;
-    params.push(like, like, like);
+    params.push(like, like, like, like);
   }
   return { sql: w.join(' AND ').replace(/LIKE \?/g, "LIKE ? ESCAPE '\\'"), params };
 }
@@ -57,7 +60,7 @@ export function listHistory(f: HistoryFilter, limit: number, offset = 0): Sessio
       (SELECT COUNT(*) FROM exercise_logs l WHERE l.session_id = s.id AND l.${ALIVE}) AS exercise_count,
       (SELECT COUNT(*) FROM sets x WHERE x.session_id = s.id AND x.${ALIVE} AND x.completed = 1) AS set_count,
       (SELECT COUNT(*) FROM personal_records p WHERE p.session_id = s.id AND p.${ALIVE}) AS pr_count,
-      (SELECT GROUP_CONCAT(exercise_name, ' · ') FROM (SELECT exercise_name FROM exercise_logs l WHERE l.session_id = s.id AND l.${ALIVE} ORDER BY position)) AS exercise_names
+      (SELECT GROUP_CONCAT(name, ' · ') FROM (SELECT COALESCE(e.name, l.exercise_name) AS name FROM exercise_logs l LEFT JOIN exercises e ON e.id = l.exercise_id WHERE l.session_id = s.id AND l.${ALIVE} ORDER BY l.position)) AS exercise_names
      FROM (SELECT * FROM workout_sessions s WHERE ${sql} ORDER BY s.started_at DESC LIMIT ? OFFSET ?) s
      ORDER BY s.started_at DESC`,
     [...params, limit, offset],

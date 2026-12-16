@@ -8,12 +8,13 @@ import { useState } from 'react';
 import { Platform, View } from 'react-native';
 import Svg, { G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
-import { Legend } from '@/ui/charts';
+import { edgeLabel, Legend } from '@/ui/charts';
 import { mixColor } from '@/ui/color';
 import { Stack } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 
 import type { AdherenceWeek } from './adherence';
+import { compactWeekLabel } from './axis';
 
 const chartFont = Platform.OS === 'web' ? 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' : undefined;
 
@@ -38,6 +39,7 @@ export function AdherenceBars({ weeks, height = 130, unit = 'Week of' }: { weeks
   const sy = (v: number) => padT + (1 - v / max) * (height - padT - padB);
   const hi = hover ?? weeks.length - 1;
   const every = weeks.length > 10 ? Math.ceil(weeks.length / 8) : 1;
+  const labels = weeks.map((b) => b.label);
   const done = c.accent;
   // A neutral that reads against the card in light and dark themes (surface3 vanished in dark).
   const missed = mixColor(c.surface, c.textMuted, 0.4);
@@ -73,9 +75,11 @@ export function AdherenceBars({ weeks, height = 130, unit = 'Week of' }: { weeks
                       {`${b.done}/${b.planned}`}
                     </SvgText>
                   )}
-                  <SvgText fontFamily={chartFont} x={x + bw / 2} y={height - 4} fontSize={10} fill={i === hi ? c.text : c.textFaint} textAnchor="middle">
-                    {i % every === 0 || i === hi ? (weeks.length > 8 ? b.label.split(' ')[0] : b.label) : ''}
-                  </SvgText>
+                  {(i % every === 0 || i === hi) && (
+                    <SvgText fontFamily={chartFont} y={height - 4} fontSize={10} fill={i === hi ? c.text : c.textFaint} {...edgeLabel(x + bw / 2, compactWeekLabel(labels, i, every), w)}>
+                      {compactWeekLabel(labels, i, every)}
+                    </SvgText>
+                  )}
                 </G>
               );
             })}

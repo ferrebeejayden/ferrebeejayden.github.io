@@ -70,7 +70,7 @@ function sinceText(days: number | null): string {
 
 const shortDate = (k: string) => {
   const d = parseDay(k);
-  return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
+  return `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
 };
 
 export default function MuscleMapScreen() {

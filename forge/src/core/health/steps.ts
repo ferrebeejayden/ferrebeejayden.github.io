@@ -84,7 +84,7 @@ export function weeklyBuckets(series: readonly StepDay[], date: DayKey, weekStar
     const from = addDays(lastStart, -7 * i);
     const to = i === 0 ? date : addDays(from, 6);
     const d = parseDay(from);
-    out.push({ ...periodStats(series, from, to, goalFor), label: `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}` });
+    out.push({ ...periodStats(series, from, to, goalFor), label: `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}` });
   }
   return out;
 }

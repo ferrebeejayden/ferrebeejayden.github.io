@@ -943,13 +943,14 @@ export const motion = { fast: 140, base: 220, slow: 320 } as const;
 
 /**
  * Whether equal-width segments of a `Segmented` control `width` px wide fit every label (14 px
- * semibold, about 7.6 px a character at text size 1, plus 20 px of padding per segment). When they don't, the
+ * semibold, about 7.6 px a character at text size 1, plus 24 px per segment: 4 px of touch padding and
+ * 6 px of inner padding each side, and the 1.5 px selected outline). When they don't, the
  * control sizes segments by their labels instead of truncating the longest.
  */
 export function segmentsFit(width: number, labels: string[], textScale = 1): boolean {
   if (!labels.length) return true;
   const longest = Math.max(...labels.map((l) => l.length));
-  return width / labels.length >= longest * 7.6 * textScale + 20;
+  return width / labels.length >= longest * 7.6 * textScale + 24;
 }
 
 /**
