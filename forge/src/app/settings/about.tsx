@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { Linking } from 'react-native';
 
 import { EXERCISES, EXERCISE_LIBRARY_VERSION } from '@/data/exercises';
@@ -64,8 +65,9 @@ export default function About() {
           <ListRow
             subtitleLines={0}
             title="Exercise illustrations"
-            subtitle={`${demoImageIds().length} exercises in the web app: ${EK.name} by ${EK.author} (${EK.licence}). Changes: cropped, resized and converted to WebP; the adapted images are shared under the same licence. Each was checked against the exercise's steps. ${EK.name} does not endorse Forge.`}
-            onPress={open(EK.sourceUrl)}
+            subtitle={`${demoImageIds().length} exercises in the web app: ${EK.name} by ${EK.author} (${EK.licence}). Changes: cropped, resized and converted to WebP; the adapted images are shared under the same licence. Each was checked against the exercise's steps. ${EK.name} does not endorse Forge. Tap for the full credits, including video links.`}
+            onPress={() => router.push('/settings/credits')}
+            accessibilityLabel="Exercise illustrations and video links: open the demonstration credits"
           />
           <ListRow title={`Illustration licence (${EK.licence})`} subtitle="Creative Commons Attribution-ShareAlike 4.0" onPress={open(EK.licenceUrl)} />
         </Group>
