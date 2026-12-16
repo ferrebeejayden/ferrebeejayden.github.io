@@ -225,7 +225,7 @@ export default function DataSettings() {
             />
           )}
           {photoCount > 0 && (
-            <ListRow icon="images-outline" title="Progress photos (ZIP)" subtitle="The images, with a list of dates, poses and weights. Never synced or shared." subtitleLines={3} onPress={() => void exportPhotos()} />
+            <ListRow icon="images-outline" title="Progress photos (ZIP)" subtitle="The images, with a list of dates, poses and weights. They’re private: keep the file somewhere safe." subtitleLines={3} onPress={() => void exportPhotos()} />
           )}
           <ListRow
             icon="barbell-outline"
