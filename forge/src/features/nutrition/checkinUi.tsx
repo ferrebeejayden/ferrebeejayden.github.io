@@ -68,13 +68,13 @@ const AUTO_TEXT: Record<DayKind, string> = {
  * "Was this day fully logged?" Yes / Not fully / Fasting, or leave it to Forge. Complete and
  * fasting days count in the check-in and Insights; the rest are left out, not counted as low intake.
  */
-export function DayLoggedControl({ date }: { date: DayKey }) {
+export function DayLoggedControl({ date, title = 'Was this day fully logged?' }: { date: DayKey; title?: string }) {
   const status = useLive(() => getDayStatus(date), [date], [...DAY_STATUS_TABLES]);
   const kind = useLive(
     () => {
       const days = loggedDays(addDays(date, -27), date);
       const d = days[days.length - 1];
-      return d ? dayKind(d, referenceDayKcal(days.slice(0, -1))) : 'unlogged';
+      return d ? dayKind(d, referenceDayKcal(days)) : 'unlogged';
     },
     [date],
     ['food_entries', ...DAY_STATUS_TABLES],
@@ -83,10 +83,10 @@ export function DayLoggedControl({ date }: { date: DayKey }) {
   const isToday = date === today();
   return (
     <Stack gap={space.xs}>
-      <Text variant="smallStrong">Was this day fully logged?</Text>
+      <Text variant="smallStrong">{title}</Text>
       <Segmented<DayChoice>
         size="sm"
-        accessibilityLabel="Was this day fully logged?"
+        accessibilityLabel={title}
         value={choice}
         onChange={(v) => setDayStatus(date, v === 'auto' ? null : v)}
         options={[

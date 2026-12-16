@@ -5,9 +5,10 @@ import { addDays, dayKey, formatDay, parseDay, startOfDayMs, today, weekday, WEE
 import { KCAL_TOLERANCE, PROTEIN_MIN_FRACTION } from '@/core/nutrition/adherence';
 import { formatKcal } from '@/core/nutrition/servings';
 import { displayWeight, fromKg } from '@/core/units';
-import { COMPLETE_DAYS_TABLE } from '@/db/repos/nutrition';
+import { DAY_STATUS_TABLES } from '@/db/repos/nutrition';
+import { DayLoggedControl } from '@/features/nutrition/checkinUi';
 import { KeyValue, MacroBars } from '@/features/nutrition/components';
-import { intakeSummary, weightTrend } from '@/features/nutrition/analytics';
+import { intakeSummary, todaySoFar, weightTrend } from '@/features/nutrition/analytics';
 import { nutritionNav } from '@/features/nutrition/nav';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -36,29 +37,45 @@ export default function InsightsScreen() {
   const u = prefs.unit_weight;
   const [period, setPeriod] = useState<Period>('7');
   const n = Number(period);
-  const to = today();
+  // Today is still going: the period ends yesterday and today is shown on its own (NU-4).
+  const now = today();
+  const to = addDays(now, -1);
   const from = addDays(to, -(n - 1));
-  const s = useLive(() => intakeSummary(from, to, prefs.week_start), [from, to, prefs.week_start], ['food_entries', 'nutrition_targets', 'profile', COMPLETE_DAYS_TABLE]);
-  const trend = useLive(() => weightTrend(from, to), [from, to], ['body_measurements']);
+  const s = useLive(() => intakeSummary(from, to, prefs.week_start), [from, to, prefs.week_start], ['food_entries', 'nutrition_targets', 'profile', 'scheduled_workouts', ...DAY_STATUS_TABLES]);
+  const sofar = useLive(() => todaySoFar(now), [now], ['food_entries', 'nutrition_targets', 'profile']);
+  const trend = useLive(() => weightTrend(from, now), [from, now], ['body_measurements']);
 
   const target = s.avgTarget;
   const daily = n === 7;
-  const bars = daily
-    ? s.days.map((d) => ({ label: d.date === to ? 'Today' : WEEKDAY_LETTER[weekday(d.date)], value: Math.round(d.kcal) }))
-    : [...s.weeks].reverse().map((w) => ({ label: shortDate(w.weekStart), value: Math.round(w.kcal) }));
+  const bars = daily ? s.days.map((d) => ({ label: WEEKDAY_LETTER[weekday(d.date)], value: Math.round(d.kcal) })) : [...s.weeks].reverse().map((w) => ({ label: shortDate(w.weekStart), value: Math.round(w.kcal) }));
   const a = s.adherence;
   const judged = a.days.filter((d) => d.kcalRatio != null).length;
   const trendPts = trend.map((p) => ({ x: startOfDayMs(p.date), y: Number(fromKg(p.trend, u).toFixed(2)), label: formatDay(p.date) }));
   const rawPts = trend.filter((p) => p.raw != null).map((p) => ({ x: startOfDayMs(p.date), y: Number(fromKg(p.raw!, u).toFixed(2)), label: formatDay(p.date) }));
   const change = trend.length >= 2 ? trend[trend.length - 1].trend - trend[0].trend : null;
+  const lg = s.logging;
+  const anyLogged = s.days.some((d) => d.entries > 0);
+  const basisText =
+    s.basis === 'complete'
+      ? `Averages and adherence use complete days only${s.leftOut ? `; ${s.leftOut} logged day${s.leftOut === 1 ? '' : 's'} not marked complete ${s.leftOut === 1 ? 'is' : 'are'} left out` : ''}.`
+      : 'No day in this period is marked yet, so every day with food counts. Mark days below to leave half-logged ones out.';
+  const todayText = sofar.intake.entries ? `${formatKcal(sofar.intake.kcal)} kcal${sofar.target ? ` of ${formatKcal(sofar.target.kcal)}` : ''} · P ${Math.round(sofar.intake.protein)} g` : 'Nothing logged yet';
 
   return (
     <Screen back title="Nutrition insights">
       <Segmented options={PERIODS} value={period} onChange={setPeriod} />
 
+      <Card>
+        <KeyValue label="So far today" hint="Not in the averages until the day is over." value={todayText} />
+      </Card>
+
       {s.averages.days === 0 ? (
         <Card>
-          <EmptyState icon="stats-chart-outline" title="Nothing logged in this period" message="Log a few days of food to see averages and trends." action="Log food" onAction={() => nutritionNav.search()} />
+          {anyLogged ? (
+            <EmptyState icon="stats-chart-outline" title="No complete days in this period" message="Days marked not fully logged are left out. Mark a day complete to include it." />
+          ) : (
+            <EmptyState icon="stats-chart-outline" title="Nothing logged in this period" message="Log a few days of food to see averages and trends." action="Log food" onAction={() => nutritionNav.search()} />
+          )}
         </Card>
       ) : (
         <>
@@ -67,7 +84,7 @@ export default function InsightsScreen() {
             <StatTile label="On target" value={a.rate != null ? `${Math.round(a.rate * 100)}%` : '—'} sub={judged ? `${a.onTarget} of ${judged} days` : 'Set targets first'} />
           </Row>
 
-          <Section title="Calories" hint={daily ? 'Per day.' : 'Weekly average per logged day.'}>
+          <Section title="Calories" hint={daily ? 'Per day, up to yesterday.' : 'Weekly average per counted day, up to yesterday.'}>
             <Card>
               <Stack gap={space.sm}>
                 <BarChart bars={bars} goal={target?.kcal} formatValue={(v) => formatKcal(v)} height={160} />
@@ -76,7 +93,7 @@ export default function InsightsScreen() {
             </Card>
           </Section>
 
-          <Section title="Average macros" hint={`Over ${s.averages.days} logged day${s.averages.days === 1 ? '' : 's'}.`}>
+          <Section title="Average macros" hint={`Over ${s.averages.days} ${s.basis === 'complete' ? 'complete' : 'logged'} day${s.averages.days === 1 ? '' : 's'}.`}>
             <Card>
               <MacroBars totals={s.averages} target={target} />
             </Card>
@@ -84,7 +101,7 @@ export default function InsightsScreen() {
 
           <Section title="Adherence">
             <Card>
-              <KeyValue label="Days logged" value={`${a.logged} of ${n}`} />
+              <KeyValue label={s.basis === 'complete' ? 'Complete days counted' : 'Days logged'} value={`${a.logged} of ${n}`} />
               <KeyValue label="Calories within target" value={judged ? `${a.kcalOk} of ${judged}` : '—'} />
               <KeyValue label="Protein target reached" value={judged ? `${a.proteinOk} of ${judged}` : '—'} />
               <KeyValue label="Both (on target)" value={judged ? `${a.onTarget} of ${judged}` : '—'} strong />
@@ -94,6 +111,36 @@ export default function InsightsScreen() {
             </Text>
           </Section>
         </>
+      )}
+
+      {anyLogged && (
+        <Section title="Logging" hint={basisText}>
+          <Card>
+            <Stack gap={space.sm}>
+              <View>
+                <KeyValue label="Marked complete" value={String(lg.complete)} />
+                <KeyValue label="Looks complete" hint="Close to your usual day, with food in 3+ meals." value={String(lg.auto)} />
+                {lg.fasting > 0 && <KeyValue label="Fasting days" value={String(lg.fasting)} />}
+                <KeyValue label="Marked not fully logged" value={String(lg.incomplete)} />
+                <KeyValue label="Possibly incomplete" hint="Lighter than usual and not marked." value={String(lg.partial)} />
+                <KeyValue label="Nothing logged" value={String(lg.unlogged)} />
+              </View>
+              {(s.lowIntake.low > 0 || s.lowIntake.maybeIncomplete > 0) && (
+                <Text variant="small" tone="muted">
+                  {[
+                    s.lowIntake.low > 0 ? `Under target on ${s.lowIntake.low} complete day${s.lowIntake.low === 1 ? '' : 's'}.` : null,
+                    s.lowIntake.maybeIncomplete > 0
+                      ? `${s.lowIntake.maybeIncomplete} more day${s.lowIntake.maybeIncomplete === 1 ? ' looks' : 's look'} under target but may just be partly logged, so ${s.lowIntake.maybeIncomplete === 1 ? 'it isn’t' : 'they aren’t'} read as eating less.`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                </Text>
+              )}
+              <DayLoggedControl date={to} title="Was yesterday fully logged?" />
+            </Stack>
+          </Card>
+        </Section>
       )}
 
       <Section title="Weight trend" hint="The smoothed trend filters out day-to-day water swings.">
@@ -136,14 +183,19 @@ export default function InsightsScreen() {
         <Section title="Weekly averages">
           <Card>
             {s.weeks.map((w) => (
-              <KeyValue key={w.weekStart} label={`Week of ${formatDay(w.weekStart)}`} hint={`${w.days} day${w.days === 1 ? '' : 's'} logged`} value={w.days ? `${formatKcal(w.kcal)} kcal · P ${Math.round(w.protein)} g` : '—'} />
+              <KeyValue
+                key={w.weekStart}
+                label={`Week of ${formatDay(w.weekStart)}`}
+                hint={`${w.days} day${w.days === 1 ? '' : 's'} logged`}
+                value={w.days ? `${formatKcal(w.kcal)} kcal · P ${Math.round(w.protein)} g` : '—'}
+              />
             ))}
           </Card>
         </Section>
       )}
 
       <Text variant="caption" tone="faint">
-        Averages use only days with food logged. All values are estimates based on what you logged.
+        Averages are per day with food logged and leave today out. All values are estimates based on what you logged.
       </Text>
     </Screen>
   );
