@@ -203,9 +203,28 @@ New columns:
 ## Backup, export and sync
 
 - **JSON backup** (`db/repos/backup.ts`): every portable table, including soft-deleted rows
-  and tombstones, built-in exercises excluded. Restore merges by last-writer-wins on
-  `updated_at`, so restoring an old backup never overwrites newer edits.
-- **CSV:** workouts (Strong-style columns), food log, body measurements.
+  and tombstones, built-in exercises excluded. Progress photos are added only when the user
+  turns on "Include progress photos" (base64 images in a `photos` array).
+- **Restore** always shows a preview first (`previewRestore`): per category, how many items
+  are new, updated, kept because this device's copy is the same or newer, already here under
+  another id (skipped as duplicates), deleted in the file, or damaged (skipped).
+  - **Merge** (default) adds new items and updates older ones by last-writer-wins on
+    `updated_at`; nothing else on the device is removed. The user can pick categories.
+  - **Replace everything** removes the portable data, then writes the file, in one
+    transaction. It needs the word REPLACE typed, and it never runs without a saved copy.
+  - Before either mode, the current data is saved as one JSON copy (IndexedDB on web, a file
+    in the app's documents on native; `features/settings/restoreSafety.ts`) after a space
+    check. "Undo restore" puts that copy back with the same replace path; it is kept until the
+    next restore or "Delete all data".
+  - Every column of every row is checked (`db/repos/backupRules.ts`): type, length, range,
+    JSON shape, links (https only). A bad row is counted as damaged and skipped; the rest
+    restores. Device consent settings, the assistant and sync settings, are never taken from
+    a file.
+- **CSV:** workouts (Strong-style columns), food log, body measurements. Cells that a
+  spreadsheet would run as a formula are prefixed with `'` (and the prefix is removed on
+  import).
+- **Progress photos (ZIP):** the images plus `photos.json` and `photos.csv` (date, pose,
+  weight, notes). Never synced or shared.
 - **Import:** Forge backup; Strong and Hevy CSV (exercise names matched to the library, unknown
   ones created as custom exercises, deterministic session ids prevent duplicates).
 - **Cloud sync** (`services/sync.ts`, `supabase/migrations/*_sync.sql`): one Postgres row per

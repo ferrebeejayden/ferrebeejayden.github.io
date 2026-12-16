@@ -89,6 +89,34 @@ export function validateVideoUrl(input: string): VideoUrlCheck {
   return { ok: true, url };
 }
 
+/**
+ * A stored link that is safe to show and open, or null. Used where a link was not typed in this
+ * app's editor: restored backups, synced rows, shared files, and again just before rendering
+ * (defence in depth, AW-3). Only an explicit `https://` web address that passes the editor's
+ * checks is kept; `javascript:`, `data:`, `http:`, `file:` and every other scheme are refused,
+ * as are control characters, spaces, user-info tricks and bare IP addresses.
+ */
+export function safeVideoUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const url = raw.trim();
+  if (!/^https:\/\//i.test(url)) return null;
+  const check = validateVideoUrl(url);
+  return check.ok && check.url === url ? url : null;
+}
+
+/**
+ * Any external web address the app may open (help pages, sources): `https:` only by default,
+ * `http:` only when the caller allows it. Same host checks as video links.
+ */
+export function safeExternalUrl(raw: unknown, opts: { allowHttp?: boolean } = {}): string | null {
+  if (typeof raw !== 'string') return null;
+  const url = raw.trim();
+  // eslint-disable-next-line no-control-regex
+  if (url.length > 2000 || /[\s\u0000-\u001f\u007f]/.test(url)) return null;
+  const https = /^https:\/\//i.test(url) ? url : opts.allowHttp && /^http:\/\//i.test(url) ? `https://${url.slice(7)}` : null;
+  return https && parts(https) ? url : null;
+}
+
 export type VideoLink =
   | { kind: 'youtube'; id: string; startSec: number | null; url: string }
   | { kind: 'vimeo'; id: string; hash: string | null; url: string }

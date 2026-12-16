@@ -24,7 +24,8 @@ import { POPULAR_EXERCISE_IDS } from '@/data/exercises/popular';
 
 import { batch, emit, tableVersion } from '../bus';
 import { db } from '../driver';
-import { ALIVE, json, kvGet, kvSet, now, parseJson, remove, removeWhere, update, upsert } from '../helpers';
+import { ALIVE, json, kvGet, kvSet, now, remove, removeWhere, update, upsert } from '../helpers';
+import { jsonArray, jsonObject, jsonStrings } from '../jsonShape';
 import { buildSearchDoc, buildVocabulary, matchQuery, prepareQuery, type SearchDoc, type Vocabulary } from './exerciseSearch';
 import { getGym, gymEquipment, gymMissingKeys } from './gyms';
 import { getProfile } from './settings';
@@ -79,9 +80,9 @@ function mapExercise(r: ExRow): Exercise {
   return {
     id: String(r.id),
     name: String(r.name),
-    aliases: parseJson(r.aliases_json, []),
-    primary: parseJson(r.primary_json, []),
-    secondary: parseJson(r.secondary_json, []),
+    aliases: jsonStrings(r.aliases_json),
+    primary: jsonArray(r.primary_json) as MuscleId[],
+    secondary: jsonArray(r.secondary_json) as MuscleId[],
     equipment: r.equipment as EquipmentType,
     category: r.category as ExerciseCategory,
     pattern: r.pattern as MovementPattern,
@@ -90,13 +91,13 @@ function mapExercise(r: ExRow): Exercise {
     metric: r.metric as TrackingMetric,
     loadType: r.load_type as LoadType,
     unilateral: !!r.unilateral,
-    instructions: parseJson(r.instructions_json, []),
-    cues: parseJson(r.cues_json, []),
-    mistakes: parseJson(r.mistakes_json, []),
+    instructions: jsonStrings(r.instructions_json),
+    cues: jsonStrings(r.cues_json),
+    mistakes: jsonStrings(r.mistakes_json),
     repMin: Number(r.rep_min),
     repMax: Number(r.rep_max),
     restSec: Number(r.rest_sec),
-    alternatives: parseJson(r.alternatives_json, []),
+    alternatives: jsonStrings(r.alternatives_json),
     family: (r.family as string) ?? null,
     isBuiltin: !!r.is_builtin,
     mediaUri: (r.media_uri as string) ?? null,
@@ -579,15 +580,15 @@ export function exerciseIndex(opts: { includeArchived?: boolean } = {}): Exercis
       .filter((r) => !(r.is_builtin && isHiddenBuiltin(String(r.id))))
       .map((r): ExerciseIndexItem => {
         const id = String(r.id);
-        const rawAliases = parseJson<string[]>(r.aliases_json, []);
+        const rawAliases = jsonStrings(r.aliases_json);
         const base = {
           name: String(r.name),
           aliases: rawAliases,
           equipment: r.equipment as EquipmentType,
           category: r.category as ExerciseCategory,
           pattern: r.pattern as MovementPattern,
-          primary: parseJson<MuscleId[]>(r.primary_json, []),
-          secondary: parseJson<MuscleId[]>(r.secondary_json, []),
+          primary: jsonArray(r.primary_json) as MuscleId[],
+          secondary: jsonArray(r.secondary_json) as MuscleId[],
         };
         const item = {
           ...base,
@@ -720,7 +721,7 @@ export interface SubstituteOptions {
 /** A saved workout's own place (null when it has none, or for old data). */
 export function templateEquipment(templateId: string): DayEquipment | null {
   const row = db().get<{ defaults_json: string | null }>('SELECT defaults_json FROM workout_templates WHERE id = ?', [templateId]);
-  const d = parseJson<{ equipment?: unknown }>(row?.defaults_json ?? null, {});
+  const d = jsonObject<{ equipment?: unknown }>(row?.defaults_json ?? null, {});
   return cleanDayEquipment(d?.equipment);
 }
 

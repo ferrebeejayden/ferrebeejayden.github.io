@@ -1417,11 +1417,13 @@ J[13] = async (S, j) => {
   await vis(page.getByRole('button', { name: new RegExp(`^Push\\b.*${esc(EX.bench)}`) })).click();
   await page.waitForURL(/\/templates\//);
   await vis(btn(page, 'Workout options')).click();
-  await vis(page.getByRole('button', { name: /^Share with friends/ })).click();
+  await vis(page.getByRole('button', { name: /^Share\b/ })).click();
+  await page.waitForURL(/\/share\?/);
+  await vis(page.getByRole('button', { name: /^Send to friends in Forge/ })).click();
   await vis(btn(page, 'Sam')).click();
   await vis(btn(page, 'Share with 1')).click();
   await toast(page, /^Shared$/);
-  j.ok(true, 'Jordan: Workout options → Share with friends → Sam → "Shared"');
+  j.ok(true, 'Jordan: Workout options → Share → Send to friends in Forge → Sam → "Shared"');
 
   // Sam imports it.
   await home(sp);

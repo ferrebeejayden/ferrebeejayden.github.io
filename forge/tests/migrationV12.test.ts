@@ -187,4 +187,18 @@ describe('migration v12: Home', () => {
     const removed = V15_HOME.map((w) => (w.id === 'water' ? { ...w, visible: false } : w));
     for (const home of [moved, resized, added, removed]) expect(await homeAfter(home)).toBe(JSON.stringify(home));
   });
+
+  it('restoring a 1.5 backup does the same: an untouched Home becomes the 1.6 default, an arranged one is kept', async () => {
+    const restoredHome = async (home: W[]) => {
+      await dbAt(12);
+      ensureSingletons();
+      // A 1.5 preferences row: progression_json but none of the 1.6 settings columns. Newer than the local row, so it is written.
+      applyRows({ preferences: [{ id: 'me', created_at: 1, updated_at: Date.now(), appearance_json: '{}', progression_json: null, dashboard_json: JSON.stringify(home) } as never] });
+      return getPreferences().dashboard.filter((w) => w.visible).map((w) => w.id);
+    };
+    expect(await restoredHome(V15_HOME)).toEqual(['status', 'today_workout', 'quests', 'nutrition', 'body_weight', 'consistency']);
+    const arranged = [V15_HOME[2], V15_HOME[0], V15_HOME[1], ...V15_HOME.slice(3)];
+    expect(await restoredHome(arranged)).toEqual(['sleep', 'status', 'steps', 'water', 'body_weight']);
+  });
 });
+

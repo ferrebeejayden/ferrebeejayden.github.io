@@ -16,7 +16,7 @@ const QUALITY = 0.8;
 export type PickOutcome = { ok: true; id: string } | { ok: false; reason: 'canceled' | 'denied' | 'error'; message?: string };
 
 /** Shown on the photos screen. */
-export const PHOTO_PRIVACY_TEXT = 'They’re kept in Forge’s private storage — not your camera roll — and are never uploaded, synced or included in backups. Deleting a photo here removes the file.';
+export const PHOTO_PRIVACY_TEXT = 'They’re kept in Forge’s private storage — not your camera roll — and are never uploaded or synced. They’re only in a backup if you include them. Deleting a photo here removes the file.';
 
 /** Image source for a stored photo URI (a hook on web, where blobs load asynchronously). */
 export function usePhotoSource(uri: string | null | undefined): string | null {

@@ -25,7 +25,8 @@ import { prBucket } from '@/core/training/prs';
 import { MUSCLE_GROUPS, type EquipmentType, type LoadType, type SetType, type Side, type TrackingMetric } from '@/core/types';
 
 import { db } from '../driver';
-import { ALIVE, parseJson, placeholders } from '../helpers';
+import { ALIVE, placeholders } from '../helpers';
+import { jsonNumbers, jsonObject } from '../jsonShape';
 import { barWeight, sessionBodyweights } from './analytics';
 import { sleepInterval } from './health/sleep';
 import type { ProgramMeta } from './programs';
@@ -76,7 +77,7 @@ function weeklyTarget(trainingDays: number[]): number | null {
      FROM programs p WHERE p.status = 'active' AND p.${ALIVE} ORDER BY p.updated_at DESC, p.id LIMIT 1`,
   );
   if (p) {
-    const meta = parseJson<ProgramMeta>(p.meta_json, {});
+    const meta = jsonObject<ProgramMeta & Record<string, unknown>>(p.meta_json, {}) as ProgramMeta;
     const stated = Number(meta.daysPerWeek);
     const perWeek = Number.isFinite(stated) && stated > 0 ? stated : p.cycle_days > 0 ? Math.round((p.workout_days * 7) / p.cycle_days) : 0;
     if (perWeek > 0) return perWeek;
@@ -286,7 +287,7 @@ function loadHabits(today: DayKey): { date: DayKey; habitId: string }[] {
   const out: { date: DayKey; habitId: string }[] = [];
   for (const r of rows) {
     let sch = schedules.get(r.h);
-    if (!sch) schedules.set(r.h, (sch = { target: r.t, days: parseJson<number[]>(r.days, []) }));
+    if (!sch) schedules.set(r.h, (sch = { target: r.t, days: jsonNumbers(r.days, [], { min: 0, max: 6, int: true }) }));
     if (isScheduled(sch, r.d) && isDone(sch, r.v)) out.push({ date: r.d, habitId: r.h });
   }
   return out;

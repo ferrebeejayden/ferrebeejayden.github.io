@@ -1,11 +1,12 @@
-import type { ActivityLevel, AvatarConfig, Experience, FitnessGoal, OccupationType, Sex, StandardActivity, TdeeMethod, TrainingIntensity, TrainingPrefs } from '@/core/types';
+import { ACTIVITY_LEVELS, FITNESS_GOALS, OCCUPATION_TYPES, STANDARD_ACTIVITY_LEVELS, type ActivityLevel, type AvatarConfig, type Experience, type FitnessGoal, type OccupationType, type Sex, type StandardActivity, type TdeeMethod, type TrainingIntensity, type TrainingPrefs } from '@/core/types';
 import type { CalorieStrategy } from '@/core/nutrition/targets';
 import { parseProgressionPrefs, type ProgressionPrefs } from '@/core/progression/prefs';
-import { DEFAULT_THEME, parseAppearance, type AccentChoice, type Appearance, type ThemePreference } from '@/ui/tokens';
+import { ACCENTS, DEFAULT_THEME, parseAppearance, THEME_IDS, type AccentChoice, type Appearance, type ThemePreference } from '@/ui/tokens';
 
 import { emit } from '../bus';
 import { db } from '../driver';
-import { ALIVE, insert, json, parseJson, update } from '../helpers';
+import { ALIVE, insert, json, update } from '../helpers';
+import { finiteOr, finiteOrNull, isPlainObject, jsonNumbers, jsonObject, jsonObjectOrNull, jsonStrings, jsonValue, oneOf, oneOfOrNull, stringOrNull, UNSAFE_KEYS } from '../jsonShape';
 import { GOAL_METRICS, type GoalMetric } from '../migrations';
 
 import { recordGoalChange } from './goalHistory';
@@ -318,44 +319,79 @@ export interface Preferences {
 
 type PrefRow = Record<string, unknown>;
 
+const SOURCES_DEFAULT = ['manual', 'apple_health', 'health_connect'];
+const ACCENT_CHOICES = [...(Object.keys(ACCENTS) as AccentChoice[]), 'theme', 'custom'] as const;
+const THEME_PREFS = [...THEME_IDS, 'system', 'custom', 'dark'] as const;
+const flag = (v: unknown, fallback: boolean) => (v == null ? fallback : typeof v === 'boolean' ? v : Number(v) === 1);
+
+/**
+ * Notification settings merged key by key over the defaults: a section that is missing or the
+ * wrong shape (from a damaged backup or a newer version) takes its default, so screens that read
+ * `meals.times` or `progress_photos.views` always get the shape they expect.
+ */
+export function normalizeNotifications(raw: unknown): NotificationPrefs {
+  const saved = isPlainObject(raw) ? raw : {};
+  const out = { ...DEFAULT_NOTIFICATIONS } as Record<string, unknown>;
+  for (const [k, def] of Object.entries(DEFAULT_NOTIFICATIONS) as [keyof NotificationPrefs, Record<string, unknown>][]) {
+    const v = saved[k];
+    if (!isPlainObject(v)) continue;
+    const merged: Record<string, unknown> = { ...def };
+    for (const [field, d] of Object.entries(def)) {
+      const x = v[field];
+      if (x === undefined) continue;
+      if (Array.isArray(d)) merged[field] = Array.isArray(x) ? x.filter((i) => typeof i === typeof (d[0] ?? '')) : d;
+      else if (typeof x === typeof d) merged[field] = typeof x === 'number' && !Number.isFinite(x) ? d : x;
+    }
+    // Keys a newer version added to a section are kept as they are.
+    for (const [field, x] of Object.entries(v)) if (!(field in def) && !UNSAFE_KEYS.has(field)) merged[field] = x;
+    out[k] = merged;
+  }
+  return out as unknown as NotificationPrefs;
+}
+
 function mapPrefs(r: PrefRow): Preferences {
   // The saved layout plus any widgets added in newer versions (see mergeDashboard).
-  const merged = mergeDashboard(parseJson<unknown>(r.dashboard_json, []));
+  const merged = mergeDashboard(jsonValue(r.dashboard_json, []));
+  const aiSaved = jsonObject<Record<string, unknown>>(r.ai_permissions_json, {});
+  const ai = { ...DEFAULT_AI_PERMISSIONS };
+  for (const k of Object.keys(ai) as (keyof AiPermissions)[]) if (typeof aiSaved[k] === 'boolean') ai[k] = aiSaved[k] as boolean;
+  // Every column is read defensively: a wrong-typed value (a damaged or hand-edited backup) falls
+  // back to its default instead of reaching screens that would crash on it (AW-1).
   return {
-    unit_weight: r.unit_weight as Preferences['unit_weight'],
-    unit_distance: r.unit_distance as Preferences['unit_distance'],
-    unit_length: r.unit_length as Preferences['unit_length'],
-    unit_fluid: r.unit_fluid as Preferences['unit_fluid'],
-    theme: r.theme as ThemePreference,
-    accent: r.accent as AccentChoice,
-    custom_accent: (r.custom_accent as string) ?? null,
-    text_scale: Number(r.text_scale),
-    reduce_motion: !!r.reduce_motion,
-    appearance: parseAppearance(parseJson<unknown>(r.appearance_json, null), !!r.reduce_motion),
-    haptics: !!r.haptics,
-    sounds: !!r.sounds,
-    keep_awake: !!r.keep_awake,
-    week_start: Number(r.week_start),
-    default_rest_sec: Number(r.default_rest_sec),
-    warmup_rest_sec: Number(r.warmup_rest_sec),
-    auto_rest_timer: !!r.auto_rest_timer,
-    timer_count_up: !!r.timer_count_up,
-    rest_strategy: r.rest_strategy as 'smart' | 'fixed',
-    bar_weight_kg: Number(r.bar_weight_kg),
-    plates: parseJson<number[]>(r.plates_json, []),
-    active_gym_id: (r.active_gym_id as string) ?? null,
-    step_goal: Number(r.step_goal),
-    water_goal_ml: Number(r.water_goal_ml),
-    sleep_goal_min: Number(r.sleep_goal_min),
+    unit_weight: oneOf(r.unit_weight, ['kg', 'lb'] as const, 'lb'),
+    unit_distance: oneOf(r.unit_distance, ['km', 'mi'] as const, 'mi'),
+    unit_length: oneOf(r.unit_length, ['cm', 'in'] as const, 'in'),
+    unit_fluid: oneOf(r.unit_fluid, ['ml', 'oz'] as const, 'oz'),
+    theme: oneOf<ThemePreference>(r.theme, THEME_PREFS, DEFAULT_THEME),
+    accent: oneOf<AccentChoice>(r.accent, ACCENT_CHOICES, 'theme'),
+    custom_accent: typeof r.custom_accent === 'string' && /^#[0-9a-f]{6}$/i.test(r.custom_accent) ? r.custom_accent : null,
+    text_scale: finiteOr(r.text_scale, 1, { min: 0.5, max: 2 }),
+    reduce_motion: flag(r.reduce_motion, false),
+    appearance: parseAppearance(jsonValue(r.appearance_json, null), flag(r.reduce_motion, false)),
+    haptics: flag(r.haptics, true),
+    sounds: flag(r.sounds, true),
+    keep_awake: flag(r.keep_awake, true),
+    week_start: finiteOr(r.week_start, 0, { min: 0, max: 6 }),
+    default_rest_sec: finiteOr(r.default_rest_sec, 120, { min: 0, max: 3600 }),
+    warmup_rest_sec: finiteOr(r.warmup_rest_sec, 60, { min: 0, max: 3600 }),
+    auto_rest_timer: flag(r.auto_rest_timer, true),
+    timer_count_up: flag(r.timer_count_up, true),
+    rest_strategy: oneOf(r.rest_strategy, ['smart', 'fixed'] as const, 'smart'),
+    bar_weight_kg: finiteOr(r.bar_weight_kg, 20, { min: 0, max: 200 }),
+    plates: jsonNumbers(r.plates_json, [], { min: 0, max: 1000 }),
+    active_gym_id: stringOrNull(r.active_gym_id),
+    step_goal: finiteOr(r.step_goal, 10000, { min: 0, max: 300_000 }),
+    water_goal_ml: finiteOr(r.water_goal_ml, 2957, { min: 0, max: 20_000 }),
+    sleep_goal_min: finiteOr(r.sleep_goal_min, 480, { min: 0, max: 1440 }),
     dashboard: merged,
-    notifications: { ...DEFAULT_NOTIFICATIONS, ...parseJson<Partial<NotificationPrefs>>(r.notifications_json, {}) },
-    quiet_start: String(r.quiet_start),
-    quiet_end: String(r.quiet_end),
-    ai_enabled: !!r.ai_enabled,
-    ai_provider: r.ai_provider as 'anthropic' | 'openai',
-    ai_permissions: { ...DEFAULT_AI_PERMISSIONS, ...parseJson<Partial<AiPermissions>>(r.ai_permissions_json, {}) },
-    health_priority: parseJson<string[]>(r.health_priority_json, ['manual', 'apple_health', 'health_connect']),
-    sync_enabled: !!r.sync_enabled,
+    notifications: normalizeNotifications(jsonValue(r.notifications_json, {})),
+    quiet_start: typeof r.quiet_start === 'string' ? r.quiet_start : '22:00',
+    quiet_end: typeof r.quiet_end === 'string' ? r.quiet_end : '07:00',
+    ai_enabled: flag(r.ai_enabled, false),
+    ai_provider: oneOf(r.ai_provider, ['anthropic', 'openai'] as const, 'anthropic'),
+    ai_permissions: ai,
+    health_priority: jsonStrings(r.health_priority_json, SOURCES_DEFAULT),
+    sync_enabled: flag(r.sync_enabled, false),
     progression: parseProgressionPrefs(r.progression_json),
   };
 }
@@ -426,33 +462,45 @@ export function updatePreferences(patch: Partial<Preferences>): void {
   });
 }
 
+/** Profile pictures may only point at this device (a remote address would load from that site). */
+const LOCAL_PHOTO = /^(file|content|ph|assets-library|blob|idb):|^data:image\/(png|jpe?g|webp|gif|heic);/i;
+
+/** The saved avatar if it has a known kind; a photo must be a local image. */
+export function parseAvatar(raw: unknown): AvatarConfig | null {
+  const o = jsonObjectOrNull<Record<string, unknown>>(raw);
+  if (!o || !['initials', 'photo', 'figure', 'none'].includes(o.kind as string)) return null;
+  const a = o as unknown as AvatarConfig;
+  if (a.photoUri != null && (typeof a.photoUri !== 'string' || !LOCAL_PHOTO.test(a.photoUri))) return { ...a, photoUri: null, ...(a.kind === 'photo' ? { kind: 'initials' } : {}) };
+  return a;
+}
+
 function mapProfile(r: Record<string, unknown>): Profile {
   return {
     id: String(r.id),
-    display_name: (r.display_name as string) ?? null,
-    birth_date: (r.birth_date as string) ?? null,
-    sex: (r.sex as Sex) ?? null,
-    height_cm: (r.height_cm as number) ?? null,
-    activity_level: r.activity_level as ActivityLevel,
-    occupation: (r.occupation as OccupationType) ?? null,
-    avg_steps: (r.avg_steps as number) ?? null,
-    experience: r.experience as Experience,
-    training_days: parseJson<number[]>(r.training_days_json, []),
-    session_minutes: Number(r.session_minutes),
-    equipment_access: parseJson<string[]>(r.equipment_access_json, []),
-    diet_prefs: parseJson<string[]>(r.diet_prefs_json, []),
-    allergies: parseJson<string[]>(r.allergies_json, []),
-    sleep_bedtime: (r.sleep_bedtime as string) ?? null,
-    sleep_wake: (r.sleep_wake as string) ?? null,
-    injuries: (r.injuries as string) ?? null,
-    onboarded_at: (r.onboarded_at as number) ?? null,
-    secondary_goals: parseJson<FitnessGoal[]>(r.secondary_goals_json, []),
-    training_prefs: parseJson<TrainingPrefs>(r.training_prefs_json, {}),
-    current_sessions_per_week: r.current_sessions_per_week == null ? null : Number(r.current_sessions_per_week),
-    avatar: parseJson<AvatarConfig | null>(r.avatar_json, null),
+    display_name: stringOrNull(r.display_name),
+    birth_date: stringOrNull(r.birth_date),
+    sex: oneOfOrNull<Sex>(r.sex, ['male', 'female']),
+    height_cm: finiteOrNull(r.height_cm, { min: 0, max: 300 }),
+    activity_level: oneOf<ActivityLevel>(r.activity_level, ACTIVITY_LEVELS, 'light'),
+    occupation: oneOfOrNull<OccupationType>(r.occupation, OCCUPATION_TYPES),
+    avg_steps: finiteOrNull(r.avg_steps, { min: 0, max: 300_000 }),
+    experience: oneOf<Experience>(r.experience, ['beginner', 'intermediate', 'advanced'], 'beginner'),
+    training_days: jsonNumbers(r.training_days_json, [], { min: 0, max: 6, int: true }),
+    session_minutes: finiteOr(r.session_minutes, 60, { min: 0, max: 1440 }),
+    equipment_access: jsonStrings(r.equipment_access_json),
+    diet_prefs: jsonStrings(r.diet_prefs_json),
+    allergies: jsonStrings(r.allergies_json),
+    sleep_bedtime: stringOrNull(r.sleep_bedtime),
+    sleep_wake: stringOrNull(r.sleep_wake),
+    injuries: stringOrNull(r.injuries),
+    onboarded_at: finiteOrNull(r.onboarded_at),
+    secondary_goals: jsonStrings<FitnessGoal>(r.secondary_goals_json, [], { allowed: FITNESS_GOALS }),
+    training_prefs: jsonObject<TrainingPrefs & Record<string, unknown>>(r.training_prefs_json, {}) as TrainingPrefs,
+    current_sessions_per_week: finiteOrNull(r.current_sessions_per_week, { min: 0, max: 21 }),
+    avatar: parseAvatar(r.avatar_json),
     tdee_method: r.tdee_method === 'advanced' || r.tdee_method === 'standard' ? r.tdee_method : null,
-    standard_activity: (r.standard_activity as StandardActivity) ?? null,
-    training_intensity: (r.training_intensity as TrainingIntensity) ?? null,
+    standard_activity: oneOfOrNull<StandardActivity>(r.standard_activity, STANDARD_ACTIVITY_LEVELS),
+    training_intensity: oneOfOrNull<TrainingIntensity>(r.training_intensity, ['light', 'moderate', 'hard']),
   };
 }
 

@@ -53,12 +53,30 @@ export function parseCsv(input: string, delimiter = detectDelimiter(input)): str
 export function csvObjects(text: string): { headers: string[]; rows: Record<string, string>[] } {
   const [header, ...body] = parseCsv(text);
   const headers = (header ?? []).map((h) => h.trim().toLowerCase());
-  return { headers, rows: body.map((r) => Object.fromEntries(headers.map((h, i) => [h, (r[i] ?? '').trim()]))) };
+  return { headers, rows: body.map((r) => Object.fromEntries(headers.map((h, i) => [h, unguardCell((r[i] ?? '').trim())]))) };
+}
+
+/**
+ * Spreadsheet apps run a cell that starts with = + - @ (or tab / CR) as a formula, so text from
+ * the user (a food name, a note) could run when the file is opened. Such text gets a leading
+ * apostrophe, which spreadsheets show as plain text. Numbers, and text that is just a number
+ * ("-2.5"), are left alone.
+ */
+const FORMULA_START = /^[=+\-@\t\r]/;
+const PLAIN_NUMBER = /^[-+]?\d+(\.\d+)?$/;
+
+export function guardCell(s: string): string {
+  return FORMULA_START.test(s) && !PLAIN_NUMBER.test(s) ? `'${s}` : s;
+}
+
+/** Undoes guardCell when Forge reads its own CSV back. */
+export function unguardCell(s: string): string {
+  return s.length > 1 && s[0] === "'" && FORMULA_START.test(s.slice(1)) && !PLAIN_NUMBER.test(s.slice(1)) ? s.slice(1) : s;
 }
 
 const esc = (v: unknown): string => {
   if (v == null) return '';
-  const s = typeof v === 'number' ? (Number.isFinite(v) ? String(Math.round(v * 1000) / 1000) : '') : String(v);
+  const s = typeof v === 'number' ? (Number.isFinite(v) ? String(Math.round(v * 1000) / 1000) : '') : guardCell(String(v));
   return /[",\r\n]/.test(s) || /^\s|\s$/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 

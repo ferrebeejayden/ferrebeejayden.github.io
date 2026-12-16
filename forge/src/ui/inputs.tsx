@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useRef, useState, type ComponentRef, type ReactN
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Switch as RNSwitch, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { plausibilityNote, type Measure } from '@/core/validation';
 import { haptic } from '@/services/haptics';
 
 import { mixColor } from './color';
@@ -19,12 +20,14 @@ export interface FieldProps extends TextInputProps {
   label?: string;
   hint?: string;
   error?: string | null;
+  /** A soft warning (an unusual value); shown when there is no error. Saving is still allowed. */
+  warning?: string | null;
   suffix?: string;
   icon?: IconName;
   containerStyle?: StyleProp<ViewStyle>;
 }
 
-export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(function TextField({ label, hint, error, suffix, icon, containerStyle, style, multiline, ...rest }, ref) {
+export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(function TextField({ label, hint, error, warning, suffix, icon, containerStyle, style, multiline, ...rest }, ref) {
   const { c, textScale, ui } = useTheme();
   const [focus, setFocus] = useState(false);
   return (
@@ -40,7 +43,7 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(
           backgroundColor: c.surface2,
           borderRadius: ui.controlRadius,
           borderWidth: 1,
-          borderColor: error ? c.danger : focus ? c.accent : c.border,
+          borderColor: error ? c.danger : warning ? c.warning : focus ? c.accent : c.border,
           paddingHorizontal: space.md,
           minHeight: touch.min + 4,
           alignItems: multiline ? 'flex-start' : 'center',
@@ -91,9 +94,9 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(
           </Text>
         )}
       </Row>
-      {(error || hint) && (
-        <Text variant="caption" tone={error ? 'danger' : 'faint'} accessibilityLiveRegion={error ? 'polite' : undefined}>
-          {error || hint}
+      {(error || warning || hint) && (
+        <Text variant="caption" tone={error ? 'danger' : warning ? 'warning' : 'faint'} accessibilityLiveRegion={error || warning ? 'polite' : undefined}>
+          {error || warning || hint}
         </Text>
       )}
     </View>
@@ -103,14 +106,26 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(
 /**
  * Numeric text field that commits a parsed number (or null) on change. Keeps its own
  * text state so partially-typed values like "72." aren't clobbered by re-renders.
+ * `plausible` names what the number is (core/validation): an unusual or impossible value gets
+ * a gentle note under the field. It never blocks typing; the data layer refuses impossible
+ * values on save. `toBase` converts the shown unit to the measure's unit (e.g. lb → kg).
  */
 export function NumberField({
   value,
   onChangeValue,
   decimals = 2,
   allowEmpty = true,
+  plausible,
+  toBase,
   ...rest
-}: Omit<FieldProps, 'value' | 'onChangeText'> & { value: number | null | undefined; onChangeValue: (v: number | null) => void; decimals?: number; allowEmpty?: boolean }) {
+}: Omit<FieldProps, 'value' | 'onChangeText'> & {
+  value: number | null | undefined;
+  onChangeValue: (v: number | null) => void;
+  decimals?: number;
+  allowEmpty?: boolean;
+  plausible?: Measure;
+  toBase?: (v: number) => number;
+}) {
   const fmt = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? '' : String(Number(v.toFixed(decimals))));
   const [text, setText] = useState(fmt(value));
   const last = useRef(value);
@@ -121,10 +136,13 @@ export function NumberField({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
+  const shown = text === '' || text === '.' || text === '-' ? null : Number(text);
+  const warning = plausible && shown != null ? plausibilityNote(plausible, toBase ? toBase(shown) : shown) : null;
   return (
     <TextField
       keyboardType="decimal-pad"
       inputMode="decimal"
+      warning={warning}
       value={text}
       onChangeText={(t) => {
         const clean = t.replace(',', '.').replace(/[^0-9.\-]/g, '');

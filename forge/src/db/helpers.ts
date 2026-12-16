@@ -2,6 +2,7 @@ import { uuid } from '@/core/ids';
 
 import { emit } from './bus';
 import { db, type Param } from './driver';
+import { impossibleWrite } from './repos/backupRules';
 
 export const now = () => Date.now();
 
@@ -24,6 +25,8 @@ const norm = (v: Param | boolean | undefined): Param => (v === undefined ? null 
 export function insert(table: string, row: Row, opts: { emit?: boolean } = {}): string {
   const t = now();
   const full: Row = { id: uuid(), created_at: t, updated_at: t, ...row };
+  const wrong = impossibleWrite(table, full);
+  if (wrong) throw new Error(wrong);
   const keys = Object.keys(full).filter((k) => full[k] !== undefined);
   db().run(`INSERT INTO ${table} (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`, keys.map((k) => norm(full[k])));
   if (opts.emit !== false) emit(table);
@@ -42,6 +45,8 @@ export function upsert(table: string, row: Row & { id: string }, opts: { emit?: 
 
 export function update(table: string, id: string, patch: Row, opts: { emit?: boolean; touch?: boolean } = {}): void {
   const p: Row = { ...patch };
+  const wrong = impossibleWrite(table, p);
+  if (wrong) throw new Error(wrong);
   if (opts.touch !== false) p.updated_at = now();
   const keys = Object.keys(p).filter((k) => p[k] !== undefined && k !== 'id');
   if (!keys.length) return;

@@ -8,7 +8,8 @@ import { hasSides, newSet, sideSummary, type DraftExercise, type PreviousMatch, 
 
 import { batch, emit } from '../bus';
 import { db } from '../driver';
-import { ALIVE, json, now, parseJson, placeholders } from '../helpers';
+import { ALIVE, json, now, placeholders } from '../helpers';
+import { jsonStringRecord } from '../jsonShape';
 import { effectiveSets, exerciseSeries, muscleLastTrained as lastTrainedByMuscle, muscleVolume, rangeTotals, sessionVolumes, weeklySeries, type ExercisePoint } from './analytics';
 import { getExercises } from './exercises';
 import { saveEquipmentSettings } from './gyms';
@@ -155,7 +156,7 @@ export function previousPerformance(exerciseId: string, gymId?: string | null, b
   }
   if (!log) return null;
   const sets = db().all<SetRow>(`SELECT * FROM sets WHERE exercise_log_id = ? AND completed = 1 AND ${ALIVE} ORDER BY position`, [log.id]);
-  return { log, sets, settings: parseJson(log.settings_json, {}), sessionName: log.session_name, performedAt: log.performed_at, match };
+  return { log, sets, settings: jsonStringRecord(log.settings_json), sessionName: log.session_name, performedAt: log.performed_at, match };
 }
 
 /**
@@ -386,7 +387,7 @@ export function getSession(id: string): SessionDetail | null {
   const prs = db().all<PrRow>(`SELECT * FROM personal_records WHERE session_id = ? AND ${ALIVE}`, [id]);
   const byLog = new Map<string, SetRow[]>();
   for (const x of sets) byLog.set(x.exercise_log_id, [...(byLog.get(x.exercise_log_id) ?? []), x]);
-  const full = logs.map((l) => ({ ...l, sets: byLog.get(l.id) ?? [], settings: parseJson<Record<string, string>>(l.settings_json, {}) }));
+  const full = logs.map((l) => ({ ...l, sets: byLog.get(l.id) ?? [], settings: jsonStringRecord(l.settings_json) }));
   // Working-set volume with each set's load context (bodyweight on the day, sides, base weight).
   return { session, logs: full, prs, volumeKg: sessionVolumes([id]).get(id) ?? 0 };
 }

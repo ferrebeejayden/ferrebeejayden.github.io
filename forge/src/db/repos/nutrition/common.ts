@@ -10,7 +10,8 @@ import { loadReferenceFoods } from '@/data/foods';
 
 import { emit } from '../../bus';
 import { db } from '../../driver';
-import { insert, json, now, parseJson } from '../../helpers';
+import { insert, json, now } from '../../helpers';
+import { isPlainObject, jsonArray } from '../../jsonShape';
 
 export type FoodSource = 'usda' | 'custom' | 'off' | 'fdc' | 'recipe';
 
@@ -124,7 +125,7 @@ export function mapFood(r: FoodRow): Food {
     sourceRef: r.source_ref ?? null,
     category: r.category ?? null,
     state: r.state === 'raw' || r.state === 'cooked' ? r.state : null,
-    servings: parseJson<Serving[]>(r.servings_json, []),
+    servings: jsonArray(r.servings_json).filter((x): x is Serving => isPlainObject(x) && typeof x.label === 'string' && typeof x.grams === 'number' && Number.isFinite(x.grams) && x.grams > 0),
     per100: nutrientsFromRow(r),
     recipeId: r.recipe_id ?? null,
     favorite: !!r.favorite,

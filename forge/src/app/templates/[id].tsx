@@ -521,12 +521,12 @@ export default function WorkoutBuilder() {
             }}
           />
           <ListRow
-            icon="people-outline"
-            title="Share with friends"
-            subtitle="Friends get a copy to import. Target weights stay private."
+            icon="share-outline"
+            title="Share"
+            subtitle="As a file or text, no account needed. Target weights stay private."
             onPress={() => {
               setMenu(false);
-              router.push({ pathname: '/social/share', params: { kind: 'template', id } });
+              router.push({ pathname: '/share', params: { kind: 'template', id } });
             }}
           />
           <ListRow

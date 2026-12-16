@@ -5,6 +5,7 @@ import { validateVideoUrl } from '@/core/videoLinks';
 import { emit } from '../bus';
 import { db } from '../driver';
 import { ALIVE, insert, json, now, parseJson, remove, update } from '../helpers';
+import { jsonStringRecord } from '../jsonShape';
 import { equipmentUsedAtGym } from './analytics';
 import { getPreferences } from './settings';
 
@@ -246,7 +247,7 @@ export function machineVideosForExercise(exerciseId: string): MachineVideo[] {
 }
 
 type SettingsRow = Omit<EquipmentSettings, 'values'> & { values_json: string };
-const mapSettings = (r: SettingsRow): EquipmentSettings => ({ ...r, values: parseJson(r.values_json, {}) });
+const mapSettings = (r: SettingsRow): EquipmentSettings => ({ ...r, values: jsonStringRecord(r.values_json) });
 
 /** Latest settings for an exercise at a gym (separate per gym; null gym = "no gym"). */
 export function getEquipmentSettings(exerciseId: string, gymId: string | null): EquipmentSettings | null {
@@ -303,7 +304,7 @@ export function machineSettings(exerciseId: string, equipmentId: string, gymId: 
     `SELECT l.settings_json FROM exercise_logs l JOIN workout_sessions s ON s.id = l.session_id WHERE l.exercise_id = ? AND l.equipment_id = ? AND l.${ALIVE} AND s.${ALIVE} ORDER BY l.performed_at DESC LIMIT 1`,
     [exerciseId, equipmentId],
   );
-  return r ? parseJson<Record<string, string>>(r.settings_json, {}) : null;
+  return r ? jsonStringRecord(r.settings_json) : null;
 }
 
 /** All saved exercise settings at a gym (for the gym page). */

@@ -9,7 +9,8 @@ import { EMPTY_NUTRIENTS, type Nutrients } from '@/core/types';
 
 import { batch, emit } from '../../bus';
 import { db } from '../../driver';
-import { ALIVE, insert, json, parseJson, placeholders, remove, removeWhere, update } from '../../helpers';
+import { ALIVE, insert, json, placeholders, remove, removeWhere, update } from '../../helpers';
+import { jsonStrings } from '../../jsonShape';
 import { ensureFood, getFood, mapFood, nutrientColumns, type FoodRow } from './common';
 
 export interface RecipeIngredient {
@@ -114,7 +115,7 @@ function mapRecipe(r: RecipeRow, ingredients: RecipeIngredient[]): Recipe {
     cookMin: r.cook_min ?? null,
     instructions: r.instructions ?? null,
     notes: r.notes ?? null,
-    tags: parseJson<string[]>(r.tags_json, []),
+    tags: jsonStrings(r.tags_json),
     foodId: r.food_id ?? null,
     ingredients,
     nutrition: recipeNutrition(ingredients, r.servings, r.cooked_weight_g),

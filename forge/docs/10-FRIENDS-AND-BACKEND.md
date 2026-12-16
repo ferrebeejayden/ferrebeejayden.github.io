@@ -523,8 +523,9 @@ use their own device.
    workout**, pick it and tap **Post**. Your friend: open **Feed**, see the post and tap
    **Kudos**. You see the kudos count go up.
 7. **Share a template (you), import it (your friend).** You: **Training**, open a template,
-   tap **Template options** (the "···" button at the top right), then **Share with friends**,
-   tick your friend and tap **Share with 1**. Your friend: **Friends → Feed**, under **Shared
+   tap **Template options** (the "···" button at the top right), then **Share** and **Send to
+   friends in Forge**, tick your friend and tap **Share with 1**. (Without an account, **Share**
+   also offers a `.forge.json` file or a text code; see `docs/qa/phase12-w8.md`.) Your friend: **Friends → Feed**, under **Shared
    with you** open it and tap **Import as my copy**. The copy appears in their templates;
    your target weights are not included.
 8. **Sync on a second device (you).** On device 1: **Profile → Backup & sync**, sign in with the
