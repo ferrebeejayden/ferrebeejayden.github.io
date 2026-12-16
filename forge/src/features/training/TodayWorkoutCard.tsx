@@ -130,7 +130,8 @@ export function TodayWorkoutCard({
   const nextText = next ? `Next: ${next.template_name ?? next.title ?? 'Workout'} · ${upcomingDayLabel(next.date, t)}` : null;
 
   const overline = showDate ? `Today · ${formatDay(t, 'long')}` : 'Today’s workout';
-  const planContext = plan?.program_id && program && pos && plan.program_id === program.id ? `${program.name} · ${planWeekLabel(program, pos.week)}` : null;
+  // "Week 6 of 8" stays on one line (no-break spaces), so "of 8" never wraps on its own.
+  const planContext = plan?.program_id && program && pos && plan.program_id === program.id ? `${program.name} ·\u00a0${planWeekLabel(program, pos.week).replace(/ /g, '\u00a0')}` : null;
   const startPlanned = () => plan?.template_id && startTemplateFlow(plan.template_id, { scheduledId: plan.id, programId: plan.program_id, deload: !!plan.is_deload });
   const name = template?.name ?? plan?.template_name ?? plan?.title ?? 'Workout';
   // Several workouts today: "+1 more today: Pull", and which session this is ("2 of 2").

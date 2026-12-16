@@ -182,89 +182,27 @@ The audits found these working, and they are not rebuilt:
 
 ## 3. Plan
 
-### Foundation (done before the workstreams start)
-
-1. **Migration v12** (additive only; 1.5.1 ignores it). It adds the tables and columns the workstreams need. New synced tables are added to `SYNCED_TABLES`, to the backup, and to a Supabase migration.
-2. **Goal history.** A `goal_history` table, seeded on upgrade with each current goal from the start of time. Each goal change adds a new row from that day on. Past days are then scored with the goal that applied to them (HH-2).
-3. **One muscle-contribution model.** A shared contribution function (1 direct, 0.5 meaningful, 0 incidental, warm-ups 0) is used by plan resolution, analytics, muscle activity and the coach.
-
-### Workstreams
-
-Each workstream runs in its own git worktree and owns a disjoint set of files.
-
-**Wave 1**
-
-| Workstream | Scope |
-|---|---|
-| **W1 Training engine** | Contribution data. Generator fixes TR-1 to TR-10, TR-17 (engine side) and TR-20. Revised U3/J5/J8 checks and priority regressions. The three-column breakdown. |
-| **W3 Nutrition engine** | NC-1 to NC-21: the factorial model, current vs planned activity, uncertainty, the Kalman adaptive estimator with calibration, complete days, goals, macros, split by actual schedule, safety, an optional bounded auto-adjust, check-in questions, and reference tests. |
-| **W6 Health** | HH-1, 3, 4, 7, 10–17, 18–20: water goal and containers, sleep overlaps, metric visibility, custom measurements, steps, 12/24 h, readiness opt-in, mobility, honest reminders, Apple Health export.xml import. |
-| **W8 Data safety** | AW-1/2/3/4/15/19, HH-8: validation, an error boundary, replace/merge/selective restore with a snapshot and undo, the CSV guard, photo export, backend-free share files, malicious-import tests, the backend-off audit. |
-| **W9 Demonstrations** | New Everkinetic matches, a manifest with verification status, a two-frame cross-fade, honestly labelled oEmbed-checked links, corrections to exercise steps. |
-
-**Wave 2** (after wave 1 is merged)
-
-| Workstream | Scope |
-|---|---|
-| **W2a Training UX** | Per-weekday variation, premade favorites and collections, warm-up routines and combinations, the fresh-tab CTA, hold timer and drop chains, add-set placement, rest-screen alternatives, per-workout equipment. |
-| **W2b Analytics and performance** | Per-machine series, point tap, a minimum of 3 points for trends, History virtualization, filters and debounce, unified search, Training first-open performance. |
-| **W4 Nutrition daily use** | Dashboard order, search quality, provenance, recent amounts, frequent, date picker, units, saved-meal scaling, recipe categories and favorites, the target editor (formats and modes), undo. |
-| **W5 Meal planning** | The preference-driven deterministic generator, allergies as exclusions, prices and package sizes, pantry, purchase amounts, meal distribution. |
-| **W7 Home and progression** | Goal-based defaults and presets, onboarding (Welcome, optional body fields, guided setup), the Level 1 state, XP from goal history with healthy clamps, photo comparison. |
-
-**Wave 3**
-
-| Workstream | Scope |
-|---|---|
-| **W10 Design and responsive** | Theme presets (Minimal, Classic fitness alongside the existing set), headings and landmarks, contrast, 150% text, truncations, tablet and desktop layouts, toasts. |
-
-**Then:** integration, the full regression, the §31 journeys, the §32 reference tests, performance against 1.5.1, the report, and the release.
-
-Wave 1 contains the engines and the areas that share no files. Wave 2 builds the screens on top of those engines, so W1 and W2a never edit the same generator files at the same time, and neither do W3 and W4.
-
-## 4. Test requirements that change
-
-These U3, J5 and J8 checks change. The brief authorizes revising requirements with inappropriate assumptions, not weakening tests in general. Each replacement is documented in the test file and in the report.
-
-| Old requirement | Why it is wrong | Replacement |
-|---|---|---|
-| U3 / J5: every one of 18 areas gets ≥ 4 direct sets a week | It requires direct isolation work for areas that compounds train well (front delts, triceps) or that need none by default (forearms, traps, lower back). It also ignores volume from other lifts. A 74-set plan already over budget would need about 40 more sets. | Fractional coverage over the major areas, counting direct sets + 0.5 × meaningful secondary sets: beginner ≥ 4, intermediate/advanced ≥ 6, LVHE × 0.7. Plus ≥ 1 direct exercise a week for side delts, biceps and triceps on hypertrophy plans with ≥ 4 days. Areas without reliable contribution data are reported, not required. |
-| J8 (kept, made stricter) | `>=` lets an unchanged plan pass. | A priority must beat the no-priority baseline in at least two of: +2 combined sets, +1 training day, an earlier position, a new direct exercise. It must never move the area later. The areas that lose sets must be named. Covered by single, multiple and overlapping priority fixtures. |
-
-These stay independent checks:
-
-- workload (≤ budget, ≥ 60% or a stated reason);
-- session order;
-- exercise selection;
-- duration (±10 min);
-- equipment;
-- experience.
-
-## 5. Checklist
-
-Updated as work lands. ☐ = to do, ◐ = in progress, ☑ = done, ✗ = blocked (with the reason).
-
 ### Foundation
-- ☐ Migration v12, sync, backup and Supabase lists
-- ☐ Goal history (table, seed, writes)
-- ☐ Shared muscle-contribution model
+- ☑ Migration v12, sync, backup and Supabase lists
+- ☑ Goal history (table, seed, writes)
+- ☑ Shared muscle-contribution model
 
 ### Wave 1
-- ☐ W1 Training engine
-- ☐ W3 Nutrition engine
-- ☐ W6 Health
-- ☐ W8 Data safety
-- ☐ W9 Demonstrations
+- ☑ W1 Training engine ([phase12-w1.md](phase12-w1.md))
+- ☑ W3 Nutrition engine ([phase12-w3.md](phase12-w3.md))
+- ☑ W6 Health ([phase12-w6.md](phase12-w6.md))
+- ☑ W8 Data safety ([phase12-w8.md](phase12-w8.md))
+- ☑ W9 Demonstrations ([phase12-w9.md](phase12-w9.md), [phase12-demonstrations.md](phase12-demonstrations.md))
 
 ### Wave 2
-- ☐ W2a Training UX
-- ☐ W2b Analytics and performance
-- ☐ W4 Nutrition daily use
-- ☐ W5 Meal planning
-- ☐ W7 Home and progression
+- ◐ W2a Training UX: the fresh-tab call to action, a weekday change for today or every week, premade favourites, the hold timer, drop sets, "+ Set" in the dock and one set of numbers in the logger are done. Reusable warm-up routines and rest-screen alternatives were not started and move to the next release.
+- ☑ W2b Analytics and performance ([phase12-w2b.md](phase12-w2b.md))
+- ☑ W4 Nutrition daily use ([phase12-w4.md](phase12-w4.md))
+- ☑ W5 Meal planning ([phase12-w5.md](phase12-w5.md))
+- ☑ W7 Home and progression. Step and sleep XP floors apply from 17 December 2026, so XP earned before the update is kept.
 
 ### Wave 3
-- ☐ W10 Design and responsive
+- ◐ W10 Design and responsive: replaced by the product redesign pass (desktop Home and Profile layouts, charts and axes, food names, month-first dates, Training and logger). The Minimal and Classic fitness theme presets were not made.
 
 ### Release
 - ☐ Integration and full regression

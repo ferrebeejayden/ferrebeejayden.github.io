@@ -1097,7 +1097,7 @@ RUN[13] = async (j) => {
 
   await open(page, 'training');
   let today = await todayCard(page);
-  j.ok(/\| Upper A \|/.test(today) && today.includes('0 of 4 this week') && /Week 1 of 7/.test(today), 'Training › Today card: Upper A, "0 of 4 this week", week 1 of the plan, Start workout', today.slice(0, 200));
+  j.ok(/\| Upper A \|/.test(today) && today.includes('0 of 4 this week') && /Week\s1\sof\s7/.test(today), 'Training › Today card: Upper A, "0 of 4 this week", week 1 of the plan, Start workout', today.slice(0, 200));
   const week = [];
   for (let i = 0; i < 7; i++) week.push(await dayLabel(page, addDays(MON, i)));
   const expect = ['Monday, Dec 14, Planned, today', 'Tuesday, Dec 15, Planned', 'Wednesday, Dec 16, Rest day', 'Thursday, Dec 17, Planned', 'Friday, Dec 18, Planned', 'Saturday, Dec 19, Rest day', 'Sunday, Dec 20, Rest day'];
@@ -1330,7 +1330,7 @@ RUN[24] = async (j) => {
   j.ok(/Push A \| Planned · Training plan/.test(cards) && !/Upper A/.test(cards), 'Today: Push A from the new plan; Upper A left the calendar', cards.slice(0, 160));
   await closeSheet(sh);
   const today = await todayCard(page);
-  j.ok(/\| Push A \|/.test(today) && /Push Pull Legs · 3 days · Week 1 of/.test(today), 'Training › Today card: Push A, week 1 of the new plan', today.slice(0, 200));
+  j.ok(/\| Push A \|/.test(today) && /Push Pull Legs · 3 days ·\sWeek\s1\sof/.test(today), 'Training › Today card: Push A, week 1 of the new plan', today.slice(0, 200));
   const tile = await vis(btn(page, 'My training plan')).innerText();
   j.ok(/Push Pull Legs · 3 days/.test(tile), '"My training plan" tile names the new plan', tile.replace(/\n+/g, ' | '));
   const lastWeek = await dayLabel(page, addDays(MON, -7));
