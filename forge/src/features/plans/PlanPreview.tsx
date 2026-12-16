@@ -214,7 +214,7 @@ export function PlanPreview({
           edits={
             edit && {
               rename: (n) => edit(renameSession(draft, s.key, n)),
-              swap: (i, id) => edit(swapExercise(draft, s.key, i, id)),
+              swap: (i, id) => edit(swapExercise(draft, s.key, i, id, lookup)),
               sets: (i, n) => edit(setSets(draft, s.key, i, n)),
               move: (i, dir) => edit(moveExercise(draft, s.key, i, dir)),
               remove: (i) => edit(removeExercise(draft, s.key, i)),

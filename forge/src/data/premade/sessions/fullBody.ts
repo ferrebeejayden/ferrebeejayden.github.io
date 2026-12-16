@@ -26,7 +26,7 @@ export const FULL_BODY_SESSIONS: PremadeSession[] = [
       x('squat', 'back-squat-barbell', 3, [6, 8], 2, 180, { warmups: 2 }),
       x('chest_press', 'bench-press-barbell', 3, [6, 10], 2, 150, { warmups: 1 }),
       x('horizontal_row', 'seated-cable-row', 3, [8, 12], 2, 120),
-      x('hamstring_curl', 'leg-curl-seated', 2, [10, 15], 1, 90),
+      x('hamstring_curl', 'leg-curl-seated', 3, [10, 15], 1, 90),
       x('side_delts', 'lateral-raise-dumbbell', 3, [12, 20], 1, 60),
       x('triceps', 'triceps-pushdown-rope', 2, [10, 15], 1, 60),
     ],

@@ -17,6 +17,7 @@
  */
 import { addDays, startOfWeek, type DayKey } from '@/core/dates';
 import { compareLogs, compareSessions, machineKey, type LogStats, type MetricDelta, type SessionTotalsLike } from '@/core/training/compare';
+import { combinedSets, SECONDARY_WEIGHT } from '@/core/training/contribution';
 import { E1RM_MAX_REPS, E1RM_MAX_RIR, E1RM_RELIABLE_MAX_REPS } from '@/core/training/e1rm';
 import type { EquipmentType, LoadType, MuscleId, SetType, Side, TrackingMetric } from '@/core/types';
 
@@ -313,18 +314,22 @@ export interface MuscleVolume {
   muscle: MuscleId;
   /** Hard sets where this muscle is a primary mover. */
   direct: number;
-  /** Hard sets where it is a secondary mover (not weighted). */
+  /** Hard sets where it is a meaningful secondary mover (not weighted; stabilisers never count). */
   secondary: number;
 }
 
-/** Hard sets per muscle, direct (primary mover) and secondary kept separate. */
+/**
+ * Hard sets per muscle, direct (primary mover) and secondary kept separate. 1.6: a built-in's
+ * stabilisers (role 'stabiliser': bracing, grip, isometric holds) are left out, as the
+ * contribution model counts them 0 (core/training/contribution.ts).
+ */
 export function muscleVolume(f: AnalyticsFilters): Map<MuscleId, MuscleVolume> {
   const s = setRowsSql(f, { lean: true });
   // Sum per exercise first, then fan out to muscles (avoids joining every set to 3–4 muscle rows).
   const rows = db().all<{ muscle: MuscleId; direct: number; secondary: number }>(
     `${s.sql}, per_ex AS (SELECT exercise_id, SUM(setw) AS h FROM sv WHERE hard = 1 GROUP BY exercise_id)
-     SELECT m.muscle, SUM(CASE WHEN m.role = 'primary' THEN t.h ELSE 0 END) AS direct, SUM(CASE WHEN m.role != 'primary' THEN t.h ELSE 0 END) AS secondary
-     FROM per_ex t JOIN exercise_muscles m ON m.exercise_id = t.exercise_id GROUP BY m.muscle`,
+     SELECT m.muscle, SUM(CASE WHEN m.role = 'primary' THEN t.h ELSE 0 END) AS direct, SUM(CASE WHEN m.role = 'secondary' THEN t.h ELSE 0 END) AS secondary
+     FROM per_ex t JOIN exercise_muscles m ON m.exercise_id = t.exercise_id AND m.role IN ('primary', 'secondary') GROUP BY m.muscle`,
     s.params,
   );
   return new Map(rows.map((r) => [r.muscle, { muscle: r.muscle, direct: r.direct ?? 0, secondary: r.secondary ?? 0 }]));
@@ -343,23 +348,25 @@ export interface MuscleDayRow {
 
 /**
  * Hard sets per muscle, day and exercise, primary and secondary kept apart (the muscle map's
- * raw data). Same set rules as `muscleVolume`; summed per exercise and day first, then fanned
- * out to that exercise's muscles. `muscles` limits the fan-out (one muscle's detail).
+ * raw data). Same set rules as `muscleVolume` (stabilisers left out); summed per exercise and
+ * day first, then fanned out to that exercise's muscles. `muscles` limits the fan-out (one
+ * muscle's detail).
  */
 export function muscleSetsByDay(f: AnalyticsFilters, muscles?: readonly MuscleId[]): MuscleDayRow[] {
   const s = setRowsSql(f, { lean: true });
   const only = muscles?.length ? `AND m.muscle IN (${muscles.map(() => '?').join(',')})` : '';
   return db().all<MuscleDayRow>(
     `${s.sql}, per_ex AS (SELECT exercise_id, date, SUM(setw) AS h, MAX(started_at) AS last FROM sv WHERE hard = 1 GROUP BY exercise_id, date)
-     SELECT m.muscle, t.date AS day, t.exercise_id AS exerciseId, CASE WHEN m.role = 'primary' THEN 'primary' ELSE 'secondary' END AS role, t.h AS sets, t.last AS lastAt
-     FROM per_ex t JOIN exercise_muscles m ON m.exercise_id = t.exercise_id ${only}`,
+     SELECT m.muscle, t.date AS day, t.exercise_id AS exerciseId, m.role AS role, t.h AS sets, t.last AS lastAt
+     FROM per_ex t JOIN exercise_muscles m ON m.exercise_id = t.exercise_id AND m.role IN ('primary', 'secondary') ${only}`,
     [...s.params, ...((muscles ?? []) as Param[])],
   );
 }
 
-/** Weight given to secondary sets in "effective" weekly sets (shown to the user with the number). */
-export const SECONDARY_SET_WEIGHT = 0.5;
-export const effectiveSets = (m: Pick<MuscleVolume, 'direct' | 'secondary'> | undefined) => (m ? m.direct + SECONDARY_SET_WEIGHT * m.secondary : 0);
+/** Weight given to secondary sets in "effective" weekly sets (the contribution model's; shown to the user with the number). */
+export const SECONDARY_SET_WEIGHT = SECONDARY_WEIGHT;
+/** Direct sets plus the weighted secondary estimate (core/training/contribution.ts). */
+export const effectiveSets = (m: Pick<MuscleVolume, 'direct' | 'secondary'> | undefined) => (m ? combinedSets(m.direct, m.secondary) : 0);
 
 /** Last time each muscle was trained as a primary mover (epoch ms), honouring filters. */
 export function muscleLastTrained(f: AnalyticsFilters = {}): Map<MuscleId, number> {

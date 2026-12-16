@@ -143,7 +143,7 @@ async function create() {
   await page.getByText('Restore a Forge backup', { exact: true }).click();
   await (await chooser).setFiles({ name: 'forge-draft-user.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
   await page.getByRole('button', { name: 'Restore', exact: true }).click({ timeout: 20_000 });
-  await page.getByText(/Restored \d+ items/).waitFor({ timeout: 40_000 });
+  await page.getByText(/Restored [\d,]+ items/).waitFor({ timeout: 40_000 });
   await page.waitForTimeout(2500);
 
   // The reported flow in the 1.5.0 builder.

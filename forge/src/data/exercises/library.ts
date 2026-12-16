@@ -23,6 +23,8 @@ import { STRETCHING } from './stretching';
 import { STRONGMAN } from './strongman';
 
 /** Bump whenever entries are added or changed so the app can re-seed its exercise table. */
+// 3 (1.6): three family steps corrected (lateral raise, skull crusher, hip adduction), and
+// muscles graded into main movers, assisting muscles and stabilisers (muscleRoles.ts).
 export const EXERCISE_LIBRARY_VERSION = 3;
 
 const FAMILIES = [...CHEST, ...BACK, ...SHOULDERS, ...ARMS, ...LEGS, ...CORE, ...OLYMPIC, ...STRONGMAN, ...PLYOMETRIC, ...CALISTHENICS, ...CARDIO, ...MOBILITY, ...STRETCHING, ...REHAB];

@@ -30,7 +30,8 @@ export const PLANS_EXPLANATIONS = {
   plan_weekly_sets: {
     title: 'Weekly sets per muscle',
     body: [
-      'This counts hard working sets per muscle in a typical week of the plan. Sets where a muscle only helps count as half; warm-ups, cardio, mobility and stretching are not counted.',
+      'Direct sets are sets of exercises that train the muscle as a main mover. "From other lifts" estimates the help it gets elsewhere: half a set for each set where it is a real helper (triceps in a bench press). Gripping, bracing and holding still count nothing, and so do warm-ups, cardio, mobility and stretching. The estimated total adds the two.',
+      'Smaller muscles (forearms, traps, lower back, abs and obliques) get a row when you choose them or the plan trains them directly. Otherwise one line says how much they get from other lifts.',
       'Around 10–20 sets per muscle a week suits most people building muscle. Beginners grow well on less.',
       'For a rotation, the count is averaged over seven days.',
     ],
@@ -46,8 +47,8 @@ export const PLANS_EXPLANATIONS = {
   plan_priority: {
     title: 'Focus muscles',
     body: [
-      'Priority puts a muscle’s exercises earlier in the session, while you are fresh, and gives it about 3 more sets a week. Extra emphasis gives about 6 more and, where the split has room, another day a week. Muscles you mark as lagging are treated at least as a priority.',
-      'The week does not get longer: the extra sets are moved from muscles that are above their minimum, and every other major muscle keeps at least its usual minimum. Upper chest counts as part of the chest, not as extra.',
+      'Forge builds the same plan without focus muscles and compares. A priority muscle must beat it in at least two ways: two more sets a week, one more training day, an earlier place in a session, or one more exercise. It never moves later in a session. Extra emphasis aims for about 6 more sets and, where the split has room, another day a week. Muscles you mark as lagging are treated at least as a priority.',
+      'The week does not get longer: the extra sets come from other work, first from muscles above their minimum. When a muscle ends up with two or more sets a week fewer, or below its minimum, the plan names it. Upper chest counts as part of the chest, not as extra.',
       'Pick a few. With many focus areas the extra work is shared, so each gets less; prioritising everything is close to prioritising nothing.',
     ],
   },

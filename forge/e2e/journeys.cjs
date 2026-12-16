@@ -1358,7 +1358,7 @@ J[12] = async (S, j) => {
   j.ok(/templates/.test(note), 'restoring the older backup again asks first and names what on this device is newer and will be kept', note);
   await j.shot(p2, 'restore-newer-kept', { key: true });
   await vis(btn(p2, 'Restore')).click();
-  const t = await toast(p2, /Restored \d+ items/);
+  const t = await toast(p2, /Restored [\d,]+ items/);
   j.ok(/already up to date/.test(t), 'second restore skips what is already there', t);
   await home(p2);
   const w2 = await vis(p2.getByRole('button', { name: /^Body weight \d/ })).getAttribute('aria-label');

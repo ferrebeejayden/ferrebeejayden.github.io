@@ -95,7 +95,8 @@ export function toTemplateExercises(s: Pick<PlanSession, 'exercises'>, lookup: E
       targetRir: e.rir,
       restSec: e.restSec,
       loadType: null,
-      progression: info.metric === 'weight_reps' ? 'double' : null,
+      // A generated plan sets the method per exercise (1.6, TR-10); premade plans keep double progression.
+      progression: e.progression ?? (info.metric === 'weight_reps' ? 'double' : null),
       notes: e.notes ?? null,
       alternatives: [],
       targetRpe: null,

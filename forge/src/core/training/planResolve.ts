@@ -15,7 +15,8 @@ import type {
   PremadePlan,
   PremadeSession,
 } from './planTypes';
-import { FOCUS_AREA_INFO, sessionDisplayName } from './planTypes';
+import { sessionDisplayName } from './planTypes';
+import { areaRole, CONTRIBUTION, roleWeight } from './contribution';
 import { getSlot, pickForSlot, type EquipmentFocus } from './slots';
 import { durationFromSeconds, estimateDuration, estimateSeconds, muscleGroupOf, templateStats, type DurationEstimate, type StatsExercise, type TemplateStats } from './templateStats';
 
@@ -319,7 +320,7 @@ export function sessionsPerWeek(d: Pick<PlanDraft, 'cycle' | 'scheduleMode'>): n
 }
 
 export interface WeeklyVolume {
-  /** Working sets per muscle each week: 1 for a primary muscle, 0.5 for a secondary one. */
+  /** Working sets per muscle each week: 1 for a primary muscle, 0.5 for a meaningful secondary one (core/training/contribution.ts). */
   muscles: Partial<Record<MuscleId, number>>;
   /** Direct working sets per muscle group each week, largest first. */
   groups: { group: MuscleGroup; sets: number }[];
@@ -353,14 +354,20 @@ export interface AreaSets {
   area: FocusArea;
   /** Sets where one of the area's muscles does the main work (upper chest: incline pressing). */
   direct: number;
-  /** Half a set for each set where one of its muscles helps (an estimate: how much a helper works varies). */
+  /**
+   * Half a set for each set where one of its muscles meaningfully assists ("from other lifts"; an
+   * estimate: how much a helper works varies). Stabilisers, grip and bracing count nothing.
+   */
   secondary: number;
+  /** direct + secondary: the estimated total (shown labelled as an estimate). */
+  total: number;
 }
 
 /**
  * Weekly sets for every focus area, in the order of FOCUS_AREAS, split into direct and estimated
- * secondary sets. Cardio, mobility and recovery drills are left out; a rotation is averaged
- * over seven days. Upper chest is part of the chest: its direct sets are also in the chest's.
+ * secondary sets, with the contribution model's weights (core/training/contribution.ts).
+ * Cardio, mobility and recovery drills are left out; a rotation is averaged over seven days.
+ * Upper chest is part of the chest: its direct sets are also in the chest's.
  */
 export function weeklyAreaSets(d: Pick<PlanDraft, 'cycle' | 'scheduleMode'> & { sessions: readonly Pick<PlanSession, 'key' | 'exercises'>[] }, lookup: ExerciseLookup): AreaSets[] {
   const scale = d.scheduleMode === 'rotation' && d.cycle.length ? 7 / d.cycle.length : 1;
@@ -374,21 +381,24 @@ export function weeklyAreaSets(d: Pick<PlanDraft, 'cycle' | 'scheduleMode'> & { 
       const info = lookup(e.exerciseId);
       if (!info || isLightWork(e, lookup) || !e.sets) continue;
       for (const a of FOCUS_AREAS) {
-        const A = FOCUS_AREA_INFO[a];
-        if (info.primary.some((m) => A.muscles.includes(m))) {
-          if (!A.patterns || A.patterns.includes(info.pattern)) direct.set(a, (direct.get(a) ?? 0) + e.sets * scale);
-        } else if (!A.patterns && info.secondary.some((m) => A.muscles.includes(m))) secondary.set(a, (secondary.get(a) ?? 0) + e.sets * 0.5 * scale);
+        const role = areaRole(info, a);
+        if (role === 'primary') direct.set(a, (direct.get(a) ?? 0) + e.sets * roleWeight(role) * scale);
+        else if (role === 'secondary') secondary.set(a, (secondary.get(a) ?? 0) + e.sets * roleWeight(role) * scale);
       }
     }
   }
   const round = (v: number) => Math.round(v * 10) / 10;
-  return FOCUS_AREAS.map((area) => ({ area, direct: round(direct.get(area) ?? 0), secondary: round(secondary.get(area) ?? 0) }));
+  return FOCUS_AREAS.map((area) => {
+    const d = round(direct.get(area) ?? 0);
+    const s2 = round(secondary.get(area) ?? 0);
+    return { area, direct: d, secondary: s2, total: round(d + s2) };
+  });
 }
 
 /**
  * Weekly working sets per muscle group: a set counts 1 for a group when one of the exercise's
- * primary muscles is in it, otherwise 0.5 when a secondary muscle is (each set counts once per
- * group). Cardio, mobility and stretching are left out.
+ * primary muscles is in it, otherwise 0.5 when a meaningful secondary muscle is (each set counts
+ * once per group; stabilisers count nothing). Cardio, mobility and stretching are left out.
  */
 export function weeklyGroupSets(d: Pick<PlanDraft, 'cycle' | 'scheduleMode'> & { sessions: readonly Pick<PlanSession, 'key' | 'exercises'>[] }, lookup: ExerciseLookup): Partial<Record<MuscleGroup, number>> {
   const scale = d.scheduleMode === 'rotation' && d.cycle.length ? 7 / d.cycle.length : 1;
@@ -403,8 +413,8 @@ export function weeklyGroupSets(d: Pick<PlanDraft, 'cycle' | 'scheduleMode'> & {
       if (!info) continue;
       const direct = new Set(info.primary.map(muscleGroupOf).filter((g): g is MuscleGroup => !!g));
       const helped = new Set(info.secondary.map(muscleGroupOf).filter((g): g is MuscleGroup => !!g && !direct.has(g)));
-      for (const g of direct) out[g] = (out[g] ?? 0) + e.sets * scale;
-      for (const g of helped) out[g] = (out[g] ?? 0) + e.sets * 0.5 * scale;
+      for (const g of direct) out[g] = (out[g] ?? 0) + e.sets * CONTRIBUTION.direct * scale;
+      for (const g of helped) out[g] = (out[g] ?? 0) + e.sets * CONTRIBUTION.secondary * scale;
     }
   }
   for (const g of Object.keys(out) as MuscleGroup[]) out[g] = Math.round(out[g]! * 10) / 10;

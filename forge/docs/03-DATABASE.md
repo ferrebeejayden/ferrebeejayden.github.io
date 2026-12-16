@@ -26,7 +26,8 @@ conversation, sync cursor), `tombstones`, `sync_state`.
 
 **Training**
 - `exercises` (978 built-in, `is_builtin = 1`, plus custom ones), `exercise_muscles` (derived
-  index, rebuilt from the JSON columns), `exercise_favorites`, `exercise_prefs` (per-user
+  index, rebuilt from the JSON columns; role `primary`, `secondary` or, for built-ins since 1.6,
+  `stabiliser`, which counts 0 for volume: see `docs/training-volume.md`), `exercise_favorites`, `exercise_prefs` (per-user
   overrides: rep range, rest, progression method and step, notes, a video link, hidden).
 - `gyms` (with equipment marked "Not available here"), `equipment`, `equipment_settings`
   (seat, pin, handle per exercise × gym).
