@@ -22,6 +22,7 @@ import { replayTutorial } from '@/features/tutorial/state';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { APP_VERSION, BUILD_ID } from '@/services/version';
+import { aiAvailable } from '@/services/ai/client';
 import { backendConfigured } from '@/services/supabase';
 import { Group, Masonry, Screen } from '@/ui/layout';
 import { Card, Icon, Row, Stack, Text } from '@/ui/primitives';
@@ -49,6 +50,7 @@ export default function Profile() {
     aiOn: prefs.ai_enabled,
     syncOn: prefs.sync_enabled,
     friendsServer: backendConfigured(),
+    aiServer: aiAvailable(),
     web: Platform.OS === 'web',
     version: APP_VERSION,
   });

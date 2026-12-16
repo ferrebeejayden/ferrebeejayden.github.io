@@ -41,6 +41,8 @@ export interface ProfileState {
   syncOn: boolean;
   /** The optional Friends server is set up in this build (Friends works only then). */
   friendsServer?: boolean;
+  /** False when this copy has no assistant server (the row says so instead of On/Off). */
+  aiServer?: boolean;
   /** Running as the web app (install & offline instead of app & storage). */
   web: boolean;
   version: string;
@@ -77,7 +79,7 @@ export function profileGroups(s: ProfileState): SettingsGroupDef[] {
       title: 'Data & privacy',
       rows: [
         { key: 'connections', title: 'Health connections', subtitle: 'Import Apple Health and CSV files', icon: 'heart-outline', tone: 'heart', href: '/health/connections' },
-        { key: 'ai', title: 'AI assistant', subtitle: 'Optional and off by default', value: s.aiOn ? 'On' : 'Off', icon: 'sparkles-outline', tone: 'info', href: '/settings/ai' },
+        { key: 'ai', title: 'AI assistant', subtitle: s.aiServer === false ? 'Not set up in this copy' : 'Optional and off by default', value: s.aiServer === false ? undefined : s.aiOn ? 'On' : 'Off', icon: 'sparkles-outline', tone: 'info', href: '/settings/ai' },
         { key: 'sync', title: 'Backup & sync', subtitle: 'Keep a copy in your account', value: s.syncOn ? 'On' : 'Off', icon: 'cloud-outline', tone: 'info', href: '/settings/sync' },
         { key: 'data', title: 'Export & import', subtitle: 'Backups and spreadsheets', icon: 'download-outline', tone: 'success', href: '/settings/data' },
         s.web
