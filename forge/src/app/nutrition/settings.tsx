@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Linking } from 'react-native';
 
+import { AUTO_ADJUST_MAX_HALF_WIDTH, AUTO_ADJUST_MAX_KCAL, AUTO_ADJUST_MIN_COMPLETE_DAYS } from '@/core/nutrition/checkinDecision';
 import { roundKcal, STANDARD_ACTIVITY_LABELS } from '@/core/nutrition/energy';
 import { formatKcal } from '@/core/nutrition/servings';
-import { addMealSlot, moveMealSlot, removeMealSlot, renameMealSlot, type MealSlot } from '@/db/repos/nutrition';
+import { addMealSlot, getNutritionPrefs, moveMealSlot, removeMealSlot, renameMealSlot, updateNutritionPrefs, type MealSlot } from '@/db/repos/nutrition';
 import { ActionRow, Notice } from '@/features/nutrition/components';
 import { useMealSlots, useOnlineSearch, useTargetSet } from '@/features/nutrition/hooks';
 import { searchServerConfigured, setFdcKey } from '@/features/nutrition/lookup';
@@ -12,7 +13,7 @@ import { currentPlan } from '@/features/nutrition/plan';
 import { ReviewTargetsCard, useTargetsReview } from '@/features/nutrition/targetsUi';
 import { useLive } from '@/hooks/useLive';
 import { haptic } from '@/services/haptics';
-import { confirm, Sheet, TextField, toast } from '@/ui/inputs';
+import { confirm, Segmented, Sheet, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { Group, ListRow, Screen, Section } from '@/ui/layout';
 import { Badge, Button, Card, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -58,7 +59,8 @@ export default function NutritionSettingsScreen() {
   const targets = useTargetSet();
   const fdc = useOnlineSearch();
   const review = useTargetsReview();
-  const plan = useLive(() => currentPlan(), [], ['profile', 'goals', 'body_measurements']);
+  const plan = useLive(() => currentPlan(), [], ['profile', 'goals', 'body_measurements', 'preferences']);
+  const np = useLive(() => getNutritionPrefs(), [], ['preferences']);
   const [editing, setEditing] = useState<{ slot: MealSlot | null; isNew: boolean } | null>(null);
   const [keyText, setKeyText] = useState('');
   const [savingKey, setSavingKey] = useState(false);
@@ -93,13 +95,65 @@ export default function NutritionSettingsScreen() {
             title="Maintenance estimate"
             subtitle={
               plan
-                ? `${plan.method === 'standard' ? `Standard · ${STANDARD_ACTIVITY_LABELS[plan.estimate.standard.level].label.toLowerCase()}${plan.estimate.standard.levelSource === 'manual' ? ' (your choice)' : ' (suggested)'}` : 'Detailed breakdown'} · ≈ ${formatKcal(roundKcal(plan.estimate.tdee))} kcal`
+                ? plan.method === 'standard'
+                  ? `Classic multiplier (approximate) · ${STANDARD_ACTIVITY_LABELS[plan.estimate.standard.level].label.toLowerCase()} · ≈ ${formatKcal(roundKcal(plan.estimate.tdee))} kcal`
+                  : `Forge estimate · ≈ ${formatKcal(roundKcal(plan.estimate.tdee))} kcal (likely ${formatKcal(plan.range.low)}–${formatKcal(plan.range.high)})`
                 : 'Add your sex, age, height and a weigh-in'
             }
             onPress={nutritionNav.targets}
           />
           <ListRow icon="pulse-outline" title="Weekly check-in" subtitle="Suggests changes from your logged intake and weight trend" onPress={nutritionNav.checkin} />
           <ListRow icon="stats-chart-outline" title="Insights" onPress={nutritionNav.insights} />
+        </Group>
+      </Section>
+
+      <Section title="Coaching" hint="Forge never changes your targets without you, unless you turn on auto-adjust below.">
+        <Card>
+          <Stack gap={space.md}>
+            <Stack gap={space.xs}>
+              <Text variant="smallStrong">Targets view</Text>
+              <Segmented
+                size="sm"
+                accessibilityLabel="Targets view"
+                value={np.mode}
+                onChange={(mode) => updateNutritionPrefs({ mode })}
+                options={[
+                  { value: 'simple', label: 'Simple' },
+                  { value: 'advanced', label: 'Advanced' },
+                ]}
+              />
+              <Text variant="caption" tone="muted">
+                {np.mode === 'simple' ? 'Calories and protein only. Forge still sets carbs, fat and fiber for you.' : 'Every macro, formats (g/kg, %), training and rest days, weekday targets and optional limits.'}
+              </Text>
+            </Stack>
+          </Stack>
+        </Card>
+        <Group>
+          <SwitchRow
+            icon="pulse-outline"
+            label="Check-in prompts"
+            hint="“Check-in ready” cards. The check-in itself stays in this menu."
+            value={np.checkinPrompts}
+            onChange={(v) => updateNutritionPrefs({ checkinPrompts: v })}
+          />
+          <SwitchRow
+            icon="chatbubble-ellipses-outline"
+            label="Nutrition suggestions"
+            hint="Target suggestions in Coach and on Home."
+            value={np.coaching}
+            onChange={(v) => updateNutritionPrefs({ coaching: v })}
+          />
+          <SwitchRow
+            icon="sync-outline"
+            label="Auto-adjust after check-ins"
+            hint={`Off by default. At most ${AUTO_ADJUST_MAX_KCAL} kcal a week, only once the estimate is precise (80% range within ± ${AUTO_ADJUST_MAX_HALF_WIDTH} kcal) with ${AUTO_ADJUST_MIN_COMPLETE_DAYS}+ complete days, never below your safe minimum. Each change is listed in the check-in and can be undone.`}
+            value={np.autoAdjust.enabled}
+            onChange={async (v) => {
+              if (v && !(await confirm({ title: 'Turn on auto-adjust?', message: `After each weekly check-in Forge may move your calories by up to ${AUTO_ADJUST_MAX_KCAL} kcal when the data is clear. You’ll see every change and can undo it.`, confirm: 'Turn on' })))
+                return;
+              updateNutritionPrefs({ autoAdjust: { enabled: v } });
+            }}
+          />
         </Group>
       </Section>
 

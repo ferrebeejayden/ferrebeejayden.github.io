@@ -3,9 +3,12 @@
  *
  * A day is "on target" when calories are within ±10 % of the calorie target AND protein
  * reaches at least 90 % of the protein target. Days with nothing logged are excluded
- * (missing data is not the same as eating nothing).
+ * (missing data is not the same as eating nothing). When any day in the range has an answer to
+ * "Was this day fully logged?", only complete days are judged (see `insightDays`).
  */
 import { startOfWeek, type DayKey } from '../dates';
+
+import { countsAsComplete, type DayKind } from './days';
 
 export const KCAL_TOLERANCE = 0.1;
 export const PROTEIN_MIN_FRACTION = 0.9;
@@ -99,4 +102,57 @@ export function weeklyAverages(days: readonly DayIntake[], weekStart = 0): WeekA
     else groups.set(k, [d]);
   }
   return [...groups.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([k, g]) => ({ weekStart: k, ...averageIntake(g) }));
+}
+
+// ───────────────────────── Which days Insights judge (1.6, audit NU-4) ─────────────────────────
+
+/**
+ * - `complete`: at least one day in the range is marked complete (or fasting), so averages and
+ *   adherence use complete days only: marked, fasting, or looking complete (the same rule as the
+ *   weekly check-in).
+ * - `logged`: nothing is marked complete, so every day with food counts (the 1.5 rule), except
+ *   days marked "not fully logged".
+ */
+export type InsightBasis = 'complete' | 'logged';
+
+export interface InsightDays {
+  basis: InsightBasis;
+  /** Days with food that the averages and adherence use (averages stay "per logged day"). */
+  used: DayIntake[];
+  /** Logged days left out because they are not complete. */
+  leftOut: number;
+}
+
+export function insightDays(days: readonly DayIntake[], kindOf: (date: DayKey) => DayKind): InsightDays {
+  const logged = days.filter((d) => d.entries > 0);
+  const anyComplete = days.some((d) => {
+    const k = kindOf(d.date);
+    return k === 'complete' || k === 'fasting';
+  });
+  const keep = anyComplete ? (d: DayIntake) => countsAsComplete(kindOf(d.date)) : (d: DayIntake) => kindOf(d.date) !== 'incomplete';
+  const used = logged.filter(keep);
+  return { basis: anyComplete ? 'complete' : 'logged', used, leftOut: logged.length - used.length };
+}
+
+export interface LowIntakeSplit {
+  /** Complete days more than 10 % under the calorie target: intake really was low. */
+  low: number;
+  /** Logged days under target that may just be incomplete logging. */
+  maybeIncomplete: number;
+}
+
+/**
+ * Separates eating less than the target from logging less than was eaten: a day under target
+ * counts as low intake only when it is complete (marked, fasting, or looking complete).
+ */
+export function lowIntakeSplit(days: readonly DayIntake[], targetFor: (date: DayKey) => DayTarget | null, kindOf: (date: DayKey) => DayKind): LowIntakeSplit {
+  const out: LowIntakeSplit = { low: 0, maybeIncomplete: 0 };
+  for (const d of days) {
+    if (!(d.entries > 0)) continue;
+    const t = targetFor(d.date);
+    if (!t || !(t.kcal > 0) || d.kcal >= t.kcal * (1 - KCAL_TOLERANCE) - 1e-9) continue;
+    if (countsAsComplete(kindOf(d.date))) out.low++;
+    else out.maybeIncomplete++;
+  }
+  return out;
 }

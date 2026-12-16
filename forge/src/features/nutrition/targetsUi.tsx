@@ -41,7 +41,9 @@ import { useTheme } from '@/ui/theme';
 import { radius, space, touch } from '@/ui/tokens';
 
 import { Explanation } from './components';
+import { ForgeBreakdown, ForgeWarnings } from './forgeUi';
 import { IssueList, MacroSplitBar, MacroTile } from './editor';
+import { todayNutritionSuggestion, type NutritionSuggestion } from './checkin';
 import { acceptTargetsReview, dismissTargetsReview, TARGETS_REVIEW_KEY, targetsReview, type Plan, type TargetsReview } from './plan';
 
 const kcal10 = (v: number) => roundKcal(v).toLocaleString('en-US');
@@ -49,10 +51,27 @@ const perKg = (g: number, kg: number) => (kg > 0 ? (Math.round((g / kg) * 10) / 
 
 // ───────────────────────── Review your targets ─────────────────────────
 
-const REVIEW_TABLES = ['nutrition_targets', 'profile', 'goals', 'body_measurements', `kv:${TARGETS_REVIEW_KEY}`];
+const REVIEW_TABLES = ['nutrition_targets', 'nutrition_checkins', 'preferences', 'food_entries', 'profile', 'goals', 'body_measurements', `kv:${TARGETS_REVIEW_KEY}`];
 
-/** The pending "Review your targets" comparison (null when there is nothing to review). Reading never writes. */
+/** Today's one nutrition suggestion (check-in first, then the review…), shared by Home and Nutrition (NU-8). */
+export function useNutritionSuggestion(): NutritionSuggestion | null {
+  return useLive(() => todayNutritionSuggestion(), [], REVIEW_TABLES) ?? null;
+}
+
+/**
+ * The pending "Review your targets" comparison: only when it is today's one suggestion, so it
+ * never competes with a check-in (audit NU-8). Reading never writes.
+ */
 export function useTargetsReview(): TargetsReview | null {
+  const s = useNutritionSuggestion();
+  return s?.kind === 'review' ? s.review : null;
+}
+
+/**
+ * The review on the Targets screen itself: shown whenever there is one (and not dismissed),
+ * because the person came there to manage targets. Elsewhere it waits its turn (NU-8).
+ */
+export function useTargetsReviewOnTargets(): TargetsReview | null {
   return useLive(() => targetsReview(), [], REVIEW_TABLES) ?? null;
 }
 
@@ -92,8 +111,13 @@ export function ReviewTargetsCard({ review, onAccepted }: { review: TargetsRevie
           <InfoButton topic="targets_review" size={16} />
         </Row>
         <Text variant="small" tone="muted">
-          Forge’s calculation now suggests different numbers. Your targets stay as they are until you choose.
+          Forge’s calculation now suggests different numbers.
         </Text>
+        {review.reasons.map((r) => (
+          <Text key={r} variant="caption" tone="muted">
+            {`• ${r}`}
+          </Text>
+        ))}
         <Row gap={space.sm}>
           <View style={{ flex: 1 }} />
           <Text variant="caption" tone="faint" style={{ width: 84, textAlign: 'right' }}>
@@ -127,7 +151,7 @@ export function ReviewTargetsCard({ review, onAccepted }: { review: TargetsRevie
 
 // ───────────────────────── Maintenance ─────────────────────────
 
-/** Standard (one multiplier) or detailed (five parts). */
+/** Forge estimate (parts, default) or the classic multiplier (approximate). */
 export function MethodPicker({ value, onChange }: { value: TdeeMethod; onChange: (m: TdeeMethod) => void }) {
   return (
     <Stack gap={space.xs}>
@@ -141,14 +165,16 @@ export function MethodPicker({ value, onChange }: { value: TdeeMethod; onChange:
         size="sm"
         accessibilityLabel="How maintenance is estimated"
         options={[
-          { value: 'standard' as const, label: 'Standard' },
-          { value: 'advanced' as const, label: 'Detailed' },
+          { value: 'forge' as const, label: 'Forge estimate' },
+          { value: 'standard' as const, label: 'Classic multiplier' },
         ]}
-        value={value}
+        value={value === 'standard' ? 'standard' : 'forge'}
         onChange={onChange}
       />
       <Text variant="caption" tone="faint">
-        {value === 'standard' ? 'Resting energy × one activity multiplier. Recommended.' : 'Resting energy plus movement, walking, training and digestion, each counted once.'}
+        {value === 'standard'
+          ? 'Resting energy × one activity level. Approximate: a multiplier can’t tell a desk day with six workouts from an active job.'
+          : 'Your day, steps and each kind of training you do now, each counted once, with a likely range. Recommended.'}
       </Text>
     </Stack>
   );
@@ -309,25 +335,33 @@ export function IntensityPicker({ value, onChange }: { value: TrainingIntensity;
  * The maintenance method and how the estimate is built: activity level (standard) or the five
  * parts (detailed), behind one "How it’s built" toggle so the screen stays short.
  */
-export function MaintenanceDetails({ plan, onMethod, onActivity }: { plan: Plan; onMethod: (m: TdeeMethod) => void; onActivity: (level: StandardActivity | null) => void }) {
-  const [open, setOpen] = useState(false);
+/**
+ * How maintenance is built. `embedded`: the caller already offers the method choice and its own
+ * "How it's built" toggle, so only the parts (and the activity level for the classic multiplier)
+ * are shown.
+ */
+export function MaintenanceDetails({ plan, onMethod, onActivity, embedded }: { plan: Plan; onMethod: (m: TdeeMethod) => void; onActivity: (level: StandardActivity | null) => void; embedded?: boolean }) {
+  const [openState, setOpen] = useState(false);
+  const open = embedded || openState;
   const s = plan.estimate.standard;
   return (
     <Stack gap={space.md}>
-      <MethodPicker value={plan.method} onChange={onMethod} />
+      {!embedded && <MethodPicker value={plan.method} onChange={onMethod} />}
       {plan.method === 'standard' ? (
         <ActivityLevelPicker estimate={s} onChange={onActivity} />
-      ) : (
-        <Text variant="small" tone="muted">{`Five parts ≈ ${kcal10(plan.estimate.advanced.tdee)} kcal (${(plan.estimate.advanced.tdee / plan.estimate.bmr).toFixed(2)} × resting). The standard estimate is ≈ ${kcal10(s.tdee)} kcal.`}</Text>
+      ) : plan.forge && !embedded ? (
+        <Text variant="small" tone="muted">{`≈ ${kcal10(plan.forge.tdee)} kcal, likely ${kcal10(plan.range.low)}–${kcal10(plan.range.high)}. The classic multiplier gives ≈ ${kcal10(s.tdee)} kcal.`}</Text>
+      ) : null}
+      {!embedded && (
+        <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen((o) => !o)} style={{ minHeight: touch.min, justifyContent: 'center' }}>
+          <Row gap={4}>
+            <Text variant="smallStrong" tone="accent">
+              {open ? 'Hide how it’s built' : 'How it’s built'}
+            </Text>
+            <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} />
+          </Row>
+        </Pressable>
       )}
-      <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen((o) => !o)} style={{ minHeight: touch.min, justifyContent: 'center' }}>
-        <Row gap={4}>
-          <Text variant="smallStrong" tone="accent">
-            {open ? 'Hide how it’s built' : 'How it’s built'}
-          </Text>
-          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} />
-        </Row>
-      </Pressable>
       {open &&
         (plan.method === 'standard' ? (
           <Stack gap={4}>
@@ -340,6 +374,14 @@ export function MaintenanceDetails({ plan, onMethod, onActivity }: { plan: Plan;
             <Text variant="caption" tone="faint">
               The multiplier covers the whole day: walking, training and digestion are inside it, never added on top. Multipliers are conventional approximations, not measurements.
             </Text>
+          </Stack>
+        ) : plan.forge ? (
+          <Stack gap={space.sm}>
+            <ForgeBreakdown f={plan.forge} rangeLow={plan.range.low} rangeHigh={plan.range.high} />
+            <ForgeWarnings f={plan.forge} />
+            {embedded && (
+              <Text variant="caption" tone="faint" tabular>{`For comparison, the classic multiplier gives ≈ ${kcal10(s.tdee)} kcal.`}</Text>
+            )}
           </Stack>
         ) : (
           <AdvancedBreakdown t={plan.estimate.advanced} />

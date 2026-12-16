@@ -67,6 +67,10 @@ export interface CalorieTargetInput {
   weightKg: number;
   strategy: CalorieStrategy;
   customAdjust?: number | null;
+  /** Age in years (under 18: no deficit). */
+  age?: number | null;
+  /** Height, for the underweight check (adult BMI under 18.5: no deficit). */
+  heightCm?: number | null;
 }
 
 export interface CalorieTarget {
@@ -82,7 +86,12 @@ export interface CalorieTarget {
   /** Largest deficit allowed: min(25 % of maintenance, ≈1 % of body weight a week). */
   maxDeficit: number;
   /** Which safety rules changed the number (for explanations). */
-  limits: ('deficit_cap' | 'surplus_cap' | 'floor' | 'no_deficit_room')[];
+  limits: ('deficit_cap' | 'surplus_cap' | 'floor' | 'no_deficit_room' | 'under_18' | 'underweight')[];
+  /**
+   * Estimated maintenance is below the lowest target Forge suggests: the number is shown only
+   * with "talk to a professional", never as a normal target (NC-16).
+   */
+  needsProfessional?: boolean;
 }
 
 /**
@@ -105,13 +114,39 @@ export function maxDeficitFor(tdee: number, weightKg: number): number {
   return Math.max(0, Math.min(byFraction, byRate));
 }
 
-/** Applies the strategy and enforces safety limits. Never returns an extreme target. */
+/** BMI under this (adults) blocks fat-loss targets. */
+export const UNDERWEIGHT_BMI = 18.5;
+/** Under this age Forge suggests no deficit. */
+export const ADULT_AGE = 18;
+
+/** Body mass index, or null without a usable height. */
+export const bmiOf = (weightKg: number, heightCm: number | null | undefined): number | null =>
+  heightCm && heightCm > 0 && weightKg > 0 ? weightKg / (heightCm / 100) ** 2 : null;
+
+/**
+ * Applies the strategy and enforces safety limits. Never returns an extreme target:
+ * - under 18: no deficit (growth needs energy; Forge suggests professional support);
+ * - adults with a BMI under 18.5: no deficit;
+ * - a deficit is capped at 25 % of maintenance and ~1 % of body weight a week, a surplus at 500;
+ * - never below the floor; when maintenance itself is below the floor the result is flagged
+ *   `needsProfessional` instead of being presented as a normal target.
+ */
 export function calorieTarget(i: CalorieTargetInput): CalorieTarget {
   const warnings: string[] = [];
   const limits: CalorieTarget['limits'] = [];
   const requested = i.strategy === 'custom' ? (i.customAdjust ?? 0) : STRATEGY_ADJUST[i.strategy];
   let adj = requested;
   const maxDeficit = maxDeficitFor(i.tdee, i.weightKg);
+  const bmi = bmiOf(i.weightKg, i.heightCm);
+  if (adj < 0 && i.age != null && i.age < ADULT_AGE) {
+    adj = 0;
+    limits.push('under_18');
+    warnings.push('Under 18, Forge suggests eating at maintenance rather than a deficit: growing bodies need the energy. A doctor or dietitian can help with weight goals.');
+  } else if (adj < 0 && bmi != null && bmi < UNDERWEIGHT_BMI) {
+    adj = 0;
+    limits.push('underweight');
+    warnings.push(`Your BMI is about ${bmi.toFixed(1)}, below 18.5, so Forge doesn’t suggest losing weight. Eating at maintenance or a little more supports your health and training. A doctor or dietitian can help if you are worried about your weight.`);
+  }
   if (adj < 0) {
     if (-adj > maxDeficit) {
       adj = -Math.floor(maxDeficit / 10) * 10;
@@ -125,21 +160,21 @@ export function calorieTarget(i: CalorieTargetInput): CalorieTarget {
   }
   let kcal = Math.round((i.tdee + adj) / 10) * 10;
   const floor = calorieFloor(i.sex, i.bmr);
-  if (kcal < floor) {
-    if (requested < 0 && floor > i.tdee) {
-      // A fat-loss goal must never turn into a surplus: stay at maintenance instead.
-      kcal = Math.round(i.tdee / 10) * 10;
-      limits.push('no_deficit_room');
-      warnings.push(
-        `Your estimated maintenance (${Math.round(i.tdee)} kcal) is already below the lowest target Forge suggests (${floor} kcal), so the target stays at maintenance. Talk to a healthcare professional before eating less.`,
-      );
-    } else {
-      kcal = Math.ceil(floor / 10) * 10;
-      limits.push('floor');
-      warnings.push(`Target raised to ${kcal} kcal — we don't recommend eating below your estimated resting needs without medical supervision.`);
-    }
+  let needsProfessional = false;
+  if (floor > i.tdee) {
+    // Maintenance itself is below the floor: no normal target exists (NC-16).
+    needsProfessional = true;
+    kcal = Math.round(i.tdee / 10) * 10;
+    limits.push('no_deficit_room');
+    warnings.push(
+      `Your estimated maintenance (${Math.round(i.tdee)} kcal) is below the lowest target Forge suggests (${floor} kcal). That is unusual, so please talk to a doctor or dietitian before setting a target; Forge won’t suggest one.`,
+    );
+  } else if (kcal < floor) {
+    kcal = Math.ceil(floor / 10) * 10;
+    limits.push('floor');
+    warnings.push(`Target raised to ${kcal} kcal — we don't recommend eating below your estimated resting needs without medical supervision.`);
   }
-  return { kcal, adjustment: kcal - Math.round(i.tdee), projectedKgPerWeek: ((kcal - i.tdee) * 7) / KCAL_PER_KG, warnings, requestedAdjustment: requested, floor, maxDeficit, limits };
+  return { kcal, adjustment: kcal - Math.round(i.tdee), projectedKgPerWeek: ((kcal - i.tdee) * 7) / KCAL_PER_KG, warnings, requestedAdjustment: requested, floor, maxDeficit, limits, needsProfessional };
 }
 
 // ───────────────────────── Macros (all selected goals) ─────────────────────────
@@ -157,6 +192,8 @@ export interface MacroInput {
   resistanceTraining?: boolean;
   /** Daily adjustment vs maintenance (negative = deficit). Lifters in a deficit get more protein. */
   adjustment?: number | null;
+  /** Training minutes a week now (general athletic carbs scale with it; null = unknown). */
+  weeklyTrainingMinutes?: number | null;
 }
 
 export interface MacroTargets {
@@ -170,7 +207,7 @@ export interface MacroTargets {
   basis?: MacroBasis;
 }
 
-export type CarbBasis = 'training' | 'endurance' | 'energy_share';
+export type CarbBasis = 'training' | 'endurance' | 'athletic' | 'energy_share';
 
 export interface MacroBasis {
   /** Weight protein, fat floor and carb ranges are scaled by. */
@@ -200,6 +237,8 @@ export interface MacroBasis {
   fatTrimmed: boolean;
   /** Protein was reduced because calories couldn't cover it (very low targets). */
   proteinReduced: boolean;
+  /** Fiber was held at a quarter of carbs (fiber is part of carbohydrate). */
+  fiberCapped?: boolean;
 }
 
 /** Protein, g/kg of reference weight a day, for people who resistance train. */
@@ -237,11 +276,25 @@ export const PROTEIN_G_PER_KG_NO_LIFTING: Record<FitnessGoal, number> = {
 /** In a calorie deficit, lifters get at least this much (Helms 2014; Jäger 2017). */
 export const DEFICIT_PROTEIN_G_PER_KG = 2.0;
 
-/** Carbohydrate ranges, g/kg a day (Thomas, Erdman & Burke 2016; Iraki et al. 2019). */
-export const CARB_G_PER_KG = { training: [3, 5], endurance: [5, 7] } as const;
+/** Carbohydrate ranges, g/kg a day (Thomas, Erdman & Burke 2016, not re-verified; Iraki et al. 2019). */
+export const CARB_G_PER_KG = { training: [3, 5], endurance: [5, 7], athletic: [4, 6] } as const;
 
-/** Goals whose training needs the higher endurance carbohydrate range. */
-const ENDURANCE_CARB_GOALS: readonly FitnessGoal[] = ['endurance', 'athletic'];
+/** Goals whose training needs the higher endurance carbohydrate range. General athletic is not endurance (NC-11). */
+const ENDURANCE_CARB_GOALS: readonly FitnessGoal[] = ['endurance'];
+
+/**
+ * General athletic carbs: 4–6 g/kg, the one-gram band moving up with weekly training minutes
+ * (120 min or less → 4–5 g/kg, 600 min or more → 5–6 g/kg; unknown → the whole 4–6). An
+ * engineering default inside the audit's 4–6 g/kg.
+ */
+export function athleticCarbRange(weeklyMinutes: number | null | undefined): readonly [number, number] {
+  if (weeklyMinutes == null || !Number.isFinite(weeklyMinutes)) return CARB_G_PER_KG.athletic;
+  const t = Math.max(0, Math.min(1, (weeklyMinutes - 120) / 480));
+  return [4 + t, 5 + t];
+}
+
+/** General athletic keeps fat at 25 % of calories or more (NC-11). */
+export const ATHLETIC_FAT_MIN_PCT = 0.25;
 
 /** Fat: default 25 % of calories, kept between max(20 %, 0.5 g/kg) and 35 %. */
 export const FAT_DEFAULT_PCT = 0.25;
@@ -251,7 +304,13 @@ export const FAT_MIN_G_PER_KG = 0.5;
 
 /** Fiber: 14 g per 1,000 kcal (IOM 2005 adequate intake basis; Dietary Guidelines). */
 export const FIBER_G_PER_1000_KCAL = 14;
-export const fiberForKcal = (kcal: number): number => Math.round((kcal / 1000) * FIBER_G_PER_1000_KCAL);
+/** Fiber is part of carbohydrate: never more than a quarter of it (NC-13). */
+export const FIBER_MAX_SHARE_OF_CARBS = 0.25;
+/** 14 g per 1,000 kcal, and no more than a quarter of carbs when carbs are given. */
+export const fiberForKcal = (kcal: number, carbs?: number | null): number => {
+  const byKcal = Math.round((kcal / 1000) * FIBER_G_PER_1000_KCAL);
+  return carbs != null && Number.isFinite(carbs) ? Math.min(byKcal, Math.floor(Math.max(0, carbs) * FIBER_MAX_SHARE_OF_CARBS)) : byKcal;
+};
 
 /** Carbohydrate RDA for adults (IOM 2005). */
 export const CARB_RDA_G = 130;
@@ -314,9 +373,13 @@ export function proteinForGoals(goals: readonly FitnessGoal[], resistanceTrainin
  * goals: 5–7 g/kg (about an hour a day of moderate training; more volume needs more, set it by
  * hand). No training and no performance goal: 45–65 % of calories (IOM AMDR), at least 130 g.
  */
-export function carbRangeFor(goals: readonly FitnessGoal[], refKg: number, kcal: number, resistanceTraining = true): MacroBasis['carbRange'] {
+export function carbRangeFor(goals: readonly FitnessGoal[], refKg: number, kcal: number, resistanceTraining = true, weeklyMinutes?: number | null): MacroBasis['carbRange'] {
   const endurance = goals.find((g) => ENDURANCE_CARB_GOALS.includes(g)) ?? null;
   if (endurance) return { low: CARB_G_PER_KG.endurance[0] * refKg, high: CARB_G_PER_KG.endurance[1] * refKg, perKg: CARB_G_PER_KG.endurance, basis: 'endurance', goal: endurance };
+  if (goals.includes('athletic')) {
+    const r = athleticCarbRange(weeklyMinutes);
+    return { low: r[0] * refKg, high: r[1] * refKg, perKg: r, basis: 'athletic', goal: 'athletic' };
+  }
   const performance = goals.find((g) => g === 'strength' || g === 'cardio_fitness' || g === 'muscle_building' || g === 'recomposition') ?? null;
   if (resistanceTraining || performance) return { low: CARB_G_PER_KG.training[0] * refKg, high: CARB_G_PER_KG.training[1] * refKg, perKg: CARB_G_PER_KG.training, basis: 'training', goal: performance };
   return { low: Math.max(CARB_RDA_G, (kcal * 0.45) / 4), high: (kcal * 0.65) / 4, perKg: null, basis: 'energy_share', goal: null };
@@ -346,12 +409,13 @@ export function macroTargets(i: MacroInput): MacroTargets {
   const need = proteinForGoals(goals, rt, deficit);
   let protein = r(need.perKg * refKg);
   const kcal = i.kcal;
-  const fatFloorG = Math.max((kcal * FAT_MIN_PCT) / 9, FAT_MIN_G_PER_KG * refKg);
+  const athletic = goals.includes('athletic') && !goals.some((g) => ENDURANCE_CARB_GOALS.includes(g));
+  const fatFloorG = Math.max((kcal * (athletic ? ATHLETIC_FAT_MIN_PCT : FAT_MIN_PCT)) / 9, FAT_MIN_G_PER_KG * refKg);
   const fatCeilingG = Math.max(fatFloorG, (kcal * FAT_MAX_PCT) / 9);
   let fat = r(Math.min(fatCeilingG, Math.max(fatFloorG, (kcal * FAT_DEFAULT_PCT) / 9)));
   const carbsFor = (f: number) => r((kcal - protein * 4 - f * 9) / 4);
   let carbs = carbsFor(fat);
-  const range = carbRangeFor(goals, refKg, kcal, rt);
+  const range = carbRangeFor(goals, refKg, kcal, rt, i.weeklyTrainingMinutes);
   let rebalanced: MacroBasis['rebalanced'] = null;
   if (carbs > range.high) {
     const moved = Math.min(r(fatCeilingG), r(fat + ((carbs - range.high) * 4) / 9));
@@ -379,7 +443,9 @@ export function macroTargets(i: MacroInput): MacroTargets {
   if (carbsOutOfRange === 'above') notes.push('Carbs are above the usual range for your training. That is fine; you can move some to protein or fat.');
   if (carbsOutOfRange === 'below' && !proteinReduced) notes.push('Carbs are below the usual range for your training because the calorie target is low; training may feel harder.');
   if (proteinReduced) notes.push('Protein is limited because the calorie target is very low.');
-  const fiber = fiberForKcal(kcal);
+  const fiber = fiberForKcal(kcal, carbs);
+  const fiberCapped = fiber < fiberForKcal(kcal);
+  if (fiberCapped) notes.push('Fiber is kept to a quarter of your carbs, because fiber is part of carbohydrate.');
   return {
     kcal,
     protein,
@@ -403,6 +469,7 @@ export function macroTargets(i: MacroInput): MacroTargets {
       carbsOutOfRange,
       fatTrimmed: rebalanced === 'fat_to_carbs',
       proteinReduced,
+      fiberCapped,
     },
   };
 }
@@ -411,24 +478,29 @@ export function macroTargets(i: MacroInput): MacroTargets {
 export const proteinGoalLabel = (b: Pick<MacroBasis, 'proteinGoal' | 'proteinForDeficit'>): string =>
   `${FITNESS_GOAL_LABELS[b.proteinGoal].toLowerCase()}${b.proteinForDeficit ? ', in a calorie deficit' : ''}`;
 
+/** The rest-day cut is never more than this share of the base (NC-10). */
+export const MAX_REST_CUT_PCT = 0.15;
+
 /**
- * Training/rest day split that preserves the weekly average. `shift` kcal is moved to
- * training days (mostly as carbohydrate). With `floorKcal`, the shift is reduced so rest days
- * never drop below the calorie floor (and rest-day carbs never go negative).
+ * Training/rest day split that keeps the weekly total. `shift` kcal is added on each training
+ * day (as carbohydrate) and taken from rest days: rest = base − shift × td ÷ (7 − td).
+ * `trainingDays` must be the ACTUAL sessions a week (the schedule, or logged sessions), never
+ * the plan (NC-10). The shift shrinks so that rest days lose at most 15 % of the base, never
+ * drop below `floorKcal`, and never have negative carbs.
  */
-export function trainingRestSplit(m: MacroTargets, trainingDays: number, shift = 200, floorKcal = 0): { training: MacroTargets; rest: MacroTargets; shift: number } {
+export function trainingRestSplit(m: MacroTargets, trainingDays: number, shift = 200, floorKcal = 0, maxRestCutPct = MAX_REST_CUT_PCT): { training: MacroTargets; rest: MacroTargets; shift: number } {
   const td = Math.min(7, Math.max(0, Math.round(trainingDays)));
   if (td === 0 || td === 7 || !(shift > 0)) return { training: m, rest: m, shift: 0 };
   const restDays = 7 - td;
-  // Largest shift that keeps rest days at/above the floor and their carbs ≥ 0.
-  const maxRestCut = Math.max(0, Math.min(floorKcal > 0 ? m.kcal - floorKcal : Infinity, m.carbs * 4));
+  // Largest cut that keeps rest days at/above the floor, within 15 % of base, with carbs ≥ 0.
+  const maxRestCut = Math.max(0, Math.min(floorKcal > 0 ? m.kcal - floorKcal : Infinity, m.carbs * 4, m.kcal * maxRestCutPct));
   const used = Math.max(0, Math.min(shift, Math.floor((maxRestCut * restDays) / td / 10) * 10));
   if (used === 0) return { training: m, rest: m, shift: 0 };
   const restShift = (used * td) / restDays;
   const mk = (delta: number, round: (v: number) => number): MacroTargets => {
     const kcal = round((m.kcal + delta) / 10) * 10;
     const carbs = Math.max(0, Math.round(m.carbs + (kcal - m.kcal) / 4));
-    return { ...m, kcal, carbs, fiber: fiberForKcal(kcal) };
+    return { ...m, kcal, carbs, fiber: fiberForKcal(kcal, carbs) };
   };
   // Rest days round up so rounding can never push them under the floor.
   return { training: mk(used, Math.round), rest: mk(-restShift, Math.ceil), shift: used };

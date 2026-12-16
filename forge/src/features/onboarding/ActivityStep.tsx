@@ -1,14 +1,17 @@
 /**
  * Onboarding's Daily activity step: exactly what the calorie target reads about the day now.
- * Training sessions a week ("I don't train yet" = 0), and when training: how long and how hard;
+ * Training sessions a week ("I don't train yet" = 0), and when training: how long, what kind
+ * and (cardio only) how hard;
  * the work or study day; average steps, or "Not sure" and an activity level the person picks.
  * Nothing is assumed: each answer is given (or "not sure" with a visible choice) before Continue.
  * Once everything is answered it shows the starting target, which Nutrition › Targets can change.
  */
 import { useMemo, type Dispatch, type SetStateAction } from 'react';
 
-import { INTENSITY_LABELS, roundKcal, STANDARD_ACTIVITY_LABELS, STANDARD_ACTIVITY_ORDER } from '@/core/nutrition/energy';
-import type { StandardActivity, TrainingIntensity } from '@/core/types';
+import { roundKcal, STANDARD_ACTIVITY_ORDER } from '@/core/nutrition/energy';
+import { CARDIO_EFFORT_LABELS, DAILY_LIFE_LABELS, SESSION_TYPE_LABELS, SESSION_TYPES, usesEffort, type CardioEffort } from '@/core/nutrition/forgeEstimate';
+import { COVERAGE_NOTE } from '@/core/nutrition/safety';
+import type { TrainingIntensity } from '@/core/types';
 import { WorkDayPicker } from '@/features/nutrition/targetsUi';
 import { NumberField, OptionList, Stepper, SwitchRow } from '@/ui/inputs';
 import { Card, Chip, Icon, Row, Stack, Text } from '@/ui/primitives';
@@ -20,6 +23,7 @@ import { FieldLabel, StepTitle } from './parts';
 import { onboardingPlan, targetsWillUpdate } from './save';
 
 const INTENSITIES: readonly TrainingIntensity[] = ['light', 'moderate', 'hard'];
+const EFFORT_OF: Record<TrainingIntensity, CardioEffort> = { light: 'easy', moderate: 'moderate', hard: 'hard' };
 
 export function ActivityStep({ f, setF, start, initial }: { f: OnboardingForm; setF: Dispatch<SetStateAction<OnboardingForm>>; start: OnboardingStart; initial: OnboardingForm }) {
   const { c } = useTheme();
@@ -29,9 +33,6 @@ export function ActivityStep({ f, setF, start, initial }: { f: OnboardingForm; s
   const sessions = f.currentSessions;
   const many = sessions != null && sessions >= 7;
   const minuteChoices = f.sessionMinutes != null && !SESSION_MINUTE_CHOICES.includes(f.sessionMinutes as (typeof SESSION_MINUTE_CHOICES)[number]) ? [...SESSION_MINUTE_CHOICES, f.sessionMinutes].sort((a, b) => a - b) : [...SESSION_MINUTE_CHOICES];
-  // What Forge would suggest from the other answers (shown next to the levels under "Not sure"),
-  // once those answers are given.
-  const suggested: StandardActivity | null = plan && missing.every((m) => m === 'level') ? plan.activity.level : null;
   const redo = !f.firstRun;
   const updatesTargets = targetsWillUpdate(start, f, initial);
 
@@ -64,13 +65,32 @@ export function ActivityStep({ f, setF, start, initial }: { f: OnboardingForm; s
             </Row>
           </Stack>
           <Stack gap={space.xs}>
-            <FieldLabel>How hard are your sessions?</FieldLabel>
-            <OptionList
-              options={INTENSITIES.map((v) => ({ value: v, label: INTENSITY_LABELS[v].label, hint: INTENSITY_LABELS[v].hint }))}
-              value={f.intensity ?? []}
-              onChange={(v) => setF((p) => ({ ...p, intensity: v }))}
-            />
+            <FieldLabel>What kind of training, mostly?</FieldLabel>
+            <Row gap={space.xs} wrap>
+              {SESSION_TYPES.map((t) => (
+                <Chip
+                  key={t}
+                  label={SESSION_TYPE_LABELS[t].label}
+                  accessibilityLabel={`${SESSION_TYPE_LABELS[t].label}: ${SESSION_TYPE_LABELS[t].hint}`}
+                  selected={f.sessionType === t}
+                  onPress={() => setF((p) => ({ ...p, sessionType: t }))}
+                />
+              ))}
+            </Row>
+            <Text variant="caption" tone="faint">
+              More than one kind? Add the others later in Nutrition › Targets.
+            </Text>
           </Stack>
+          {usesEffort(f.sessionType) && (
+            <Stack gap={space.xs}>
+              <FieldLabel>How hard are your sessions?</FieldLabel>
+              <OptionList
+                options={INTENSITIES.map((v) => ({ value: v, label: CARDIO_EFFORT_LABELS[EFFORT_OF[v]].label, hint: CARDIO_EFFORT_LABELS[EFFORT_OF[v]].hint }))}
+                value={f.intensity ?? []}
+                onChange={(v) => setF((p) => ({ ...p, intensity: v }))}
+              />
+            </Stack>
+          )}
         </>
       )}
 
@@ -98,14 +118,12 @@ export function ActivityStep({ f, setF, start, initial }: { f: OnboardingForm; s
 
       {f.stepsUnsure && (
         <Stack gap={space.xs}>
-          <FieldLabel>Which sounds most like your usual week?</FieldLabel>
+          <FieldLabel>Which sounds most like your usual day, outside training?</FieldLabel>
           <Text variant="caption" tone="muted">
-            {suggested
-              ? `Forge uses this level instead of steps. From your other answers it would suggest ${STANDARD_ACTIVITY_LABELS[suggested].label.toLowerCase()}.`
-              : 'Forge uses this level instead of steps.'}
+            Forge assumes typical steps for this and shows a wider range. Training is counted separately, so leave it out here.
           </Text>
           <OptionList
-            options={STANDARD_ACTIVITY_ORDER.map((l) => ({ value: l, label: l === suggested ? `${STANDARD_ACTIVITY_LABELS[l].label} · suggested` : STANDARD_ACTIVITY_LABELS[l].label, hint: STANDARD_ACTIVITY_LABELS[l].hint }))}
+            options={STANDARD_ACTIVITY_ORDER.map((l) => ({ value: l, label: DAILY_LIFE_LABELS[l].label, hint: DAILY_LIFE_LABELS[l].hint }))}
             value={f.standardActivity ?? []}
             onChange={(l) => setF((p) => ({ ...p, standardActivity: l }))}
           />
@@ -156,7 +174,7 @@ export function ActivityStep({ f, setF, start, initial }: { f: OnboardingForm; s
       )}
 
       <Text variant="caption" tone="faint">
-        Not medical advice. If you are pregnant, have a medical condition or an eating-disorder history, talk to a qualified professional before changing your diet.
+        {`Not medical advice. ${COVERAGE_NOTE}`}
       </Text>
     </Stack>
   );

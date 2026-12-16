@@ -14,7 +14,9 @@
  */
 import { addDays, ageFromBirthDate, birthDateFromAge, diffDays, today, type DayKey } from '@/core/dates';
 import { OCCUPATION_ACTIVITY_LEVEL } from '@/core/nutrition/energy';
+import { totalSessions, usesEffort, type CardioEffort, type CurrentActivity, type SessionType } from '@/core/nutrition/forgeEstimate';
 import { normalizeGoals, type GoalSelection } from '@/core/nutrition/goals';
+import { targetWeightIssue } from '@/core/nutrition/safety';
 import { requiredRate, strategyForAdjustment, weeklyChange } from '@/core/nutrition/targetEditor';
 import { defaultStrategyForGoal, defaultStrategyForGoals, STRATEGY_ADJUST, type CalorieStrategy } from '@/core/nutrition/targets';
 import { MAX_GOALS, type ActivityLevel, type AvatarConfig, type FitnessGoal, type OccupationType, type Sex, type StandardActivity, type TdeeMethod, type TrainingIntensity } from '@/core/types';
@@ -74,8 +76,10 @@ export interface OnboardingForm {
   currentSessions: number | null;
   /** Typical length of those sessions in minutes (asked when training now); null = not answered. */
   sessionMinutes: number | null;
-  /** Typical session effort (asked when training now); null = not answered. */
+  /** Typical session effort (asked for cardio only, audit NC-3); null = not answered. */
   intensity: TrainingIntensity | null;
+  /** Main kind of training now (weights unless the person picks another). */
+  sessionType: SessionType;
   /** Older non-training activity answer; follows the work day. */
   activity: ActivityLevel;
   /** Kind of work or study day (null = not answered). */
@@ -151,7 +155,9 @@ export function initialForm(s: OnboardingStart, locale = deviceLocale()): Onboar
     targetWeightKg: goal?.target_weight_kg ?? null,
     targetDate: goal?.target_date ?? null,
     ratePct: goal?.rate_pct_per_week ?? null,
-    currentSessions: p.current_sessions_per_week ?? (redo ? p.training_days.length : null),
+    // What the person does now; never the planned days (audit NC-2). Unknown stays unknown and is asked.
+    currentSessions: p.current_sessions_per_week ?? (p.current_activity ? totalSessions(p.current_activity) : null),
+    sessionType: p.current_activity?.sessions[0]?.type ?? 'resistance',
     // The column always holds a number (60 by default), so a first run asks for it.
     sessionMinutes: redo ? p.session_minutes || 60 : null,
     intensity: p.training_intensity ?? (redo ? 'moderate' : null),
@@ -184,11 +190,32 @@ export function profileDraft(existing: Profile, f: OnboardingForm): Profile {
     occupation: f.occupation,
     avg_steps: f.stepsUnsure ? null : f.avgSteps,
     current_sessions_per_week: f.currentSessions ?? existing.current_sessions_per_week,
+    current_activity: currentActivityDraft(existing, f),
     session_minutes: trains && f.sessionMinutes != null ? f.sessionMinutes : existing.session_minutes,
     training_intensity: trains && f.intensity != null ? f.intensity : existing.training_intensity,
     tdee_method: f.method,
     standard_activity: f.standardActivity,
     secondary_goals: selectionOf(f).secondary,
+  };
+}
+
+const EFFORT_OF: Record<TrainingIntensity, CardioEffort> = { light: 'easy', moderate: 'moderate', hard: 'hard' };
+
+/**
+ * Current activity from the answers: one kind of training (weights unless another was picked).
+ * A saved activity with several kinds is kept when the answers still match it, so redoing setup
+ * never flattens what was entered on the targets screen.
+ */
+export function currentActivityDraft(existing: Pick<Profile, 'current_activity'>, f: Pick<OnboardingForm, 'currentSessions' | 'sessionMinutes' | 'sessionType' | 'intensity'>): CurrentActivity | null {
+  const saved = existing.current_activity ?? null;
+  if (f.currentSessions == null) return saved;
+  if (saved && totalSessions(saved) === f.currentSessions && saved.sessions[0]?.type === f.sessionType && (f.currentSessions === 0 || saved.sessions[0]?.minutes === f.sessionMinutes)) return saved;
+  if (f.currentSessions === 0) return { sessions: [], stepsIncludeWorkouts: saved?.stepsIncludeWorkouts ?? null, source: 'answer', updatedAt: Date.now() };
+  return {
+    sessions: [{ type: f.sessionType, perWeek: f.currentSessions, minutes: f.sessionMinutes ?? 60, effort: usesEffort(f.sessionType) ? EFFORT_OF[f.intensity ?? 'moderate'] : null }],
+    stepsIncludeWorkouts: saved?.stepsIncludeWorkouts ?? null,
+    source: 'answer',
+    updatedAt: Date.now(),
   };
 }
 
@@ -308,13 +335,19 @@ export function missingActivity(f: OnboardingForm): ('sessions' | 'minutes' | 'i
   if (s == null || s < 0 || s > MAX_SESSIONS) out.push('sessions');
   if (trainsNow(f)) {
     if (f.sessionMinutes == null || f.sessionMinutes < 10 || f.sessionMinutes > 300) out.push('minutes');
-    if (f.intensity == null) out.push('intensity');
+    if (f.intensity == null && usesEffort(f.sessionType)) out.push('intensity');
   }
   if (f.occupation == null && f.firstRun) out.push('work');
   if (f.stepsUnsure) {
     if (f.standardActivity == null) out.push('level');
   } else if (f.avgSteps != null ? f.avgSteps < 0 || f.avgSteps > 60000 : f.firstRun) out.push('steps');
   return out;
+}
+
+/** Why the target weight can't be used (underweight for the height, or weight loss under 18). */
+export function goalTargetIssue(f: Pick<OnboardingForm, 'goal' | 'targetWeightKg' | 'heightCm' | 'age' | 'weightKg'>): string | null {
+  if (!WEIGHT_TARGET_GOALS.includes(f.goal)) return null;
+  return targetWeightIssue({ targetKg: f.targetWeightKg, heightCm: f.heightCm, age: f.age, currentKg: f.weightKg });
 }
 
 export function canContinue(step: OnboardingStep, f: OnboardingForm): boolean {
@@ -334,7 +367,8 @@ export function canContinue(step: OnboardingStep, f: OnboardingForm): boolean {
         (f.bodyFat == null || (f.bodyFat >= 3 && f.bodyFat <= 60))
       );
     case 'Goals':
-      return f.goalsChosen && (f.targetWeightKg == null || (f.targetWeightKg > 30 && f.targetWeightKg < 350));
+      // 1.6 (NC-15): no target in the underweight range, and no weight-loss target under 18.
+      return f.goalsChosen && (f.targetWeightKg == null || (f.targetWeightKg > 30 && f.targetWeightKg < 350 && goalTargetIssue(f) == null));
     case 'Daily activity':
       return missingActivity(f).length === 0;
     default:

@@ -7,6 +7,7 @@
 import { FITNESS_GOAL_LABELS, type ActivityLevel, type FitnessGoal, type Sex, type TdeeMethod, type TrainingIntensity } from '../types';
 import {
   ACTIVITY_LABELS,
+  OCCUPATION_LABELS,
   KCAL_PER_STEP_PER_KG,
   LIFESTYLE_FACTOR,
   LIFESTYLE_FACTOR_DERIVED,
@@ -18,6 +19,7 @@ import {
   type MaintenanceEstimate,
   type TdeeBreakdown,
 } from './energy';
+import { WIDEN_TEXT } from './forgeEstimate';
 import { normalizeGoals, goalNutritionLines } from './goals';
 import { maintenanceRange, rateText } from './targetEditor';
 import { FAT_MAX_PCT, FAT_MIN_PCT, MAX_SURPLUS, proteinGoalLabel, STRATEGY_LABELS, type CalorieStrategy, type CalorieTarget, type MacroTargets } from './targets';
@@ -81,7 +83,33 @@ export function explainMaintenance(i: PlanExplainInput): ExplainSection {
   const lines: string[] = [];
   const method: TdeeMethod = i.method ?? i.estimate?.method ?? (i.tdee ? 'advanced' : 'standard');
   const est = i.estimate ?? null;
-  if (method === 'standard' && est) {
+  const f = method === 'forge' ? (est?.forge ?? null) : null;
+  if (f) {
+    lines.push(restingLine(i, f.rmr, f.rmrMethod));
+    lines.push(
+      `Your day (${OCCUPATION_LABELS[f.occupation].label.toLowerCase()}${f.occupationAssumed ? ', assumed from your earlier answer' : ''}): ${f.basePal.toFixed(2)} × resting ≈ ${k10(f.base)} kcal. This covers digestion and moving around, but not walking.`,
+    );
+    lines.push(
+      `Steps: ${n0(f.stepsUsed)} a day${f.stepsSource === 'device' ? ' (your device)' : f.stepsSource === 'answer' ? '' : ' (assumed)'}; those above ${n0(f.stepBaseline)} add ${(f.kcalPerStep * 1000).toFixed(1)} kcal per 1,000 ≈ +${k10(f.steps)} kcal. A step goal isn’t counted until you walk it.`,
+    );
+    const sessions = f.sessions.filter((s) => s.perWeek > 0);
+    if (f.trainingUnknown) lines.push('Training: not known yet, so none is counted. Tell Forge what you do now to include it.');
+    else if (!sessions.length) lines.push('Training: none at the moment, so +0 kcal.');
+    for (const s of sessions)
+      lines.push(
+        s.inSteps
+          ? `${n1(s.perWeek)} × ${s.minutes} min ${s.type === 'run' ? 'running' : 'walking'}: already in your steps, so not added again.`
+          : `${n1(s.perWeek)} × ${s.minutes} min ${s.type === 'resistance' ? 'weight training' : s.type}: about ${k10(s.perSession)} kcal a session above your day (${s.type === 'resistance' ? `${n1(s.metLow)}–${n1(s.metHigh)} MET` : `${n1(s.met)} MET`}), averaged over the week ≈ +${k10(s.perDay)} kcal a day.`,
+      );
+    const planned = i.plannedSessionsPerWeek;
+    if (planned != null && planned > 0 && planned !== i.trainingDaysPerWeek) lines.push(`Your plan has ${planned} sessions a week; maintenance counts what you do now. The plan is shown as a what-if.`);
+    lines.push(`Maintenance ≈ ${k10(f.tdee)} kcal a day (${f.pal.toFixed(2)} × resting). Each part is counted once; device “active calories” are not added on top.`);
+    if (i.maintenanceOverride == null && !i.adaptive)
+      lines.push(
+        `Likely between ${k10(f.range.low)} and ${k10(f.range.high)} kcal (80% range), from the uncertainty of each part: resting energy about ±8%, your day about ±6%, plus steps and training.${f.widenedBy.length ? ` Wider because ${f.widenedBy.map((w) => WIDEN_TEXT[w]).join('; ')}.` : ''} Weekly check-ins measure your own number.`,
+      );
+    for (const w of f.warnings) if (w.level === 'check') lines.push(`Check: ${w.message}`);
+  } else if (method === 'standard' && est) {
     const s = est.standard;
     lines.push(restingLine(i, s.bmr, s.bmrMethod));
     lines.push(
@@ -117,8 +145,8 @@ export function explainMaintenance(i: PlanExplainInput): ExplainSection {
       lines.push('Device “active calories” and logged cardio are not added on top, so nothing is counted twice.');
     }
   }
-  const formula = method === 'standard' && est ? est.standard.tdee : (i.tdee ?? est?.advanced)?.tdee;
-  if (formula != null && i.maintenanceOverride == null && !i.adaptive) {
+  const formula = f ? f.tdee : method === 'standard' && est ? est.standard.tdee : (i.tdee ?? est?.advanced)?.tdee;
+  if (!f && formula != null && i.maintenanceOverride == null && !i.adaptive) {
     const r = maintenanceRange(formula);
     lines.push(`Likely between ${n0(r.low)} and ${n0(r.high)} kcal: resting-energy equations are within ±10% for about 4 in 5 adults, and activity adds uncertainty. Weekly check-ins measure your own number.`);
   }

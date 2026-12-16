@@ -7,7 +7,7 @@
  * Pure (tests/targetEditor.test.ts); the screen only renders what these functions return.
  */
 import type { FitnessGoal, Sex } from '../types';
-import { calorieFloor, KCAL_PER_KG, MAX_DEFICIT_FRACTION, MAX_LOSS_PCT_PER_WEEK, MAX_SURPLUS, STRATEGY_ADJUST, type CalorieStrategy } from './targets';
+import { ADULT_AGE, bmiOf, calorieFloor, FIBER_MAX_SHARE_OF_CARBS, KCAL_PER_KG, MAX_DEFICIT_FRACTION, MAX_LOSS_PCT_PER_WEEK, MAX_SURPLUS, STRATEGY_ADJUST, UNDERWEIGHT_BMI, type CalorieStrategy } from './targets';
 
 const round10 = (v: number) => Math.round(v / 10) * 10;
 
@@ -25,8 +25,13 @@ export interface MaintenanceRange {
   spread: number;
 }
 
-/** Formula estimates are typically within about ±10 % of measured expenditure. */
+/** Older fixed spread (1.5): ±10 %. 1.6 computes the range from the estimate's parts (`rangeFrom`). */
 export const FORMULA_SPREAD = 0.1;
+
+/** A range computed elsewhere (the Forge estimate's parts, or the adaptive 80 % interval), rounded for display. */
+export function rangeFrom(mid: number, low: number, high: number): MaintenanceRange {
+  return { low: round10(low), mid: round10(mid), high: round10(high), spread: mid > 0 ? Math.max(mid - low, high - mid) / mid : 0 };
+}
 
 /**
  * Maintenance as a range. The formula is ±10 %; a check-in estimate narrows with confidence
@@ -142,6 +147,10 @@ export interface EnergyContext {
   weightKg: number;
   /** Primary goal, to flag adjustments that work against it. */
   goal?: FitnessGoal | null;
+  /** Age (under 18: no deficit). */
+  age?: number | null;
+  /** Height (adult BMI under 18.5: no deficit). */
+  heightCm?: number | null;
 }
 
 export type IssueLevel = 'caution' | 'unsuitable';
@@ -162,7 +171,10 @@ export interface TargetIssue {
     | 'carbs_low'
     | 'fiber_low'
     | 'fiber_high'
-    | 'macro_mismatch';
+    | 'macro_mismatch'
+    | 'under_18'
+    | 'underweight'
+    | 'maintenance_below_floor';
   level: IssueLevel;
   message: string;
 }
@@ -203,8 +215,15 @@ export function evaluateAdjustment(ctx: EnergyContext, adjustment: number): Adju
   const { kgPerWeek, pctPerWeek } = weeklyChange(kcal - ctx.maintenance, ctx.weightKg);
   const issues: TargetIssue[] = [];
   const floor = calorieFloor(ctx.sex, ctx.bmr);
-  if (kcal < floor) issues.push({ code: 'below_floor', level: 'unsuitable', message: `${n0(kcal)} kcal is below ${n0(floor)} kcal, the lowest target Forge suggests for you (your estimated resting energy, and never under ${ctx.sex === 'female' ? '1,200' : '1,500'} kcal).` });
+  if (ctx.maintenance < floor)
+    issues.push({ code: 'maintenance_below_floor', level: 'unsuitable', message: `Your maintenance is below ${n0(floor)} kcal, the lowest target Forge suggests. Please talk to a doctor or dietitian before choosing a target.` });
+  else if (kcal < floor) issues.push({ code: 'below_floor', level: 'unsuitable', message: `${n0(kcal)} kcal is below ${n0(floor)} kcal, the lowest target Forge suggests for you (your estimated resting energy, and never under ${ctx.sex === 'female' ? '1,200' : '1,500'} kcal).` });
   else if (kcal < ctx.bmr * 1.1) issues.push({ code: 'near_floor', level: 'caution', message: `${n0(kcal)} kcal is close to your estimated resting energy (${n0(ctx.bmr)} kcal). Fine for a short phase, hard to sustain for long.` });
+  const bmi = bmiOf(ctx.weightKg, ctx.heightCm);
+  if (adjustment < 0 && ctx.age != null && ctx.age < ADULT_AGE)
+    issues.push({ code: 'under_18', level: 'unsuitable', message: 'Under 18, Forge suggests maintenance rather than a deficit: growing bodies need the energy. A doctor or dietitian can help with weight goals.' });
+  else if (adjustment < 0 && bmi != null && bmi < UNDERWEIGHT_BMI)
+    issues.push({ code: 'underweight', level: 'unsuitable', message: `With a BMI of about ${bmi.toFixed(1)}, a deficit isn’t a healthy step. Maintenance or a small surplus supports your health; a doctor or dietitian can help.` });
   if (adjustment < 0) {
     if (-pctPerWeek > MAX_LOSS_PCT_PER_WEEK + 1e-9)
       issues.push({ code: 'rate_too_fast', level: 'unsuitable', message: `That is about ${(-pctPerWeek).toFixed(1)}% of your body weight a week. Faster than 1% a week costs muscle, energy and training quality.` });
@@ -222,6 +241,8 @@ export function evaluateAdjustment(ctx: EnergyContext, adjustment: number): Adju
 
 /** The adjustment range the custom control allows (within every unsuitable limit). */
 export function safeAdjustmentRange(ctx: EnergyContext): { min: number; max: number } {
+  const bmi = bmiOf(ctx.weightKg, ctx.heightCm);
+  if ((ctx.age != null && ctx.age < ADULT_AGE) || (bmi != null && bmi < UNDERWEIGHT_BMI) || ctx.maintenance < calorieFloor(ctx.sex, ctx.bmr)) return { min: 0, max: MAX_SURPLUS };
   const byFloor = calorieFloor(ctx.sex, ctx.bmr) - ctx.maintenance;
   const byRate = -((ctx.weightKg * (MAX_LOSS_PCT_PER_WEEK / 100) * KCAL_PER_KG) / 7);
   const byFraction = -ctx.maintenance * MAX_DEFICIT_FRACTION;
@@ -389,10 +410,12 @@ export function macroIssues(m: MacroSet, weightKg: number | null, goal?: Fitness
     else if (lifts && perKg < 1.6 - 1e-9)
       out.push({ code: 'protein_below_goal', level: 'caution', message: `Protein is ${perKg.toFixed(1)} g per kg. About 1.6–2.2 g per kg supports muscle when you train.` });
   }
-  if (m.fiber > 0 && m.fiber > m.carbs) out.push({ code: 'fiber_high', level: 'caution', message: 'Fiber is part of carbohydrate, so it can’t be more than your carbs.' });
+  if (m.fiber > 0 && m.fiber > m.carbs * FIBER_MAX_SHARE_OF_CARBS + 0.5)
+    out.push({ code: 'fiber_high', level: 'caution', message: 'Fiber is part of carbohydrate; more than a quarter of your carbs is unusual and hard to eat.' });
   if (m.kcal > 0) {
     const fatPct = (m.fat * 9) / m.kcal;
-    if (fatPct < 0.15 || (weightKg && m.fat < weightKg * 0.5))
+    // The same reference weight as the generator (NC-12): adjusted weight at BMI 30+, lean mass with body fat.
+    if (fatPct < 0.15 || (perKgBase && m.fat < perKgBase * 0.5 - 0.5))
       out.push({ code: 'fat_very_low', level: 'unsuitable', message: 'Fat is very low (under 15% of calories or 0.5 g per kg). Some fat is needed for hormones and absorbing vitamins.' });
     else if (fatPct < 0.2) out.push({ code: 'fat_low', level: 'caution', message: `Fat is ${Math.round(fatPct * 100)}% of calories; 20–35% is a typical range.` });
     if (m.carbs < 50) out.push({ code: 'carbs_low', level: 'caution', message: 'Carbs are under 50 g a day. That is a low-carb diet; training performance may drop at first.' });

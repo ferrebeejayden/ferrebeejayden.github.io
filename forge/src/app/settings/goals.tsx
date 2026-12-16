@@ -3,6 +3,8 @@ import { useMemo, useState } from 'react';
 
 import { ageFromBirthDate, birthDateFromAge, today, WEEKDAY_SHORT, weekdayOrder, type DayKey } from '@/core/dates';
 import { OCCUPATION_ACTIVITY_LEVEL, roundKcal } from '@/core/nutrition/energy';
+import { totalSessions } from '@/core/nutrition/forgeEstimate';
+import { targetWeightIssue } from '@/core/nutrition/safety';
 import { allGoals, normalizeGoals, type GoalSelection } from '@/core/nutrition/goals';
 import { defaultStrategyForGoals, STRATEGY_LABELS, type CalorieStrategy } from '@/core/nutrition/targets';
 import type { Experience, Sex } from '@/core/types';
@@ -10,8 +12,9 @@ import { CM_PER_IN } from '@/core/units';
 import { latestBodyFat, latestWeightKg } from '@/db/repos/body';
 import { getActiveGoal, getProfile, setGoal, updateGoal, updatePreferences, updateProfile, type Profile } from '@/db/repos/settings';
 import { WhatIfList } from '@/features/nutrition/editor';
-import { applyPlan, computePlan, explainComputedPlan, planWhatIfs } from '@/features/nutrition/plan';
-import { ActivityLevelPicker, GoalNutritionNote, IntensityPicker, MethodPicker, TargetSummary, WorkDayPicker } from '@/features/nutrition/targetsUi';
+import { CurrentActivityEditor } from '@/features/nutrition/forgeUi';
+import { applyPlan, computePlan, currentActivityFor, explainComputedPlan, planWhatIfs } from '@/features/nutrition/plan';
+import { ActivityLevelPicker, GoalNutritionNote, MethodPicker, TargetSummary, WorkDayPicker } from '@/features/nutrition/targetsUi';
 import { WEIGHT_TARGET_GOALS } from '@/features/onboarding/form';
 import { GoalPicker } from '@/features/onboarding/GoalPicker';
 import { TargetFields } from '@/features/onboarding/TargetFields';
@@ -68,7 +71,12 @@ export default function Goals() {
   const sections = planInput && plan ? explainComputedPlan(planInput, plan, u === 'lb' ? 'lb' : 'kg') : [];
   // Shown rounded to 10 kcal; a what-if never changes targets.
   const whatIfs = (weightKg ? planWhatIfs(draft, weightKg, bodyFat, stepGoal) : []).map((w) => ({ ...w, tdee: roundKcal(w.tdee), delta: roundKcal(w.delta) }));
-  const sessionsNow = p.current_sessions_per_week ?? p.training_days.length;
+  // What the person does now (1.6, audit NC-2): never the planned days. null = not answered yet.
+  const activityNow = currentActivityFor(draft);
+  const sessionsNow = activityNow ? totalSessions(activityNow) : null;
+  // An underweight target (or weight loss under 18) can't be newly set; a saved one only shows the note.
+  const targetIssue = weightGoal ? targetWeightIssue({ targetKg, heightCm, age, currentKg: weightKg }) : null;
+  const blockedTarget = !!targetIssue && Math.abs((targetKg ?? 0) - (initialGoal?.target_weight_kg ?? 0)) > 0.05;
 
   const goalFields = {
     target_weight_kg: weightGoal ? targetKg : null,
@@ -120,8 +128,8 @@ export default function Goals() {
       title="Profile & goal"
       footer={
         <Row gap={space.sm}>
-          <Button title="Save" variant="secondary" onPress={() => save(false)} style={{ flex: 1 }} accessibilityLabel="Save without changing nutrition targets" />
-          <Button title="Update targets" disabled={!plan} onPress={() => save(true)} style={{ flex: 1.5 }} accessibilityLabel="Save and update nutrition targets" />
+          <Button title="Save" variant="secondary" disabled={blockedTarget} onPress={() => save(false)} style={{ flex: 1 }} accessibilityLabel="Save without changing nutrition targets" />
+          <Button title="Update targets" disabled={!plan || blockedTarget} onPress={() => save(true)} style={{ flex: 1.5 }} accessibilityLabel="Save and update nutrition targets" />
         </Row>
       }
     >
@@ -171,6 +179,8 @@ export default function Goals() {
               <TargetFields
                 goal={goal}
                 unit={u}
+                heightCm={heightCm}
+                age={age}
                 currentKg={weightKg}
                 targetKg={targetKg}
                 targetDate={targetDate}
@@ -216,27 +226,12 @@ export default function Goals() {
         <Stack gap={space.xs}>
           <Row gap={4}>
             <Text variant="smallStrong" style={{ flex: 1 }}>
-              Sessions a week right now
+              Training right now
             </Text>
             <InfoButton topic="current_vs_planned" size={16} />
           </Row>
-          <Row gap={space.xs} wrap>
-            {/* Onboarding allows "7 or more" (two-a-days), so 7 reads as 7+ and keeps a higher count. */}
-            {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
-              <Chip
-                key={n}
-                label={n === 7 ? '7+' : String(n)}
-                accessibilityLabel={n === 7 ? `7 or more sessions a week right now${sessionsNow > 7 ? ` (${sessionsNow})` : ''}` : `${n} sessions a week right now`}
-                selected={n === 7 ? sessionsNow >= 7 : sessionsNow === n}
-                onPress={() => {
-                  if (n === 7 && sessionsNow >= 7) return;
-                  set('current_sessions_per_week', n === p.training_days.length ? null : n);
-                }}
-              />
-            ))}
-          </Row>
+          <CurrentActivityEditor value={activityNow} onChange={(a) => setP((x) => ({ ...x, current_activity: a, current_sessions_per_week: totalSessions(a) }))} />
         </Stack>
-        <IntensityPicker value={p.training_intensity ?? 'moderate'} onChange={(v) => set('training_intensity', v)} />
         {plan && (
           <Stack gap={space.md}>
             <MethodPicker value={plan.method} onChange={(m) => set('tdee_method', m)} />
@@ -253,7 +248,11 @@ export default function Goals() {
           ))}
         </Row>
         <Text variant="caption" tone="muted">
-          {sessionsNow === p.training_days.length ? `${p.training_days.length} a week, the same as you train now.` : `${p.training_days.length} a week planned, ${sessionsNow} now. Maintenance counts ${sessionsNow}.`}
+          {sessionsNow == null
+            ? `${p.training_days.length} a week planned. Add how you train now above: until then maintenance counts no training and shows a wider range.`
+            : sessionsNow === p.training_days.length
+              ? `${p.training_days.length} a week planned, the same as you train now.`
+              : `${p.training_days.length} a week planned, ${sessionsNow} now. Maintenance counts what you do now; the plan is a what-if below.`}
         </Text>
         <NumberField label="Typical session (minutes)" value={p.session_minutes} onChangeValue={(v) => set('session_minutes', v ?? 60)} decimals={0} />
         <Stepper showLabel label="Daily step goal" hint="Counted in maintenance only once you walk it" value={stepGoal} step={500} min={2000} max={30000} format={(v) => v.toLocaleString('en-US')} onChange={setStepGoal} />

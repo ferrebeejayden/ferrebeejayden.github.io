@@ -1,5 +1,6 @@
 import { ACTIVITY_LEVELS, FITNESS_GOALS, OCCUPATION_TYPES, STANDARD_ACTIVITY_LEVELS, type ActivityLevel, type AvatarConfig, type Experience, type FitnessGoal, type OccupationType, type Sex, type StandardActivity, type TdeeMethod, type TrainingIntensity, type TrainingPrefs } from '@/core/types';
 import type { CalorieStrategy } from '@/core/nutrition/targets';
+import { normalizeCurrentActivity, type CurrentActivity } from '@/core/nutrition/forgeEstimate';
 import { parseProgressionPrefs, type ProgressionPrefs } from '@/core/progression/prefs';
 import { ACCENTS, DEFAULT_THEME, parseAppearance, THEME_IDS, type AccentChoice, type Appearance, type ThemePreference } from '@/ui/tokens';
 
@@ -38,13 +39,16 @@ export interface Profile {
   /** Training preferences from setup (style, sets, reps, equipment, priorities, schedule). */
   training_prefs: TrainingPrefs;
   /**
-   * Sessions a week the user trains NOW (null = same as the planned days). Maintenance is
-   * estimated from current activity; planned activity is shown as a what-if.
+   * Sessions a week the user trains NOW (null = not known; never the planned days, audit NC-2).
+   * Maintenance is estimated from current activity; planned activity is shown as a what-if.
+   * Kept in step with `current_activity` (its total) so 1.5 builds read the same count.
    */
   current_sessions_per_week: number | null;
+  /** What the user does now by session type (1.6, `current_activity_json`); null = not answered yet. */
+  current_activity?: CurrentActivity | null;
   /** Profile picture (null = initials on the accent colour). */
   avatar: AvatarConfig | null;
-  /** Maintenance estimate: standard multiplier (default, also when null) or detailed breakdown. */
+  /** Maintenance method: null = the Forge estimate (1.6 default); 'standard' = classic multiplier; 'advanced' (1.5) is read as Forge. */
   tdee_method: TdeeMethod | null;
   /** Multiplier category chosen by hand (null = Forge's suggestion from work, steps and training). */
   standard_activity: StandardActivity | null;
@@ -501,7 +505,8 @@ function mapProfile(r: Record<string, unknown>): Profile {
     training_prefs: jsonObject<TrainingPrefs & Record<string, unknown>>(r.training_prefs_json, {}) as TrainingPrefs,
     current_sessions_per_week: finiteOrNull(r.current_sessions_per_week, { min: 0, max: 21 }),
     avatar: parseAvatar(r.avatar_json),
-    tdee_method: r.tdee_method === 'advanced' || r.tdee_method === 'standard' ? r.tdee_method : null,
+    current_activity: normalizeCurrentActivity(jsonValue(r.current_activity_json, null)),
+    tdee_method: r.tdee_method === 'forge' || r.tdee_method === 'advanced' || r.tdee_method === 'standard' ? r.tdee_method : null,
     standard_activity: oneOfOrNull<StandardActivity>(r.standard_activity, STANDARD_ACTIVITY_LEVELS),
     training_intensity: oneOfOrNull<TrainingIntensity>(r.training_intensity, ['light', 'moderate', 'hard']),
   };
@@ -520,7 +525,7 @@ export function updateProfile(patch: Partial<Profile>): void {
   const row: Record<string, string | number | null> = {};
   for (const [k, v] of Object.entries(patch)) {
     if (v === undefined || k === 'id') continue;
-    if (Array.isArray(v) || k === 'training_prefs' || k === 'avatar') row[`${k}_json`] = v === null ? null : json(v);
+    if (Array.isArray(v) || k === 'training_prefs' || k === 'avatar' || k === 'current_activity') row[`${k}_json`] = v === null ? null : json(v);
     else row[k] = v as string | number | null;
   }
   update('profile', ME, row);

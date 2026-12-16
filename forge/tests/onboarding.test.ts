@@ -172,9 +172,11 @@ describe('daily activity', () => {
     expect(f.stepsUnsure).toBe(false);
     expect(missingActivity(f)).toEqual(['sessions', 'work', 'steps']);
     expect(canContinue('Daily activity', f)).toBe(false);
-    // Training now: how long and how hard are asked too.
+    // Training now: how long is asked too. Revised in 1.6 (audit NC-3): effort is asked for cardio
+    // only, since a weight session's cost depends little on effort; weights are the default kind.
     const training = withSessions(f, 3);
-    expect(missingActivity(training)).toEqual(['minutes', 'intensity', 'work', 'steps']);
+    expect(missingActivity(training)).toEqual(['minutes', 'work', 'steps']);
+    expect(missingActivity({ ...training, sessionType: 'run' })).toEqual(['minutes', 'intensity', 'work', 'steps']);
     // "I don't train yet" needs no session length or effort.
     const none = withSteps(withOccupation(withSessions(f, 0), 'standing'), 4000, null);
     expect(missingActivity(none)).toEqual([]);
@@ -239,16 +241,19 @@ describe('daily activity', () => {
     f = withGoals(f, toggleGoal({ primary: 'habits', secondary: [] }, 'fat_loss').selection!);
     f = withGoals(f, toggleGoal({ primary: 'habits', secondary: ['fat_loss'] }, 'muscle_building').selection!);
     const plan = onboardingPlan(loadOnboardingStart(), f)!;
-    expect(plan.method).toBe('standard');
-    // Moderately active (× 1.55), not "very active" for lifting alone.
+    // Revised in 1.6 (audit NC-1, NC-18): the Forge estimate is the default and its range comes
+    // from its parts. Independent values (scratch ref.py): base 2,756.74 + steps 139.01 + six
+    // 60-min sessions at 4.25 MET 270.60 = 3,166.35; 80% range 2,710–3,620 (self-reported
+    // training widens it by 3%). The classic multiplier is still worked out alongside.
+    expect(plan.method).toBe('forge');
+    expect(roundKcal(plan.maintenance)).toBe(3170);
+    expect(plan.range).toMatchObject({ low: 2710, high: 3620 });
     expect(plan.estimate.standard.level).toBe('moderately');
-    expect(roundKcal(plan.maintenance)).toBe(2940);
-    expect(plan.range).toMatchObject({ low: 2640, high: 3230 });
     expect(plan.strategy).toBe('recomp');
-    expect(plan.calories.kcal).toBe(2840);
-    // Choosing the level by hand ("not sure" about steps) overrides the suggestion.
+    expect(plan.calories.kcal).toBe(3070);
+    // "Not sure" about steps: the level picked sets assumed steps (lightly → 6,500), not a multiplier.
     const light = onboardingPlan(loadOnboardingStart(), withStepsUnsure(f, 'lightly'))!;
-    expect(roundKcal(light.maintenance)).toBe(2610);
+    expect(roundKcal(light.maintenance)).toBe(3190);
   });
 });
 
@@ -296,14 +301,18 @@ describe('people who finished setup before', () => {
     expect(f.targetWeightKg).toBe(66);
     expect(f.strategy).toBe('lean_bulk');
     expect(f.weightKg).toBe(64);
-    // Sessions follow the planned days and effort is moderate, as in the calculation.
-    expect(f.currentSessions).toBe(3);
+    // Revised in 1.6 (audit NC-2): an older profile never said how often it trains NOW, so the
+    // planned days are not used as the answer; the question is asked again.
+    expect(f.currentSessions).toBeNull();
     expect(f.sessionMinutes).toBe(45);
     expect(f.intensity).toBe('moderate');
     expect(f.avgSteps).toBe(7000);
     // An empty work day from an older version doesn't block the step.
     expect(f.occupation).toBeNull();
-    expect(canContinue('Daily activity', f)).toBe(true);
+    // Revised in 1.6 (NC-2): the only thing the step still needs is the current-sessions answer
+    // that older versions never stored; once it is given, the step continues.
+    expect(missingActivity(f)).toEqual(['sessions']);
+    expect(canContinue('Daily activity', { ...f, currentSessions: 3 })).toBe(true);
     // Units come from what is saved, not from the device locale.
     expect(f.unitWeight).toBe(getPreferences().unit_weight);
   });

@@ -300,6 +300,8 @@ export default function Onboarding() {
                   <TargetFields
                     goal={f.goal}
                     unit={f.unitWeight}
+                    heightCm={f.heightCm}
+                    age={f.age}
                     currentKg={f.weightKg}
                     targetKg={f.targetWeightKg}
                     targetDate={f.targetDate}

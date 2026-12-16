@@ -9,6 +9,7 @@ import { Pressable, View } from 'react-native';
 
 import type { TdeeBreakdown } from '@/core/nutrition/energy';
 import { ACTIVITY_LABELS } from '@/core/nutrition/energy';
+import { checkTargetEnergy, gramsFrom, MACRO_UNIT_LABELS, MACRO_UNITS, valueIn, type MacroUnit } from '@/core/nutrition/macroFormats';
 import { formatKcal } from '@/core/nutrition/servings';
 import {
   evaluateAdjustment,
@@ -28,7 +29,7 @@ import {
 import type { ActivityLevel, FitnessGoal } from '@/core/types';
 import { fromKg, type WeightUnit } from '@/core/units';
 import { InfoButton } from '@/ui/components';
-import { NumberField, Stepper } from '@/ui/inputs';
+import { NumberField, Segmented, Stepper } from '@/ui/inputs';
 import { Badge, Card, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space, touch } from '@/ui/tokens';
@@ -49,11 +50,13 @@ export function weeklyLabel(kgPerWeek: number, pctPerWeek: number, unit: WeightU
 export function RangeBar({ range }: { range: MaintenanceRange }) {
   const { c } = useTheme();
   if (range.spread === 0) return null;
+  // The estimate sits where it really is inside the range (a range that reaches up to a plan is lopsided).
+  const at = range.high > range.low ? Math.max(0, Math.min(1, (range.mid - range.low) / (range.high - range.low))) : 0.5;
   return (
     <View accessible accessibilityLabel={`Likely range ${formatKcal(range.low)} to ${formatKcal(range.high)} kcal`} style={{ gap: 6 }}>
       <View style={{ height: 8, borderRadius: 4, backgroundColor: c.surface3, justifyContent: 'center' }}>
-        <View style={{ position: 'absolute', left: '15%', right: '15%', height: 8, borderRadius: 4, backgroundColor: c.accentSoft }} />
-        <View style={{ position: 'absolute', left: '50%', marginLeft: -6, width: 12, height: 12, borderRadius: 6, backgroundColor: c.accent, borderWidth: 2, borderColor: c.surface }} />
+        <View style={{ position: 'absolute', left: '12%', right: '12%', height: 8, borderRadius: 4, backgroundColor: c.accentSoft }} />
+        <View style={{ position: 'absolute', left: `${12 + 76 * at}%`, marginLeft: -7, width: 14, height: 14, borderRadius: 7, backgroundColor: c.accent, borderWidth: 2, borderColor: c.surface }} />
       </View>
       <Row justify="space-between">
         <Text variant="caption" tone="muted" tabular>
@@ -349,68 +352,108 @@ export function MacroSplitBar({ m }: { m: Pick<MacroSet, 'kcal' | 'protein' | 'c
  * Calories and macros. Changing protein or fat moves carbs, changing carbs moves fat, changing
  * calories moves carbs (protein kept), so 4P + 4C + 9F always equals the calorie target.
  */
+/**
+ * Calories and macros. Macros can be typed in g a day, g per kg, g per lb or % of calories
+ * (`unit`); they are always kept in grams. Editing one rebalances the others so calories hold.
+ * `simple` shows calories and protein only.
+ */
 export function MacroEditor({
   value,
   onChange,
   weightKg,
   goal,
   showCalories = true,
+  unit = 'g',
+  onUnit,
+  simple = false,
 }: {
   value: MacroSet;
   onChange: (m: MacroSet, moved: string[]) => void;
   weightKg: number | null;
   goal?: FitnessGoal | null;
   showCalories?: boolean;
+  unit?: MacroUnit;
+  onUnit?: (u: MacroUnit) => void;
+  simple?: boolean;
 }) {
   const { c } = useTheme();
   const color = { protein: c.protein, carbs: c.carbs, fat: c.fat };
   const minFat = weightKg ? Math.round(weightKg * 0.5) : 30;
+  const ctx = { weightKg: weightKg ?? 0, kcal: value.kcal };
+  const perWeight = unit === 'g_per_kg' || unit === 'g_per_lb';
+  const u: MacroUnit = perWeight && !weightKg ? 'g' : unit;
   const edit = (key: MacroKey, v: number | null) => {
     if (v == null) return;
-    const r = rebalanceMacros(value, key, v, { minCarbs: 0, minFat });
+    const grams = key === 'kcal' || u === 'g' ? v : gramsFrom(key, { unit: u, value: v }, ctx);
+    const r = rebalanceMacros(value, key, Math.round(grams), { minCarbs: 0, minFat });
     onChange({ kcal: r.kcal, protein: r.protein, carbs: r.carbs, fat: r.fat, fiber: r.fiber }, r.moved);
   };
   const pct = macroPercents(value);
   const issues = macroIssues(value, weightKg, goal);
+  const energy = checkTargetEnergy(value);
+  const rows = simple ? MACRO_ROWS.filter((r) => r.key === 'protein') : MACRO_ROWS;
+  const decimals = u === 'g' || u === 'pct' ? 0 : 2;
   return (
     <Stack gap={space.md}>
       {showCalories && <NumberField label="Calories" value={value.kcal} onChangeValue={(v) => edit('kcal', v)} suffix="kcal" decimals={0} allowEmpty={false} keyboardType="number-pad" />}
-      <MacroSplitBar m={value} />
-      {MACRO_ROWS.map((row) => (
+      {onUnit && (
+        <Stack gap={space.xs}>
+          <Text variant="smallStrong">Enter macros as</Text>
+          <Segmented<MacroUnit>
+            size="sm"
+            accessibilityLabel="Macro entry format"
+            value={u}
+            onChange={onUnit}
+            options={MACRO_UNITS.filter((x) => weightKg || (x !== 'g_per_kg' && x !== 'g_per_lb')).map((x) => ({ value: x, label: MACRO_UNIT_LABELS[x] }))}
+          />
+        </Stack>
+      )}
+      {!simple && <MacroSplitBar m={value} />}
+      {rows.map((row) => (
         <Row key={row.key} gap={space.md} align="flex-end">
           <View style={{ flex: 1, minWidth: 0 }}>
             <NumberField
               label={row.label}
-              value={value[row.key]}
+              value={u === 'g' ? value[row.key] : Math.round(valueIn(row.key, value[row.key], u, ctx) * 10 ** decimals) / 10 ** decimals}
               onChangeValue={(v) => edit(row.key, v)}
-              suffix="g"
-              decimals={0}
+              suffix={MACRO_UNIT_LABELS[u].replace('/day', '').replace('% kcal', '%')}
+              decimals={decimals}
               allowEmpty={false}
-              keyboardType="number-pad"
-              hint={`${pct[row.key]}% of calories${weightKg && row.key !== 'carbs' ? ` · ${(value[row.key] / weightKg).toFixed(1)} g/kg` : ''}`}
+              keyboardType={decimals ? 'decimal-pad' : 'number-pad'}
+              hint={`${value[row.key]} g · ${pct[row.key]}% of calories${weightKg && row.key !== 'carbs' ? ` · ${(value[row.key] / weightKg).toFixed(1)} g/kg` : ''}`}
             />
           </View>
           <View style={{ width: 4, alignSelf: 'stretch', marginBottom: 26, marginTop: 28, borderRadius: 2, backgroundColor: color[row.key] }} />
         </Row>
       ))}
-      <NumberField
-        label="Fiber"
-        value={value.fiber}
-        onChangeValue={(v) => v != null && onChange({ ...value, fiber: Math.max(0, Math.round(v)) }, [])}
-        suffix="g"
-        decimals={0}
-        allowEmpty={false}
-        keyboardType="number-pad"
-        hint="About 14 g per 1,000 kcal is a common guideline."
-      />
-      <Row gap={space.xs}>
-        <Icon name="checkmark-circle" size={16} color={c.success} />
-        <Text variant="caption" tone="muted" tabular style={{ flex: 1 }}>
-          {`${value.protein} × 4 + ${value.carbs} × 4 + ${value.fat} × 9 = ${formatKcal(value.protein * 4 + value.carbs * 4 + value.fat * 9)} kcal`}
-        </Text>
-        <InfoButton topic="macro_balance" size={16} />
-      </Row>
-      <IssueList issues={issues} />
+      {!simple && (
+        <NumberField
+          label="Fiber"
+          value={value.fiber}
+          onChangeValue={(v) => v != null && onChange({ ...value, fiber: Math.max(0, Math.round(v)) }, [])}
+          suffix="g"
+          decimals={0}
+          allowEmpty={false}
+          keyboardType="number-pad"
+          hint="About 14 g per 1,000 kcal, at most a quarter of your carbs. Fiber is part of carbs."
+        />
+      )}
+      {!simple && (
+        <Row gap={space.xs}>
+          <Icon name={energy.ok ? 'checkmark-circle' : 'alert-circle'} size={16} color={energy.ok ? c.success : c.warning} />
+          <Text variant="caption" tone="muted" tabular style={{ flex: 1 }}>
+            {`${value.protein} × 4 + ${value.carbs} × 4 + ${value.fat} × 9 = ${formatKcal(energy.macroKcal)} kcal${energy.ok ? ' (matches within 10 kcal)' : ''}`}
+          </Text>
+          <InfoButton topic="macro_balance" size={16} />
+        </Row>
+      )}
+      {!simple &&
+        energy.notes.map((n) => (
+          <Text key={n} variant="caption" tone="warning">
+            {n}
+          </Text>
+        ))}
+      <IssueList issues={simple ? issues.filter((i) => /protein|kcal|calor/i.test(i.code)) : issues} />
     </Stack>
   );
 }
