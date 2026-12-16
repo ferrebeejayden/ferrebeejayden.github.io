@@ -1,4 +1,4 @@
-import { router, Stack, usePathname, type Href } from 'expo-router';
+import { router, Stack, usePathname, type ErrorBoundaryProps, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
@@ -9,6 +9,7 @@ import { subscribe } from '@/db/bus';
 import { bootstrap } from '@/db/bootstrap';
 import { hasDb } from '@/db/driver';
 import { useWriterState } from '@/db/persistence';
+import { CrashScreen } from '@/features/app/CrashScreen';
 import { PwaBanners } from '@/features/pwa/PwaBanners';
 import { OtherTabScreen, StartupErrorScreen } from '@/features/pwa/StartupScreens';
 import { syncAppReminders } from '@/features/settings/reminders';
@@ -29,6 +30,14 @@ import { ThemeProvider, useTheme } from '@/ui/theme';
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 initPwa();
+
+/**
+ * A screen that throws while rendering shows this instead of a blank page: try again, reload,
+ * export the data, undo the last restore, or report the problem.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return <CrashScreen error={error} retry={() => void retry()} />;
+}
 
 export default function RootLayout() {
   const [ready, setReady] = useState(hasDb());

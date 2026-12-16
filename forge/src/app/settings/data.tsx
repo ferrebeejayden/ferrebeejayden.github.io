@@ -19,6 +19,7 @@ import { usePrefs } from '@/hooks/usePrefs';
 import { pickTextFile, saveAndShare } from '@/services/files';
 import { useAssistant } from '@/state/assistant';
 import { useWorkout } from '@/state/workout';
+import { ErrorBoundary } from '@/ui/ErrorBoundary';
 import { confirm, Segmented, Sheet, TextField, toast } from '@/ui/inputs';
 import { Group, ListRow, Screen } from '@/ui/layout';
 import { Button, Stack, Text } from '@/ui/primitives';
@@ -241,7 +242,9 @@ export default function DataSettings() {
         }
       >
         {pending?.kind === 'backup' && !replaceStep && (
-          <RestoreChoices backup={pending.backup} name={pending.name} mode={mode} onMode={setMode} categories={categories} onCategories={setCategories} syncOn={prefs.sync_enabled} />
+          <ErrorBoundary label="the preview of this backup">
+            <RestoreChoices backup={pending.backup} name={pending.name} mode={mode} onMode={setMode} categories={categories} onCategories={setCategories} syncOn={prefs.sync_enabled} />
+          </ErrorBoundary>
         )}
         {pending?.kind === 'backup' && replaceStep && (
           <Stack gap={space.sm}>
