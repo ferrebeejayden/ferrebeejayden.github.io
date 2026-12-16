@@ -1318,7 +1318,9 @@ J[12] = async (S, j) => {
   j.ok(cal2.target === S.newTarget, 'settings: the check-in calorie target came back', cal2.label);
   await tab(p2, 'Nutrition');
   await vis(btn(p2, 'Previous day')).click();
-  await text(p2, 'Thursday, Nov 26');
+  // 1.6's day bar: "Yesterday" over "Thu, Nov 26".
+  await text(p2, 'Thu, Nov 26');
+  await text(p2, 'Yesterday');
   const eaten = await nutritionEaten(p2);
   j.ok(eaten === DAY_KCAL, "foods: yesterday's food log restored", `${eaten} kcal`);
   await tab(p2, 'Training');
