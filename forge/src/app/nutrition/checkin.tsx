@@ -1,13 +1,16 @@
 import { useState } from 'react';
 
 import { addDays, formatDay } from '@/core/dates';
-import { confidenceLevel } from '@/core/nutrition/adaptive';
+import { parseAnswers, type CheckinAnswers } from '@/core/nutrition/checkinDecision';
 import { roundKcal } from '@/core/nutrition/energy';
+import { CONFIDENCE_LABEL, MIN_COMPLETE_DAYS, MIN_WEIGH_INS, WINDOW_DAYS } from '@/core/nutrition/expenditure';
 import { formatKcal } from '@/core/nutrition/servings';
-import { displayWeight, fromKg } from '@/core/units';
-import { COMPLETE_DAYS_TABLE, listCheckins, type Checkin } from '@/db/repos/nutrition';
+import { COVERAGE_NOTE } from '@/core/nutrition/safety';
+import { fromKg } from '@/core/units';
+import { DAY_STATUS_TABLES, listCheckins, type Checkin } from '@/db/repos/nutrition';
+import { CheckinQuestions } from '@/features/nutrition/checkinUi';
 import { KeyValue, Notice } from '@/features/nutrition/components';
-import { applyCheckin, checkinStatus, previewCheckin, runCheckin, skipCheckin, type CheckinPreview } from '@/features/nutrition/checkin';
+import { answerCheckin, applyCheckin, checkinStatus, lastAutoAdjust, previewCheckin, runCheckin, skipCheckin, undoAutoAdjust, type CheckinPreview } from '@/features/nutrition/checkin';
 import { nutritionNav } from '@/features/nutrition/nav';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -18,28 +21,35 @@ import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
 import { Badge, Button, Card, Row, Stack, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
-const TABLES = ['nutrition_checkins', 'nutrition_targets', 'food_entries', 'body_measurements', 'goals', 'profile', COMPLETE_DAYS_TABLE];
+const TABLES = ['nutrition_checkins', 'nutrition_targets', 'food_entries', 'body_measurements', 'goals', 'profile', 'preferences', ...DAY_STATUS_TABLES];
 const STATUS: Record<Checkin['status'], { label: string; tone: 'success' | 'muted' | 'warning' }> = {
   applied: { label: 'Applied', tone: 'success' },
-  skipped: { label: 'Skipped', tone: 'muted' },
+  skipped: { label: 'Kept', tone: 'muted' },
   pending: { label: 'Waiting', tone: 'warning' },
 };
 
-function Stats({ p, unit }: { p: CheckinPreview; unit: 'kg' | 'lb' }) {
-  const e = p.estimate;
+const k10 = (v: number) => formatKcal(roundKcal(v));
+
+function Estimate({ p, unit }: { p: CheckinPreview; unit: 'kg' | 'lb' }) {
+  const a = p.adaptive;
   return (
     <Card>
-      <KeyValue label="Average logged intake" hint={`${e.loggedDays} of ${e.days} days counted`} value={e.avgIntake != null ? `${formatKcal(e.avgIntake)} kcal` : '—'} />
+      <KeyValue label="Starting estimate" hint="From the formula (your profile)" value={`${k10(a.initial)} kcal`} />
       <KeyValue
-        label="Trend weight"
-        hint={`${e.weighIns} weigh-in${e.weighIns === 1 ? '' : 's'} in this period`}
-        value={e.trendStart != null && e.trendEnd != null ? `${displayWeight(e.trendStart, unit, 1)} → ${displayWeight(e.trendEnd, unit, 1)} ${unit}` : '—'}
+        label="Adaptive estimate"
+        hint={`80% range ${k10(a.interval80.low)}–${k10(a.interval80.high)} · confidence ${CONFIDENCE_LABEL[a.confidence].toLowerCase()}`}
+        value={`${k10(a.estimate)} kcal`}
+        strong
       />
-      {e.kgPerWeek != null && <KeyValue label="Rate" value={`${e.kgPerWeek >= 0 ? '+' : '−'}${Math.abs(fromKg(e.kgPerWeek, unit)).toFixed(2)} ${unit}/week`} />}
       <KeyValue
-        label="Maintenance estimate"
-        hint={`Confidence ${Math.round((p.result.confidenceUsed ?? e.confidence) * 100)}% (${p.confidenceLevel})`}
-        value={`${formatKcal(roundKcal(p.result.newTdee))} kcal`}
+        label="Average intake"
+        hint={`${a.completeDays} complete days · ${Math.round(a.completeShare * 100)}% of the last ${WINDOW_DAYS} days`}
+        value={a.avgIntake != null ? `${formatKcal(a.avgIntake)} kcal` : '—'}
+      />
+      <KeyValue
+        label="Weight trend"
+        hint={`${a.weighIns} weigh-in${a.weighIns === 1 ? '' : 's'}`}
+        value={a.trendKgPerWeek != null ? `${a.trendKgPerWeek >= 0 ? '+' : '−'}${Math.abs(fromKg(a.trendKgPerWeek, unit)).toFixed(2)} ${unit}/week` : '—'}
       />
       <Row gap={4} justify="flex-end">
         <Text variant="caption" tone="faint">
@@ -51,31 +61,34 @@ function Stats({ p, unit }: { p: CheckinPreview; unit: 'kg' | 'lb' }) {
   );
 }
 
-/** Shown under the buttons: a check-in never changes targets on its own. */
-function NothingChanges() {
-  return (
-    <Text variant="caption" tone="faint">
-      Nothing changes until you apply it. Changes are capped at 150 kcal a week.
-    </Text>
-  );
-}
-
-function Recommendation({ from, to }: { from: number; to: number }) {
+function Recommendation({ from, to, held }: { from: number; to: number; held: boolean }) {
   const change = to - from;
   return (
     <Card level={2}>
       <Stack gap={space.xs}>
         <Text variant="small" tone="muted">
-          {change === 0 ? 'Recommendation' : 'Recommended daily target'}
+          {change === 0 ? 'Suggestion' : 'Suggested daily target'}
         </Text>
-        <Text variant="metric" tabular>
+        <Text variant="metric" tabular accessibilityLabel={`${formatKcal(from)} to ${formatKcal(to)} kilocalories`}>
           {`${formatKcal(from)} → ${formatKcal(to)} kcal`}
         </Text>
         <Text variant="smallStrong" tone={change === 0 ? 'muted' : 'default'} tabular>
-          {change === 0 ? 'Keep your current target' : `${change > 0 ? '+' : '−'}${formatKcal(Math.abs(change))} kcal a day`}
+          {change === 0 ? (held ? 'Hold your current target' : 'Keep your current target') : `${change > 0 ? '+' : '−'}${formatKcal(Math.abs(change))} kcal a day`}
         </Text>
       </Stack>
     </Card>
+  );
+}
+
+function Lines({ lines }: { lines: string[] }) {
+  return (
+    <Stack gap={space.xs}>
+      {lines.map((l) => (
+        <Text key={l} variant="small">
+          {`• ${l}`}
+        </Text>
+      ))}
+    </Stack>
   );
 }
 
@@ -83,114 +96,104 @@ export default function CheckinScreen() {
   const prefs = usePrefs();
   const u = prefs.unit_weight;
   const status = useLive(checkinStatus, [], TABLES);
-  const preview = useLive(() => previewCheckin(), [], TABLES);
+  const pending = status.pending;
+  const [draft, setDraft] = useState<CheckinAnswers>({});
+  const answers: CheckinAnswers = pending ? { ...parseAnswers(pending.answers ?? null), ...draft } : draft;
+  const preview = useLive(() => previewCheckin(pending?.weekEnd, answers), [pending?.weekEnd, JSON.stringify(answers)], TABLES);
   const history = useLive(() => listCheckins(12), [], ['nutrition_checkins']);
+  const auto = useLive(lastAutoAdjust, [], ['nutrition_checkins']);
   const [early, setEarly] = useState(false);
   const last = history[0] ?? null;
 
   const decide = (apply: boolean) => {
-    let id = status.pending?.id ?? null;
-    if (!id) {
-      const r = runCheckin();
-      if (!r.ok) {
-        toast(r.reason);
-        return;
-      }
-      id = r.id;
+    let id = pending?.id ?? null;
+    const r = id ? answerCheckin(id, answers) : runCheckin(undefined, answers);
+    if (!r.ok) {
+      toast(r.reason);
+      return;
     }
+    id = r.id;
     if (apply) {
       if (applyCheckin(id)) {
         haptic('success');
         toast('New targets applied');
-        setEarly(false);
       } else toast('Set your targets first.');
     } else {
       skipCheckin(id);
       toast('Kept your current targets');
-      setEarly(false);
     }
+    setEarly(false);
+    setDraft({});
   };
 
-  const pending = status.pending;
-  const showPreview = !pending && preview.ok && (status.due || early);
+  const showPreview = preview.ok && (!!pending || status.due || early);
   const nextDate = last ? addDays(last.weekEnd, 8) : null;
+  const p = preview.ok ? preview.preview : null;
 
   return (
     <Screen back title="Weekly check-in">
       <Text variant="small" tone="muted">
-        Once a week, Forge compares what you logged with how your trend weight moved, estimates what you actually burn, and suggests a small, capped change to your calories.
+        Once a week, Forge compares the days you fully logged with how your weight trend moved, estimates what you actually burn, and suggests a small change. Nothing changes unless you choose.
       </Text>
 
-      {pending ? (
-        <Stack gap={space.md}>
-          <Text variant="h3">{`${formatDay(pending.weekStart)} – ${formatDay(pending.weekEnd)}`}</Text>
-          {pending.previousKcal != null && pending.recommendedKcal != null && <Recommendation from={pending.previousKcal} to={pending.recommendedKcal} />}
-          <Card>
-            <KeyValue label="Average logged intake" hint={`${pending.loggedDays} days counted`} value={pending.avgIntake != null ? `${formatKcal(pending.avgIntake)} kcal` : '—'} />
-            <KeyValue label="Trend weight" value={pending.trendStartKg != null && pending.trendEndKg != null ? `${displayWeight(pending.trendStartKg, u, 1)} → ${displayWeight(pending.trendEndKg, u, 1)} ${u}` : '—'} />
-            {pending.estTdee != null && (
-              <KeyValue
-                label="Maintenance estimate"
-                hint={pending.confidence != null ? `Confidence ${Math.round(pending.confidence * 100)}% (${confidenceLevel(pending.confidence)})` : undefined}
-                value={`${formatKcal(roundKcal(pending.estTdee))} kcal`}
-              />
-            )}
-          </Card>
-          <Section title="Why">
-            <Stack gap={space.xs}>
-              {pending.explanation.map((l) => (
-                <Text key={l} variant="small">
-                  {`• ${l}`}
-                </Text>
-              ))}
-            </Stack>
-          </Section>
-          <Row gap={space.sm}>
-            <Button title="Keep current" variant="secondary" style={{ flex: 1 }} onPress={() => decide(false)} />
-            <Button title="Apply" style={{ flex: 1 }} onPress={() => decide(true)} disabled={pending.recommendedKcal == null} />
-          </Row>
-          <NothingChanges />
-        </Stack>
-      ) : !preview.ok ? (
+      {auto && (
+        <Notice tone="info">{`Auto-adjust changed your target by ${auto.change > 0 ? '+' : '−'}${formatKcal(Math.abs(auto.change))} kcal to ${formatKcal(auto.kcal)} (${formatDay(auto.checkin.weekEnd)}).`}</Notice>
+      )}
+      {auto && (
+        <Button
+          title="Undo automatic change"
+          variant="secondary"
+          size="sm"
+          style={{ alignSelf: 'flex-start' }}
+          accessibilityLabel="Undo the automatic calorie change"
+          onPress={() => {
+            if (undoAutoAdjust(auto.checkin.id)) toast('Automatic change undone; your earlier targets are back');
+          }}
+        />
+      )}
+
+      {!preview.ok ? (
         <Card>
           <EmptyState icon="pulse-outline" title="Not ready yet" message={preview.reason} action={/targets/i.test(preview.reason) ? 'Set targets' : undefined} onAction={nutritionNav.targets} />
         </Card>
-      ) : showPreview ? (
+      ) : showPreview && p ? (
         <Stack gap={space.md}>
-          <Text variant="h3">{`${formatDay(preview.preview.from)} – ${formatDay(preview.preview.to)}`}</Text>
-          <Recommendation from={preview.preview.currentKcal} to={preview.preview.result.recommendedKcal} />
-          <Stats p={preview.preview} unit={u} />
-          {!preview.preview.sufficiency.sufficient && preview.preview.sufficiency.missing.length > 0 && (
-            <Notice tone="info">{`Not enough data to update maintenance yet: ${preview.preview.sufficiency.missing.join(' and ')} needed. Your estimate stays at ${formatKcal(roundKcal(preview.preview.priorTdee))} kcal.`}</Notice>
+          <Text variant="h3">{`${formatDay(p.from)} – ${formatDay(p.to)}`}</Text>
+          <CheckinQuestions value={answers} onChange={setDraft} />
+          <Recommendation from={p.currentKcal} to={p.decision.recommendedKcal} held={p.decision.heldByAnswers || p.decision.action === 'hold'} />
+          {p.adaptive.missing.length > 0 && (
+            <Notice tone="info">{`Not enough data to update your estimate yet. Still needed: ${p.adaptive.missing.join('; ')}. The estimate needs ${MIN_COMPLETE_DAYS} complete days and ${MIN_WEIGH_INS} weigh-ins in ${WINDOW_DAYS} days.`}</Notice>
           )}
+          <Estimate p={p} unit={u} />
           <Section title="Why">
-            <Stack gap={space.xs}>
-              {preview.preview.result.explanation.map((l) => (
-                <Text key={l} variant="small">
-                  {`• ${l}`}
-                </Text>
-              ))}
-            </Stack>
+            <Lines lines={[...p.decision.reasons, ...p.adaptive.explanation]} />
           </Section>
-          {preview.preview.warnings.map((w) => (
+          {p.warnings.map((w) => (
             <Notice key={w} tone="warning">
               {w}
             </Notice>
           ))}
-          {preview.preview.projection && preview.preview.goalKg != null && (
+          {p.projection && p.goalKg != null && (
             <Card>
               <KeyValue
-                label={`Goal ${displayWeight(preview.preview.goalKg, u, 1)} ${u}`}
-                hint="Estimated from your current trend"
-                value={`${formatDay(preview.preview.projection.earliest)} – ${formatDay(preview.preview.projection.latest)}`}
+                label="Goal weight"
+                hint="From your adaptive estimate and this target; the further out, the less certain"
+                value={p.projection.latest ? `${formatDay(p.projection.earliest)} – ${formatDay(p.projection.latest)}` : `${formatDay(p.projection.earliest)} or later`}
               />
             </Card>
           )}
           <Row gap={space.sm}>
-            <Button title="Keep current" variant="secondary" style={{ flex: 1 }} onPress={() => decide(false)} />
-            <Button title={preview.preview.result.change === 0 ? 'Confirm' : 'Apply'} style={{ flex: 1 }} onPress={() => decide(true)} />
+            <Button title="Keep current" variant="secondary" style={{ flex: 1 }} onPress={() => decide(false)} accessibilityLabel="Keep your current targets" />
+            <Button
+              title={p.decision.change === 0 ? 'Confirm' : 'Apply'}
+              style={{ flex: 1 }}
+              onPress={() => decide(true)}
+              accessibilityLabel={p.decision.change === 0 ? 'Confirm and keep your target' : `Apply ${formatKcal(p.decision.recommendedKcal)} kilocalories`}
+            />
           </Row>
-          <NothingChanges />
+          <Text variant="caption" tone="faint">
+            Nothing changes until you apply it. A check-in moves calories by at most 150 kcal and never below the lowest target Forge suggests for you.
+          </Text>
         </Stack>
       ) : (
         <Card>
@@ -204,7 +207,7 @@ export default function CheckinScreen() {
         </Card>
       )}
 
-      <Notice tone="info">Better data, better estimates: log everything you eat (mark days as fully logged) and weigh in 3+ times a week, ideally in the morning.</Notice>
+      <Notice tone="info">Better data, better estimates: answer “Was this day fully logged?” on your diary, and weigh in 3+ times a week, ideally in the morning.</Notice>
 
       {history.length > 0 && (
         <Section title="History">
@@ -215,10 +218,10 @@ export default function CheckinScreen() {
                 title={`${formatDay(h.weekStart)} – ${formatDay(h.weekEnd)}`}
                 subtitle={
                   h.previousKcal != null && h.recommendedKcal != null
-                    ? `${formatKcal(h.previousKcal)} → ${formatKcal(h.recommendedKcal)} kcal${h.estTdee != null ? ` · maintenance ≈ ${formatKcal(roundKcal(h.estTdee))}` : ''}`
+                    ? `${formatKcal(h.previousKcal)} → ${formatKcal(h.recommendedKcal)} kcal${h.estTdee != null ? ` · maintenance ≈ ${k10(h.estTdee)}` : ''}`
                     : undefined
                 }
-                right={<Badge label={STATUS[h.status].label} tone={STATUS[h.status].tone} />}
+                right={<Badge label={(h.details?.autoAdjust as { applied?: boolean } | undefined)?.applied ? 'Auto' : STATUS[h.status].label} tone={STATUS[h.status].tone} />}
               />
             ))}
           </Group>
@@ -226,7 +229,7 @@ export default function CheckinScreen() {
       )}
 
       <Text variant="caption" tone="faint">
-        Check-in numbers are estimates based on your own logs and weigh-ins, not medical advice. Changes are capped at 150 kcal a week and never go below your estimated resting needs.
+        {`Check-in numbers are estimates from your own logs and weigh-ins, not medical advice. ${COVERAGE_NOTE}`}
       </Text>
     </Screen>
   );
