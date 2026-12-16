@@ -12,7 +12,8 @@ import { db } from '@/db/driver';
 import { invalidateExerciseIndex, seedExercises } from '@/db/repos/exercises';
 import { getProgram, saveProgram } from '@/db/repos/programs';
 import { getTemplate, listTemplates, saveTemplate, type Template } from '@/db/repos/templates';
-import { CODE_END, CODE_START, decodeShare, MAX_SHARE_CHARS, shareFileName, shareFileText, shareText } from '@/features/share/shareCode';
+import { CODE_END, CODE_START, MAX_SHARE_CHARS, shareFileName, shareFileText, shareText } from '@/features/share/shareCode';
+import { decodeShare } from '@/features/share/shareDecode';
 import { importSnapshot, programSnapshot, templateSnapshot } from '@/features/social/share';
 
 import { freshDb } from './helpers/db';

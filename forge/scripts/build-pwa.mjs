@@ -78,6 +78,13 @@ writeFileSync(join(outDir, 'manifest.webmanifest'), JSON.stringify(webManifest(b
 // 3. <head> tags. Check the export really used the base path before going further.
 let html = readFileSync(indexPath, 'utf8');
 if (base && !html.includes(`src="${base}/_expo/`)) throw new Error(`index.html scripts are not under ${base}/ — is experiments.baseUrl applied (app.config.js)?`);
+// The schema library is meant to load only when a shared workout is opened (features/share/
+// shareDecode.ts is imported on demand). A static import from two screens moves it into the
+// start-up scripts (+200 KB gzip in 1.6 development), so fail the build if that happens again.
+for (const src of html.matchAll(/<script[^>]+src="([^"]+)"/g)) {
+  const file = join(outDir, src[1].slice(base.length).replace(/^\//, ''));
+  if (existsSync(file) && readFileSync(file, 'utf8').includes('ZodString')) throw new Error(`${src[1]} loads at start-up and contains zod; import features/share/shareDecode with import() instead of statically.`);
+}
 if (!html.includes('forge-shell')) html = injectHead(html, headTags(base, splash, { buildId, supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL }));
 writeFileSync(indexPath, html);
 

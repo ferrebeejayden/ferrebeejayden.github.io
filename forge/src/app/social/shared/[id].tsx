@@ -1,10 +1,10 @@
 /** Preview of a template or program a friend shared, with "Import as my copy". */
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { socialApi } from '@/features/social/api';
 import { importSnapshot, previewSnapshot } from '@/features/social/share';
-import { parseSnapshot } from '@/features/social/shareSchema';
+import type { ShareSnapshot } from '@/features/social/share';
 import type { SharedItem } from '@/features/social/types';
 import { Avatar, ErrorCard, SocialGate, useResult } from '@/features/social/ui';
 import { toneColor } from '@/features/profile/settingsGroups';
@@ -32,12 +32,31 @@ function Load({ id, meId }: { id: string; meId: string }) {
   return <Body item={item.data} mine={item.data.owner_id === meId} />;
 }
 
+type Parsed = { ok: true; snapshot: ShareSnapshot } | { ok: false; error: string };
+
+/** The snapshot checked by the schema, which is loaded on demand so it stays out of start-up. */
+function useParsed(item: SharedItem): Parsed | null {
+  const [parsed, setParsed] = useState<Parsed | null>(null);
+  useEffect(() => {
+    let live = true;
+    setParsed(null);
+    import('@/features/share/shareDecode')
+      .then((m) => live && setParsed(m.parseSnapshot(item.snapshot, item.kind)))
+      .catch(() => live && setParsed({ ok: false, error: 'Could not check this share. Try again.' }));
+    return () => {
+      live = false;
+    };
+  }, [item]);
+  return parsed;
+}
+
 function Body({ item, mine }: { item: SharedItem; mine: boolean }) {
   const { c } = useTheme();
   const tone = toneColor(c, 'strength');
-  const parsed = useMemo(() => parseSnapshot(item.snapshot, item.kind), [item]);
-  const preview = useMemo(() => (parsed.ok ? previewSnapshot(parsed.snapshot) : null), [parsed]);
+  const parsed = useParsed(item);
+  const preview = useMemo(() => (parsed?.ok ? previewSnapshot(parsed.snapshot) : null), [parsed]);
   const [busy, setBusy] = useState(false);
+  if (!parsed) return null;
   if (!parsed.ok || !preview) return <EmptyState icon="alert-circle-outline" title="This share can’t be opened" message={parsed.ok ? undefined : parsed.error} />;
   const from = item.owner ? `@${item.owner.handle}` : undefined;
 

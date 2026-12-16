@@ -5,7 +5,7 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 
-import { decodeShare, type DecodeResult } from '@/features/share/shareCode';
+import type { DecodeResult } from '@/features/share/shareDecode';
 import { SharePreview } from '@/features/share/SharePreview';
 import { importSnapshot, previewSnapshot } from '@/features/social/share';
 import { pickTextFile } from '@/services/files';
@@ -14,6 +14,9 @@ import { TextField, toast } from '@/ui/inputs';
 import { Screen } from '@/ui/layout';
 import { Button, Stack, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
+
+/** Loaded on first use: the decoder brings the schema library, which stays out of start-up. */
+const loadDecoder = () => import('@/features/share/shareDecode');
 
 export default function ImportShareScreen() {
   const [text, setText] = useState('');
@@ -24,9 +27,17 @@ export default function ImportShareScreen() {
   const chooseFile = async () => {
     try {
       const f = await pickTextFile(['application/json', 'text/plain', '*/*'], 2);
-      if (f) setResult({ ...decodeShare(f.text), source: f.name });
+      if (f) setResult({ ...(await loadDecoder()).decodeShare(f.text), source: f.name });
     } catch (e) {
       setResult({ ok: false, error: (e as Error).message || 'Could not read that file.', source: '' });
+    }
+  };
+
+  const check = async () => {
+    try {
+      setResult({ ...(await loadDecoder()).decodeShare(text), source: 'Pasted text' });
+    } catch {
+      setResult({ ok: false, error: 'Could not check it. Try again.', source: '' });
     }
   };
 
@@ -51,7 +62,7 @@ export default function ImportShareScreen() {
         <Button title="Choose a file" icon="document-outline" variant="secondary" onPress={() => void chooseFile()} />
         <Stack gap={space.sm}>
           <TextField label="Or paste the shared text" multiline value={text} onChangeText={setText} placeholder="Paste the whole message, including the code" autoCorrect={false} autoCapitalize="none" style={{ minHeight: 120 }} />
-          <Button title="Check" icon="search-outline" variant="secondary" disabled={!text.trim()} onPress={() => setResult({ ...decodeShare(text), source: 'Pasted text' })} />
+          <Button title="Check" icon="search-outline" variant="secondary" disabled={!text.trim()} onPress={() => void check()} />
         </Stack>
         {result && !result.ok && (
           <Text variant="small" tone="danger" accessibilityLiveRegion="polite">
