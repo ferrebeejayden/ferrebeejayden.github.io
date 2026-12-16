@@ -24,6 +24,9 @@ export const ATTRIBUTE_SHORT: Record<Attribute, string> = {
   recovery: 'Recovery',
 };
 
+/** Three-letter attribute codes for stat strips (STR, END, CON, MOB, REC); the full name goes in the label. */
+export const ATTRIBUTE_ABBR: Record<Attribute, string> = { strength: 'STR', endurance: 'END', consistency: 'CON', mobility: 'MOB', recovery: 'REC' };
+
 /** What the status window says before anything earns XP (no level, no numbers). */
 export const EMPTY_STATUS = {
   title: 'Log a workout to start your level',

@@ -19,7 +19,7 @@ import { recordBackup } from '@/features/app/notices';
 import { ActivityStep } from '@/features/onboarding/ActivityStep';
 import { canContinue, initialForm, OPTIONAL_STEPS, ONBOARDING_STEPS as STEPS, selectionOf, stepProgress, WEIGHT_TARGET_GOALS, withGoals, withoutGoals, type OnboardingForm } from '@/features/onboarding/form';
 import { GoalPicker } from '@/features/onboarding/GoalPicker';
-import { Disclosure, FeatureRow, FieldLabel, HeightFtIn, StepProgress, StepTitle } from '@/features/onboarding/parts';
+import { Disclosure, FeatureRow, FieldLabel, HeightFtIn, StartingStatus, StepProgress, StepTitle } from '@/features/onboarding/parts';
 import { loadOnboardingStart, saveOnboarding } from '@/features/onboarding/save';
 import { TargetFields } from '@/features/onboarding/TargetFields';
 import { normalizeAvatar, sameAvatar } from '@/features/profile/avatar';
@@ -177,27 +177,21 @@ export default function Onboarding() {
                 Forge
               </Text>
               <Text tone="muted" center>
-                {redo ? 'Every answer starts from what is saved now. Close at any time to keep everything as it is.' : 'Train, eat and recover with one plan that fits your goals.'}
+                {redo ? 'Every answer starts from what is saved now. Close at any time to keep everything as it is.' : 'Train, eat and recover with one plan that fits you, and level up as you go.'}
               </Text>
             </Stack>
           </View>
           {!redo && (
             <>
-              <Card>
-                <Stack gap={space.lg}>
-                  <FeatureRow icon="barbell-outline" title="Training that fits" text="Plans built around your goals, days and equipment." />
-                  <FeatureRow icon="restaurant-outline" title="Targets you can check" text="Calories and macros, with the maths a tap away." />
-                  <FeatureRow icon="cloud-offline-outline" title="Works offline" text="Tracking works without a connection; food search, sync and Friends need one." right={<InfoButton topic="offline_use" size={16} />} />
-                </Stack>
-              </Card>
-              <Text variant="caption" tone="faint" center>
-                Your data stays on this device unless you turn on sync. Forge never sells health data.
-              </Text>
+              <StartingStatus />
+              <Stack gap={space.md} style={{ paddingHorizontal: space.xs }}>
+                <FeatureRow icon="barbell-outline" title="Training that fits" text="Plans built around your goals, days and equipment." />
+                <FeatureRow icon="restaurant-outline" title="Nutrition that adapts" text="Calorie and macro targets that adapt to your intake and weight trend, only when you say so." />
+                <FeatureRow icon="heart-outline" title="Health in one place" text="Sleep, steps, water, habits and recovery." />
+                <FeatureRow icon="shield-checkmark-outline" title="Private and free" text="Stored on this device and works offline. No account, no ads, never sold." right={<InfoButton topic="offline_use" size={16} />} />
+              </Stack>
               <Stack gap={space.xs}>
-                <Button title="Restore from a backup" icon="refresh-circle-outline" variant="secondary" onPress={() => void pickBackup()} />
-                <Text variant="caption" tone="muted" center>
-                  New phone or browser? Restore your Forge backup instead of setting up again.
-                </Text>
+                <Button title="Restore from a backup" icon="refresh-circle-outline" variant="ghost" onPress={() => void pickBackup()} accessibilityHint="New phone or browser? Restore your Forge backup instead of setting up again" />
               </Stack>
             </>
           )}

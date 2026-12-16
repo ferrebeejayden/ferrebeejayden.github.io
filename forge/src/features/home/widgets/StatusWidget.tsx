@@ -18,7 +18,7 @@ import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { ATTRIBUTES } from '@/core/progression/rules';
 import { getPreferences, updatePreferences } from '@/db/repos/settings';
 import { useEarnedAchievements, useUpcomingAchievements, NextMilestoneList, RecentAchievementsList } from '@/features/progression/AchievementBits';
-import { ATTRIBUTE_SHORT, EMPTY_STATUS, rankHolders, statusLabel, statusModel, type StatusAttribute, type StatusModel } from '@/features/progression/model';
+import { ATTRIBUTE_ABBR, ATTRIBUTE_SHORT, EMPTY_STATUS, rankHolders, statusLabel, statusModel, type StatusAttribute, type StatusModel } from '@/features/progression/model';
 import { ATTRIBUTE_GAIN_NOTE, ATTRIBUTE_ICONS, attributeColor, attributeGain, attributeRoute, LEVEL_ROUTE } from '@/features/progression/ui';
 import { useProgression, useProgressionPending } from '@/features/progression/useProgression';
 import { resolvedAvatar } from '@/features/profile/AvatarEditor';
@@ -159,7 +159,6 @@ function RankLine({ model }: { model: StatusModel }) {
   );
 }
 
-const ATTR_ABBR: Record<StatusAttribute['key'], string> = { strength: 'STR', endurance: 'END', consistency: 'CON', mobility: 'MOB', recovery: 'REC' };
 
 /**
  * The stat strip: every attribute in a fixed order (so they never swap places), each with its
@@ -186,7 +185,7 @@ function AttributeRow({ attributes }: { attributes: readonly StatusAttribute[] }
               {a ? a.level : '–'}
             </Text>
             <Text variant="overline" tone="muted" style={{ fontSize: 9.5, lineHeight: 12, letterSpacing: 0.8 }}>
-              {ATTR_ABBR[key]}
+              {ATTRIBUTE_ABBR[key]}
             </Text>
             <View style={{ width: '62%', height: 3, borderRadius: 2, backgroundColor: withAlpha(c.text, 0.08), overflow: 'hidden', marginTop: 3 }}>
               {a && <View style={{ width: `${Math.round(Math.max(0.04, a.progress) * 100)}%`, height: 3, backgroundColor: color }} />}
