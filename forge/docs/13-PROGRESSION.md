@@ -426,8 +426,9 @@ so the next summary doesn't announce them as if that workout earned them. Tested
 
 ### Where it shows (1.4)
 
-- **Home.** A new install's Home starts with the status window, then steps, sleep, water
-  and weight. It opens compact: level, XP to the next level, the top exercise rank and the
+- **Home.** A new install's Home starts with the status window, then widgets for the main
+  goal picked in setup (from 1.6: food and weight, training, or the everyday basics; see
+  Home > Layouts). It opens compact: level, XP to the next level, the top exercise rank and the
   three highest attributes. The chevron expands it in place to show every attribute, with the
   XP it gained in the last 4 weeks, recent achievements and the next milestone. Tapping it
   opens the progression screen. A Home someone arranged in 1.3 doesn't get the status window

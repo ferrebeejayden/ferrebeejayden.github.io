@@ -34,6 +34,8 @@ import { stepsSeries } from '@/db/repos/health/activity';
 import { getNutritionPrefs, latestTdeeEstimate, updateNutritionPrefs, type NutritionMode } from '@/db/repos/nutrition';
 import { getActiveGoal, updateGoal, updateProfile } from '@/db/repos/settings';
 import { Explanation, KeyValue, Notice } from '@/features/nutrition/components';
+import { hasBodyBasics } from '@/features/nutrition/bodyBasics';
+import { TargetsSetup } from '@/features/nutrition/TargetsSetup';
 import { IssueList, MacroEditor, MacroSplitBar, MacroTile, MaintenanceSummary, WhatIfList } from '@/features/nutrition/editor';
 import { nutritionNav } from '@/features/nutrition/nav';
 import { activityLines, AssumptionsEditor, CurrentActivityEditor, Disclosure, METHOD_CHOICES, MethodChoice, SummaryEditCard, type MethodChoiceValue } from '@/features/nutrition/forgeUi';
@@ -77,7 +79,22 @@ function recentSteps(): number | null {
   }
 }
 
+/**
+ * Nutrition › Targets. With no saved targets and nothing to work them out from (no body basics,
+ * e.g. after "Set up nutrition later" in setup), it starts with "Set up your targets" instead of
+ * made-up numbers (audit HH-6): body basics, then this editor with its calculated estimate, or
+ * the editor from an empty start for people who enter their own numbers.
+ */
 export default function TargetsScreen() {
+  const profile = useProfile();
+  const state = useLive(() => ({ saved: !!currentTargetSet().all, weightKg: latestWeightKg() }), [], ['nutrition_targets', 'body_measurements']);
+  // Decided once (and again after the setup step), so saving a weigh-in in the editor never swaps screens.
+  const [stage, setStage] = useState<'setup' | 'editor' | 'hand'>(() => (state.saved || hasBodyBasics(profile, state.weightKg) ? 'editor' : 'setup'));
+  if (stage === 'setup') return <TargetsSetup onReady={() => setStage('editor')} onByHand={() => setStage('hand')} />;
+  return <TargetsEditor key={stage} onSetup={() => setStage('setup')} />;
+}
+
+function TargetsEditor({ onSetup }: { onSetup: () => void }) {
   const { c } = useTheme();
   const prefs = usePrefs();
   const profile = useProfile();
@@ -132,7 +149,8 @@ export default function TargetsScreen() {
   };
 
   const [init] = useState(() => {
-    const fallback: MacroSet = { kcal: 2000, protein: 120, carbs: 230, fat: 65, fiber: 28 };
+    // Nothing saved and nothing to calculate from: an empty start, never made-up numbers (HH-6).
+    const fallback: MacroSet = { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
     if (saved.all) return { macros: asSet(saved.all), adjustment: maintenance != null ? adjustmentForTarget(maintenance, saved.all.kcal, [strategyAdjust]) : 0, auto: saved.all.source !== 'manual' };
     if (ctx) {
       const kcal = calorieTarget({ tdee: ctx.maintenance, bmr, sex, weightKg: ctx.weightKg, strategy, customAdjust: goal?.custom_adjust_kcal }).kcal;
@@ -314,14 +332,18 @@ export default function TargetsScreen() {
           </Text>
           <InfoButton topic="calories" size={16} />
         </Row>
-        <Row gap={6} align="flex-end">
-          <Text variant="metricLarge" tabular>
-            {formatKcal(macros.kcal)}
-          </Text>
-          <Text variant="small" tone="muted" style={{ marginBottom: 6 }}>
-            kcal
-          </Text>
-        </Row>
+        {macros.kcal > 0 ? (
+          <Row gap={6} align="flex-end">
+            <Text variant="metricLarge" tabular>
+              {formatKcal(macros.kcal)}
+            </Text>
+            <Text variant="small" tone="muted" style={{ marginBottom: 6 }}>
+              kcal
+            </Text>
+          </Row>
+        ) : (
+          <Text variant="h2">Type your calories and macros under Macros</Text>
+        )}
         {change && maintenance != null && (
           <Text variant="small" tone="muted" tabular>
             {`${adjustment === 0 ? 'At maintenance' : `${adjustment > 0 ? '+' : '−'}${formatKcal(Math.abs(adjustment))} vs ${formatKcal(maintenance)}`} · ${rateLabel(change.kgPerWeek, u === 'lb' ? 'lb' : 'kg')}`}
@@ -406,7 +428,10 @@ export default function TargetsScreen() {
             )}
           </MaintenanceSummary>
         ) : (
-          <Notice tone="info">Add your sex, age, height and a weigh-in to get a calculated estimate. You can still set targets by hand below.</Notice>
+          <Stack gap={space.sm}>
+            <Notice tone="info">Add your sex, age, height and a weigh-in to get a calculated estimate. You can still set targets by hand below.</Notice>
+            <Button title="Add body basics" icon="body-outline" variant="tonal" size="sm" style={{ alignSelf: 'flex-start' }} onPress={onSetup} />
+          </Stack>
         )}
         {formula?.trainingUnknown && (
           <Notice tone="info">How do you train now? Forge counts no training until you say, so the range reaches up to your plan. Add it below.</Notice>
