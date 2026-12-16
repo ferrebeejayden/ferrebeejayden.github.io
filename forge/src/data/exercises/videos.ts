@@ -15,7 +15,11 @@
  *     exercise id, an 11-character video id, a title, a channel and a date.
  *
  * Sources checked for Phase 11 (none imported): docs/qa/phase11-demonstrations.md.
+ *
+ * Separately, `unreviewedVideoFor` below gives oEmbed-checked links that nobody has watched;
+ * they are shown as "not reviewed by Forge" and never count as verified.
  */
+import { VIDEO_LINKS } from './demoVideoList';
 
 export interface VerifiedVideo {
   /** YouTube video id (the 11 characters after `v=`). */
@@ -43,4 +47,35 @@ export const VERIFIED_VIDEOS: Readonly<Record<string, VerifiedVideo>> = {};
 /** The verified video for a built-in exercise, if one has been checked. */
 export function verifiedVideoFor(exerciseId: string): VerifiedVideo | null {
   return Object.prototype.hasOwnProperty.call(VERIFIED_VIDEOS, exerciseId) ? VERIFIED_VIDEOS[exerciseId] : null;
+}
+
+/**
+ * A video link that is NOT a verified demonstration. It came from a third-party dataset
+ * (kinetic-place/exercises-json); Forge checked with YouTube oEmbed that the video exists and may
+ * be embedded, and that its title names this exercise and its equipment, but nobody watched it.
+ * The app labels it "not reviewed by Forge" and never calls it verified. Generated from the
+ * manifest (demoManifest.json) into demoVideoList.ts by scripts/demo-images.py.
+ */
+export interface UnreviewedVideoLink {
+  videoId: string;
+  /** Title as YouTube's oEmbed response gave it. */
+  title: string;
+  /** Channel (oEmbed `author_name`). */
+  channel: string;
+  /** Day the link was checked with oEmbed, 'YYYY-MM-DD'. */
+  checkedOn: string;
+  /** Watch address built from the checked id. */
+  url: string;
+}
+
+/** The unreviewed video link for a built-in exercise, if there is one. */
+export function unreviewedVideoFor(exerciseId: string): UnreviewedVideoLink | null {
+  if (!Object.prototype.hasOwnProperty.call(VIDEO_LINKS, exerciseId)) return null;
+  const [videoId, title, channel, checkedOn] = VIDEO_LINKS[exerciseId];
+  return { videoId, title, channel, checkedOn, url: `https://www.youtube.com/watch?v=${videoId}` };
+}
+
+/** Built-in exercise ids with an unreviewed video link, sorted. */
+export function unreviewedVideoIds(): string[] {
+  return Object.keys(VIDEO_LINKS).sort();
 }

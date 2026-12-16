@@ -1,7 +1,11 @@
 /**
  * Checked exercise illustrations (data/exercises/demoImages.ts): every mapping is a real built-in,
- * matches the verification log entry by entry (docs/qa/phase11.1-demonstrations-log.json), carries
- * a licence and credit, and has small WebP files on disk. Videos stay unverified search links.
+ * matches the verification logs entry by entry (docs/qa/phase11.1-demonstrations-log.json and, from
+ * Phase 12, docs/qa/phase12-demonstrations-log.json), carries a licence and credit, and has small
+ * WebP files on disk. No video is presented as verified.
+ *
+ * Phase 12: the mapping is now the verified entries of both logs (it was the 1.5.1 log alone);
+ * the checks per entry are unchanged.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -41,6 +45,15 @@ const LOG = JSON.parse(readFileSync(join(ROOT, 'docs/qa/phase11.1-demonstrations
   verified: LogEntry[];
   rejected: LogEntry[];
 };
+const LOG12 = JSON.parse(readFileSync(join(ROOT, 'docs/qa/phase12-demonstrations-log.json'), 'utf8')) as {
+  sources: Record<string, { licence: string; licenceUrl: string; commit: string; author: string; changes: string }>;
+  counts: { verified: number; plausible: number; rejected: number };
+  verified: (LogEntry & { status: string; reviewedOn: string })[];
+  plausible: (LogEntry & { status: string })[];
+  rejected: LogEntry[];
+};
+const VERIFIED = [...LOG.verified, ...LOG12.verified];
+const REJECTED = [...LOG.rejected, ...LOG12.rejected];
 
 const BY_ID = new Map(EXERCISES.map((e) => [e.id, e]));
 const IDS = demoImageIds();
@@ -57,11 +70,17 @@ describe('exercise illustrations: mapping', () => {
     }
   });
 
-  it('is exactly the verified entries of the log, frame for frame', () => {
-    const verified = LOG.verified.filter((e) => e.match);
-    expect(verified).toHaveLength(LOG.verified.length);
+  it('is exactly the verified entries of the logs, frame for frame', () => {
+    const verified = VERIFIED.filter((e) => e.match);
+    expect(verified).toHaveLength(VERIFIED.length);
+    expect(new Set(verified.map((e) => e.exerciseId)).size, 'no exercise is in both logs').toBe(verified.length);
     expect(IDS).toEqual(verified.map((e) => e.exerciseId).sort());
-    expect(LOG.counts.verified).toBe(IDS.length);
+    expect(LOG.counts.verified + LOG12.counts.verified).toBe(IDS.length);
+    expect(LOG12.verified).toHaveLength(LOG12.counts.verified);
+    for (const e of LOG12.verified) {
+      expect(e.status, e.exerciseId).toBe('verified-by-review');
+      expect(e.reviewedOn, e.exerciseId).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
     for (const e of verified) {
       const [name, start, end] = EVERKINETIC_IMAGES[e.exerciseId];
       expect(e.source).toBe('everkinetic');
@@ -74,9 +93,15 @@ describe('exercise illustrations: mapping', () => {
     }
   });
 
-  it('maps nothing that was looked at and rejected', () => {
+  it('maps nothing that was looked at and rejected, or only judged plausible', () => {
     expect(LOG.rejected.length).toBe(LOG.counts.rejected);
-    for (const e of LOG.rejected) {
+    expect(LOG12.rejected.length).toBe(LOG12.counts.rejected);
+    expect(LOG12.plausible.length).toBe(LOG12.counts.plausible);
+    for (const e of LOG12.plausible) {
+      expect(e.status).toBe('plausible');
+      expect(demoImageFor(e.exerciseId), `${e.exerciseId} is only plausible`).toBeNull();
+    }
+    for (const e of REJECTED) {
       expect(e.match).toBe(false);
       expect(e.reason?.trim().length, `${e.exerciseId}: rejection reason`).toBeGreaterThan(5);
       expect(demoImageFor(e.exerciseId), `${e.exerciseId} was rejected`).toBeNull();
@@ -85,8 +110,8 @@ describe('exercise illustrations: mapping', () => {
 
   it('counts the popular exercises that gained one', () => {
     const popular = POPULAR_EXERCISE_IDS.filter((id) => demoImageFor(id));
-    expect(popular).toHaveLength(LOG.counts.verifiedPopular);
-    for (const e of LOG.verified) expect(e.popularRank != null, e.exerciseId).toBe(POPULAR_EXERCISE_IDS.includes(e.exerciseId));
+    expect(popular).toHaveLength(LOG.counts.verifiedPopular + LOG12.verified.filter((e) => e.popularRank != null).length);
+    for (const e of VERIFIED) expect(e.popularRank != null, e.exerciseId).toBe(POPULAR_EXERCISE_IDS.includes(e.exerciseId));
   });
 
   it('never returns one for unknown ids or inherited keys', () => {
@@ -115,12 +140,13 @@ describe('exercise illustrations: licence and attribution', () => {
     }
   });
 
-  it('agrees with the log about the source', () => {
-    const s = LOG.sources.everkinetic;
-    expect(s.commit).toBe(EVERKINETIC_COMMIT);
-    expect(s.licence).toBe(DEMO_IMAGE_SOURCES.everkinetic.licence);
-    expect(s.licenceUrl).toBe(DEMO_IMAGE_SOURCES.everkinetic.licenceUrl);
-    expect(s.author).toContain(DEMO_IMAGE_SOURCES.everkinetic.author);
+  it('agrees with the logs about the source', () => {
+    for (const s of [LOG.sources.everkinetic, LOG12.sources.everkinetic]) {
+      expect(s.commit).toBe(EVERKINETIC_COMMIT);
+      expect(s.licence).toBe(DEMO_IMAGE_SOURCES.everkinetic.licence);
+      expect(s.licenceUrl).toBe(DEMO_IMAGE_SOURCES.everkinetic.licenceUrl);
+      expect(s.author).toContain(DEMO_IMAGE_SOURCES.everkinetic.author);
+    }
   });
 
   it('ships an attribution file naming the licence and the original of every file', () => {
@@ -166,6 +192,7 @@ describe('demonstrations: nothing presented as a verified video', () => {
     expect(Object.keys(VERIFIED_VIDEOS)).toHaveLength(0);
     const videos = readFileSync(join(ROOT, 'src/features/exercises/ExerciseVideos.tsx'), 'utf8');
     expect(videos).toContain('results not checked by Forge');
+    expect(videos).toContain('Video link (not reviewed by Forge)');
     for (const id of IDS) {
       const img = demoImageFor(id)!;
       for (const f of img.frames) expect(`${f.path} ${f.original}`).not.toMatch(/youtube|youtu\.be|vimeo/i);
