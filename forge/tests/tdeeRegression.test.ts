@@ -152,7 +152,11 @@ describe('advanced method (optional)', () => {
 describe('existing users: saved targets are never rewritten', () => {
   beforeEach(async () => {
     await freshDb();
-    updateProfile({ sex: 'male', birth_date: birthDateFromAge(21), height_cm: CM, activity_level: 'light', avg_steps: 6000, training_days: [0, 1, 2, 3, 4, 5], session_minutes: 60, secondary_goals: ['fat_loss', 'muscle_building'] });
+    // Revised in 1.6: a review is only offered once Forge knows how the person trains NOW (an
+    // unknown count is never read as the planned days, audit NC-2), so this profile has answered
+    // "6 sessions now". Expected numbers are independent (scratch ref.py): Forge estimate
+    // 2,756.74 base + 139.01 steps + 6 × 315.69 ÷ 7 lifting = 3,166.35 → recomp −100 → 3,070.
+    updateProfile({ sex: 'male', birth_date: birthDateFromAge(21), height_cm: CM, activity_level: 'light', avg_steps: 6000, training_days: [0, 1, 2, 3, 4, 5], session_minutes: 60, current_sessions_per_week: 6, secondary_goals: ['fat_loss', 'muscle_building'] });
     logMeasurement({ kind: 'weight', value: KG });
     setGoal({ type: 'habits', started_on: '2026-11-01', start_weight_kg: KG, target_weight_kg: null, target_body_fat: null, calorie_strategy: 'recomp', custom_adjust_kcal: null, notes: null });
     // What Forge 1.2 saved.
@@ -163,7 +167,7 @@ describe('existing users: saved targets are never rewritten', () => {
 
   it('reading the new plan and the review never writes', () => {
     const before = count();
-    expect(currentPlan()!.calories.kcal).toBe(2840);
+    expect(currentPlan()!.calories.kcal).toBe(3070);
     expect(targetsReview()).not.toBeNull();
     expect(count()).toBe(before);
     expect(targetsFor()).toMatchObject({ kcal: 2960, protein: 124, carbs: 456, fat: 71 });
@@ -172,8 +176,9 @@ describe('existing users: saved targets are never rewritten', () => {
   it('offers old vs new; dismissing keeps the saved targets and hides the notice', () => {
     const r = targetsReview()!;
     expect(r.saved.kcal).toBe(2960);
-    expect(r.next).toMatchObject({ kcal: 2840, protein: 177, fat: 79, carbs: 355 });
-    expect(r.diff).toMatchObject({ noticeable: true, kcal: -120, protein: 53 });
+    expect(r.next.kcal).toBe(3070);
+    expect(r.diff).toMatchObject({ noticeable: true, kcal: 110 });
+    expect(r.reasons.join(' ')).toContain('Nothing changes unless you choose');
     dismissTargetsReview(r);
     expect(targetsReview()).toBeNull();
     expect(targetsFor()).toMatchObject({ kcal: 2960, protein: 124 });
@@ -181,17 +186,26 @@ describe('existing users: saved targets are never rewritten', () => {
 
   it('a dismissed review comes back only when the offered numbers change', () => {
     dismissTargetsReview(targetsReview()!);
-    updateProfile({ standard_activity: 'lightly' });
-    expect(targetsReview()!.next.kcal).toBe(2510); // 2,606.7 − 100 → 2,510
+    expect(targetsReview()).toBeNull();
+    updateProfile({ avg_steps: 8000 }); // + 2,000 steps × 0.0397 ≈ +79 kcal → 3,245.8 − 100 → 3,150
+    expect(targetsReview()!.next.kcal).toBe(3150);
   });
 
   it('accepting saves a new calculated target and keeps the old one in history', () => {
     const before = count();
-    acceptTargetsReview(targetsReview()!);
+    const r = targetsReview()!;
+    acceptTargetsReview(r);
     expect(count()).toBe(before + 1);
-    expect(targetsFor()).toMatchObject({ kcal: 2840, protein: 177, source: 'calculated' });
+    expect(targetsFor()).toMatchObject({ kcal: 3070, protein: r.next.protein, source: 'calculated' });
     expect(targetsFor('2026-11-15')).toMatchObject({ kcal: 2960 });
     expect(targetsReview()).toBeNull();
+  });
+
+  it('no review while current training is unknown (a lower number could just be missing training)', () => {
+    updateProfile({ current_sessions_per_week: null });
+    expect(currentPlan()!.trainingUnknown).toBe(true);
+    expect(targetsReview()).toBeNull();
+    expect(targetsFor()).toMatchObject({ kcal: 2960 });
   });
 
   it('targets the person set themselves are never reviewed', () => {

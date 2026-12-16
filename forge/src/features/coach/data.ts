@@ -18,7 +18,8 @@ import { getActiveGoal, getPreferences, getProfile } from '@/db/repos/settings';
 import { getTemplate } from '@/db/repos/templates';
 import { classifyPlanned } from '@/features/analytics/adherence';
 import { muscleWeekRows, UNDER_TRAINED_WEEKS } from '@/features/analytics/underTrained';
-import { checkinStatus, previewCheckin } from '@/features/nutrition/checkin';
+import { getNutritionPrefs, latestCheckin } from '@/db/repos/nutrition';
+import { checkinStatus } from '@/features/nutrition/checkin';
 import { targetsFor } from '@/features/nutrition/plan';
 import { defaultIncrementFor } from '@/features/workout/build';
 
@@ -165,24 +166,30 @@ export function gatherPlannedDays(t: DayKey, breaks: readonly { from: DayKey; to
   return classifyPlanned(safe(() => plannedWorkoutDays(addDays(t, -PLAN_LOOKBACK_DAYS), t), []), t, breaks);
 }
 
+/**
+ * The coach shows the last check-in result between check-ins instead of re-running it every day
+ * (audit NC-9): a pending check-in, else the last applied or skipped one, with whether a new one
+ * is due. Nothing when nutrition coaching is turned off.
+ */
 function gatherNutrition(t: DayKey): CoachNutrition | null {
   if (!safe(() => targetsFor(t), null)) return null; // nutrition not set up → no card
-  const prev = safe(() => previewCheckin(), { ok: false as const, reason: 'Check-in unavailable right now.' });
-  if (!prev.ok) return { ok: false, reason: prev.reason };
+  if (!safe(() => getNutritionPrefs().coaching, true)) return null;
   const st = safe(() => checkinStatus(), { due: false, pending: null });
-  const r = prev.preview.result;
+  const last = st.pending ?? safe(() => latestCheckin(), null);
+  if (!last || last.recommendedKcal == null || last.previousKcal == null)
+    return { ok: false, reason: st.due ? 'Your first weekly check-in is ready in Nutrition.' : 'Your first weekly check-in appears after 7 days of logging.' };
   return {
     ok: true,
-    recommendedKcal: r.recommendedKcal,
-    currentKcal: prev.preview.currentKcal,
-    change: r.change,
-    capped: r.capped,
-    explanation: r.explanation,
-    warnings: prev.preview.warnings,
+    recommendedKcal: last.recommendedKcal,
+    currentKcal: last.previousKcal,
+    change: last.recommendedKcal - last.previousKcal,
+    capped: false,
+    explanation: last.explanation,
+    warnings: [],
     due: st.due,
     pending: !!st.pending,
-    from: prev.preview.from,
-    to: prev.preview.to,
+    from: last.weekStart,
+    to: last.weekEnd,
   };
 }
 

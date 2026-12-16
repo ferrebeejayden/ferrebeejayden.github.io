@@ -148,26 +148,41 @@ describe('current vs planned, current vs target (stored profile)', () => {
     setGoal({ type: 'recomposition', started_on: '2026-12-01', start_weight_kg: 88.3, target_weight_kg: null, target_body_fat: null, calorie_strategy: 'recomp', custom_adjust_kcal: null, notes: null });
   });
 
-  it('existing profiles (no method or current sessions saved) use the standard method and their training days', () => {
+  // Revised in 1.6 (audit NC-1, NC-2). These tests used to lock in two behaviours the owner
+  // reported as wrong: an unknown current training count fell back to the PLANNED training days,
+  // and the default was the classic multiplier. Now current training is never inferred from the
+  // plan, and the default is the Forge estimate. Expected values are computed independently
+  // (docs/qa/phase12-w3.md, scratch script ref.py): RMR 1,895.5; base = RMR × 34.9 ÷ 24 =
+  // 2,756.37; steps (4,000 − 2,500) × 0.039617 = 59.43; one 60-min lifting session at 4.25 MET
+  // ≈ 314.96 kcal.
+  const FORGE_NONE = 2815.798;
+  const PER_SESSION = 314.964;
+
+  it('existing profiles (no method or current sessions saved) use the Forge estimate and never the planned days', () => {
     const p = getProfile();
     expect(p.current_sessions_per_week).toBeNull();
     expect(p.tdee_method).toBeNull();
-    expect(currentSessionsPerWeek(p)).toBe(6);
+    expect(currentSessionsPerWeek(p)).toBeNull(); // unknown, not 6
     const plan = currentPlan()!;
-    expect(plan.method).toBe('standard');
-    expect(plan.maintenance).toBeCloseTo(BMR * 1.55, 6);
-    expect(plan.calories.kcal).toBe(2840);
+    expect(plan.method).toBe('forge');
+    expect(plan.trainingUnknown).toBe(true);
+    expect(plan.maintenance).toBeCloseTo(FORGE_NONE, 2);
+    // The range reaches up to the planned six sessions while current training is unknown.
+    expect(plan.range.high).toBeCloseTo(Math.round((plan.forge!.range.high + (6 * PER_SESSION) / 7) / 10) * 10, 0);
   });
 
-  it('the advanced method is used only when chosen', () => {
+  it('a 1.5 "detailed" choice reads as the Forge estimate; the classic multiplier only when chosen', () => {
     updateProfile({ tdee_method: 'advanced' });
+    expect(currentPlan()!.method).toBe('forge');
+    updateProfile({ tdee_method: 'standard' });
     const plan = currentPlan()!;
-    expect(plan.method).toBe('advanced');
-    expect(plan.maintenance).toBeCloseTo(estimateTdee(EXAMPLE).tdee, 6);
+    expect(plan.method).toBe('standard');
+    // Unknown training counts as none: desk day, 4,000 steps → sedentary.
+    expect(plan.maintenance).toBeCloseTo(BMR * 1.2, 6);
   });
 
   it('a hand-picked activity level wins over the suggestion', () => {
-    updateProfile({ standard_activity: 'lightly' });
+    updateProfile({ tdee_method: 'standard', standard_activity: 'lightly', current_sessions_per_week: 6 });
     const plan = currentPlan()!;
     expect(plan.estimate.standard.levelSource).toBe('manual');
     expect(plan.maintenance).toBeCloseTo(BMR * 1.375, 6);
@@ -177,23 +192,26 @@ describe('current vs planned, current vs target (stored profile)', () => {
   it('a plan the person has not started does not inflate maintenance', () => {
     updateProfile({ current_sessions_per_week: 3 });
     const plan = currentPlan()!;
-    // 3 × 60 × 0.7 = 2.1 h → 1 point → lightly active
-    expect(plan.estimate.standard.level).toBe('lightly');
-    expect(plan.tdee.sessionsPerWeek).toBe(3);
-    expect(plan.tdee.training).toBeCloseTo((3 * 231.7875) / 7, 3);
-    const std = planWhatIfs(getProfile(), 88.3, null, 4000).find((w) => w.id === 'planned_training')!;
+    expect(plan.trainingUnknown).toBe(false);
+    expect(plan.maintenance).toBeCloseTo(FORGE_NONE + (3 * PER_SESSION) / 7, 1);
+    // The planned six sessions are a what-if: three more sessions.
+    const w = planWhatIfs(getProfile(), 88.3, null, 4000).find((x) => x.id === 'planned_training')!;
+    expect(w.delta).toBeCloseTo((3 * PER_SESSION) / 7, 1);
+    // Classic multiplier: 3 × 60 × 0.7 = 2.1 h → lightly; the plan would be moderately.
+    const std = planWhatIfs(getProfile(), 88.3, null, 4000, 'standard').find((x) => x.id === 'planned_training')!;
     expect(std.delta).toBeCloseTo(BMR * (1.55 - 1.375), 6);
-    const adv = planWhatIfs(getProfile(), 88.3, null, 4000, 'advanced').find((w) => w.id === 'planned_training')!;
-    expect(adv.delta).toBeCloseTo((3 * 231.7875) / 7 / 0.9, 3);
     // The what-if leaves the stored plan alone.
     expect(currentPlan()!.maintenance).toBeCloseTo(plan.maintenance, 9);
   });
 
+  // Revised in 1.6 (audit NC-21): this test locked in "10,000 steps → one full tier", the classic
+  // multiplier's jump at a band edge. The Forge estimate counts steps continuously, so the step
+  // goal what-if is 6,000 more steps × 0.039617 kcal ≈ 237.7 kcal. The classic multiplier (now
+  // optional and labelled approximate) still jumps a tier, which is why it is no longer the default.
   it('a step goal is a what-if, never part of maintenance', () => {
     const before = currentPlan()!.maintenance;
-    // Standard: 10,000 steps → 1 step point → very active (one level up)
-    expect(planWhatIfs(getProfile(), 88.3, null, 10000).find((w) => w.id === 'step_goal')!.delta).toBeCloseTo(BMR * (1.725 - 1.55), 6);
-    expect(planWhatIfs(getProfile(), 88.3, null, 10000, 'advanced').find((w) => w.id === 'step_goal')!.delta).toBeCloseTo((6000 * 0.00035 * 88.3) / 0.9, 6);
+    expect(planWhatIfs(getProfile(), 88.3, null, 10000).find((w) => w.id === 'step_goal')!.delta).toBeCloseTo(237.702, 2);
+    expect(planWhatIfs(getProfile(), 88.3, null, 10000, 'standard').find((w) => w.id === 'step_goal')!.delta).toBeCloseTo(BMR * (1.375 - 1.2), 6);
     expect(currentPlan()!.maintenance).toBe(before);
     expect(planWhatIfs(getProfile(), 88.3, null, 3000).some((w) => w.id === 'step_goal')).toBe(false);
   });
@@ -203,7 +221,7 @@ describe('current vs planned, current vs target (stored profile)', () => {
     const plan = computePlan({ profile, weightKg: 88.3, goal: 'recomposition', strategy: 'recomp', maintenanceOverride: 3000 })!;
     expect(plan.maintenanceSource).toBe('custom');
     expect(plan.calories.kcal).toBe(2900);
-    expect(Math.round(plan.estimate.standard.tdee)).toBe(2938); // the estimate is still shown next to it
+    expect(plan.estimate.forge!.tdee).toBeCloseTo(FORGE_NONE, 2); // the estimate is still shown next to it
     const text = explanationText(
       explainPlan({ ...EXAMPLE, goal: 'recomposition', strategy: 'recomp', estimate: plan.estimate, tdee: plan.tdee, maintenanceOverride: 3000, calories: plan.calories, macros: plan.macros }),
     );

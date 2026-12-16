@@ -48,6 +48,7 @@ import { currentTargetSet, saveTargetSet, targetsForDay } from '@/features/nutri
 import { createSqlJsDb } from '@/db/sqljs';
 
 const n = (p: Partial<Nutrients>): Nutrients => ({ ...EMPTY_NUTRIENTS, ...p });
+const p_missing = (m: string[]) => m.some((x) => /complete days/.test(x));
 
 const REFS: ReferenceFood[] = [
   { id: 'usda-chicken1', name: 'Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw', category: 'meat_poultry', per100g: n({ kcal: 120, protein: 22.5, fat: 2.6, sodium: 45 }), servings: [{ label: '1 breast', grams: 200 }], state: 'raw' },
@@ -276,34 +277,67 @@ describe('targets, adherence and check-ins', () => {
     expect(dailyTotals(D, addDays(D, 3))).toHaveLength(4);
   });
 
+  // Revised in 1.6 (audit NC-6 to NC-8): the check-in reads 28 days, skips the first 10 days after
+  // a diet start or target change (water and glycogen) and needs 14 complete days and 8 weigh-ins.
+  // The 1.5 version seeded 21 days straight after the goal started, which is now (correctly)
+  // calibration. The data now starts 40 days back so the 28-day window is clean, and the
+  // expected values are worked by hand below instead of read from the 1.5 result shape.
   it('runs a weekly check-in from intake + weigh-ins and applies it within caps', () => {
     updateProfile({ sex: 'male', birth_date: '1990-01-01', height_cm: 180, activity_level: 'light', training_days: [0, 2, 4], session_minutes: 60, avg_steps: 8000 });
-    setGoal({ type: 'fat_loss', started_on: addDays(today(), -30), start_weight_kg: 86, target_weight_kg: 80, target_body_fat: null, calorie_strategy: 'moderate_deficit', custom_adjust_kcal: null, notes: null });
-    const start = addDays(today(), -21);
+    const start = addDays(today(), -40);
+    setGoal({ type: 'fat_loss', started_on: start, start_weight_kg: 86, target_weight_kg: 80, target_body_fat: null, calorie_strategy: 'moderate_deficit', custom_adjust_kcal: null, notes: null });
     saveTargetSet({ base: { kcal: 2300, protein: 170, carbs: 230, fat: 75, fiber: 32 }, source: 'calculated', tdee: 2800, effectiveFrom: start });
-    // Eating 2,300 while losing ≈0.5 kg/week → expenditure ≈ 2,850.
-    for (let i = 0; i < 21; i++) {
+    // Eating 2,300 while losing 0.75 kg a week → 2,300 + 0.75 × 7,700 / 7 = 3,125 kcal burned.
+    for (let i = 0; i < 40; i++) {
       const date = addDays(start, i);
       quickAdd({ date, meal: 'lunch', kcal: 2300, protein: 170 });
       setDayComplete(date, true);
-      logMeasurement({ kind: 'weight', value: 86 - (0.5 / 7) * i, at: new Date(`${date}T07:00:00`).getTime() });
+      logMeasurement({ kind: 'weight', value: 86 - (0.75 / 7) * i, at: new Date(`${date}T07:00:00`).getTime() });
     }
     expect(checkinStatus().due).toBe(true);
     const r = runCheckin();
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const p = r.preview;
-    expect(p.estimate.tdee!).toBeGreaterThan(2650);
-    expect(p.estimate.tdee!).toBeLessThan(3050);
-    expect(Math.abs(p.result.recommendedKcal - 2300)).toBeLessThanOrEqual(150);
+    expect(p.adaptive.used).toBe(true);
+    expect(p.adaptive.completeDays).toBe(28);
+    expect(p.adaptive.observation!.tdee).toBeCloseTo(3125, 0);
+    // The estimate lands between the formula starting point and what the data says.
+    expect(p.adaptive.estimate).toBeGreaterThan(Math.min(p.adaptive.initial, 3125));
+    expect(p.adaptive.estimate).toBeLessThan(3125.5);
+    // Ideal = estimate − 500 is far above 2,300, so the step is capped at +150.
+    expect(p.decision.capped).toBe(true);
+    expect(p.result.recommendedKcal).toBe(2450);
     expect(p.result.recommendedKcal).toBeGreaterThanOrEqual(p.floorKcal);
     expect(p.result.explanation.length).toBeGreaterThan(2);
     expect(checkinStatus().pending?.id).toBe(r.id);
     expect(applyCheckin(r.id)).toBe(true);
     const t = currentTargetSet().all!;
-    expect(t).toMatchObject({ kcal: p.result.recommendedKcal, protein: 170, fat: 75, source: 'adaptive' });
-    expect(t.carbs).toBe(Math.round(230 + (p.result.recommendedKcal - 2300) / 4));
+    expect(t).toMatchObject({ kcal: 2450, protein: 170, fat: 75, source: 'adaptive' });
+    expect(t.carbs).toBe(230 + 150 / 4 + 0.5); // 267.5 → 268 (whole grams, half rounds up)
     expect(checkinStatus()).toMatchObject({ due: false, pending: null });
+  });
+
+  it('refuses honestly while the target is still settling in', () => {
+    updateProfile({ sex: 'male', birth_date: '1990-01-01', height_cm: 180, avg_steps: 8000 });
+    const start = addDays(today(), -21);
+    setGoal({ type: 'fat_loss', started_on: start, start_weight_kg: 86, target_weight_kg: 80, target_body_fat: null, calorie_strategy: 'moderate_deficit', custom_adjust_kcal: null, notes: null });
+    saveTargetSet({ base: { kcal: 2300, protein: 170, carbs: 230, fat: 75, fiber: 32 }, source: 'calculated', tdee: 2800, effectiveFrom: start });
+    for (let i = 0; i < 21; i++) {
+      const date = addDays(start, i);
+      quickAdd({ date, meal: 'lunch', kcal: 2300 });
+      setDayComplete(date, true);
+      logMeasurement({ kind: 'weight', value: 86 - (0.5 / 7) * i, at: new Date(`${date}T07:00:00`).getTime() });
+    }
+    const r = runCheckin();
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    // Days 1-10 are left out: 11 complete days remain (< 14), so the estimate is not updated.
+    expect(p_missing(r.preview.adaptive.missing)).toBe(true);
+    expect(r.preview.adaptive.used).toBe(false);
+    expect(r.preview.adaptive.estimate).toBe(r.preview.adaptive.initial);
+    expect(r.preview.decision.action).toBe('not_enough_data');
+    expect(r.preview.result.recommendedKcal).toBe(2300);
   });
 
   it('explains why a check-in cannot run yet', () => {

@@ -157,7 +157,10 @@ export function trainingGoalAdvice(goal: CoachData['goal'], exercises: CoachExer
   };
 }
 
-/** Surfaces the nutrition check-in result (features/nutrition/checkin.ts) — no maths of its own. */
+/**
+ * Surfaces the last nutrition check-in (features/nutrition/checkin.ts): no maths of its own, and
+ * between check-ins it repeats the last result rather than a new daily number (audit NC-9).
+ */
 export function nutritionAdvice(n: CoachNutrition | null): Recommendation | null {
   if (!n) return null;
   if (!n.ok) {
@@ -165,25 +168,34 @@ export function nutritionAdvice(n: CoachNutrition | null): Recommendation | null
       id: 'nutrition:checkin',
       category: 'nutrition',
       priority: 'info',
-      title: 'Calorie target check-in: not ready',
+      title: 'Calorie check-in',
       detail: n.reason,
-      reasoning: ['The weekly check-in compares your logged food with your weight trend; it needs targets and at least 7 days of logs.'],
+      reasoning: ['The weekly check-in compares your complete logged days with your weight trend. It needs targets and at least 7 days of logs, and its estimate needs 14 complete days and 8 weigh-ins.'],
       inputs: [],
       confidence: 'high',
       insufficient: true,
     };
   }
   const same = n.change === 0;
+  const when = `${formatDay(n.from)} – ${formatDay(n.to)}`;
   return {
     id: 'nutrition:checkin',
     category: 'nutrition',
-    priority: n.due || n.pending ? 'medium' : 'low',
-    title: same ? `Calorie target: keep ${n.currentKcal} kcal` : `Calorie target: ${n.change > 0 ? '+' : ''}${n.change} kcal → ${n.recommendedKcal} kcal`,
-    detail: `${n.pending ? 'A check-in is waiting for you in Nutrition. ' : n.due ? 'Your weekly check-in is due — review it in Nutrition. ' : ''}Nothing changes until you apply it.`,
+    priority: n.pending ? 'medium' : n.due ? 'low' : 'info',
+    title: n.pending
+      ? same
+        ? `Check-in: keep ${n.currentKcal} kcal`
+        : `Check-in: ${n.change > 0 ? '+' : ''}${n.change} kcal → ${n.recommendedKcal} kcal`
+      : `Last check-in (${formatDay(n.to)}): ${same ? `kept ${n.currentKcal} kcal` : `${n.change > 0 ? '+' : ''}${n.change} kcal → ${n.recommendedKcal}`}`,
+    detail: n.pending
+      ? 'A check-in is waiting for you in Nutrition. Nothing changes until you choose.'
+      : n.due
+        ? 'Your next weekly check-in is ready in Nutrition.'
+        : 'This is your last check-in’s result; the next one comes after a week of logging.',
     reasoning: [...n.explanation, ...n.warnings],
     inputs: [
-      { label: 'Window', value: `${formatDay(n.from)} – ${formatDay(n.to)}` },
-      { label: 'Current target', value: `${n.currentKcal} kcal` },
+      { label: 'Window', value: when },
+      { label: 'Target then', value: `${n.currentKcal} kcal` },
       { label: 'Suggested', value: `${n.recommendedKcal} kcal${n.capped ? ' (change capped for safety)' : ''}` },
     ],
     confidence: 'medium',

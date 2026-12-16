@@ -21,6 +21,8 @@ export interface NutritionPrefs {
   coaching: boolean;
   /** The person's edited Forge assumptions ("Adjust assumptions"); null = defaults. */
   assumptions: AssumptionOverrides | null;
+  /** The edited assumptions are in use (kept when switched off, so nothing typed is lost). */
+  useAssumptions: boolean;
   /** "How do you train now?" was dismissed (older profiles); Forge stops asking. */
   currentActivityAskDismissed: boolean;
   /** Steps under "Not sure": the daily-life level picked. */
@@ -33,6 +35,7 @@ export const DEFAULT_NUTRITION_PREFS: NutritionPrefs = {
   checkinPrompts: true,
   coaching: true,
   assumptions: null,
+  useAssumptions: false,
   currentActivityAskDismissed: false,
   notSureLevel: null,
 };
@@ -54,6 +57,7 @@ export function getNutritionPrefs(): NutritionPrefs {
     checkinPrompts: r.checkinPrompts !== false,
     coaching: r.coaching !== false,
     assumptions: r.assumptions && typeof r.assumptions === 'object' ? (r.assumptions as AssumptionOverrides) : null,
+    useAssumptions: r.useAssumptions === true,
     currentActivityAskDismissed: r.currentActivityAskDismissed === true,
     notSureLevel: typeof r.notSureLevel === 'string' ? r.notSureLevel : null,
   };

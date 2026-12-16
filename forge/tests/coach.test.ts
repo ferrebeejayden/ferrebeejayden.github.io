@@ -323,24 +323,21 @@ describe('goals', () => {
 });
 
 describe('nutrition check-in surfacing', () => {
-  it('passes the check-in result through without new maths', () => {
-    const r = nutritionAdvice({
-      ok: true,
-      recommendedKcal: 2350,
-      currentKcal: 2500,
-      change: -150,
-      capped: true,
-      explanation: ['Weight trend is flat.'],
-      warnings: [],
-      due: true,
-      pending: false,
-      from: '2026-11-19',
-      to: '2026-12-02',
-    })!;
-    expect(r.title).toBe('Calorie target: -150 kcal → 2350 kcal');
+  // Revised in 1.6 (audit NC-9): the card no longer re-runs the check-in daily. A pending check-in
+  // is shown as the suggestion; otherwise the card repeats the LAST check-in's result, labelled as
+  // such, with "due" only lowering its priority note. The pass-through (no new maths) is unchanged.
+  it('passes a pending check-in result through without new maths', () => {
+    const base = { ok: true as const, recommendedKcal: 2350, currentKcal: 2500, change: -150, capped: true, explanation: ['Weight trend is flat.'], warnings: [], from: '2026-11-19', to: '2026-12-02' };
+    const r = nutritionAdvice({ ...base, due: false, pending: true })!;
+    expect(r.title).toBe('Check-in: -150 kcal → 2350 kcal');
     expect(r.reasoning).toEqual(['Weight trend is flat.']);
     expect(r.inputs[2].value).toContain('capped');
     expect(r.priority).toBe('medium');
+    const last = nutritionAdvice({ ...base, due: true, pending: false })!;
+    expect(last.title).toMatch(/^Last check-in/);
+    expect(last.title).toContain('-150 kcal → 2350');
+    expect(last.detail).toContain('next weekly check-in is ready');
+    expect(last.priority).toBe('low');
   });
   it('not ready → reason shown; not set up → no card', () => {
     expect(nutritionAdvice({ ok: false, reason: 'Keep logging.' })?.detail).toBe('Keep logging.');
