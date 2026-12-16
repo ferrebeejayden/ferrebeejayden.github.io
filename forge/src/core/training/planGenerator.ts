@@ -1289,9 +1289,16 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
    * pressing counts as chest; glutes, upper back and other co-movers are not limited).
    */
   const movementsOf = (w: Pick<Work, 'items'>, m: MuscleId) => w.items.filter((x) => !x.extra && (lookup(x.exerciseId)?.primary ?? []).includes(m)).length;
-  const fitsSession = (w: Pick<Work, 'items'>) => (id: string) => (lookup(id)?.primary ?? []).every((m) => REDUNDANCY_EXEMPT.has(m) || movementsOf(w, m) < B.movementsPerMuscle);
+  /**
+   * Exercises one muscle may have in a session. 1.6: smaller muscles (delts, arms, calves) two,
+   * unless they are a focus area; a third lateral raise adds little that a set more wouldn't.
+   */
+  const SMALL_MUSCLES: ReadonlySet<MuscleId> = new Set(['front_delts', 'side_delts', 'rear_delts', 'biceps', 'triceps', 'forearms', 'calves']);
+  const focusMuscle = (m: MuscleId) => [...focus.keys()].some((a) => FOCUS_AREA_INFO[a].muscles.includes(m));
+  const movementLimit = (m: MuscleId) => (SMALL_MUSCLES.has(m) && !focusMuscle(m) ? Math.min(2, B.movementsPerMuscle) : B.movementsPerMuscle);
+  const fitsSession = (w: Pick<Work, 'items'>) => (id: string) => (lookup(id)?.primary ?? []).every((m) => REDUNDANCY_EXEMPT.has(m) || movementsOf(w, m) < movementLimit(m));
   /** Whether a slot's own muscles still have room in a session (else the slot is left out, not filled with an odd stand-in). */
-  const slotFits = (w: Pick<Work, 'items'>, slot: SlotId) => (getSlot(slot)?.primary ?? []).every((m) => REDUNDANCY_EXEMPT.has(m) || movementsOf(w, m) < B.movementsPerMuscle);
+  const slotFits = (w: Pick<Work, 'items'>, slot: SlotId) => (getSlot(slot)?.primary ?? []).every((m) => REDUNDANCY_EXEMPT.has(m) || movementsOf(w, m) < movementLimit(m));
   const remember = (slot: string, id: string) => usedBySlot.set(slot, new Set([...(usedBySlot.get(slot) ?? []), id]));
 
   const makeItem = (slot: SlotId, role: LiftRole, optional: boolean, level: FocusLevel | null, exerciseId: string): Item => {
@@ -2167,7 +2174,10 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       const item = makeItem(bs.slot, bs.role, true, null, id);
       const before = volume();
       const lifts = lifting(w);
-      const at = w.items.indexOf(lifts[lifts.length - 1]!) + 1;
+      // A compound lift goes before the isolation work (a split squat before the calf raise,
+      // a row before the curl); isolation work goes last.
+      const firstIso = getSlot(bs.slot)?.compound ? lifts.findIndex((x) => !getSlot(x.slot)?.compound) : -1;
+      const at = firstIso >= 0 ? w.items.indexOf(lifts[firstIso]!) : w.items.indexOf(lifts[lifts.length - 1]!) + 1;
       w.items.splice(at, 0, item);
       // Try the usual sets, then two sets if that is what fits.
       const sizes = style === 'lvhe' || item.sets <= 2 ? [item.sets] : [item.sets, 2];
@@ -2435,6 +2445,16 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       : `Sessions take ${range} minutes with warm-ups and rests, less than your ${i.sessionMinutes}: ${weekSets} hard sets a week is plenty to grow on at your experience, and more would add fatigue faster than results.`,
     scheduleReason,
   ];
+  // 1.6: a session well short of the time chosen, in a plan where others fill it, is explained.
+  if (timeBound) {
+    const shortOnes = draft.sessions.filter((s) => !isRecoverySession(s) && draft.cycle.includes(s.key) && sessionSeconds(s, lookup) / 60 < i.sessionMinutes - 10);
+    if (shortOnes.length) {
+      const mins = Math.round(Math.max(...shortOnes.map((s) => sessionSeconds(s, lookup))) / 300) * 5;
+      draft.reasons.push(
+        `${listJoin(shortOnes.map((s) => s.name))} ${shortOnes.length === 1 ? 'is' : 'are'} shorter, about ${mins} minutes${shortOnes.length === 1 ? '' : ' at most'}: ${style === 'lvhe' ? 'low volume means fewer sets, each a hard one' : `the muscles ${shortOnes.length === 1 ? 'it trains' : 'they train'} already get their sets for the week`}. Add an exercise in the editor if you'd like to fill the time.`,
+      );
+    }
+  }
   const recoveryDays = cycle.filter((k) => k === recoveryKey).length;
   if (recoveryDays)
     draft.reasons.push(
@@ -2616,10 +2636,14 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
 
   // 1.6 (TR-3): the smaller major areas are named too when they end below their minimum, and the
   // arms and delts when no session has time for a direct exercise for them.
-  const smallShort = (['side_delts', 'rear_delts', 'biceps', 'triceps', 'glutes', 'calves'] as const).filter((a) => !focus.has(a) && (areaSets.get(a)?.total ?? 0) < T.minor - 0.5);
+  // Named below the area's minimum (half a set of leeway), and always below the coverage line
+  // the plan is checked against: 4 sets a week for beginners, 6 otherwise, x0.7 on low volume.
+  const coverLine = Math.round((beginner ? 4 : 6) * (style === 'lvhe' ? 0.7 : 1));
+  const smallLine = Math.max(T.minor - 0.5, coverLine);
+  const smallShort = (['front_delts', 'side_delts', 'rear_delts', 'biceps', 'triceps', 'glutes', 'calves'] as const).filter((a) => !focus.has(a) && (areaSets.get(a)?.total ?? 0) < smallLine - 1e-9);
   if (smallShort.length)
     draft.reasons.push(
-      `${listJoin(smallShort.map((a) => FOCUS_AREA_INFO[a].label.toLowerCase())).replace(/^./, (c) => c.toUpperCase())} get fewer than ${T.minor} sets a week, counting half sets from lifts where they help. ${timeBound ? 'Longer sessions or another training day would add more.' : 'The higher volume setting would add more.'}`,
+      `${listJoin(smallShort.map((a) => FOCUS_AREA_INFO[a].label.toLowerCase())).replace(/^./, (c) => c.toUpperCase())} get fewer than ${Math.max(T.minor, coverLine)} sets a week, counting half sets from lifts where they help. ${timeBound ? 'Longer sessions or another training day would add more.' : 'The higher volume setting would add more.'}`,
     );
   const noDirect = coverAreas.filter((a) => (a === 'side_delts' || a === 'rear_delts' || a === 'biceps' || a === 'triceps') && !hard.some((w) => w.items.some((x) => trainsArea(x, a))));
   if (noDirect.length)
