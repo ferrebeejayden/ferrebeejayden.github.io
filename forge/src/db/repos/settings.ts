@@ -346,6 +346,9 @@ export function normalizeNotifications(raw: unknown): NotificationPrefs {
     for (const [field, x] of Object.entries(v)) if (!(field in def) && !UNSAFE_KEYS.has(field)) merged[field] = x;
     out[k] = merged;
   }
+  // Sections this version doesn't define (the 1.6 readiness check-in and backup reminders, read by
+  // features/settings/reminders, or a newer version's) are kept as they are, when they are objects.
+  for (const [k, v] of Object.entries(saved)) if (!(k in DEFAULT_NOTIFICATIONS) && !UNSAFE_KEYS.has(k) && isPlainObject(v)) out[k] = v;
   return out as unknown as NotificationPrefs;
 }
 
