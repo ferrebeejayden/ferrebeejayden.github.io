@@ -188,10 +188,10 @@ export function MyWorkouts({ cols, wrapChips, header = true }: { cols: number; w
               onPress={() => (setMenu(null), afterSheet(() => setMoving(menu)))}
             />
             <ListRow
-              icon="people-outline"
-              title="Share with friends"
-              subtitle="Friends get a copy to import. Target weights stay private."
-              onPress={() => (setMenu(null), router.push({ pathname: '/social/share', params: { kind: 'template', id: menu.id } }))}
+              icon="share-outline"
+              title="Share"
+              subtitle="As a file or text, no account needed. Target weights stay private."
+              onPress={() => (setMenu(null), router.push({ pathname: '/share', params: { kind: 'template', id: menu.id } }))}
             />
           </View>
         )}

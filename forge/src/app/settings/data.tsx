@@ -265,6 +265,7 @@ export default function DataSettings() {
               }}
             />
           )}
+          <ListRow icon="share-outline" title="Import a shared workout or plan" subtitle="From a .forge.json file or a pasted message. Added as a new copy." subtitleLines={3} onPress={() => router.push('/share/import')} />
           <ListRow icon="swap-horizontal-outline" title="Import workouts from Strong or Hevy" subtitle="CSV export from the other app (Settings → Export data)" onPress={() => pick('workouts')} />
         </Group>
         <Text variant="smallStrong">Weight unit in the file</Text>

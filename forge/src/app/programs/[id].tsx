@@ -307,7 +307,7 @@ export default function ProgramDetail() {
 
   const manage = (
     <Stack gap={space.md}>
-      <Button title="Share with friends" icon="people-outline" variant="secondary" onPress={() => router.push({ pathname: '/social/share', params: { kind: 'program', id } })} />
+      <Button title="Share" icon="share-outline" variant="secondary" onPress={() => router.push({ pathname: '/share', params: { kind: 'program', id } })} />
       <Group>
         <ListRow icon="text-outline" title="Rename" onPress={() => setRenaming(true)} />
         <ListRow icon="copy-outline" title="Duplicate" subtitle="Saves a copy as a draft." onPress={() => void duplicatePlanFlow(p)} />
