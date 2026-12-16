@@ -5,17 +5,21 @@
  * 1. Calibration. Days 1–10 after a diet start or a target change of 300 kcal or more are left
  *    out: early weight change is mostly water and glycogen (glycogen is stored with about 3–4
  *    parts water, Kreitzman 1992), not fat. Until a full window has passed after that, an
- *    observation more than 25 % from the current estimate is rejected, not half-counted.
- * 2. Window. The latest 28 days after any calibration days; at least 14 complete days and 8
- *    weigh-ins, or Forge says what is missing and keeps the estimate as it is.
+ *    observation more than 25 % from the current estimate is rejected, not half-counted, and
+ *    the estimate never moves the way leftover water would push it: not up while eating below
+ *    it, not down while eating above it (engineering default; it waits for clean data instead).
+ * 2. Window. The latest 28 days after any calibration days; at least 14 complete days (and at
+ *    least 60 % of the usable days) and 8 weigh-ins, or Forge says what is missing and keeps
+ *    the estimate as it is.
  * 3. Intake. Mean of complete days only (marked, fasting, or automatically complete: see days.ts).
  * 4. Slope. Theil–Sen (median of pairwise slopes) of the daily weigh-ins: one salty meal or
  *    travel day can't swing it.
  * 5. Observation. expenditure = mean intake − slope × 7,700 kcal/kg, with
  *    SE² = SD_intake² ÷ n + (7,700 × SE_slope)², SE_slope = residual SD ÷ √Σ(t − t̄)².
  * 6. Kalman. State = maintenance. Starts at the formula ± 9 %; drifts by 75 kcal a week
- *    (process noise); each observation's variance is SE² × window ÷ gap, because a weekly
- *    check-in reuses most of the previous window's days.
+ *    (process noise); each observation's variance is SE² × window ÷ gap (window ÷ 7 for weekly
+ *    check-ins), because a weekly check-in reuses most of the previous window's days. The first
+ *    observation is treated the same way, which is conservative (as in the audit's prototype).
  *
  * Pure (tests/adaptiveKalman.test.ts runs synthetic scenarios against known truths).
  */
@@ -35,6 +39,8 @@ export const CALIBRATION_DAYS = 10;
 export const CALIBRATION_CHANGE_KCAL = 300;
 export const MIN_COMPLETE_DAYS = 14;
 export const MIN_WEIGH_INS = 8;
+/** …and at least this share of the usable days complete. */
+export const MIN_COMPLETE_SHARE = 0.6;
 /** During calibration, observations further than this from the estimate are rejected. */
 export const CALIBRATION_GATE = 0.25;
 /** Maintenance can drift this much a week (process noise SD). */
@@ -183,6 +189,8 @@ export function observe(i: ObservationInput): ObservationResult {
     missing.push(`${plural(wait, 'more day')} after the first ${CALIBRATION_DAYS} days of your new target (early weight change is mostly water and glycogen, so those days are left out)`);
   }
   if (counted.length < MIN_COMPLETE_DAYS) missing.push(`${plural(MIN_COMPLETE_DAYS - counted.length, 'more complete day')} of logging`);
+  else if (spanDays > 0 && counted.length / spanDays < MIN_COMPLETE_SHARE)
+    missing.push(`complete logging on at least ${Math.round(MIN_COMPLETE_SHARE * 100)}% of days (${Math.round((counted.length / spanDays) * 100)}% of the last ${spanDays} days so far)`);
   if (wDays.length < MIN_WEIGH_INS) missing.push(`${plural(MIN_WEIGH_INS - wDays.length, 'more weigh-in')}`);
   if (missing.length) return { ok: false, missing, calibration: cal, completeShare, completeDays: counted.length, weighIns: wDays.length, spanDays };
 
@@ -225,7 +233,7 @@ export interface AdaptiveInput extends ObservationInput {
   weightUnit?: 'kg' | 'lb';
 }
 
-export type RejectReason = 'calibration_gate' | 'implausible';
+export type RejectReason = 'calibration_gate' | 'calibration_direction' | 'implausible';
 
 export interface AdaptiveEstimate {
   /** The formula estimate the filter started from. */
@@ -256,6 +264,7 @@ export interface AdaptiveEstimate {
 }
 
 const f0 = (v: number) => Math.round(v).toLocaleString('en-US');
+const deficitText = (intake: number, estimate: number) => (intake < estimate ? 'raise the estimate while you eat below it' : 'lower the estimate while you eat above it');
 const f10 = (v: number) => (Math.round(v / 10) * 10).toLocaleString('en-US');
 
 /** Runs one check-in's worth of the filter. Never throws; refuses honestly when data is short. */
@@ -275,10 +284,18 @@ export function adaptiveEstimate(i: AdaptiveInput): AdaptiveEstimate {
     if (rmr > 0 && (o.tdee < OBS_PAL_LIMITS[0] * rmr || o.tdee > OBS_PAL_LIMITS[1] * rmr)) rejected = 'implausible';
     else if (r.calibration.calibrating && Math.abs(o.tdee - prior.mean) > CALIBRATION_GATE * prior.mean) rejected = 'calibration_gate';
     if (!rejected) {
-      const gap = lastObservation ? diffDays(lastObservation, i.to) : windowDays;
+      // The first observation counts like a weekly one: conservative, as in the audit prototype.
+      const gap = lastObservation ? diffDays(lastObservation, i.to) : 7;
       const inflate = windowDays / Math.max(7, Math.min(windowDays, gap));
-      post = kalmanStep(prior, { value: o.tdee, variance: o.se ** 2 * inflate });
-      lastObservation = i.to;
+      const next = kalmanStep(prior, { value: o.tdee, variance: o.se ** 2 * inflate });
+      // While calibrating, a deficit's water loss makes expenditure look higher (a surplus's
+      // refill, lower): a move that way waits for clean data.
+      const deficit = o.meanIntake < prior.mean;
+      if (r.calibration.calibrating && (deficit ? next.mean > prior.mean : next.mean < prior.mean)) rejected = 'calibration_direction';
+      else {
+        post = next;
+        lastObservation = i.to;
+      }
     }
   }
   const sd = Math.sqrt(post.variance);
@@ -300,6 +317,10 @@ export function adaptiveEstimate(i: AdaptiveInput): AdaptiveEstimate {
       `${o.storedKcalPerDay <= 0 ? 'Losing' : 'Gaining'} that is about ${f0(Math.abs(o.storedKcalPerDay))} kcal a day, so this window says ${f0(o.meanIntake)} ${o.storedKcalPerDay <= 0 ? '+' : '−'} ${f0(Math.abs(o.storedKcalPerDay))} ≈ ${f10(o.tdee)} kcal (± ${f0(Z80 * o.se)}).`,
     );
     if (rejected === 'implausible') ex.push('That is outside what bodies burn, which usually means food was missed. It isn’t used; the estimate stays as it was.');
+    else if (rejected === 'calibration_direction')
+      ex.push(
+        `That would ${deficitText(o.meanIntake, prior.mean)}, the way leftover water and glycogen change can mislead in the first weeks of a new target. Forge waits for clean data before moving that way.`,
+      );
     else if (rejected === 'calibration_gate')
       ex.push(`That is more than ${Math.round(CALIBRATION_GATE * 100)}% from the current estimate while your new target settles in, so it isn’t used yet. Water shifts and logging gaps can do this.`);
     else ex.push(`Forge weighs it against the estimate by how certain each is: it moves ${Math.round(post.gain * 100)}% of the way, to ${f10(post.mean)} kcal.`);
