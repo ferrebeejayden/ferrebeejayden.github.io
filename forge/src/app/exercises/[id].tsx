@@ -5,7 +5,6 @@ import { Platform, Share, View } from 'react-native';
 import { dayKey, formatDay } from '@/core/dates';
 import { PR_LABELS, type PrKind } from '@/core/training/prs';
 import { EQUIPMENT_LABELS, LOAD_TYPE_LABELS } from '@/core/types';
-import { fromKg, trimNumber } from '@/core/units';
 import {
   archiveExercise,
   deleteCustomExercise,
@@ -21,8 +20,9 @@ import {
   toggleFavorite,
 } from '@/db/repos/exercises';
 import { listGyms, listSettingsForExercise, machineVideosForExercise } from '@/db/repos/gyms';
-import { bestRecords, exerciseHistory, previousPerformance } from '@/db/repos/sessions';
+import { bestRecords, previousPerformance } from '@/db/repos/sessions';
 import { ExerciseCharts } from '@/features/analytics/ExerciseCharts';
+import { ExerciseHistory } from '@/features/analytics/ExerciseHistory';
 import { AboutTab, ExerciseHero, type AltRow } from '@/features/exercises/ExerciseAbout';
 import { exerciseShareText } from '@/features/exercises/share';
 import { MasteryCard } from '@/features/progression/MasteryCard';
@@ -31,7 +31,7 @@ import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { confirm, Segmented, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
-import { Button, Card, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { Button, Card, IconButton, Row, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
@@ -88,7 +88,6 @@ export default function ExerciseDetail() {
   const [tab, setTab] = useState<Tab>(initialTab ?? 'about');
   const ex = useLive(() => getEffectiveExercise(id), [id], ['exercises', 'exercise_prefs']);
   const fav = useLive(() => isFavorite(id), [id], ['exercise_favorites']);
-  const history = useLive(() => exerciseHistory(id, 30), [id], ['sets', 'exercise_logs']);
   const records = useLive(() => bestRecords(id), [id], ['personal_records']);
   const settings = useLive(() => listSettingsForExercise(id), [id], ['equipment_settings']);
   const last = useLive(() => previousPerformance(id), [id], ['sets']);
@@ -236,26 +235,9 @@ export default function ExerciseDetail() {
         />
       )}
 
-      {tab === 'history' &&
-        (history.length ? (
-          <Stack gap={space.sm}>
-            {history.map((h) => (
-              <Card key={h.at} level={2}>
-                <Text variant="smallStrong">{formatDay(dayKey(h.at), 'short')}</Text>
-                <Text variant="small" tone="muted" tabular style={{ marginTop: 4 }}>
-                  {h.sets
-                    .filter((s) => s.completed)
-                    .map((s) => `${s.setType === 'warmup' ? 'W ' : ''}${s.weightKg != null ? `${trimNumber(fromKg(s.weightKg, u), 1)}×` : ''}${s.reps ?? ''}${s.rir != null ? ` @${s.rir}` : ''}`)
-                    .join('   ')}
-                </Text>
-              </Card>
-            ))}
-          </Stack>
-        ) : (
-          <EmptyState icon="time-outline" title="No history yet" message="Sets you log for this exercise will appear here." />
-        ))}
+      {tab === 'history' && <ExerciseHistory exerciseId={id} equipment={ex.equipment} unilateral={ex.unilateral} metric={ex.metric} unit={u} />}
 
-      {tab === 'charts' && <ExerciseCharts exerciseId={id} equipment={ex.equipment} unit={u} />}
+      {tab === 'charts' && <ExerciseCharts exerciseId={id} equipment={ex.equipment} unilateral={ex.unilateral} unit={u} />}
 
       {tab === 'records' &&
         (Object.keys(records).length ? (

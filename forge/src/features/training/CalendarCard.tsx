@@ -3,12 +3,12 @@
  * week only (one row) and expands to the month; on wider screens the month is always shown.
  * `footer` adds rows under the grid inside the same card (the week's numbers and plan).
  */
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { addDays, addMonths, daysInMonth, startOfMonth, startOfWeek, type DayKey } from '@/core/dates';
-import { calendarRange } from '@/db/repos/programs';
-import { useLive } from '@/hooks/useLive';
+import { calendarRange, type CalendarDay } from '@/db/repos/programs';
+import { useSharedLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
 import { InfoButton } from '@/ui/components';
@@ -21,6 +21,11 @@ import { MonthCalendar } from './MonthCalendar';
 
 export const CALENDAR_TABLES = ['workout_sessions', 'scheduled_workouts', 'programs', 'program_days', 'workout_templates', 'cardio_sessions'];
 
+/** The calendar days from `from` to `to`, read once per render pass however many components show them. */
+export function useCalendarRange(from: DayKey, to: DayKey): CalendarDay[] {
+  return useSharedLive(`calendarRange:${from}:${to}`, () => calendarRange(from, to), CALENDAR_TABLES);
+}
+
 export function CalendarCard({ collapsible, templates, footer }: { collapsible: boolean; templates: { id: string; name: string }[]; footer?: ReactNode }) {
   const { c } = useTheme();
   const prefs = usePrefs();
@@ -32,7 +37,8 @@ export function CalendarCard({ collapsible, templates, footer }: { collapsible: 
   const weekFrom = startOfWeek(t, prefs.week_start);
   const gridFrom = week ? weekFrom : startOfWeek(month, prefs.week_start);
   const gridTo = week ? addDays(weekFrom, 6) : addDays(month, daysInMonth(month) + 7);
-  const days = useLive(() => new Map(calendarRange(gridFrom, gridTo).map((d) => [d.date, d])), [gridFrom, gridTo], CALENDAR_TABLES);
+  const range = useCalendarRange(gridFrom, gridTo);
+  const days = useMemo(() => new Map(range.map((d) => [d.date, d])), [range]);
   const otherMonth = startOfMonth(t) !== month;
   const toggle = collapsible ? (
     <IconButton

@@ -255,6 +255,16 @@ const INSTRUMENT = () => {
   addEventListener('pointerdown', () => P.pd.push(performance.now()), true);
   addEventListener('pointerup', () => P.pu.push(performance.now()), true);
   addEventListener('keydown', () => P.kd.push(performance.now()), true);
+  // Input delay per key: keydown → the next frame (what a person typing feels).
+  P.kf = [];
+  addEventListener(
+    'keydown',
+    () => {
+      const t = performance.now();
+      requestAnimationFrame(() => P.kf.push(performance.now() - t));
+    },
+    true,
+  );
   const watch = () =>
     new MutationObserver(() => {
       P.mut = performance.now();
@@ -305,7 +315,8 @@ const MARK = {
   home: { sel: '[aria-label="Quick log"]' },
   training: { sel: '[aria-label="Workout history"]' },
   nutritionTab: { sel: '[aria-label="Nutrition insights"]' },
-  healthTab: { sel: '[aria-label="Health connections"]' },
+  // "Health connections" up to 1.5.1, "Health connections and imports" from 1.6.
+  healthTab: { sel: '[aria-label^="Health connections"]' },
   profileTab: { sel: '[aria-label="Edit profile picture"]' },
   history: { sel: 'input[placeholder="Search workouts or exercises"]' },
   historyDetail: { text: 'Repeat this workout' },
@@ -369,7 +380,11 @@ async function restoreBackup(page, url, file) {
   await (await chooser).setFiles(file);
   const t0 = Date.now();
   await page.getByRole('button', { name: 'Restore', exact: true }).click({ timeout: 30000 });
-  await page.getByText(/Restored [\d,]+ items/).waitFor({ timeout: 300000 });
+  // "Restored 28,419 items" (1.6 groups the digits).
+  await page
+    .getByText(/Restored [\d,]+ items?/)
+    .first()
+    .waitFor({ timeout: 300000 });
   const ms = Date.now() - t0;
   await page.waitForTimeout(2500); // let the debounced IndexedDB save finish
   return ms;
@@ -475,6 +490,44 @@ async function startupRun(b, server, profile, scenario) {
 }
 
 // ───────────────────────── UI tour ─────────────────────────
+
+/**
+ * Types `text` at about 8 keys a second, like a person, and measures input delay per key
+ * (keydown → next frame), long tasks while typing and until the results settle, and how long
+ * after the last key the screen stopped changing.
+ */
+async function typeLikeAPerson(page, box, text) {
+  await box.click();
+  await page.evaluate(() => {
+    const P = window.__perf;
+    P.kf.length = 0;
+    P.mark0 = performance.now();
+  });
+  await page.keyboard.type(text, { delay: 120 });
+  return page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const P = window.__perf;
+        const typed = performance.now();
+        const check = () => {
+          const now = performance.now();
+          if (now - Math.max(P.mut, typed) >= 500 || now - typed > 15000) {
+            const lt = P.lt.filter(([st, d]) => st + d >= P.mark0);
+            const kf = [...P.kf].sort((a, b) => a - b);
+            return resolve({
+              keyToFrameMedianMs: Math.round(kf[Math.floor(kf.length / 2)] ?? 0),
+              keyToFrameMaxMs: Math.round(kf[kf.length - 1] ?? 0),
+              settledAfterLastKeyMs: Math.round(Math.max(P.mut, typed) - typed),
+              longTasks: lt.length,
+              longTaskMs: Math.round(lt.reduce((a, [, d]) => a + d, 0)),
+            });
+          }
+          setTimeout(check, 50);
+        };
+        check();
+      }),
+  );
+}
 
 /** Clicks, then waits for the marker; returns times relative to the pointerdown, plus settle and long tasks. */
 async function interact(page, action, marker, { settleQuiet = 400, timeout = 60000 } = {}) {
@@ -609,13 +662,17 @@ async function uiRun(b, server, profile) {
     r.historyOpen = await interact(page, button(page, 'Workout history'), MARK.history);
     r.historyScroll = await page.evaluate(async () => {
       const P = window.__perf;
-      const scroller = () =>
+      // Found once before timing starts and reused (looked up again only if React replaces it):
+      // scanning every div with getComputedStyle at each step cost ~1 s of the measured time.
+      const find = () =>
         [...document.querySelectorAll('div')]
           .filter((d) => {
             const st = getComputedStyle(d);
             return (st.overflowY === 'auto' || st.overflowY === 'scroll') && d.scrollHeight > d.clientHeight + 10 && d.getBoundingClientRect().width > 0;
           })
           .sort((a, c) => c.scrollHeight - a.scrollHeight)[0];
+      let found = find();
+      const scroller = () => (found && found.isConnected ? found : (found = find()));
       const t0 = performance.now();
       let last = 0;
       let stable = 0;
@@ -666,6 +723,15 @@ async function uiRun(b, server, profile) {
     r.historyDetail = await interact(page, () => page.locator('[role="button"]').filter({ hasText: / sets/, visible: true }).first().click(), MARK.historyDetail);
     await page.goBack();
     await page.locator(MARK.history.sel).first().waitFor();
+    // History search: "deadlift" typed at about 8 keys a second, like a person. Input delay per
+    // key (keydown → next frame), long tasks while typing and until the results settle.
+    {
+      const box = page.locator(MARK.history.sel).first();
+      const res = await typeLikeAPerson(page, box, 'deadlift');
+      r.historySearch = res;
+      await box.fill('');
+      await page.waitForTimeout(800);
+    }
     await page.goBack();
     await page.evaluate((m) => window.__perf.until(m), MARK.training);
 
@@ -680,6 +746,10 @@ async function uiRun(b, server, profile) {
       for (const ch of q) keys.push(await interact(page, () => page.keyboard.type(ch), null, { settleQuiet: 250 }));
       r.search[q] = { perKeystroke: summary(keys.map((k) => k.toSettled)), longTaskMs: keys.reduce((a, k) => a + k.longTaskMs, 0) };
     }
+    // Typing a whole query without waiting for results in between, as people do.
+    await field.fill('');
+    await page.waitForTimeout(400);
+    r.exerciseTyping = await typeLikeAPerson(page, field, 'bench press');
     await field.fill('bench');
     await page.waitForTimeout(800);
     r.exerciseDetail = await interact(

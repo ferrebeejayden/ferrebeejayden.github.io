@@ -9,8 +9,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { addDays, formatDay, startOfWeek, WEEKDAY_SHORT, weekday, type DayKey } from '@/core/dates';
-import { calendarRange, type CalendarDay } from '@/db/repos/programs';
-import { useLive } from '@/hooks/useLive';
+import type { CalendarDay } from '@/db/repos/programs';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
 import { TextAction } from '@/ui/layout';
@@ -19,7 +18,7 @@ import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
 
-import { CALENDAR_TABLES } from './CalendarCard';
+import { useCalendarRange } from './CalendarCard';
 import { DaySheet } from './DaySheet';
 import { weekProgress } from './weekProgress';
 
@@ -74,7 +73,7 @@ export function WeekSchedule({
   const prefs = usePrefs();
   const t = useToday();
   const from = startOfWeek(t, prefs.week_start);
-  const days = useLive(() => calendarRange(from, addDays(from, 6)), [from], CALENDAR_TABLES);
+  const days = useCalendarRange(from, addDays(from, 6));
   const [open, setOpen] = useState<DayKey | null>(null);
   const planned = days.some((d) => d.scheduled.some((s) => s.kind === 'workout'));
   if (!planned) return <>{fallback}</>;

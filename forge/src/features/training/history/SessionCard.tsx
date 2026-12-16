@@ -7,13 +7,13 @@ import { formatClock, formatDay, parseDay, WEEKDAY_SHORT, weekday } from '@/core
 import type { WeightUnit } from '@/core/units';
 import type { SessionSummary } from '@/db/repos/sessions';
 import { haptic } from '@/services/haptics';
-import { MetaRow } from '@/ui/components';
 import { Icon, Row, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
 
 import { durationText, setsText, volumeText } from '../historyModel';
+import { DATE_BLOCK, LINE_GAP } from './historyLayout';
 
 /** Gold "2 PRs" pill (always with the trophy and the word, never colour alone). */
 export function PrPill({ count, label }: { count: number; label?: string }) {
@@ -43,11 +43,32 @@ export function DateBlock({ date, size = 52 }: { date: string; size?: number }) 
   );
 }
 
-export const SessionCard = memo(function SessionCard({ s, workingSets, volumeKg, unit }: { s: SessionSummary; workingSets: number | null; volumeKg: number | null; unit: WeightUnit }) {
+/**
+ * One workout: the date block, its name and records, start time and totals on one line, then the
+ * exercises (or, when the list is filtered to one exercise, how that exercise went). With
+ * `height` the card has a fixed height (the list places rows without measuring them).
+ */
+export const SessionCard = memo(function SessionCard({
+  s,
+  workingSets,
+  volumeKg,
+  unit,
+  focus,
+  height,
+}: {
+  s: SessionSummary;
+  workingSets: number | null;
+  volumeKg: number | null;
+  unit: WeightUnit;
+  /** Replaces the exercise list, e.g. "3 sets · top 180 kg × 5 · est. 1RM 210 kg". */
+  focus?: string | null;
+  height?: number;
+}) {
   const { c } = useTheme();
   const sets = workingSets ?? s.set_count;
   const dur = durationText(s.duration_sec);
   const vol = volumeText(volumeKg, unit);
+  const meta = [formatClock(s.started_at), dur, vol, setsText(sets)].filter(Boolean).join('  ·  ');
   return (
     <Pressable
       onPress={() => {
@@ -55,9 +76,11 @@ export const SessionCard = memo(function SessionCard({ s, workingSets, volumeKg,
         router.push({ pathname: '/history/[id]', params: { id: s.id } });
       }}
       accessibilityRole="button"
-      accessibilityLabel={`${s.name}, ${formatDay(s.date, 'long')}, ${setsText(sets)}${dur ? `, ${dur}` : ''}${vol ? `, ${vol} volume` : ''}${s.pr_count ? `, ${s.pr_count} records` : ''}`}
+      accessibilityLabel={`${s.name}, ${formatDay(s.date, 'long')}, ${setsText(sets)}${dur ? `, ${dur}` : ''}${vol ? `, ${vol} volume` : ''}${s.pr_count ? `, ${s.pr_count} records` : ''}${focus ? `. ${focus}` : ''}`}
       style={({ pressed }) => ({
         flex: 1,
+        height,
+        overflow: height ? 'hidden' : undefined,
         flexDirection: 'row',
         gap: space.md,
         alignItems: 'flex-start',
@@ -69,30 +92,27 @@ export const SessionCard = memo(function SessionCard({ s, workingSets, volumeKg,
       })}
       {...insetFocus}
     >
-      <DateBlock date={s.date} />
-      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-        <Row gap={space.sm} align="flex-start">
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text variant="h3" numberOfLines={1}>
-              {s.name}
-            </Text>
-            <Text variant="caption" tone="faint" numberOfLines={1}>
-              {formatClock(s.started_at)}
-            </Text>
-          </View>
+      <DateBlock date={s.date} size={DATE_BLOCK} />
+      <View style={{ flex: 1, minWidth: 0, gap: LINE_GAP }}>
+        <Row gap={space.sm}>
+          <Text variant="h3" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+            {s.name}
+          </Text>
           {s.pr_count > 0 && <PrPill count={s.pr_count} />}
         </Row>
-        <MetaRow
-          items={[
-            dur ? { icon: 'time-outline', label: dur } : null,
-            vol ? { icon: 'barbell-outline', label: vol } : null,
-            { icon: 'layers-outline', label: setsText(sets) },
-          ]}
-        />
-        {!!s.exercise_names && (
-          <Text variant="small" tone="faint" numberOfLines={2}>
-            {s.exercise_names}
+        <Text variant="small" tone="muted" tabular numberOfLines={1}>
+          {meta}
+        </Text>
+        {focus ? (
+          <Text variant="small" numberOfLines={2}>
+            {focus}
           </Text>
+        ) : (
+          !!s.exercise_names && (
+            <Text variant="small" tone="faint" numberOfLines={2}>
+              {s.exercise_names}
+            </Text>
+          )
         )}
       </View>
     </Pressable>
