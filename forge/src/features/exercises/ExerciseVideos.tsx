@@ -27,6 +27,7 @@ import { Button, Card, Icon, Row, Stack, Text, type IconName } from '@/ui/primit
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 
+import { formatManifestDate } from './demoCredits';
 import { CAN_EMBED, VideoPlayer } from './VideoEmbed';
 
 const ICONS: Record<VideoLink['kind'], IconName> = { youtube: 'logo-youtube', vimeo: 'logo-vimeo', link: 'link-outline' };
@@ -189,7 +190,7 @@ export function ExerciseVideos({ ex, userUrl, machines, onSave }: { ex: Exercise
             url={lead.url}
             title={lead.title}
             heading="Video link (not reviewed by Forge)"
-            note={`“${lead.title}” by ${lead.channel}. The link was checked on ${lead.checkedOn}, but Forge has not watched the video. If it differs from the written steps, follow the steps.`}
+            note={`“${lead.title}” by ${lead.channel}. The link was checked on ${formatManifestDate(lead.checkedOn)}, but Forge has not watched the video. If it differs from the written steps, follow the steps.`}
           />
         </View>
       )}

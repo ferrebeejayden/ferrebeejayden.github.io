@@ -7,8 +7,9 @@
  * The two frames are shown side by side, or faded into each other (start ↔ end) in one panel.
  * The fade is drawn at runtime from the same two files (crossfade.ts); nothing else is fetched.
  * With full motion it plays a few cycles when it appears, then shows both frames; with reduced
- * or no motion (the app setting or the device's) it shows both frames and fades only after a tap
- * on Play once. It pauses while scrolled off screen or while the page is hidden.
+ * or no motion (the app setting or the device's) it shows both frames and shows them in turn
+ * only after a tap on Play once (the app's reduced-motion CSS turns the fade into a plain swap).
+ * It pauses while scrolled off screen or while the page is hidden.
  */
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type RefObject } from 'react';
 import { Image, Linking, Platform, Pressable, View } from 'react-native';
@@ -90,6 +91,15 @@ export function DemoIllustration({ image, name, size, onError }: { image: DemoIm
   const [cycles, setCycles] = useState(initial.cycles);
   const [step, setStep] = useState(0);
   const area = useRef<ComponentRef<typeof View>>(null);
+  // The device's reduce-motion setting can arrive after the first render: an automatic start
+  // (not one the person asked for) then stops and the frames are shown side by side.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (motion !== 'full' && !asked.current) {
+      setPlaying(false);
+      setStep(0);
+    }
+  }, [motion]);
   const onScreen = useOnScreen(area, playing);
   const pageVisible = usePageVisible();
   const run = shouldRun({ playing, onScreen, pageVisible });
@@ -111,6 +121,7 @@ export function DemoIllustration({ image, name, size, onError }: { image: DemoIm
     setStep(0);
     if (playing) setPlaying(false);
     else {
+      asked.current = true;
       setCycles(cyclesOnTap(motion));
       setPlaying(true);
     }
@@ -161,7 +172,7 @@ export function DemoIllustration({ image, name, size, onError }: { image: DemoIm
       </View>
       <Row gap={space.sm} justify="space-between" wrap>
         <Text variant="caption" tone="muted" style={{ flex: 1, minWidth: 150 }}>
-          {playing ? 'Fading between the two frames.' : 'Both frames, side by side.'}
+          {playing ? (still ? 'Showing each frame in turn.' : 'Fading between the two frames.') : 'Both frames, side by side.'}
         </Text>
         <Button
           size="sm"
