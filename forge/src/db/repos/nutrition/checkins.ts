@@ -2,7 +2,7 @@
 import type { DayKey } from '@/core/dates';
 
 import { db } from '../../driver';
-import { ALIVE, insert, update } from '../../helpers';
+import { ALIVE, insert, json, parseJson, update } from '../../helpers';
 
 export type CheckinStatus = 'pending' | 'applied' | 'skipped';
 const STATUS_CODE: Record<CheckinStatus, number> = { pending: 0, applied: 1, skipped: 2 };
@@ -23,6 +23,10 @@ export interface Checkin {
   status: CheckinStatus;
   explanation: string[];
   createdAt: number;
+  /** The person's answers to the weekly questions (1.6, answers_json). */
+  answers?: Record<string, unknown> | null;
+  /** Interval, completeness, filter state and auto-adjust record (1.6, details_json). */
+  details?: Record<string, unknown> | null;
 }
 
 interface CheckinRow {
@@ -40,6 +44,8 @@ interface CheckinRow {
   applied: number;
   explanation: string | null;
   created_at: number;
+  answers_json?: string | null;
+  details_json?: string | null;
 }
 
 const mapCheckin = (r: CheckinRow): Checkin => ({
@@ -57,6 +63,8 @@ const mapCheckin = (r: CheckinRow): Checkin => ({
   status: STATUS_BY_CODE[r.applied] ?? 'pending',
   explanation: (r.explanation ?? '').split('\n').filter(Boolean),
   createdAt: r.created_at,
+  answers: parseJson<Record<string, unknown> | null>(r.answers_json ?? null, null),
+  details: parseJson<Record<string, unknown> | null>(r.details_json ?? null, null),
 });
 
 export type CheckinInput = Omit<Checkin, 'id' | 'createdAt' | 'status'>;
@@ -75,6 +83,8 @@ export function saveCheckin(c: CheckinInput): string {
     previous_kcal: c.previousKcal,
     recommended_kcal: c.recommendedKcal,
     explanation: c.explanation.join('\n'),
+    ...(c.answers !== undefined ? { answers_json: c.answers ? json(c.answers) : null } : {}),
+    ...(c.details !== undefined ? { details_json: c.details ? json(c.details) : null } : {}),
   };
   const pending = db().get<{ id: string }>(`SELECT id FROM nutrition_checkins WHERE ${ALIVE} AND week_end = ? AND applied = 0`, [c.weekEnd]);
   if (pending) {
@@ -105,4 +115,16 @@ export function latestTdeeEstimate(): { tdee: number; date: DayKey; confidence: 
 
 export function setCheckinStatus(id: string, status: CheckinStatus): void {
   update('nutrition_checkins', id, { applied: STATUS_CODE[status] });
+}
+
+/** Saves the answers to the weekly questions on a check-in. */
+export function setCheckinAnswers(id: string, answers: Record<string, unknown> | null): void {
+  update('nutrition_checkins', id, { answers_json: answers ? json(answers) : null });
+}
+
+/** Merges into a check-in's details (filter state, auto-adjust record…). */
+export function updateCheckinDetails(id: string, patch: Record<string, unknown>): void {
+  const c = getCheckin(id);
+  if (!c) return;
+  update('nutrition_checkins', id, { details_json: json({ ...(c.details ?? {}), ...patch }) });
 }

@@ -52,8 +52,9 @@ describe('worked example (docs/nutrition-calculations.md)', () => {
     expect(Math.round(v2.tdee)).toBe(2885);
   });
 
-  it('standard method (default): resting × 1.55 (moderately active) ≈ 2,940, recomposition 2,840', () => {
-    const e = estimateMaintenance(EXAMPLE);
+  it('standard method (default until 1.6): resting × 1.55 (moderately active) ≈ 2,940, recomposition 2,840', () => {
+    // 1.6: the Forge estimate is the default; this test covers the classic multiplier, so it asks for it.
+    const e = estimateMaintenance({ ...EXAMPLE, method: 'standard' });
     expect(e.method).toBe('standard');
     // 6 × 60 min × 0.7 = 4.2 h → 2 points; desk 0, 4,000 steps 0 → moderately active
     expect(e.standard.level).toBe('moderately');
@@ -119,9 +120,10 @@ describe('no double counting', () => {
     expect(none.tdee).toBeCloseTo((none.bmr + none.lifestyle) / 0.9, 9);
   });
   it('the standard method never adds walking, training or digestion to the multiplier', () => {
-    const base = estimateMaintenance(EXAMPLE);
+    // 1.6: the Forge estimate is the default; this test covers the classic multiplier, so it asks for it.
+    const base = estimateMaintenance({ ...EXAMPLE, method: 'standard' });
     // More steps inside the same step band change nothing: they are already in the multiplier.
-    expect(estimateMaintenance({ ...EXAMPLE, avgSteps: 7000 }).tdee).toBe(base.tdee);
+    expect(estimateMaintenance({ ...EXAMPLE, method: 'standard', avgSteps: 7000 }).tdee).toBe(base.tdee);
     expect(base.tdee).toBe(base.bmr * base.standard.multiplier);
   });
 });

@@ -1,36 +1,28 @@
 import type { ActivityLevel, OccupationType, Sex, StandardActivity, TdeeMethod, TrainingIntensity } from '../types';
+import { forgeEstimate, legacyCurrentActivity, type AssumptionOverrides, type CurrentActivity, type ForgeEstimate } from './forgeEstimate';
+import { katchMcArdle, mifflinStJeor, type BmrMethod } from './rmr';
 
 /**
  * Energy expenditure estimates. These are population equations — starting points only. The
  * adaptive engine (adaptive.ts) replaces them with the person's measured energy balance.
  *
- * Two methods (docs/nutrition-calculations.md has formulas, references and a worked example):
+ * Methods (docs/nutrition-calculations.md has formulas, references and a worked example):
  *
- * - **Standard** (default): resting energy (Mifflin–St Jeor, or Katch–McArdle with body fat) ×
- *   a conventional activity multiplier (1.2 / 1.375 / 1.55 / 1.725 / 1.9). The multiplier is the
- *   whole day: walking, training and digestion are inside it and are never added on top. These
- *   multipliers are conventional approximations, not validated values.
- * - **Advanced** (optional): five separate parts with no overlap — resting energy, non-exercise
- *   activity excluding walking, walking from steps, net exercise and the thermic effect of food.
- *   Each assumption is referenced or labelled as Forge's assumption.
+ * - **Forge estimate** (default since 1.6, forgeEstimate.ts): resting energy × a base for the
+ *   work day, plus steps above a baseline, plus each kind of current exercise, with an 80 %
+ *   range from the uncertainty of each part. Planned training is never counted.
+ * - **Classic multiplier** (`standard`, optional): resting energy × a conventional multiplier
+ *   (1.2 / 1.375 / 1.55 / 1.725 / 1.9). The multiplier is the whole day: walking, training and
+ *   digestion are inside it. These multipliers are approximations, not validated values.
+ * - **Detailed** (`advanced`, 1.5): kept for comparison only; the app reads it as the Forge
+ *   estimate, which replaces it (audit NC-4, NC-5).
  *
  * Every calculation uses exact metric values (kg, cm); rounding happens only for display.
  */
 
 // ───────────────────────── Resting energy ─────────────────────────
 
-/** Mifflin–St Jeor (1990) resting energy, kcal/day. */
-export function mifflinStJeor(sex: Sex, weightKg: number, heightCm: number, age: number): number {
-  return 10 * weightKg + 6.25 * heightCm - 5 * age + (sex === 'male' ? 5 : -161);
-}
-
-/** Katch–McArdle, kcal/day, from lean body mass. Used when body fat % is known. */
-export function katchMcArdle(weightKg: number, bodyFatPct: number): number {
-  const lbm = weightKg * (1 - bodyFatPct / 100);
-  return 370 + 21.6 * lbm;
-}
-
-export type BmrMethod = 'mifflin_st_jeor' | 'katch_mcardle';
+export { katchMcArdle, mifflinStJeor, type BmrMethod };
 
 export function bmr(p: { sex: Sex; weightKg: number; heightCm: number; age: number; bodyFatPct?: number | null }): { kcal: number; method: BmrMethod } {
   if (p.bodyFatPct != null && p.bodyFatPct > 3 && p.bodyFatPct < 60) {
@@ -373,11 +365,21 @@ export interface StandardEstimate {
 }
 
 export interface MaintenanceInput extends TdeeInput {
-  /** null/undefined = standard. */
+  /** null/undefined = the Forge estimate (1.6 default). */
   method?: TdeeMethod | null;
   /** Manual activity level for the standard method (null = suggestion). */
   standardActivity?: StandardActivity | null;
   occupation?: OccupationType | null;
+  /**
+   * What the person does now, by session type (Forge estimate). `undefined`: built from
+   * `trainingDaysPerWeek` × `sessionMinutes` as weight training; `null`: not known.
+   */
+  current?: CurrentActivity | null;
+  /** Under "Not sure" about steps, the daily-life level picked instead. */
+  notSureLevel?: StandardActivity | null;
+  stepsFromDevice?: boolean;
+  /** The person's edited assumptions ("Adjust assumptions"). */
+  overrides?: AssumptionOverrides | null;
 }
 
 export interface MaintenanceEstimate {
@@ -388,9 +390,35 @@ export interface MaintenanceEstimate {
   bmrMethod: BmrMethod;
   /** Maintenance ÷ resting energy. */
   pal: number;
-  /** Always computed, so either method can be compared with the other. */
+  /** Always computed, so the methods can be compared. */
   standard: StandardEstimate;
   advanced: TdeeBreakdown;
+  /** The Forge estimate (null only when the measurements are impossible). */
+  forge: ForgeEstimate | null;
+}
+
+/** Current activity for the Forge estimate from a maintenance input (see `MaintenanceInput.current`). */
+export function currentActivityOf(i: Pick<MaintenanceInput, 'current' | 'trainingDaysPerWeek' | 'sessionMinutes'>): CurrentActivity | null {
+  if (i.current !== undefined) return i.current;
+  return legacyCurrentActivity(i.trainingDaysPerWeek, i.sessionMinutes);
+}
+
+/** Forge estimate from a maintenance input. */
+export function forgeOf(i: MaintenanceInput): ForgeEstimate | null {
+  return forgeEstimate({
+    sex: i.sex,
+    weightKg: i.weightKg,
+    heightCm: i.heightCm,
+    age: i.age,
+    bodyFatPct: i.bodyFatPct,
+    occupation: i.occupation ?? null,
+    occupationFallback: i.activity ? ACTIVITY_LEVEL_OCCUPATION[i.activity] : null,
+    avgSteps: i.avgSteps,
+    stepsFromDevice: i.stepsFromDevice,
+    notSureLevel: i.notSureLevel,
+    current: currentActivityOf(i),
+    overrides: i.overrides,
+  });
 }
 
 const activityInputOf = (i: MaintenanceInput): ActivityInput => ({
@@ -411,20 +439,27 @@ export function estimateStandard(i: MaintenanceInput): StandardEstimate {
   return { bmr: b.kcal, bmrMethod: b.method, level, multiplier, levelSource: i.standardActivity ? 'manual' : 'suggested', suggestion, tdee: b.kcal * multiplier };
 }
 
-/** Maintenance by the chosen method, with the other method alongside for comparison. */
+/** Maintenance by the chosen method, with the others alongside for comparison. */
 export function estimateMaintenance(i: MaintenanceInput): MaintenanceEstimate {
-  const standard = estimateStandard(i);
+  const current = currentActivityOf(i);
+  // The standard and detailed methods only know one kind of session: all current sessions, at their average length.
+  const sessions = current ? current.sessions.reduce((t, s) => t + s.perWeek, 0) : 0;
+  const minutes = sessions > 0 && current ? current.sessions.reduce((t, s) => t + s.perWeek * s.minutes, 0) / sessions : i.sessionMinutes;
+  const legacy: MaintenanceInput = { ...i, trainingDaysPerWeek: sessions, sessionMinutes: minutes };
+  const standard = estimateStandard(legacy);
   // The work day, when answered, sets everyday movement too, so both methods read the same answer.
-  const advanced = estimateTdee(i.occupation ? { ...i, activity: OCCUPATION_ACTIVITY_LEVEL[i.occupation] } : i);
-  const method: TdeeMethod = i.method === 'advanced' ? 'advanced' : 'standard';
-  const tdee = method === 'advanced' ? advanced.tdee : standard.tdee;
-  return { method, tdee, bmr: standard.bmr, bmrMethod: standard.bmrMethod, pal: standard.bmr > 0 ? tdee / standard.bmr : 0, standard, advanced };
+  const advanced = estimateTdee(i.occupation ? { ...legacy, activity: OCCUPATION_ACTIVITY_LEVEL[i.occupation] } : legacy);
+  const forge = forgeOf({ ...i, current });
+  const method: TdeeMethod = i.method === 'standard' ? 'standard' : i.method === 'advanced' ? 'advanced' : forge ? 'forge' : 'standard';
+  const tdee = method === 'advanced' ? advanced.tdee : method === 'forge' && forge ? forge.tdee : standard.tdee;
+  const rmr = method === 'forge' && forge ? forge.rmr : standard.bmr;
+  return { method, tdee, bmr: rmr, bmrMethod: method === 'forge' && forge ? forge.rmrMethod : standard.bmrMethod, pal: rmr > 0 ? tdee / rmr : 0, standard, advanced, forge };
 }
 
 // ───────────────────────── What-if ─────────────────────────
 
 /** A change to try in a what-if (current activity stays as it is). */
-export type WhatIfChange = Partial<Pick<MaintenanceInput, 'avgSteps' | 'trainingDaysPerWeek' | 'sessionMinutes' | 'activity' | 'intensity' | 'occupation'>>;
+export type WhatIfChange = Partial<Pick<MaintenanceInput, 'avgSteps' | 'trainingDaysPerWeek' | 'sessionMinutes' | 'activity' | 'intensity' | 'occupation' | 'current'>>;
 
 export interface WhatIfResult {
   base: TdeeBreakdown;

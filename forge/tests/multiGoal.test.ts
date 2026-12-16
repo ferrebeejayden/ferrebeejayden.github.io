@@ -17,7 +17,9 @@ import { toCm, toKg } from '@/core/units';
 
 const KG = toKg(195, 'lb');
 const CM = toCm(70, 'in');
-const PERSON: MaintenanceInput = { sex: 'male', weightKg: KG, heightCm: CM, age: 21, activity: 'light', avgSteps: 6000, trainingDaysPerWeek: 6, sessionMinutes: 60 };
+// 1.6: the Forge estimate is the default. These goal combinations were hand-checked on the classic
+// multiplier's maintenance, and they test goals, not maintenance, so they keep that method.
+const PERSON: MaintenanceInput = { sex: 'male', weightKg: KG, heightCm: CM, age: 21, activity: 'light', avgSteps: 6000, trainingDaysPerWeek: 6, sessionMinutes: 60, method: 'standard' };
 const E = estimateMaintenance(PERSON);
 
 function planFor(goals: FitnessGoal[], resistanceTraining = true) {

@@ -9,7 +9,7 @@ import { EMPTY_NUTRIENTS, type Nutrients } from '@/core/types';
 
 import { batch, emit } from '../../bus';
 import { db } from '../../driver';
-import { ALIVE, insert, kvGet, kvSet, now, placeholders, remove, update } from '../../helpers';
+import { ALIVE, insert, now, placeholders, remove, update } from '../../helpers';
 import { ensureFood, fin, getFood, nutrientColumns, nutrientsFromRow, recordFoodUse, type NutrientColumns } from './common';
 import { mealName, mealSlots } from './slots';
 
@@ -361,24 +361,5 @@ export function firstLoggedDay(): DayKey | null {
   return db().get<{ d: string | null }>(`SELECT MIN(date) AS d FROM food_entries WHERE ${ALIVE}`)?.d ?? null;
 }
 
-// ───────────────────────── Day completion ─────────────────────────
-
-const COMPLETE_KEY = 'nutrition.complete_days';
-export const COMPLETE_DAYS_TABLE = `kv:${COMPLETE_KEY}`;
-
-/** Days the user marked as fully logged (the adaptive engine trusts these days). */
-export function completeDays(): Set<DayKey> {
-  return new Set(kvGet<string[]>(COMPLETE_KEY, []));
-}
-
-export function isDayComplete(date: DayKey): boolean {
-  return completeDays().has(date);
-}
-
-export function setDayComplete(date: DayKey, complete: boolean): void {
-  const s = completeDays();
-  if (complete) s.add(date);
-  else s.delete(date);
-  // Keep roughly the last 13 months.
-  kvSet(COMPLETE_KEY, [...s].sort().slice(-400));
-}
+// Day completion moved to ./days.ts (nutrition_days, 1.6); the barrel still exports
+// completeDays / isDayComplete / setDayComplete / COMPLETE_DAYS_TABLE from there.

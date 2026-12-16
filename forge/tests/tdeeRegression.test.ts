@@ -34,7 +34,9 @@ import { freshDb } from './helpers/db';
 
 const KG = toKg(195, 'lb');
 const CM = toCm(5 * 12 + 10, 'in');
-const OWNER: MaintenanceInput = { sex: 'male', weightKg: KG, heightCm: CM, age: 21, activity: 'light', avgSteps: 6000, trainingDaysPerWeek: 6, sessionMinutes: 60 };
+// 1.6: the Forge estimate is the default (tests/forgeEstimate.test.ts covers it for this person). The
+// tests below check the classic multiplier and the 1.5 detailed method, so OWNER asks for the multiplier.
+const OWNER: MaintenanceInput = { sex: 'male', weightKg: KG, heightCm: CM, age: 21, activity: 'light', avgSteps: 6000, trainingDaysPerWeek: 6, sessionMinutes: 60, method: 'standard' };
 const GOALS: FitnessGoal[] = ['habits', 'fat_loss', 'muscle_building'];
 const RESTING = 1895.7551215; // 10 × 88.45051215 + 6.25 × 177.8 − 5 × 21 + 5
 
@@ -61,7 +63,7 @@ describe('Forge 1.2 (formula version 2) is reproduced exactly', () => {
   });
 });
 
-describe('standard method (default)', () => {
+describe('classic multiplier (standard; the default until 1.6)', () => {
   it('suggests moderately active, not very active, for six moderate lifting sessions and a desk day', () => {
     const s = suggestActivity({ sessionsPerWeek: 6, sessionMinutes: 60, activityLevel: 'light', avgSteps: 6000 });
     expect(s.hardHours).toBeCloseTo(4.2, 9); // 6 × 1 h × 0.7

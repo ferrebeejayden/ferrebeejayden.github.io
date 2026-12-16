@@ -440,7 +440,12 @@ export const STANDARD_ACTIVITY_LEVELS = ['sedentary', 'lightly', 'moderately', '
 export type StandardActivity = (typeof STANDARD_ACTIVITY_LEVELS)[number];
 
 /** How maintenance is estimated: the standard multiplier (default) or the detailed breakdown. */
-export type TdeeMethod = 'standard' | 'advanced';
+/**
+ * Maintenance method. `forge` (1.6 default): the Forge estimate, a sum of parts from what the
+ * person does now. `standard`: the classic multiplier (approximate). `advanced`: the 1.5
+ * detailed method, kept for comparison and read as `forge` by the app.
+ */
+export type TdeeMethod = 'forge' | 'standard' | 'advanced';
 
 /** Typical effort of the user's sessions. */
 export type TrainingIntensity = 'light' | 'moderate' | 'hard';

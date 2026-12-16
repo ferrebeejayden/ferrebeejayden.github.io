@@ -38,7 +38,8 @@ describe('resting energy (hand-computed)', () => {
 describe('maintenance estimate (hand-computed)', () => {
   it('standard: resting × multiplier, nothing added on top', () => {
     // 4 × 60 min moderate: 4 h × 0.7 = 2.8 hard-equivalent h → 1 point; desk, steps unknown → 0 → lightly active
-    const e = estimateMaintenance({ sex: 'male', weightKg: 80, heightCm: 180, age: 30, activity: 'light', avgSteps: null, trainingDaysPerWeek: 4, sessionMinutes: 60 });
+    // 1.6: the Forge estimate is the default; this test covers the classic multiplier, so it asks for it.
+    const e = estimateMaintenance({ sex: 'male', weightKg: 80, heightCm: 180, age: 30, activity: 'light', avgSteps: null, trainingDaysPerWeek: 4, sessionMinutes: 60, method: 'standard' });
     expect(e.method).toBe('standard');
     expect(e.standard.level).toBe('lightly');
     expect(e.tdee).toBeCloseTo(1780 * 1.375, 6); // 2,447.5
@@ -118,7 +119,9 @@ describe('macro split (hand-computed)', () => {
     // 30 % fat: lean 70 kg ÷ 0.85 = 82.35 kg: protein 1.8 × 82.35 = 148; fat 25 % = 72.2; carbs (2,600 − 592 − 650) ÷ 4 = 339.5
     [2600, 100, 180, 30, 'muscle_building', 148, 72, 340, 36, 'lean_mass'],
     // fat floor max(20 % = 26.7, 0.5 × 80 = 40) = 40 → carbs (1,200 − 640 − 360) ÷ 4 = 50 (below range, noted)
-    [1200, 80, 180, null, 'fat_loss', 160, 40, 50, 17, 'body_weight'],
+    // Fiber revised in Phase 12 (NC-13): it was 17 g (14 g per 1,000 kcal), which is a third of a
+    // 50 g carb total. Fiber is now capped at a quarter of carbs: ⌊50 × 0.25⌋ = 12 g.
+    [1200, 80, 180, null, 'fat_loss', 160, 40, 50, 12, 'body_weight'],
   ] as const)('%d kcal, %d kg, %d cm, bf %s, %s', (kcal, kg, cm, bf, goal, protein, fat, carbs, fiber, ref) => {
     const m = macroTargets({ kcal, weightKg: kg, heightCm: cm, goal, bodyFatPct: bf });
     expect([m.protein, m.fat, m.carbs, m.fiber]).toEqual([protein, fat, carbs, fiber]);
@@ -326,7 +329,8 @@ describe('weekly check-in decision (hand-computed)', () => {
 describe('plain-language explanations carry the real numbers', () => {
   it('standard plan (male 80 kg, 180 cm, 30 y, 4 × 60 min, lean bulk): rounded, nothing added on top', () => {
     const input = { sex: 'male' as const, weightKg: 80, heightCm: 180, age: 30, activity: 'light' as const, avgSteps: null, trainingDaysPerWeek: 4, sessionMinutes: 60 };
-    const estimate = estimateMaintenance(input);
+    // 1.6: the Forge estimate is the default; this test covers the classic multiplier, so it asks for it.
+    const estimate = estimateMaintenance({ ...input, method: 'standard' });
     const calories = calorieTarget({ tdee: estimate.tdee, bmr: estimate.bmr, sex: 'male', weightKg: 80, strategy: 'lean_bulk' });
     const macros = macroTargets({ kcal: calories.kcal, weightKg: 80, heightCm: 180, goal: 'muscle_building', adjustment: calories.kcal - estimate.tdee });
     const text = explanationText(explainPlan({ ...input, goal: 'muscle_building', strategy: 'lean_bulk', estimate, tdee: estimate.advanced, calories, macros }));
