@@ -254,24 +254,26 @@ export function CompactTile({
   style?: StyleProp<ViewStyle>;
 }) {
   const color = useWidgetTint(id);
+  // The empty state's button goes in the footer, outside the card's own button.
+  const emptyAction =
+    empty?.action && empty.onAction ? (
+      <Button
+        title={empty.action}
+        icon={empty.icon ?? 'add'}
+        size="sm"
+        variant="tonal"
+        onPress={empty.onAction}
+        style={{ alignSelf: 'flex-start' }}
+        accessibilityLabel={`${empty.action} · ${title ?? WIDGET_META[id].title}`}
+      />
+    ) : undefined;
   return (
-    <WidgetCard id={id} title={title} small right={action} onPress={onPress} accessibilityLabel={accessibilityLabel} gap={space.xs} style={[{ minHeight: TILE_MIN_HEIGHT }, style]}>
+    <WidgetCard id={id} title={title} small right={action} onPress={onPress} accessibilityLabel={accessibilityLabel} gap={space.xs} footer={emptyAction} style={[{ minHeight: TILE_MIN_HEIGHT }, style]}>
       {empty ? (
-        <View style={{ flex: 1, justifyContent: 'space-between', gap: space.sm }}>
+        <View style={{ flex: 1, paddingBottom: emptyAction ? space.xs : 0 }}>
           <Text variant="smallStrong" tone="muted">
             {empty.message}
           </Text>
-          {empty.action && empty.onAction && (
-            <Button
-              title={empty.action}
-              icon={empty.icon ?? 'add'}
-              size="sm"
-              variant="tonal"
-              onPress={empty.onAction}
-              style={{ alignSelf: 'flex-start' }}
-              accessibilityLabel={`${empty.action} · ${title ?? WIDGET_META[id].title}`}
-            />
-          )}
         </View>
       ) : (
         // The value sits under the title and the details at the bottom, so tiles side by side

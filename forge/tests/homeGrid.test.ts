@@ -8,9 +8,18 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_DASHBOARD, type WidgetConfig, type WidgetId } from '@/db/repos/settings';
 import { widgetChrome } from '@/features/home/chrome';
 import { barHeights, lastDays, loggedDays, valuesFor } from '@/features/home/history';
+import { FITNESS_GOALS, type FitnessGoal } from '@/core/types';
 import {
   addWidget,
   applyLayout,
+  GOAL_LAYOUTS,
+  homeForGoal,
+  isUntouchedLayout,
+  LAYOUT_INFO,
+  LAYOUT_KEYS,
+  layoutForGoal,
+  moveWidget,
+  withTodayWorkout,
   cellRects,
   dragTarget,
   gridCells,
@@ -191,6 +200,73 @@ describe('layouts and sizes', () => {
       for (const s of supportedSizes(d.id)) expect(meta.sizes[s]?.length).toBeGreaterThan(5);
       expect(sizesText(d.id).length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('goal layouts (audit HH-5)', () => {
+  const ALL_GOALS: readonly FitnessGoal[] = FITNESS_GOALS;
+
+  it('every main goal has a ready-made Home, and each goal layout is listed with a title', () => {
+    for (const g of ALL_GOALS) expect(GOAL_LAYOUTS).toContain(layoutForGoal(g));
+    expect(new Set(ALL_GOALS.map(layoutForGoal))).toEqual(new Set(GOAL_LAYOUTS));
+    for (const k of LAYOUT_KEYS) {
+      expect(LAYOUT_INFO[k].title.length).toBeGreaterThan(2);
+      expect(LAYOUT_INFO[k].description.length).toBeGreaterThan(10);
+    }
+    for (const k of GOAL_LAYOUTS) expect(LAYOUT_INFO[k].goals).toBeTruthy();
+  });
+
+  it('starts each goal with what it needs most', () => {
+    const shown = (g: FitnessGoal) => ids(LAYOUTS[layoutForGoal(g)]);
+    expect(shown('fat_loss')).toEqual(expect.arrayContaining(['nutrition', 'weight_trend']));
+    expect(shown('muscle_building')).toEqual(expect.arrayContaining(['today_workout', 'nutrition', 'prs']));
+    expect(shown('strength')).toEqual(expect.arrayContaining(['today_workout', 'prs', 'exercise_ranks']));
+    expect(shown('endurance')).toEqual(expect.arrayContaining(['today_workout', 'cardio', 'steps', 'sleep']));
+    expect(shown('general_health')).toEqual(expect.arrayContaining(['steps', 'sleep', 'water', 'habits']));
+    // The status window stays first on every goal Home.
+    for (const k of GOAL_LAYOUTS) expect(LAYOUTS[k][0]!.id).toBe('status');
+  });
+
+  it('every layout uses sizes its widgets come in, packs into rows and loses no widget', () => {
+    for (const k of LAYOUT_KEYS) {
+      for (const w of LAYOUTS[k]) expect(supportedSizes(w.id)).toContain(effectiveSize(w));
+      expect(new Set(ids(LAYOUTS[k])).size).toBe(LAYOUTS[k].length);
+      const applied = applyLayout(DEFAULT_DASHBOARD, k);
+      expect(matchesLayout(applied, k)).toBe(true);
+      expect(ids(applied).sort()).toEqual(ids(DEFAULT_DASHBOARD).sort());
+      // Two compact tiles always share a row on a phone (no lonely half-width tile mid-Home).
+      const rows = packRows(
+        visibleWidgets(applied).map((w) => ({ id: w.id, span: spanOf(w) })),
+        2,
+      );
+      rows.slice(0, -1).forEach((r) => expect(r.reduce((n, x) => n + x.span, 0)).toBe(2));
+    }
+  });
+
+  it('sets the goal’s Home only while Home is untouched', () => {
+    const food = homeForGoal(DEFAULT_DASHBOARD, 'fat_loss')!;
+    expect(matchesLayout(food, 'food')).toBe(true);
+    // Already showing it: nothing to do.
+    expect(homeForGoal(food, 'maintenance')).toBeNull();
+    // Still exactly the previous goal's Home: the new goal's Home replaces it.
+    expect(matchesLayout(homeForGoal(food, 'strength', 'fat_loss')!, 'strength')).toBe(true);
+    // Without knowing the previous goal, a goal Home is left alone.
+    expect(homeForGoal(food, 'strength')).toBeNull();
+    // Arranged by hand: never changed.
+    expect(homeForGoal(moveWidget(DEFAULT_DASHBOARD, 'nutrition', -1), 'fat_loss')).toBeNull();
+    expect(homeForGoal(moveWidget(food, 'steps', -1), 'strength', 'fat_loss')).toBeNull();
+    expect(homeForGoal(applyLayout(DEFAULT_DASHBOARD, 'detailed'), 'fat_loss')).toBeNull();
+  });
+
+  it('a goal Home counts as untouched, so a training plan adds Today’s workout to it', () => {
+    const health = applyLayout(DEFAULT_DASHBOARD, 'health');
+    expect(isUntouchedLayout(health)).toBe(true);
+    expect(isUntouchedLayout(moveWidget(health, 'sleep', -1))).toBe(false);
+    const withPlan = withTodayWorkout(health)!;
+    expect(ids(visibleWidgets(withPlan)).slice(0, 2)).toEqual(['status', 'today_workout']);
+    expect(withTodayWorkout(moveWidget(health, 'sleep', -1))).toBeNull();
+    // A goal Home that already shows it stays as it is.
+    expect(withTodayWorkout(applyLayout(DEFAULT_DASHBOARD, 'muscle'))).toBeNull();
   });
 });
 
