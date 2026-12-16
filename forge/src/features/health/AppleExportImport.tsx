@@ -24,11 +24,15 @@ import { space } from '@/ui/tokens';
 
 const TABLES = ['activity_days', 'sleep_records', 'body_measurements', 'cardio_sessions'];
 
-/** "Dec 14, 2026": ranges in an export often span years. */
-const dayWithYear = (k: DayKey) => {
-  const d = parseDay(k);
-  return `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
-};
+/** "Dec 14, 2026", "Mar 2, 2019 – Dec 14, 2026" or "Dec 1 – 14, 2026": exports often span years. */
+function rangeText(from: DayKey, to: DayKey): string {
+  const a = parseDay(from);
+  const b = parseDay(to);
+  const md = (d: Date) => `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
+  if (from === to) return `${md(b)}, ${b.getFullYear()}`;
+  if (a.getFullYear() !== b.getFullYear()) return `${md(a)}, ${a.getFullYear()} – ${md(b)}, ${b.getFullYear()}`;
+  return a.getMonth() === b.getMonth() ? `${md(a)} – ${b.getDate()}, ${b.getFullYear()}` : `${md(a)} – ${md(b)}, ${b.getFullYear()}`;
+}
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
@@ -234,10 +238,10 @@ function Preview({
   const preview = useMemo(() => previewAppleExport(data, { workouts }), [data, workouts, result]);
   const total = preview.added + preview.updated;
   const s = data.skipped;
-  const skippedNotes = [
-    s.strength ? `${plural(s.strength, 'strength workout')} skipped: log those in Forge, set by set.` : null,
-    s.fromForge ? `${plural(s.fromForge, 'entry', 'entries')} that Forge’s iPhone app wrote to Apple Health skipped.` : null,
-    s.unreadable ? `${plural(s.unreadable, 'reading')} with a missing date, unknown unit or implausible value skipped.` : null,
+  const skipped = [
+    s.strength ? `${plural(s.strength, 'strength workout')} (log those in Forge)` : null,
+    s.fromForge ? `${plural(s.fromForge, 'entry', 'entries')} Forge’s iPhone app wrote` : null,
+    s.unreadable ? `${plural(s.unreadable, 'unreadable reading')} (missing date, unknown unit or implausible value)` : null,
   ].filter((x): x is string => !!x);
 
   return (
@@ -257,9 +261,8 @@ function Preview({
             <ListRow
               key={key}
               title={title}
-              subtitle={days.length ? `${plural(days.length, unit[0], unit[1])}${range ? ` · ${dayWithYear(range.from)} – ${dayWithYear(range.to)}` : ''}${counts ? `\n${counts}` : ''}` : 'None in this file'}
+              subtitle={days.length ? `${plural(days.length, unit[0], unit[1])}${range ? ` · ${rangeText(range.from, range.to)}` : ''}\n${counts || 'Nothing new'}` : 'None in this file'}
               subtitleLines={4}
-              value={off || !days.length ? '—' : c.added + c.updated ? `${(c.added + c.updated).toLocaleString()} to import` : 'Nothing new'}
               accessibilityLabel={`${title}: ${plural(days.length, unit[0], unit[1])} in the file. ${counts || 'Nothing to import'}`}
             />
           );
@@ -268,11 +271,11 @@ function Preview({
       <Group>
         <SwitchRow label="Include workouts" hint="As cardio sessions. Yoga and stretching go to Mobility. Strength workouts are skipped." value={workouts} onChange={setWorkouts} />
       </Group>
-      {skippedNotes.map((t) => (
-        <Text key={t} variant="small" tone="muted">
-          {t}
+      {skipped.length > 0 && (
+        <Text variant="small" tone="muted">
+          Skipped: {skipped.join('; ')}.
         </Text>
-      ))}
+      )}
       <Note>
         Steps are approximate: the export lists each device’s counts separately, so for each day Forge uses the highest total from a single device (for example your phone or your watch). It can differ a little from what
         Apple Health shows.
