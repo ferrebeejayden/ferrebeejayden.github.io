@@ -1,7 +1,9 @@
 /**
  * Shown by the root layout's error boundary when a screen throws while rendering, instead of a
- * blank page. It works without the app's providers (theme, dialogs, toasts are not mounted here):
+ * blank page. It works without the app's providers (dialogs and toasts are not mounted here):
  * try again, reload, save a copy of the data, undo the last restore, or report the problem.
+ * It uses the saved theme when it can be read, else the system light/dark setting; if even that
+ * fails, it renders with the built-in dark theme.
  */
 import { useState } from 'react';
 import { Linking, Platform, ScrollView, View } from 'react-native';
@@ -9,14 +11,15 @@ import { Linking, Platform, ScrollView, View } from 'react-native';
 import { hasDb } from '@/db/driver';
 import { readRawDatabase } from '@/db/open';
 import { exportBackup } from '@/db/repos/backup';
+import { getPreferences } from '@/db/repos/settings';
 import { removeProgressPhoto } from '@/features/body/photoStore';
 import { snapshotInfo, undoRestore } from '@/features/settings/restoreSafety';
 import { snapshotStore } from '@/features/settings/snapshotStore';
 import { saveAndShare } from '@/services/files';
 import { shareMessage, shareText } from '@/services/share';
-import { toError } from '@/ui/ErrorBoundary';
+import { ErrorBoundary, toError } from '@/ui/ErrorBoundary';
 import { Button, Icon, Stack, Text } from '@/ui/primitives';
-import { useTheme } from '@/ui/theme';
+import { ThemeProvider, useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 
 import { crashIssueUrl, crashReportText, crashSummary } from './crashReport';
@@ -32,7 +35,20 @@ function safe<T>(fn: () => T, fallback: T): T {
   }
 }
 
-export function CrashScreen({ error: raw, retry }: { error: unknown; retry: () => void }) {
+type CrashProps = { error: unknown; retry: () => void };
+
+export function CrashScreen(props: CrashProps) {
+  const p = safe(() => (hasDb() ? getPreferences() : null), null);
+  return (
+    <ErrorBoundary fallback={() => <CrashBody {...props} />}>
+      <ThemeProvider pref={p?.theme ?? 'system'} accent={p?.accent ?? 'theme'} customAccent={p?.custom_accent ?? null} textScale={p?.text_scale ?? 1} appearance={p?.appearance}>
+        <CrashBody {...props} />
+      </ThemeProvider>
+    </ErrorBoundary>
+  );
+}
+
+function CrashBody({ error: raw, retry }: CrashProps) {
   const { c } = useTheme();
   const error = toError(raw);
   const [note, setNote] = useState<string | null>(null);
