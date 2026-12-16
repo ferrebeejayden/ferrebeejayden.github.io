@@ -75,7 +75,13 @@ function niceTicks(min: number, max: number, count = 3): number[] {
   const span = max - min;
   const step0 = span / count;
   const mag = Math.pow(10, Math.floor(Math.log10(step0)));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= step0) ?? step0;
+  // Labels show at most one decimal, so below 1 the steps are 0.1, 0.2 and 0.5 (a 0.25 step
+  // read as 85.3, 85.0, 84.8, 84.5), allowing a tick or two more rather than halving the
+  // detail; and never finer than 0.1, where neighbouring labels would read the same.
+  const step =
+    mag >= 1
+      ? ([1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= step0) ?? step0)
+      : Math.max(0.1, [1, 2, 5, 10].map((m) => Number((m * mag).toFixed(6))).find((s) => s >= step0 * 0.8) ?? step0);
   const out: number[] = [];
   for (let v = Math.floor(min / step) * step; out.length < 50; v += step) {
     out.push(Number(v.toFixed(6)));
