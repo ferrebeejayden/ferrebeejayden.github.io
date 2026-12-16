@@ -159,6 +159,47 @@ in `programs.meta_json`. Existing users are marked as having seen the tour, so a
 starts it. `tests/trainingMigration.test.ts` upgrades a v10 database to v11, checks it is
 idempotent, and that 1.4 and 1.5 backups restore.
 
+Version 12 (1.6.0) adds six synced tables and nullable columns. 1.5 opens a database that has
+been through v12 and ignores all of it.
+
+| Table | Used for |
+|---|---|
+| `goal_history` | Step, sleep and water goals over time (`metric`, `value`, `effective_from`). A past day is judged against the goal in force then, so changing a goal never rewrites earlier days (experience, streaks, adherence). Each current goal is seeded from `0000-01-01` with `updated_at` 0. `updatePreferences` records every later change from that day on (`src/db/repos/goalHistory.ts`) |
+| `routine_blocks` | Reusable warm-up routines, cool-downs and exercise combinations |
+| `bookmarks` | Favorites and collections of built-in content (premade plans and sessions), which has no row of its own |
+| `nutrition_days` | A day's logging state (`complete`, `incomplete`, `fasting`); the id is the date. The adaptive estimate counts complete days only |
+| `food_prices` | Prices the user entered per package (never fetched) |
+| `pantry_items` | Food the user already has, taken off grocery lists |
+
+New columns:
+
+- `profile.current_activity_json`: current training, kept apart from planned training.
+- `preferences`:
+  - `nutrition_json`: mode, display and a bounded auto-adjust that is off unless turned on;
+  - `water_containers_json`;
+  - `health_visible_json`;
+  - `time_format`;
+  - `measurement_kinds_json`;
+  - `meal_planner_json`.
+- `nutrition_targets`:
+  - `weekday`;
+  - `basis_json`: how each macro was entered (g, g/kg, g/lb or %);
+  - `extras_json`: optional sodium, sugar and micronutrient targets.
+- `nutrition_checkins`: `answers_json` and `details_json`.
+- `recipes`: `category`, `favorite` and `photo_uri`.
+- `saved_meals.favorite`.
+- `meal_plans.prefs_json`.
+- `grocery_items`: `package_json` and `pantry_qty`.
+- `scheduled_workouts.gym_id` and `program_days.gym_id`: where a workout happens, and so its equipment.
+- `workout_templates.warmup_block_id`.
+
+`tests/migrationV12.test.ts` upgrades a v11 database to v12 and checks four things:
+
+- it is idempotent;
+- nothing saved changes, including `updated_at`;
+- goals apply from the day they change;
+- the new tables are in backups and sync, and a 1.5 backup still restores.
+
 ## Backup, export and sync
 
 - **JSON backup** (`db/repos/backup.ts`): every portable table, including soft-deleted rows

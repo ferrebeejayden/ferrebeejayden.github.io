@@ -6,6 +6,9 @@ import { DEFAULT_THEME, parseAppearance, type AccentChoice, type Appearance, typ
 import { emit } from '../bus';
 import { db } from '../driver';
 import { ALIVE, insert, json, parseJson, update } from '../helpers';
+import { GOAL_METRICS, type GoalMetric } from '../migrations';
+
+import { recordGoalChange } from './goalHistory';
 
 export const ME = 'me';
 
@@ -409,7 +412,13 @@ export function updatePreferences(patch: Partial<Preferences>): void {
         row[k] = typeof v === 'boolean' ? (v ? 1 : 0) : (v as string | number | null);
     }
   }
-  update('preferences', ME, row);
+  // A changed step, sleep or water goal applies from today on; earlier days keep theirs.
+  const goals = GOAL_METRICS.filter((m) => m in row);
+  const before = goals.length ? db().get<Record<GoalMetric, number | null>>(`SELECT ${goals.join(', ')} FROM preferences WHERE id = ?`, [ME]) : undefined;
+  db().tx(() => {
+    update('preferences', ME, row);
+    if (before) for (const m of goals) if (row[m] !== before[m]) recordGoalChange(m, row[m] as number | null, before[m]);
+  });
 }
 
 function mapProfile(r: Record<string, unknown>): Profile {

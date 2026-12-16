@@ -918,6 +918,128 @@ const V11_COLUMNS: [table: string, column: string, type: string][] = [
 ];
 
 /**
+ * Version 12 (1.6): six new tables and nullable columns. 1.5 opens a database that has been
+ * through v12 and ignores all of it; nothing already saved changes meaning.
+ *  - goal_history: the step, sleep and water goals over time, so a past day is judged against
+ *    the goal that applied then (changing a goal never rewrites past days). The id is
+ *    `goal:<metric>:<date>`, so two changes on one day leave one row. Seeded below with each
+ *    current goal from 0000-01-01.
+ *  - routine_blocks: reusable warm-up routines, cool-downs and exercise combinations
+ *    (items_json: [{ exercise_id?, name, sets?, reps?, duration_sec?, notes? }]).
+ *  - bookmarks: favorites and collections of built-in content (premade plans and sessions…),
+ *    which has no row of its own to flag. kind + ref_id; collection NULL = favorites.
+ *  - nutrition_days: a day's logging state (`complete` | `incomplete` | `fasting`), id = the date.
+ *    The adaptive estimate counts complete days only.
+ *  - food_prices: prices the user entered (never fetched), per package.
+ *  - pantry_items: what the user already has, subtracted from grocery lists.
+ * Columns:
+ *  - profile.current_activity_json: what the user does now (session types, minutes, whether
+ *    their step count includes workouts), kept apart from planned training.
+ *  - preferences: nutrition_json (mode, display, bounded auto-adjust; off unless turned on),
+ *    water_containers_json, health_visible_json (metrics shown on Health), time_format
+ *    ('12h' | '24h' | NULL = device), measurement_kinds_json (custom measurements),
+ *    meal_planner_json (planner preferences).
+ *  - nutrition_targets.weekday (0–6, NULL = any day), basis_json (how each macro was entered:
+ *    g, g/kg, g/lb, % …), extras_json (optional sodium, sugar, saturated fat, micronutrients).
+ *  - nutrition_checkins.answers_json (hunger, energy … answers), details_json (interval,
+ *    completeness and the steps behind the estimate).
+ *  - recipes.category, recipes.favorite, recipes.photo_uri; saved_meals.favorite.
+ *  - meal_plans.prefs_json; grocery_items.package_json, grocery_items.pantry_qty.
+ *  - scheduled_workouts.gym_id and program_days.gym_id: where that workout happens (its
+ *    equipment), NULL = the active gym.
+ *  - workout_templates.warmup_block_id: a routine_blocks warm-up run before the workout.
+ */
+const V12_TABLES = `
+CREATE TABLE IF NOT EXISTS goal_history (
+  id TEXT PRIMARY KEY NOT NULL,
+  metric TEXT NOT NULL,
+  value REAL,
+  effective_from TEXT NOT NULL,
+  ${SYNC}
+);
+CREATE INDEX IF NOT EXISTS idx_goal_history_metric ON goal_history(metric, effective_from);
+CREATE TABLE IF NOT EXISTS routine_blocks (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'warmup',
+  items_json TEXT NOT NULL DEFAULT '[]',
+  notes TEXT,
+  favorite INTEGER NOT NULL DEFAULT 0,
+  position INTEGER NOT NULL DEFAULT 0,
+  last_used_at INTEGER,
+  ${SYNC}
+);
+CREATE TABLE IF NOT EXISTS bookmarks (
+  id TEXT PRIMARY KEY NOT NULL,
+  kind TEXT NOT NULL,
+  ref_id TEXT NOT NULL,
+  collection TEXT,
+  position INTEGER NOT NULL DEFAULT 0,
+  ${SYNC}
+);
+CREATE INDEX IF NOT EXISTS idx_bookmarks_kind ON bookmarks(kind, ref_id);
+CREATE TABLE IF NOT EXISTS nutrition_days (
+  id TEXT PRIMARY KEY NOT NULL,
+  date TEXT NOT NULL,
+  status TEXT NOT NULL,
+  notes TEXT,
+  ${SYNC}
+);
+CREATE INDEX IF NOT EXISTS idx_nutrition_days_date ON nutrition_days(date);
+CREATE TABLE IF NOT EXISTS food_prices (
+  id TEXT PRIMARY KEY NOT NULL,
+  food_id TEXT,
+  name TEXT NOT NULL,
+  price REAL NOT NULL,
+  package_qty REAL,
+  package_unit TEXT,
+  store TEXT,
+  currency TEXT,
+  recorded_on TEXT NOT NULL,
+  ${SYNC}
+);
+CREATE INDEX IF NOT EXISTS idx_food_prices_food ON food_prices(food_id, recorded_on);
+CREATE TABLE IF NOT EXISTS pantry_items (
+  id TEXT PRIMARY KEY NOT NULL,
+  food_id TEXT,
+  name TEXT NOT NULL,
+  quantity REAL,
+  unit TEXT,
+  notes TEXT,
+  ${SYNC}
+);
+`;
+const V12_COLUMNS: [table: string, column: string, type: string][] = [
+  ['profile', 'current_activity_json', 'TEXT'],
+  ['preferences', 'nutrition_json', 'TEXT'],
+  ['preferences', 'water_containers_json', 'TEXT'],
+  ['preferences', 'health_visible_json', 'TEXT'],
+  ['preferences', 'time_format', 'TEXT'],
+  ['preferences', 'measurement_kinds_json', 'TEXT'],
+  ['preferences', 'meal_planner_json', 'TEXT'],
+  ['nutrition_targets', 'weekday', 'INTEGER'],
+  ['nutrition_targets', 'basis_json', 'TEXT'],
+  ['nutrition_targets', 'extras_json', 'TEXT'],
+  ['nutrition_checkins', 'answers_json', 'TEXT'],
+  ['nutrition_checkins', 'details_json', 'TEXT'],
+  ['recipes', 'category', 'TEXT'],
+  ['recipes', 'favorite', 'INTEGER'],
+  ['recipes', 'photo_uri', 'TEXT'],
+  ['saved_meals', 'favorite', 'INTEGER'],
+  ['meal_plans', 'prefs_json', 'TEXT'],
+  ['grocery_items', 'package_json', 'TEXT'],
+  ['grocery_items', 'pantry_qty', 'REAL'],
+  ['scheduled_workouts', 'gym_id', 'TEXT'],
+  ['program_days', 'gym_id', 'TEXT'],
+  ['workout_templates', 'warmup_block_id', 'TEXT'],
+];
+/** Goals tracked in goal_history (the preferences column of the same name holds the current one). */
+export const GOAL_METRICS = ['step_goal', 'sleep_goal_min', 'water_goal_ml'] as const;
+export type GoalMetric = (typeof GOAL_METRICS)[number];
+/** effective_from of the goal that applied before any history was kept. */
+export const GOAL_HISTORY_START = '0000-01-01';
+
+/**
  * The 1.4 default Home (frozen here; later versions change DEFAULT_DASHBOARD, not this): the
  * personal status window, then steps, sleep, water and weight. Everything else is hidden.
  */
@@ -1058,6 +1180,30 @@ CREATE INDEX IF NOT EXISTS idx_sessions_template ON workout_sessions(template_id
       }
     },
   },
+  {
+    // New tables and nullable columns (see V12_TABLES). The only rows written are the
+    // goal-history seeds: each current goal, in force since 0000-01-01, with updated_at 0 so a
+    // copy from another device always wins a sync. Settings, targets and layouts are untouched.
+    version: 12,
+    name: 'goal history, routines, bookmarks, nutrition days, prices, pantry',
+    up: (db) => {
+      db.exec(V12_TABLES);
+      for (const [table, column, type] of V12_COLUMNS) {
+        const have = new Set(db.all<{ name: string }>(`PRAGMA table_info(${table})`).map((c) => c.name));
+        if (!have.has(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+      }
+      const prefs = db.get<Record<GoalMetric, number | null>>(`SELECT ${GOAL_METRICS.join(', ')} FROM preferences ORDER BY created_at LIMIT 1`);
+      if (prefs)
+        for (const metric of GOAL_METRICS)
+          if (prefs[metric] != null)
+            db.run('INSERT OR IGNORE INTO goal_history (id, metric, value, effective_from, created_at, updated_at) VALUES (?, ?, ?, ?, 0, 0)', [
+              `goal:${metric}:${GOAL_HISTORY_START}`,
+              metric,
+              prefs[metric],
+              GOAL_HISTORY_START,
+            ]);
+    },
+  },
 ];
 
 /** Migrations in ascending version order (the array is kept sorted; this guards against merge slips). */
@@ -1131,5 +1277,11 @@ export const SYNCED_TABLES = [
   'ai_conversations',
   'ai_messages',
   'achievements',
+  'goal_history',
+  'routine_blocks',
+  'bookmarks',
+  'nutrition_days',
+  'food_prices',
+  'pantry_items',
 ] as const;
 export type SyncedTable = (typeof SYNCED_TABLES)[number];
