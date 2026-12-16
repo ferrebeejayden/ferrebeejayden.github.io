@@ -1330,7 +1330,7 @@ RUN[24] = async (j) => {
   j.ok(/Push A \| Planned · Training plan/.test(cards) && !/Upper A/.test(cards), 'Today: Push A from the new plan; Upper A left the calendar', cards.slice(0, 160));
   await closeSheet(sh);
   const today = await todayCard(page);
-  j.ok(/\| Push A \|/.test(today) && /Push Pull Legs · 3 days ·\sWeek\s1\sof/.test(today), 'Training › Today card: Push A, week 1 of the new plan', today.slice(0, 200));
+  j.ok(/\| Push A \|/.test(today) && /Push Pull Legs · 3 days\s·\sWeek\s1\sof/.test(today), 'Training › Today card: Push A, week 1 of the new plan', today.slice(0, 200));
   const tile = await vis(btn(page, 'My training plan')).innerText();
   j.ok(/Push Pull Legs · 3 days/.test(tile), '"My training plan" tile names the new plan', tile.replace(/\n+/g, ' | '));
   const lastWeek = await dayLabel(page, addDays(MON, -7));
