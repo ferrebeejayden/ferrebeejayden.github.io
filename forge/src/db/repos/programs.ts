@@ -808,7 +808,7 @@ export function calendarRange(from: DayKey, to: DayKey): CalendarDay[] {
   );
   const cardio = new Set(
     db()
-      .all<{ date: string }>(`SELECT DISTINCT date FROM cardio_sessions WHERE date >= ? AND date <= ? AND ${ALIVE}`, [from, to])
+      .all<{ date: string }>(`SELECT DISTINCT date FROM cardio_sessions WHERE date >= ? AND date <= ? AND ${ALIVE} AND activity NOT IN ('mobility','stretching','yoga')`, [from, to])
       .map((r) => r.date),
   );
   const sched = listScheduled(from, to);

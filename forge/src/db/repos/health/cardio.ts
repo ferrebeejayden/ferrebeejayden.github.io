@@ -1,6 +1,7 @@
 /** Cardio sessions (manual + imported). Calories are estimates unless provided. */
 import { cardioKcalEstimate, speedKmh } from '@/core/health/cardio';
 import { dedupeIntervals } from '@/core/health/dedupe';
+import { isMobilityActivity, MOBILITY_SQL, validateMobility, type MobilityActivity } from '@/core/health/mobility';
 import { isDeviceSource } from '@/core/health/source';
 import { dayKey, type DayKey } from '@/core/dates';
 
@@ -94,11 +95,13 @@ function row(i: CardioInput) {
 export function saveCardio(i: CardioInput, id?: string, opts: { source?: 'manual' | 'assistant' } = {}): string {
   const err = validateCardio(i);
   if (err) throw new Error(err);
-  if (!id) return insert('cardio_sessions', { ...row(i), source: opts.source ?? 'manual' });
+  // Mobility, stretching and yoga (e.g. from the assistant) are stored without a calorie estimate.
+  const fields = isMobilityActivity(i.activity) ? { ...row({ ...i, kcal: 0 }), kcal: null, kcal_estimated: 0 } : row(i);
+  if (!id) return insert('cardio_sessions', { ...fields, source: opts.source ?? 'manual' });
   const cur = getCardio(id);
   if (!cur) throw new Error('Session not found.');
   if (isDeviceSource(cur.source)) update('cardio_sessions', id, { rpe: i.rpe ?? null, notes: i.notes?.trim() || null });
-  else update('cardio_sessions', id, row(i));
+  else update('cardio_sessions', id, fields);
   return id;
 }
 
@@ -108,9 +111,14 @@ export function getCardio(id: string): CardioSession | null {
   return db().get<CardioSession>(`SELECT * FROM cardio_sessions WHERE id = ? AND ${ALIVE}`, [id]) ?? null;
 }
 
-/** Sessions newest first; overlapping duplicates from lower-priority sources are hidden. */
-export function listCardio(opts: { from?: DayKey; to?: DayKey; limit?: number; dedupe?: boolean; priority?: string[] } = {}): CardioSession[] {
-  const rows = db().all<CardioSession>(`SELECT * FROM cardio_sessions WHERE ${ALIVE} AND date >= ? AND date <= ? ORDER BY started_at DESC LIMIT ?`, [
+/**
+ * Sessions newest first; overlapping duplicates from lower-priority sources are hidden.
+ * Mobility, stretching and yoga are left out unless `mobility` is 'include' or 'only'.
+ */
+export function listCardio(opts: { from?: DayKey; to?: DayKey; limit?: number; dedupe?: boolean; priority?: string[]; mobility?: 'exclude' | 'include' | 'only' } = {}): CardioSession[] {
+  const which = opts.mobility ?? 'exclude';
+  const kind = which === 'exclude' ? ` AND activity NOT IN (${MOBILITY_SQL})` : which === 'only' ? ` AND activity IN (${MOBILITY_SQL})` : '';
+  const rows = db().all<CardioSession>(`SELECT * FROM cardio_sessions WHERE ${ALIVE}${kind} AND date >= ? AND date <= ? ORDER BY started_at DESC LIMIT ?`, [
     opts.from ?? '0000-00-00',
     opts.to ?? '9999-12-31',
     opts.limit ?? 1000,
@@ -125,6 +133,7 @@ export function listCardio(opts: { from?: DayKey; to?: DayKey; limit?: number; d
   return rows.filter((r) => keep.has(r.id));
 }
 
+/** Cardio totals for a period (mobility, stretching and yoga are not cardio and are left out). */
 export function cardioTotals(from: DayKey, to: DayKey): { sessions: number; minutes: number; distanceM: number; kcal: number; anyEstimated: boolean } {
   const rows = listCardio({ from, to });
   return {
@@ -135,3 +144,41 @@ export function cardioTotals(from: DayKey, to: DayKey): { sessions: number; minu
     anyEstimated: rows.some((r) => r.kcal_estimated === 1),
   };
 }
+
+// ───────────── Mobility, stretching and yoga (HH-17) ─────────────
+
+export interface MobilityInput {
+  activity: MobilityActivity;
+  startedAt: number;
+  durationMin: number;
+  rpe?: number | null;
+  notes?: string | null;
+}
+
+/**
+ * Logs (no id) or edits a mobility session. No calorie estimate is stored: these sessions
+ * aren't counted as cardio or energy. Imported sessions only accept notes and RPE edits.
+ */
+export function saveMobility(i: MobilityInput, id?: string): string {
+  const err = validateMobility(i);
+  if (err) throw new Error(err);
+  if (i.rpe != null && (i.rpe < 1 || i.rpe > 10)) throw new Error('RPE is 1–10.');
+  const fields = {
+    activity: i.activity,
+    date: dayKey(i.startedAt),
+    started_at: i.startedAt,
+    duration_sec: Math.round(i.durationMin * 60),
+    kcal: null,
+    kcal_estimated: 0,
+    rpe: i.rpe ?? null,
+    notes: i.notes?.trim() || null,
+  };
+  if (!id) return insert('cardio_sessions', { ...fields, source: 'manual' });
+  const cur = getCardio(id);
+  if (!cur || !isMobilityActivity(cur.activity)) throw new Error('Session not found.');
+  if (isDeviceSource(cur.source)) update('cardio_sessions', id, { rpe: fields.rpe, notes: fields.notes });
+  else update('cardio_sessions', id, fields);
+  return id;
+}
+
+export const listMobility = (opts: { from?: DayKey; to?: DayKey; limit?: number } = {}) => listCardio({ ...opts, mobility: 'only' });
