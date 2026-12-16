@@ -270,12 +270,12 @@ export default function Onboarding() {
           />
           <NumberField label="Age" value={f.age} onChangeValue={(v) => set('age', v)} decimals={0} keyboardType="number-pad" suffix="years" />
           {f.unitLength === 'cm' ? (
-            <NumberField label="Height" value={f.heightCm} onChangeValue={(v) => set('heightCm', v)} decimals={1} suffix="cm" />
+            <NumberField label="Height" plausible="heightCm" value={f.heightCm} onChangeValue={(v) => set('heightCm', v)} decimals={1} suffix="cm" />
           ) : (
             <HeightFtIn cm={f.heightCm} onChange={(v) => set('heightCm', v)} />
           )}
-          <NumberField label="Current weight" value={w(f.weightKg)} onChangeValue={(v) => set('weightKg', v == null ? null : toKg(v, f.unitWeight))} decimals={1} suffix={f.unitWeight} />
-          <NumberField label="Body fat % (optional)" hint="If you know it. It refines the resting-energy estimate." value={f.bodyFat} onChangeValue={(v) => set('bodyFat', v)} decimals={1} suffix="%" />
+          <NumberField label="Current weight" plausible="bodyWeightKg" toBase={(v) => toKg(v, f.unitWeight)} value={w(f.weightKg)} onChangeValue={(v) => set('weightKg', v == null ? null : toKg(v, f.unitWeight))} decimals={1} suffix={f.unitWeight} />
+          <NumberField label="Body fat % (optional)" plausible="bodyFatPct" hint="If you know it. It refines the resting-energy estimate." value={f.bodyFat} onChangeValue={(v) => set('bodyFat', v)} decimals={1} suffix="%" />
         </Stack>
       )}
 

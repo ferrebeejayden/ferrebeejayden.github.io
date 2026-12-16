@@ -44,6 +44,8 @@ function GoalForm({ onClose }: { onClose: () => void }) {
     <Sheet visible onClose={onClose} title="Daily water goal" footer={<Button title="Save goal" full disabled={!!err} onPress={save} />}>
       <NumberField
         label="Goal"
+        plausible="waterGoalMl"
+        toBase={(v) => toMl(v, u)}
         value={amount}
         onChangeValue={setAmount}
         decimals={u === 'ml' ? 0 : 1}
@@ -141,6 +143,8 @@ function ContainerForm({ container, onClose }: { container: WaterContainer | nul
       <TextField label="Name" value={name} onChangeText={setName} placeholder="Bottle, Mug, Shaker…" maxLength={30} />
       <NumberField
         label="Size"
+        plausible="waterMl"
+        toBase={(v) => toMl(v, u)}
         value={size}
         onChangeValue={setSize}
         decimals={u === 'ml' ? 0 : 1}

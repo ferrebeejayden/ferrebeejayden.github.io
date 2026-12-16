@@ -67,6 +67,8 @@ function WaterForm({ entry, onClose }: { entry: HydrationLog; onClose: () => voi
       </Row>
       <NumberField
         label="Amount"
+        plausible="waterMl"
+        toBase={(v) => toMl(v, u)}
         value={amount}
         onChangeValue={setAmount}
         decimals={decimals}

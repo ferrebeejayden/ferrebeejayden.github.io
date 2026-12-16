@@ -154,7 +154,7 @@ export default function Goals() {
               <NumberField containerStyle={{ flex: 1 }} label="(in)" value={inch} onChangeValue={setInch} decimals={0} />
             </>
           ) : (
-            <NumberField containerStyle={{ flex: 2 }} label="Height (cm)" value={p.height_cm} onChangeValue={(v) => set('height_cm', v)} decimals={1} />
+            <NumberField containerStyle={{ flex: 2 }} label="Height (cm)" plausible="heightCm" value={p.height_cm} onChangeValue={(v) => set('height_cm', v)} decimals={1} />
           )}
         </Row>
         <Text variant="caption" tone="faint">
