@@ -9,7 +9,7 @@ import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { addDays, formatMinutes, type DayKey } from '@/core/dates';
 import { formatFluid, fromKg, trimNumber } from '@/core/units';
-import { weighIns } from '@/db/repos/body';
+import { weighIns, weightTrendThrough } from '@/db/repos/body';
 import { effectiveMetric, habitsForDay, HEALTH_TABLES, logSupplement, sleepNights, supplementsForDay, todaySummary, waterTotals } from '@/db/repos/health';
 import type { WidgetId, WidgetSize } from '@/db/repos/settings';
 import { WeightSheet } from '@/features/body/WeightSheet';
@@ -236,6 +236,8 @@ export function BodyWeightWidget({ date, size, style }: MetricProps) {
   const [log, setLog] = useState(false);
   const u = prefs.unit_weight;
   const month = useLive(() => weighIns(addDays(date, -29), date).map((w) => w.kg), [date], ['body_measurements']);
+  // The line is the smoothed trend (the "Trend 84.8 kg" figure), not the raw day-to-day swings.
+  const trendLine = useLive(() => weightTrendThrough(date).filter((p) => p.date >= addDays(date, -29)).map((p) => p.trend), [date], ['body_measurements']);
   const value = s.weightKg == null ? '—' : trimNumber(fromKg(s.weightKg, u), 1);
   const trend = s.trendKg != null ? `Trend ${trimNumber(fromKg(s.trendKg, u), 1)} ${u} (est.)` : 'Latest weigh-in';
   const open = () => router.push('/body/weight');
@@ -255,7 +257,7 @@ export function BodyWeightWidget({ date, size, style }: MetricProps) {
           accessibilityLabel={a11y}
           empty={s.weightKg == null ? { message: 'No weigh-ins yet', action: 'Add', onAction: () => setLog(true) } : undefined}
         >
-          {month.length > 2 ? <FitSparkline values={month} color={color} /> : null}
+          {month.length > 2 && trendLine.length > 2 ? <FitSparkline values={trendLine} color={color} /> : null}
         </CompactTile>
         {sheet}
       </>
@@ -275,7 +277,7 @@ export function BodyWeightWidget({ date, size, style }: MetricProps) {
         footer={
           month.length > 1 ? (
             <Stack gap={2}>
-              <Sparkline values={month} width={260} height={40} color={color} />
+              <Sparkline values={trendLine.length > 1 ? trendLine : month} width={260} height={40} color={color} />
               <Text variant="caption" tone="faint">
                 {month.length} weigh-ins in the last 30 days
               </Text>
