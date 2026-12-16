@@ -4,7 +4,7 @@ import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { addDays, formatClock, formatDay, formatMinutes, relativeDay } from '@/core/dates';
 import { estimateLabel, groupsLabel } from '@/core/training/templateStats';
-import { activeProgram, calendarRange, getProgram, inactivePlan, listScheduled, planWeekLabel, programPosition } from '@/db/repos/programs';
+import { activeProgram, calendarRange, getProgram, inactivePlan, listScheduled, planWeekLabel, programPosition, type ScheduledWorkout } from '@/db/repos/programs';
 import { listSessions } from '@/db/repos/sessions';
 import { getTemplate, listTemplates, statsForTemplate, type TemplateExercise } from '@/db/repos/templates';
 import { ChooseWorkoutSheet } from '@/features/home/ChooseWorkoutSheet';
@@ -14,19 +14,21 @@ import { DaySheet } from '@/features/training/DaySheet';
 import { StartPlanSheet } from '@/features/training/planManage';
 import { moreTodayText, TODAY_TABLES } from '@/features/training/today';
 import { useTodayTraining } from '@/features/training/useTodayTraining';
+import { WorkoutFigure, WorkoutNumbers } from '@/features/training/WorkoutFigure';
 import { WorkoutPreviewSheet } from '@/features/training/WorkoutPreviewSheet';
 import { startEmptyFlow, startTemplateFlow } from '@/features/workout/start';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
 import { useWorkout } from '@/state/workout';
-import { HeroCard, IconTile, MetaRow, MuscleChip } from '@/ui/components';
+import { HeroCard, IconTile, MetaRow } from '@/ui/components';
 import { confirm } from '@/ui/inputs';
 import { TextAction } from '@/ui/layout';
 import { useBreakpoint } from '@/ui/responsive';
 import { Badge, Button, Card, Icon, Row, Stack, Text, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
+import { heroSkin } from '@/ui/panels';
 import { insetFocus } from '@/ui/web';
 
 const TABLES = TODAY_TABLES;
@@ -94,7 +96,8 @@ export function TodayWorkoutCard({
   progress?: string | null;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { c } = useTheme();
+  const { c, ui } = useTheme();
+  const heroBg = heroSkin(c, ui, c.accent).backgroundColor;
   const prefs = usePrefs();
   const { wide } = useBreakpoint();
   const t = useToday();
@@ -248,56 +251,47 @@ export function TodayWorkoutCard({
   // ───────────── Planned workout ─────────────
   if (kind === 'planned' && plan) {
     const list = detail && template ? template.exercises.slice(0, 6) : [];
+    const figureW = wide ? 120 : 92;
     const summary = (
       <Stack gap={space.md} style={{ flex: 1, minWidth: 0 }}>
-        <Stack gap={4}>
-          <Row gap={space.sm} align="flex-start">
-            <Text variant={detail ? 'title' : 'h1'} style={{ flex: 1 }} numberOfLines={2}>
+        <Row gap={space.md} align="flex-start">
+          <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
+            <Text variant={detail ? 'title' : 'h1'} numberOfLines={2}>
               {name}
             </Text>
-            {!!plan.is_deload && <Badge label="Deload" tone="info" />}
-            {session && <Badge label={session} tone="muted" />}
-          </Row>
-          {training && stats && stats.groups.length > 0 && (
-            <Text variant="body" tone="muted" numberOfLines={2} accessibilityLabel={`Emphasis: ${groupsLabel(stats.groups, 3)}`}>
-              {groupsLabel(stats.groups, 3)}
-            </Text>
-          )}
-          {!!planContext && (
-            <Text variant="small" tone="muted" numberOfLines={2}>
-              {planContext}
-            </Text>
-          )}
-          {training && !!progress && (
-            <Row gap={6}>
-              <Icon name="checkmark-circle-outline" size={16} color={c.accent} />
-              <Text variant="small" weight="600" style={{ flex: 1 }} numberOfLines={1}>
-                {progress}
+            {(!!plan.is_deload || !!session) && (
+              <Row gap={6} wrap>
+                {!!plan.is_deload && <Badge label="Deload" tone="info" />}
+                {session && <Badge label={session} tone="muted" />}
+              </Row>
+            )}
+            {stats && stats.groups.length > 0 && (
+              <Text variant="body" tone="muted" numberOfLines={2} accessibilityLabel={`Emphasis: ${groupsLabel(stats.groups, 3)}`}>
+                {groupsLabel(stats.groups, 3)}
               </Text>
-            </Row>
-          )}
-          {moreToday && (
-            <Text variant="small" tone="muted" numberOfLines={2}>
-              {moreToday}
-            </Text>
-          )}
-        </Stack>
-        {!training && stats && stats.groups.length > 0 && (
-          <Row gap={6} wrap>
-            {stats.groups.slice(0, 4).map((g) => (
-              <MuscleChip key={g.group} group={g.group} sets={g.sets} />
-            ))}
-          </Row>
-        )}
-        {stats && (
-          <MetaRow
-            items={[
-              { icon: 'barbell-outline', label: `${stats.exercises} exercise${stats.exercises === 1 ? '' : 's'}` },
-              { icon: 'layers-outline', label: `${stats.workingSets} working set${stats.workingSets === 1 ? '' : 's'}` },
-              stats.minutes > 0 && { icon: 'time-outline', label: estimateLabel(stats) },
-            ]}
-          />
-        )}
+            )}
+            {!!planContext && (
+              <Text variant="small" tone="faint" numberOfLines={2}>
+                {planContext}
+              </Text>
+            )}
+            {training && !!progress && (
+              <Row gap={6}>
+                <Icon name="checkmark-circle-outline" size={16} color={c.accent} />
+                <Text variant="small" weight="600" style={{ flex: 1 }} numberOfLines={1}>
+                  {progress}
+                </Text>
+              </Row>
+            )}
+            {moreToday && (
+              <Text variant="small" tone="muted" numberOfLines={2}>
+                {moreToday}
+              </Text>
+            )}
+          </Stack>
+          {stats && stats.primaryMuscles.length > 0 && <WorkoutFigure stats={stats} width={figureW} surface={heroBg} />}
+        </Row>
+        {stats && <WorkoutNumbers stats={stats} />}
         {!!nextText && !moreToday && (
           <Row gap={6}>
             <Icon name="calendar-outline" size={16} color={c.textMuted} />
@@ -460,57 +454,52 @@ export function TodayWorkoutCard({
     const rest = kind === 'rest';
     const color = rest || kind === 'recovery' ? c.category.recovery : c.category.cardio;
     return (
-      <Card style={style}>
-        <Stack gap={space.md}>
-          <Row justify="space-between">
-            <Text variant="overline" tone="muted">
-              {overline}
+      <HeroCard color={color} style={style}>
+        <Row justify="space-between">
+          <Text variant="overline" tone="muted">
+            {overline}
+          </Text>
+          {!rest && <TextAction label="Change" onPress={() => setSheet('change')} accessibilityLabel="Change today’s workout" />}
+        </Row>
+        <Row gap={space.md} align="center">
+          <IconTile icon={rest ? 'moon-outline' : kind === 'recovery' ? 'leaf-outline' : 'walk-outline'} color={color} size={52} iconSize={26} />
+          <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
+            <Text variant="h1" numberOfLines={2}>
+              {rest ? 'Rest day' : kind === 'cardio' ? (plan?.title ?? 'Cardio day') : (plan?.template_name ?? plan?.title ?? 'Active recovery')}
             </Text>
-            {!rest && <TextAction label="Change" onPress={() => setSheet('change')} accessibilityLabel="Change today’s workout" />}
-          </Row>
-          <Row gap={space.md} align="flex-start">
-            <IconTile icon={rest ? 'moon-outline' : kind === 'recovery' ? 'leaf-outline' : 'walk-outline'} color={color} size={44} />
-            <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
-              <Text variant="h2">{rest ? 'Rest day' : kind === 'cardio' ? (plan?.title ?? 'Cardio day') : (plan?.template_name ?? plan?.title ?? 'Active recovery')}</Text>
-              <Text variant="small" tone="muted">
-                {rest
-                  ? 'Recovery is part of the plan: muscles adapt between sessions. A walk or light mobility work is a good option.'
-                  : kind === 'cardio'
-                    ? 'Log it when you’re done, or change the day.'
-                    : recoverySession
-                      ? 'Easy movement today: the light session from your plan, a walk or light cardio.'
-                      : 'Easy movement today: a walk, mobility or light cardio.'}
-              </Text>
-            </Stack>
-          </Row>
-          <MetaRow
-            items={[
-              next && { icon: 'calendar-outline', label: `Next workout: ${next.template_name ?? next.title ?? 'Workout'} · ${upcomingDayLabel(next.date, t)}` },
-              training && !!progress && { icon: 'checkmark-circle-outline', label: progress },
-            ]}
-          />
-          <Row gap={space.sm} wrap>
-            {rest ? (
-              <>
-                {/* Optional, so smaller: one row on a phone. */}
-                <Button title="Freestyle workout" icon="flash-outline" size="sm" variant="secondary" onPress={startEmptyFlow} accessibilityHint="Optional: start an unplanned workout today" />
-                <Button title="Choose a workout" size="sm" variant="ghost" onPress={() => setSheet('choose')} />
-              </>
-            ) : recoverySession ? (
-              <>
-                <Button title="Start session" icon="play" onPress={() => void startRecovery()} accessibilityLabel={`Start ${plan?.template_name ?? 'recovery session'}`} style={{ flexGrow: 1 }} />
-                <Button title="Log an activity" icon="add" variant="secondary" onPress={() => router.push('/health/cardio')} style={{ flexGrow: 1 }} />
-              </>
-            ) : (
-              <>
-                <Button title={kind === 'cardio' ? 'Log cardio' : 'Log an activity'} icon="add" variant="secondary" onPress={() => router.push('/health/cardio')} />
-                <Button title="Train instead" variant="ghost" onPress={() => setSheet('choose')} />
-              </>
-            )}
-          </Row>
-        </Stack>
+            <Text variant="small" tone="muted">
+              {rest
+                ? 'Recovery is part of the plan. A walk or light mobility is a good option.'
+                : kind === 'cardio'
+                  ? 'Log it when you’re done, or change the day.'
+                  : recoverySession
+                    ? 'Easy movement today: the light session from your plan, a walk or light cardio.'
+                    : 'Easy movement today: a walk, mobility or light cardio.'}
+            </Text>
+          </Stack>
+        </Row>
+        {next && <UpNext next={next} today={t} restSec={prefs.default_rest_sec} onPreview={setPreview} />}
+        {training && !!progress && <MetaRow items={[{ icon: 'checkmark-circle-outline', label: progress }]} />}
+        <Row gap={space.sm} wrap>
+          {rest ? (
+            <>
+              <Button title="Log an activity" icon="walk-outline" size="sm" variant="secondary" onPress={() => router.push('/health/cardio')} accessibilityHint="A walk, a ride or mobility work" />
+              <Button title="Choose a workout" size="sm" variant="ghost" onPress={() => setSheet('choose')} accessibilityHint="Optional: train today anyway, freestyle or a saved workout" />
+            </>
+          ) : recoverySession ? (
+            <>
+              <Button title="Start session" icon="play" onPress={() => void startRecovery()} accessibilityLabel={`Start ${plan?.template_name ?? 'recovery session'}`} style={{ flexGrow: 1 }} />
+              <Button title="Log an activity" icon="add" variant="secondary" onPress={() => router.push('/health/cardio')} style={{ flexGrow: 1 }} />
+            </>
+          ) : (
+            <>
+              <Button title={kind === 'cardio' ? 'Log cardio' : 'Log an activity'} icon="add" variant="secondary" onPress={() => router.push('/health/cardio')} />
+              <Button title="Train instead" variant="ghost" onPress={() => setSheet('choose')} />
+            </>
+          )}
+        </Row>
         {sheets}
-      </Card>
+      </HeroCard>
     );
   }
 
@@ -581,6 +570,49 @@ export function TodayWorkoutCard({
       </Stack>
       {sheets}
     </Card>
+  );
+}
+
+/** The next planned workout as a small tappable preview: day, name, emphasis, time and a figure. */
+function UpNext({ next, today, restSec, onPreview }: { next: ScheduledWorkout; today: string; restSec: number; onPreview: (id: string) => void }): ReactNode {
+  const { c } = useTheme();
+  const template = useLive(() => (next.template_id ? getTemplate(next.template_id) : null), [next.template_id], TABLES);
+  const stats = useMemo(() => (template ? statsForTemplate(template, restSec) : null), [template, restSec]);
+  const name = template?.name ?? next.template_name ?? next.title ?? 'Workout';
+  const day = upcomingDayLabel(next.date, today);
+  const sub = [stats && stats.groups.length ? groupsLabel(stats.groups, 2) : null, stats?.minutes ? estimateLabel(stats) : null].filter(Boolean).join(' · ');
+  const body = (
+    <Row gap={space.md}>
+      <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
+        <Text variant="overline" tone="accent" numberOfLines={1}>
+          Up next · {day}
+        </Text>
+        <Text variant="h3" numberOfLines={1}>
+          {name}
+        </Text>
+        {!!sub && (
+          <Text variant="caption" tone="muted" numberOfLines={1}>
+            {sub}
+          </Text>
+        )}
+      </Stack>
+      {stats && stats.primaryMuscles.length > 0 && <WorkoutFigure stats={stats} width={58} surface={c.surface2} />}
+      {template && <Icon name="chevron-forward" size={18} color={c.textFaint} />}
+    </Row>
+  );
+  const box = { padding: space.md, borderRadius: radius.lg, backgroundColor: c.surface2 };
+  if (!template) return <View style={box}>{body}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Next workout: ${name}, ${day}${sub ? `, ${sub}` : ''}`}
+      accessibilityHint="Shows the exercises"
+      onPress={() => onPreview(template.id)}
+      style={({ pressed }) => [box, pressed && { backgroundColor: c.surface3 }]}
+      {...insetFocus}
+    >
+      {body}
+    </Pressable>
   );
 }
 

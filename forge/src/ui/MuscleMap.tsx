@@ -114,6 +114,14 @@ export function getMuscleMapHeight(width: number, view: MuscleMapView = 'both', 
 /** SVG text falls back to a serif font on the web unless told otherwise. */
 const labelFont = Platform.OS === 'web' ? 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' : undefined;
 
+/**
+ * An image role and label for the figure. On the web react-native-svg hands its props straight to
+ * the <svg> element, where `accessible` is not an attribute (React warns), so use ARIA there.
+ */
+function svgA11y(label: string): Record<string, unknown> {
+  return Platform.OS === 'web' ? { role: 'img', 'aria-label': label } : { accessible: true, accessibilityRole: 'image', accessibilityLabel: label };
+}
+
 /** Fill colour for every muscle (pure; exported for reuse in legends and tests). */
 export function resolveMuscleFills(opts: {
   intensities?: Partial<Record<MuscleId, number>>;
@@ -267,7 +275,7 @@ export function MuscleMap({ intensities, primary, secondary, fills: explicitFill
   const a11yLabel = useMemo(() => accessibilityLabel ?? describe(intensities, primary, secondary, explicitFills), [accessibilityLabel, intensities, primary, secondary, explicitFills]);
 
   return (
-    <Svg width={w} height={h} viewBox={`0 0 ${vbW} ${vbH}`} style={style} accessible accessibilityRole="image" accessibilityLabel={a11yLabel}>
+    <Svg width={w} height={h} viewBox={`0 0 ${vbW} ${vbH}`} style={style} {...svgA11y(a11yLabel)}>
       {sides.map((side, i) => (
         <Figure
           key={side}

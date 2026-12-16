@@ -107,7 +107,8 @@ export function dailyQuests(i: QuestInput): Quest[] {
       earned: trainEarned,
     });
   } else {
-    const detail = k === 'in_progress' ? 'In progress' : k === 'planned' ? (i.training.name ?? 'Planned today') : 'Any workout counts';
+    // The name is already in the title, so the detail says what to do.
+    const detail = k === 'in_progress' ? 'In progress · tap to resume' : k === 'planned' ? 'Planned today · tap to start' : 'Any workout counts';
     out.push({
       key: 'train',
       title: k === 'planned' || k === 'in_progress' ? `Train${i.training.name ? `: ${i.training.name}` : ''}` : 'Train',

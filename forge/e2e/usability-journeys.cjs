@@ -122,7 +122,8 @@ module.exports = function register(RUN, names, PENDING, h) {
     j.ok(route(page) === '/training' && t.startsWith(`Training plan active. First workout: ${todayName}`), 'One tap: back on Training with a confirmation', `${route(page)} · ${t}`);
     const today = await todayCard(page);
     j.ok(today.includes(todayName) && today.includes('Start workout'), 'Training shows today’s workout with Start, without starting the plan by hand', today);
-    j.ok(/\d+ exercises/.test(today) && /\d+ working sets/.test(today) && /\b\d+–\d+ min\b|~\d+ min\b/.test(today), 'Today’s card: exercises, working sets and time (as a range)', today);
+    // 1.6: the card shows three big figures ("5 / exercises", "15 / sets", "40–50 / minutes"); the sets figure counts working sets only.
+    j.ok(/\d+\s+exercises/.test(today) && /\d+\s+(working )?sets/.test(today) && /\b\d+–\d+\s+min(utes)?\b|~?\d+\s+min(utes)?\b/.test(today), 'Today’s card: exercises, working sets and time (as a range)', today);
     const rows = await weekRows(page);
     j.ok(same(rowWeek(rows), week), 'This week lists each workout by name on its weekday, as reviewed', show(rowWeek(rows)));
     j.ok((await weekDone(page)) === `0 of ${Object.keys(week).length} done`, 'Weekly completion starts at 0', await weekDone(page));
