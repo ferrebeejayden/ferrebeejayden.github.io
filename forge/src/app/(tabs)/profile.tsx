@@ -2,7 +2,7 @@
  * Profile hub: the person (avatar, name, goal, age, member since) as the header, their logged
  * progress (workouts, hours trained, exercises with a record), then the settings and data
  * groups. Training destinations live on the Training tab. Tablet and desktop show the groups
- * in two columns; desktop puts the stats beside the person.
+ * in two columns that run the full height of the page, so neither side leaves a gap.
  */
 import { router, type Href } from 'expo-router';
 import { Platform, Pressable, useColorScheme, View } from 'react-native';
@@ -24,7 +24,7 @@ import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { APP_VERSION, BUILD_ID } from '@/services/version';
 import { aiAvailable } from '@/services/ai/client';
 import { backendConfigured } from '@/services/supabase';
-import { Group, Masonry, Screen } from '@/ui/layout';
+import { Group, Screen } from '@/ui/layout';
 import { Card, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
@@ -115,16 +115,19 @@ export default function Profile() {
         </>
       ) : (
         <>
+          {/* Two independent columns all the way down, so neither side leaves a gap under the
+              shorter top block: the person and their groups on the left, the character on the right. */}
           <Row gap={space.lg} align="flex-start" style={{ marginTop: space.sm }}>
             <Stack gap={space.md} style={{ flex: 1, minWidth: 0 }}>
               <TutorialAnchor id="profile.main">{hero}</TutorialAnchor>
               {stats}
+              {groupViews.filter((_, i) => i % 2 === 0)}
             </Stack>
             <Stack gap={space.md} style={{ flex: 1, minWidth: 0 }}>
               {character}
+              {groupViews.filter((_, i) => i % 2 === 1)}
             </Stack>
           </Row>
-          <Masonry cols={2}>{groupViews}</Masonry>
         </>
       )}
       {footer}
