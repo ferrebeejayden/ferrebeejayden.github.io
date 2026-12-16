@@ -78,6 +78,7 @@ export function restoreResult(r: Pick<ApplyReport, 'written' | 'upToDate' | 'dup
 /** What "Undo restore" will do, for its confirmation. */
 export function undoMessage(info: { at: number; file: string; mode: RestoreMode }, changed: number, when: string): string {
   const base = `Puts back everything as it was before you restored ${info.file} (${when}).`;
-  const lost = changed ? ` ${changed === 1 ? '1 item you added or changed since then' : `${changed.toLocaleString()} items you added or changed since then`} will be lost.` : '';
+  // Counts every row changed since, including ones Forge updated itself (awards after a restore).
+  const lost = changed ? ` ${changed === 1 ? '1 item added or changed since then is' : `${changed.toLocaleString()} items added or changed since then are`} undone too.` : '';
   return `${base}${lost} Sync and assistant settings stay as they are.`;
 }

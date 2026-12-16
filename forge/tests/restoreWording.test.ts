@@ -22,7 +22,7 @@ describe('restore wording', () => {
   });
   it('undo confirmation warns about later changes', () => {
     expect(undoMessage({ at: 1, file: 'a.json', mode: 'replace' }, 0, '3 Dec at 2:05 PM')).toBe('Puts back everything as it was before you restored a.json (3 Dec at 2:05 PM). Sync and assistant settings stay as they are.');
-    expect(undoMessage({ at: 1, file: 'a.json', mode: 'merge' }, 2, 'today')).toContain(' 2 items you added or changed since then will be lost.');
-    expect(undoMessage({ at: 1, file: 'a.json', mode: 'merge' }, 1, 'today')).toContain(' 1 item you added or changed since then will be lost.');
+    expect(undoMessage({ at: 1, file: 'a.json', mode: 'merge' }, 2, 'today')).toContain(' 2 items added or changed since then are undone too.');
+    expect(undoMessage({ at: 1, file: 'a.json', mode: 'merge' }, 1, 'today')).toContain(' 1 item added or changed since then is undone too.');
   });
 });
