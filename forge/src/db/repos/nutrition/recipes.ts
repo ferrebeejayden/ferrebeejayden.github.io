@@ -9,7 +9,7 @@ import { EMPTY_NUTRIENTS, type Nutrients } from '@/core/types';
 
 import { batch, emit } from '../../bus';
 import { db } from '../../driver';
-import { ALIVE, insert, json, placeholders, remove, removeWhere, update } from '../../helpers';
+import { ALIVE, insert, json, now, placeholders, remove, removeWhere, update } from '../../helpers';
 import { jsonStrings } from '../../jsonShape';
 import { ensureFood, getFood, mapFood, nutrientColumns, type FoodRow } from './common';
 
@@ -25,9 +25,29 @@ export interface RecipeIngredient {
   position: number;
 }
 
+/**
+ * Recipe categories (audit NU-18), stored as these words in `recipes.category` so the meal
+ * planner can read which meals a recipe suits. Other stored words are kept and shown as typed.
+ */
+export const RECIPE_CATEGORIES = [
+  { value: 'breakfast', label: 'Breakfast' },
+  { value: 'main', label: 'Main' },
+  { value: 'meal prep', label: 'Meal prep' },
+  { value: 'side', label: 'Side' },
+  { value: 'snack', label: 'Snack' },
+  { value: 'dessert', label: 'Dessert' },
+  { value: 'drink', label: 'Drink' },
+] as const;
+
+export const recipeCategoryLabel = (c: string | null | undefined): string | null =>
+  !c ? null : (RECIPE_CATEGORIES.find((x) => x.value === c)?.label ?? c.charAt(0).toUpperCase() + c.slice(1));
+
 export interface Recipe {
   id: string;
   name: string;
+  /** One of RECIPE_CATEGORIES (or a word from another build), null = none. */
+  category: string | null;
+  favorite: boolean;
   servings: number;
   cookedWeightG: number | null;
   prepMin: number | null;
@@ -43,6 +63,8 @@ export interface Recipe {
 export interface RecipeSummary {
   id: string;
   name: string;
+  category: string | null;
+  favorite: boolean;
   servings: number;
   foodId: string | null;
   ingredientCount: number;
@@ -53,6 +75,8 @@ export interface RecipeSummary {
 export interface RecipeInput {
   id?: string;
   name: string;
+  /** undefined keeps the stored category; null clears it. */
+  category?: string | null;
   servings: number;
   cookedWeightG?: number | null;
   prepMin?: number | null;
@@ -66,6 +90,8 @@ export interface RecipeInput {
 interface RecipeRow {
   id: string;
   name: string;
+  category?: string | null;
+  favorite?: number | null;
   servings: number;
   cooked_weight_g: number | null;
   prep_min: number | null;
@@ -105,10 +131,27 @@ function loadIngredients(recipeIds: string[]): Map<string, RecipeIngredient[]> {
   return out;
 }
 
-function mapRecipe(r: RecipeRow, ingredients: RecipeIngredient[]): Recipe {
+/**
+ * A recipe is a favorite when starred in the recipe list or on its food: both write both flags
+ * (see `setRecipeFavorite` and foods' `setFavorite`); recipes starred before 1.6 only had the food's.
+ */
+function favoriteOf(r: RecipeRow, foodFavorites: ReadonlySet<string>): boolean {
+  if (r.favorite != null) return r.favorite === 1;
+  return !!r.food_id && foodFavorites.has(r.food_id);
+}
+
+function foodFavorites(rows: readonly RecipeRow[]): Set<string> {
+  const ids = rows.filter((r) => r.favorite == null && r.food_id).map((r) => r.food_id!);
+  if (!ids.length) return new Set();
+  return new Set(db().all<{ id: string }>(`SELECT id FROM foods WHERE favorite = 1 AND id IN (${placeholders(ids.length)})`, ids).map((x) => x.id));
+}
+
+function mapRecipe(r: RecipeRow, ingredients: RecipeIngredient[], favs: ReadonlySet<string> = foodFavorites([r])): Recipe {
   return {
     id: r.id,
     name: r.name,
+    category: r.category ?? null,
+    favorite: favoriteOf(r, favs),
     servings: r.servings,
     cookedWeightG: r.cooked_weight_g ?? null,
     prepMin: r.prep_min ?? null,
@@ -131,10 +174,36 @@ export function getRecipe(id: string): Recipe | null {
 export function listRecipes(): RecipeSummary[] {
   const rows = db().all<RecipeRow>(`SELECT * FROM recipes WHERE ${ALIVE} ORDER BY name COLLATE NOCASE`);
   const ings = loadIngredients(rows.map((r) => r.id));
+  const favs = foodFavorites(rows);
   return rows.map((r) => {
-    const rec = mapRecipe(r, ings.get(r.id) ?? []);
-    return { id: r.id, name: r.name, servings: r.servings, foodId: r.food_id, ingredientCount: rec.ingredients.length, perServing: rec.nutrition.perServing, servingGrams: rec.nutrition.servingGrams };
+    const rec = mapRecipe(r, ings.get(r.id) ?? [], favs);
+    return {
+      id: r.id,
+      name: r.name,
+      category: rec.category,
+      favorite: rec.favorite,
+      servings: r.servings,
+      foodId: r.food_id,
+      ingredientCount: rec.ingredients.length,
+      perServing: rec.nutrition.perServing,
+      servingGrams: rec.nutrition.servingGrams,
+    };
   });
+}
+
+/** Stars or un-stars a recipe, and its food, so search's Favorites agrees (audit NU-18). */
+export function setRecipeFavorite(id: string, favorite: boolean): void {
+  db().tx(() => {
+    const r = db().get<{ food_id: string | null }>('SELECT food_id FROM recipes WHERE id = ?', [id]);
+    if (!r) return;
+    update('recipes', id, { favorite: favorite ? 1 : 0 }, { emit: false });
+    if (r.food_id && db().get('SELECT id FROM foods WHERE id = ?', [r.food_id])) update('foods', r.food_id, { favorite: favorite ? 1 : 0 }, { emit: false });
+  });
+  emit(['recipes', 'foods']);
+}
+
+export function setRecipeCategory(id: string, category: string | null): void {
+  update('recipes', id, { category: category?.trim() || null });
 }
 
 /** Servings offered when logging the recipe food. */
@@ -190,6 +259,7 @@ export function saveRecipe(i: RecipeInput): string {
         instructions: i.instructions?.trim() || null,
         notes: i.notes?.trim() || null,
         tags_json: json(i.tags ?? []),
+        ...(i.category !== undefined ? { category: i.category?.trim() || null } : {}),
       };
       let id = i.id;
       if (id && db().get('SELECT id FROM recipes WHERE id = ?', [id])) {
@@ -210,13 +280,40 @@ export function saveRecipe(i: RecipeInput): string {
   );
 }
 
-/** Soft-deletes the recipe and hides its food from search (logged entries keep their snapshot). */
-export function deleteRecipe(id: string): void {
+export interface DeletedRecipe {
+  id: string;
+  ingredientIds: string[];
+  foodId: string | null;
+}
+
+/**
+ * Soft-deletes the recipe and hides its food from search (logged entries keep their snapshot).
+ * Returns what `restoreRecipe` needs to undo it.
+ */
+export function deleteRecipe(id: string): DeletedRecipe {
+  let out: DeletedRecipe = { id, ingredientIds: [], foodId: null };
   db().tx(() => {
     const r = db().get<{ food_id: string | null }>('SELECT food_id FROM recipes WHERE id = ?', [id]);
+    const ingredientIds = db()
+      .all<{ id: string }>(`SELECT id FROM recipe_ingredients WHERE ${ALIVE} AND recipe_id = ?`, [id])
+      .map((x) => x.id);
+    const foodAlive = !!r?.food_id && !!db().get(`SELECT id FROM foods WHERE id = ? AND ${ALIVE}`, [r.food_id]);
     remove('recipes', id, { emit: false });
     removeWhere('recipe_ingredients', 'recipe_id = ?', [id], { emit: false });
     if (r?.food_id) remove('foods', r.food_id, { emit: false });
+    out = { id, ingredientIds, foodId: foodAlive ? r!.food_id : null };
+  });
+  emit(['recipes', 'recipe_ingredients', 'foods']);
+  return out;
+}
+
+/** Undo for `deleteRecipe` (audit NU-16): the recipe, its ingredients and its food come back. */
+export function restoreRecipe(d: DeletedRecipe): void {
+  const t = now();
+  db().tx(() => {
+    db().run('UPDATE recipes SET deleted_at = NULL, updated_at = ? WHERE id = ?', [t, d.id]);
+    if (d.ingredientIds.length) db().run(`UPDATE recipe_ingredients SET deleted_at = NULL, updated_at = ? WHERE id IN (${placeholders(d.ingredientIds.length)})`, [t, ...d.ingredientIds]);
+    if (d.foodId) db().run('UPDATE foods SET deleted_at = NULL, updated_at = ? WHERE id = ?', [t, d.foodId]);
   });
   emit(['recipes', 'recipe_ingredients', 'foods']);
 }
@@ -226,6 +323,7 @@ export function duplicateRecipe(id: string): string | null {
   if (!r) return null;
   return saveRecipe({
     name: `${r.name} (copy)`,
+    category: r.category,
     servings: r.servings,
     cookedWeightG: r.cookedWeightG,
     prepMin: r.prepMin,

@@ -252,6 +252,11 @@ const NUMERIC = /^[0-9]+$/;
  * alphabetical, then id).
  */
 export function searchFoods<T extends { id: string; name: string }>(items: readonly T[], query: string, opts: FoodSearchOptions = {}): T[] {
+  return rankFoods(items, query, opts).map((s) => s.item);
+}
+
+/** `searchFoods` with each item's score (higher is better), best first, at most `limit`. */
+export function rankFoods<T extends { id: string; name: string }>(items: readonly T[], query: string, opts: FoodSearchOptions = {}): { item: T; score: number }[] {
   const limit = opts.limit ?? DEFAULT_LIMIT;
   const words = queryTokens(query);
   if (!words.length || limit <= 0) return [];
@@ -304,11 +309,26 @@ export function searchFoods<T extends { id: string; name: string }>(items: reado
     scored.push({ item, score });
   }
 
-  scored.sort(
-    (a, b) => b.score - a.score || a.item.name.length - b.item.name.length || (a.item.name < b.item.name ? -1 : a.item.name > b.item.name ? 1 : 0) || (a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0),
-  );
-  const n = Math.min(limit, scored.length);
-  const out: T[] = new Array(n);
-  for (let i = 0; i < n; i++) out[i] = scored[i].item;
-  return out;
+  scored.sort(compareRanked);
+  return scored.length > limit ? scored.slice(0, limit) : scored;
+}
+
+/** Same order as the result list: higher score, then shorter name, then name, then id. */
+export function compareRanked<T extends { id: string; name: string }>(a: { item: T; score: number }, b: { item: T; score: number }): number {
+  return b.score - a.score || a.item.name.length - b.item.name.length || (a.item.name < b.item.name ? -1 : a.item.name > b.item.name ? 1 : 0) || (a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0);
+}
+
+const vocabCache = new WeakMap<object, Map<string, number>>();
+
+/**
+ * Every word used in the items' names (as search tokens) with how many names use it, cached
+ * per list: the vocabulary typo correction picks from.
+ */
+export function foodVocabulary(items: readonly { name: string }[]): Map<string, number> {
+  let v = vocabCache.get(items);
+  if (v) return v;
+  v = new Map();
+  for (const it of items) for (const t of new Set(prepared(it).tokens)) v.set(t, (v.get(t) ?? 0) + 1);
+  vocabCache.set(items, v);
+  return v;
 }

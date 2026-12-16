@@ -20,7 +20,8 @@ import { Button, Chip, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
-const EMPTY: Record<FoodTab, { icon: 'time-outline' | 'star-outline' | 'create-outline' | 'search-outline'; title: string; message: string }> = {
+const EMPTY: Record<FoodTab, { icon: 'time-outline' | 'star-outline' | 'create-outline' | 'search-outline' | 'repeat-outline'; title: string; message: string }> = {
+  frequent: { icon: 'repeat-outline', title: 'Nothing frequent yet', message: 'Foods you log on two or more days show up here.' },
   recent: { icon: 'time-outline', title: 'No recent foods yet', message: 'Foods you log show up here for quick re-logging.' },
   favorites: { icon: 'star-outline', title: 'No favorites yet', message: 'Tap the star on any food to keep it here.' },
   mine: { icon: 'create-outline', title: 'No foods of your own yet', message: 'Create a food from a label, scan a barcode or build a recipe.' },

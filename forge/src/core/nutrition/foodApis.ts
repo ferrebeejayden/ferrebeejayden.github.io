@@ -43,6 +43,29 @@ export function isValidGtin(code: string): boolean {
   return (10 - (sum % 10)) % 10 === check;
 }
 
+export type RestrictedBarcode = 'in_store' | 'coupon' | 'internal';
+
+/**
+ * GS1 numbers that never identify a product worldwide (audit NU-22), so looking them up on Open
+ * Food Facts can only find someone else's unrelated item:
+ *  - in_store: restricted circulation, printed by the shop for weighed or priced items (EAN-13
+ *    prefixes 20–29 and 02; UPC-A number system 2);
+ *  - coupon: coupons and refund receipts (EAN-13 98–99 and 05; UPC-A number system 5);
+ *  - internal: a company's own numbering (EAN-13 04; UPC-A number system 4; EAN-8 starting 0 or 2).
+ * Null for ordinary product codes (and for codes of other lengths).
+ */
+export function restrictedBarcode(code: string): RestrictedBarcode | null {
+  const c = cleanBarcode(code);
+  if (c.length === 8) return c[0] === '0' || c[0] === '2' ? 'internal' : null;
+  const ean = c.length === 12 ? '0' + c : c.length === 14 && c[0] === '0' ? c.slice(1) : c.length === 13 ? c : null;
+  if (!ean) return null;
+  const p2 = ean.slice(0, 2);
+  if (ean[0] === '2' || p2 === '02') return 'in_store';
+  if (p2 === '98' || p2 === '99' || p2 === '05') return 'coupon';
+  if (p2 === '04') return 'internal';
+  return null;
+}
+
 /** Equivalent spellings of the same product code (UPC-A ↔ EAN-13 with a leading 0). */
 export function barcodeVariants(code: string): string[] {
   const c = cleanBarcode(code);

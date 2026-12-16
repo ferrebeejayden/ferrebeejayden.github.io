@@ -27,6 +27,8 @@ export interface NutritionPrefs {
   currentActivityAskDismissed: boolean;
   /** Steps under "Not sure": the daily-life level picked. */
   notSureLevel: string | null;
+  /** Fiber in the day summary, on Home and in the diary (audit NU-19). On unless turned off. */
+  showFiber: boolean;
 }
 
 export const DEFAULT_NUTRITION_PREFS: NutritionPrefs = {
@@ -38,6 +40,7 @@ export const DEFAULT_NUTRITION_PREFS: NutritionPrefs = {
   useAssumptions: false,
   currentActivityAskDismissed: false,
   notSureLevel: null,
+  showFiber: true,
 };
 
 const PREFS_ID = 'me';
@@ -60,6 +63,7 @@ export function getNutritionPrefs(): NutritionPrefs {
     useAssumptions: r.useAssumptions === true,
     currentActivityAskDismissed: r.currentActivityAskDismissed === true,
     notSureLevel: typeof r.notSureLevel === 'string' ? r.notSureLevel : null,
+    showFiber: r.showFiber !== false,
   };
 }
 
