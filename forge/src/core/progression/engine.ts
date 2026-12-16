@@ -37,6 +37,7 @@ import {
   rankForLevel,
   sleepXpThreshold,
   stepXpThreshold,
+  XP_FLOORS_FROM,
   XP,
   XP_SOURCES,
   xpForLevel,
@@ -587,6 +588,8 @@ export function computeProgression(data: ProgressionData, opts: ComputeOptions =
   // Each day is judged against the goal in force that day (goal history), never today's goal,
   // and a goal under the healthy floor counts as the floor (rules.ts stepXpThreshold,
   // sleepXpThreshold; audit HH-2).
+  // Earlier days keep the rule they were earned under (XP_FLOORS_FROM).
+  const floorsFrom = dayNum(XP_FLOORS_FROM)!;
   const stepGoalOn = goalLookup(data.stepGoals, data.stepGoal);
   const steps = new Map<number, number>();
   for (const s of data.steps ?? []) {
@@ -596,7 +599,7 @@ export function computeProgression(data: ProgressionData, opts: ComputeOptions =
   }
   for (const day of [...steps.keys()].sort((a, b) => a - b)) {
     const goal = stepGoalOn(day);
-    if (goal != null && steps.get(day)! >= stepXpThreshold(goal)) add(day, 'steps', XP.steps.xp, 'endurance');
+    if (goal != null && steps.get(day)! >= stepXpThreshold(goal, day >= floorsFrom)) add(day, 'steps', XP.steps.xp, 'endurance');
   }
 
   const sleepGoalOn = goalLookup(data.sleepGoals, data.sleepGoalMin);
@@ -609,7 +612,7 @@ export function computeProgression(data: ProgressionData, opts: ComputeOptions =
   }
   for (const day of [...sleep.keys()].sort((a, b) => a - b)) {
     const goal = sleepGoalOn(day);
-    if (goal != null && sleep.get(day)! >= sleepXpThreshold(goal)) {
+    if (goal != null && sleep.get(day)! >= sleepXpThreshold(goal, day >= floorsFrom)) {
       sleepNights.push(day);
       add(day, 'sleep', XP.sleep.xp, 'recovery');
     }

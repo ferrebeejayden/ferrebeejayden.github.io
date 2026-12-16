@@ -187,16 +187,22 @@ export const XP = {
 } as const;
 
 /**
- * Steps a day needs for step XP when `goal` was the step goal that day: the goal, but never
- * fewer than XP.steps.minSteps.
+ * The first day the healthy step and sleep floors apply (1.6). XP is worked out from history, so
+ * days before it keep the rule they were earned under: updating never takes XP or a level away.
  */
-export const stepXpThreshold = (goal: number): number => Math.max(goal, XP.steps.minSteps);
+export const XP_FLOORS_FROM = '2026-12-17';
+
+/**
+ * Steps a day needs for step XP when `goal` was the step goal that day: the goal, but never
+ * fewer than XP.steps.minSteps (from XP_FLOORS_FROM; `floored` false for earlier days).
+ */
+export const stepXpThreshold = (goal: number, floored = true): number => (floored ? Math.max(goal, XP.steps.minSteps) : goal);
 
 /**
  * Minutes asleep a night needs for sleep XP when `goalMin` was the sleep goal that night: the
- * goal (at least XP.sleep.minGoalMin) less the grace.
+ * goal (at least XP.sleep.minGoalMin from XP_FLOORS_FROM) less the grace.
  */
-export const sleepXpThreshold = (goalMin: number): number => Math.max(goalMin, XP.sleep.minGoalMin) - XP.sleep.graceMin;
+export const sleepXpThreshold = (goalMin: number, floored = true): number => (floored ? Math.max(goalMin, XP.sleep.minGoalMin) : goalMin) - XP.sleep.graceMin;
 
 /** Which attribute an exercise's sets, records and improvements count toward. */
 export function attributeForCategory(category: string | null | undefined): Attribute {

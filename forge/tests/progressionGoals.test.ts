@@ -11,12 +11,12 @@
  * Expected numbers are written out from the docs (steps 5 XP, sleep 8 XP), not read back from
  * the constants under test.
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { addDays, today, type DayKey } from '@/core/dates';
+import { addDays, type DayKey } from '@/core/dates';
 import { earnedAchievements } from '@/core/progression/achievements';
 import { computeProgression, emptyProgressionData } from '@/core/progression/engine';
-import { sleepXpThreshold, stepXpThreshold } from '@/core/progression/rules';
+import { sleepXpThreshold, stepXpThreshold, XP_FLOORS_FROM } from '@/core/progression/rules';
 import type { ProgressionData, ProgressionGoalSpan } from '@/core/progression/types';
 import { setManualSteps } from '@/db/repos/health/activity';
 import { logSleep } from '@/db/repos/health/sleep';
@@ -32,8 +32,12 @@ const MON = '2026-12-07';
 const day = (n: number) => addDays(MON, n);
 const P = (todayKey: DayKey, patch: Partial<ProgressionData> = {}) => computeProgression({ ...emptyProgressionData(todayKey), ...patch });
 const START = '0000-01-01';
+/** A Monday after the healthy floors start (XP_FLOORS_FROM). */
+const FLOORS_MON = '2027-02-15';
 
 describe('healthy floors', () => {
+  // From XP_FLOORS_FROM on; the 40 nights below all fall after it.
+  const day = (n: number) => addDays(FLOORS_MON, n);
   it('thresholds: the goal, but never under 5,000 steps or 7 h of sleep (less the 30-minute grace)', () => {
     expect(stepXpThreshold(1000)).toBe(5000);
     expect(stepXpThreshold(5000)).toBe(5000);
@@ -82,6 +86,15 @@ describe('healthy floors', () => {
     expect(P(day(1), { steps, stepGoal: 10000 }).bySource.steps).toBe(5);
     expect(P(day(1), { sleep: [{ date: day(1), minutes: 569 }], sleepGoalMin: 600 }).bySource.sleep).toBe(0);
     expect(P(day(1), { sleep: [{ date: day(1), minutes: 570 }], sleepGoalMin: 600 }).bySource.sleep).toBe(8);
+  });
+
+  it('days before the floors started keep the XP they earned, so updating takes nothing away', () => {
+    const before = addDays(XP_FLOORS_FROM, -1);
+    const steps = [{ date: before, steps: 3000 }, { date: XP_FLOORS_FROM, steps: 3000 }];
+    const sleep = [{ date: before, minutes: 245 }, { date: XP_FLOORS_FROM, minutes: 245 }];
+    const s = P(XP_FLOORS_FROM, { steps, stepGoal: 3000, sleep, sleepGoalMin: 240 });
+    expect(s.bySource.steps).toBe(5); // the day before only
+    expect(s.bySource.sleep).toBe(8);
   });
 });
 
@@ -206,7 +219,13 @@ describe('each day is scored against the goal in force that day', () => {
 });
 
 describe('through the database: Settings changes never change past XP', () => {
-  const T = today();
+  // A fixed day after the healthy floors start (XP_FLOORS_FROM), whatever the real date is.
+  const T = '2027-02-15';
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${T}T12:00:00`));
+  });
+  afterAll(() => vi.useRealTimers());
   const d = (n: number) => addDays(T, n);
   const night = (wakeDay: DayKey, minutes: number) => {
     const wakeAt = Date.parse(`${wakeDay}T07:00:00`);

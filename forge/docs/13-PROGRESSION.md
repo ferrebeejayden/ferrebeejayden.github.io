@@ -145,6 +145,8 @@ short:
     set.
   The goals themselves are not changed: Health still shows progress against the user's own goal,
   and Home's daily quests say where XP starts ("XP at 5,000") when a goal is under the floor.
+  The floors apply from 17 December 2026 (1.6, `XP_FLOORS_FROM`). XP is worked out from history,
+  so earlier days keep the rule they were earned under, and updating never lowers a level.
 - **Planned rest days** are your rest weekdays from Settings (the rest days chosen in setup,
   or else the days that aren't training days), except a day with a session from your plan.
   Rest-day XP is added once the day is over. Light mobility work and cardio under 20 minutes
