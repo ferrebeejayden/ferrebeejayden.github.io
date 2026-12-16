@@ -426,7 +426,7 @@ export const ARMS: FamilySpec[] = [
     ...ISOLATION,
     aliases: ['Lying triceps extension', 'Skull crusher'],
     steps: [
-      'Lie on a flat bench holding the weight over your shoulders with straight arms.',
+      'Start with your arms straight and the weight over your shoulders.',
       'Bend your elbows to lower the weight toward your forehead or just behind your head.',
       'Straighten your elbows to press the weight back up.',
     ],

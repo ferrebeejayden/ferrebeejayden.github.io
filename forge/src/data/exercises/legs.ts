@@ -1540,7 +1540,7 @@ export const LEGS: FamilySpec[] = [
     level: 'beginner',
     ...ISOLATION,
     aliases: ['Adductor'],
-    steps: ['Sit or stand tall with your midsection braced.', 'Squeeze your legs together against the resistance.', 'Return slowly to the start position.'],
+    steps: ['Keep your torso tall and your midsection braced.', 'Squeeze your legs together against the resistance.', 'Return slowly to the start position.'],
     cues: ['Pause when your legs meet', 'Control the stretch', 'Keep your torso still'],
     mistakes: ['Letting the weight snap the legs apart', 'Leaning forward to cheat'],
     related: ['copenhagen-plank', 'lateral-lunge', 'sumo-squat'],

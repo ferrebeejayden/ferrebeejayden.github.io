@@ -33,7 +33,9 @@ describe('exercise library: shape', () => {
   });
 
   it('has a library version', () => {
-    expect(EXERCISE_LIBRARY_VERSION).toBe(2);
+    // 3 (Phase 12): three family steps were corrected (lateral raise, skull crusher, hip
+    // adduction), so existing databases re-seed the built-in instructions.
+    expect(EXERCISE_LIBRARY_VERSION).toBe(3);
   });
 
   it('has between 800 and 1200 entries', () => {

@@ -176,7 +176,7 @@ export const SHOULDERS: FamilySpec[] = [
     ...HIGH_REP,
     aliases: ['Side raise', 'Lat raise'],
     steps: [
-      'Stand tall with a slight forward lean and the weight at your sides.',
+      'Brace your midsection and keep your torso still.',
       'Raise your arms out to the sides until your elbows reach about shoulder height.',
       'Lower slowly back to your sides without letting the weight rest.',
     ],
