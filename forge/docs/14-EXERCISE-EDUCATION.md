@@ -12,7 +12,7 @@ The exercise screen's **About** tab shows, for all 978 built-in exercises:
 | Section | Source | Coverage |
 |---|---|---|
 | Demonstration (animation or pictogram) | `src/features/exercises/movements.ts`, `pictograms.ts` | 978 / 978 |
-| Checked line illustration, start and end (web app) | `src/data/exercises/demoImages.ts` (Everkinetic, CC BY-SA 4.0) | 90 / 978 (47 of the 111 on the popular list); the drawing is still one tap away |
+| Checked line illustration, start and end, shown side by side or cross-faded (web app) | `src/data/exercises/demoImages.ts` (Everkinetic, CC BY-SA 4.0), recorded in `demoManifest.json` | 98 / 978 (47 of the top 100 and 58 of the top 200 most used); the drawing is still one tap away |
 | Muscles: front/back map plus "Main muscles" and "Also works" lists | `primary`, `secondary` | 978 have main muscles; 853 also list assisting muscles (the other 125 show "None listed") |
 | Also called, category and movement | `aliases`, `category`, `pattern` | 978 / 978 (aliases where the library has them) |
 | Equipment and setup | `equipment`, the first instructions | 978 / 978 |
@@ -23,7 +23,8 @@ The exercise screen's **About** tab shows, for all 978 built-in exercises:
 | My notes | `exercise_prefs.notes` | any exercise, edited in place |
 | Progression | `exercise_prefs.progression`, `increment_kg`, `target_rir` | any exercise; Edit offers the methods that fit how it is tracked (weight and reps, reps only or no load, time, distance) and the card names the method the workout will use (`methodFor`) |
 | Alternatives | substitutes by tier (section 4) | 978 / 978 |
-| Videos | verified list, your own link, machine links, YouTube search | see section 3 |
+| Videos | verified list (empty), checked links not reviewed by Forge, your own link, machine links, YouTube search | see section 3 |
+| Machine setup | `equipment.notes`, the latest `exercise_logs.settings_json` per machine, saved settings and their notes | exercises you have set up or logged on a machine |
 
 Setup and steps come from the same `instructions` list. The library builder always writes
 equipment setup first; `builtinSetupSteps(id)` in `src/data/exercises/library.ts` says how
@@ -96,15 +97,39 @@ Each demonstration is labelled as a simplified drawing, not a technique video, a
 shown with the written steps. The drawings show one side of the body and leave out grip and
 foot detail.
 
-### Illustrations (web app): 90 checked
+### Illustrations (web app): 98 checked
 
-Since 1.5.1, 90 built-ins show a line illustration of the start and end positions first, with a
-switch to the drawing. They are Everkinetic's drawings by Greg Priday (CC BY-SA 4.0), cropped,
+Since 1.5.1, built-ins with a checked illustration show it first, with a switch to the drawing:
+90 in 1.5.1, and 8 more in Phase 12 (Triceps Extension (Machine), Alternating Biceps Curl
+(Dumbbell), Leg Press Calf Raise (Plate-Loaded), Lying Leg Raise, Decline Chest Press (Machine),
+Standing Hip Adduction (Cable), Underhand Row (Barbell) and Bulgarian Split Squat (Barbell); two
+of them, the decline press and the hip adduction, start on the original's frame 2). They are Everkinetic's drawings by Greg Priday (CC BY-SA 4.0), cropped,
 resized and converted to WebP. Every pair was opened and compared with Forge's steps for that
 exact exercise (equipment, grip, stance, start and end) before it was mapped; 28 more were looked
 at and rejected (wrong variation, mislabelled files, identical frames, cropped feet…). The record
-of what was seen, frame by frame, is `docs/qa/phase11.1-demonstrations-log.json`; sources,
-licences and blockers are in `docs/qa/phase11.1-demonstrations.md`.
+of what was seen, frame by frame, is `docs/qa/phase11.1-demonstrations-log.json` and
+`docs/qa/phase12-demonstrations-log.json`; sources, licences and blockers are in
+`docs/qa/phase11.1-demonstrations.md` and `docs/qa/phase12-demonstrations.md`.
+
+- **Manifest:** `src/data/exercises/demoManifest.json` records, for every illustration and video
+  link, the source, licence and licence URL, original file names, the Forge exercise id,
+  attribution text, verification status (`verified-by-review`, `plausible` or `not-reviewed`),
+  date and notes. `scripts/demo-images.py` writes it from the logs, with the compact lists the
+  app reads (`demoImageList.ts`, `demoVideoList.ts`). `tests/demoManifest.test.ts` checks that
+  every shipped image has an entry with a licence and attribution, that no entry points at a
+  missing file, and that the lists agree with it.
+- **Cross-fade:** the two frames fade into each other in one panel (`crossfade.ts`,
+  `DemoIllustration.tsx`), drawn at runtime from the same two files, at one scale and where the
+  artist placed them on the shared canvas so the figure does not jump. With full motion it plays
+  three cycles (12.6 s) and stops on the pair; Stop and Play are always shown. With reduced or no
+  motion the pair is shown still with **Play once**, which shows each frame in turn once (the
+  reduced-motion CSS makes it a plain swap). The timer pauses while the card is off screen or
+  the page is hidden. Alternating exercises are labelled "One arm" / "Other arm" instead of
+  Start / End.
+- **Credits screen:** Settings › About & privacy › Exercise illustrations opens **Demonstration
+  credits**, built from the manifest (sources, licences, status counts, every illustrated
+  exercise with its original files and check date, every video link, and what was checked but
+  not shipped). The manifest is imported only by that screen, so it is not in the first download.
 
 - **Credit where it is shown:** "Image: Everkinetic (Greg Priday), CC BY-SA 4.0. Cropped, resized
   and converted to WebP." with links to the original files (pinned to the checked commit) and
@@ -112,7 +137,7 @@ licences and blockers are in `docs/qa/phase11.1-demonstrations.md`.
   `public/demos/v1/everkinetic/ATTRIBUTION.txt` next to the files.
 - **Share-alike:** the converted images are adaptations, so they stay under CC BY-SA 4.0. That
   applies to the image files only, not to Forge's code or data.
-- **Offline:** the files (about 1.6 MB for all 180) are not precached. The service worker keeps
+- **Offline:** the files (about 1.7 MB for all 196) are not precached. The service worker keeps
   each one the first time it is shown (`forge-media-v1`), so an illustration seen once still
   shows offline. One that was never shown falls back to the drawing, with a note and "Try
   again". The written steps and drawings are always there.
@@ -134,6 +159,8 @@ written steps and kept deliberately simple, so they don't suggest more precision
 ## 3. Videos
 
 ### Verified videos: 0
+
+Phase 12 adds **checked links that are not reviewed** (next section); none of them is verified.
 
 `src/data/exercises/videos.ts` (`VERIFIED_VIDEOS`) maps a built-in exercise id to a checked
 YouTube video. **It ships empty.** No video has been watched and checked against Forge's written
@@ -160,6 +187,18 @@ commercial GIF APIs, YouTube, Wikimedia Commons), their licences, and the covera
 are still 0 verified: YouTube pages could not be opened from the session that did that work, so
 no video could be checked.
 
+### Video links not reviewed by Forge: 37
+
+Some built-ins show a card headed **Video link (not reviewed by Forge)**. Each link came from
+the kinetic-place/exercises-json dataset (MIT; 79 links for the top 200), was screened by title,
+then checked once with YouTube's oEmbed endpoint: 37 answered 200 (exists, embedding allowed) and
+all 37 titles name the same exercise and equipment, so all 37 are included. Nobody has watched
+them, and the card says so and asks you to follow the written steps if they differ. The title,
+channel and check date are shown; the video plays in the tap-to-load embed below. The manifest
+records each check (`availability.httpStatus`, `checkedAt`, `verification.status: not-reviewed`),
+and the request log is in `docs/qa/phase12-demonstrations-log.json`. The YouTube search link
+stays under it.
+
 ### Search links
 
 Every exercise without a verified video has a **Search YouTube — results not checked by
@@ -174,6 +213,14 @@ own search results, and its caption names the search. Nothing is fetched until i
 - **Machine video:** in a gym's equipment sheet, "Video link" (`equipment.video_url`). It shows
   in the equipment sheet and on the About tab of every exercise you've used that machine for
   (saved settings or logged sets), with an Edit button that opens the machine.
+
+### Machine setup
+
+The About tab's **Saved machine settings** rows show each saved set's note too, and a
+**Machine setup** section lists, for each machine the exercise was set up for or logged on, your
+note on the machine (`equipment.notes`) and the settings logged with the latest workout on it
+(`exercise_logs.settings_json`, with the day), when they differ from the saved settings
+(`src/db/repos/machineSetup.ts`). It is read only.
 
 Links are checked by `validateVideoUrl` (`src/core/videoLinks.ts`). They must:
 
