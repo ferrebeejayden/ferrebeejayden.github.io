@@ -11,6 +11,7 @@ import { exerciseIndex, getExercise, searchExercises, setExerciseHidden, substit
 import { listGyms, setEquipmentUnavailable } from '@/db/repos/gyms';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
+import { useSettled } from '@/hooks/useSettled';
 import { haptic } from '@/services/haptics';
 import { InfoButton } from '@/ui/components';
 import { OptionList, Segmented, Sheet, SwitchRow, toast } from '@/ui/inputs';
@@ -64,6 +65,8 @@ const SCOPES: { value: Scope; label: string; icon: React.ComponentProps<typeof C
 const NONE: string[] = [];
 /** The list's side padding; chip rows use it as a negative margin so they scroll to the edge. */
 const LIST_PAD = space.lg;
+/** Search runs once typing pauses this long (one search per word, not per letter). */
+const SEARCH_DELAY_MS = 150;
 const EDGE_ROW = { marginHorizontal: -LIST_PAD };
 /** Tables whose changes can change substitutes (favourites, hidden, recent use, gym equipment, avoid list and level, a workout's place). */
 const SUB_TABLES = ['exercises', 'exercise_favorites', 'exercise_logs', 'exercise_prefs', 'gyms', 'equipment', 'profile', 'workout_templates'];
@@ -88,8 +91,9 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
   const [filters, setFilters] = useState(false);
   const [gymId, setGymId] = useState<string | null>(null);
   const list = useRef<FlatList<ExerciseIndexItem | null>>(null);
-  // The text field updates immediately; ranking runs on the deferred value so typing never waits for the list.
-  const search = useDeferredValue(query.trim());
+  // The text field updates immediately. Ranking waits until typing pauses (one search per word,
+  // not per letter) and then runs on the deferred value, so typing never waits for the list.
+  const search = useDeferredValue(useSettled(query.trim(), SEARCH_DELAY_MS));
 
   const index = useLive(() => exerciseIndex({ includeArchived: showArchived }), [showArchived], ['exercises', 'exercise_favorites', 'exercise_logs', 'exercise_prefs']);
   const photos = useLive(() => exercisePhotos(), [], ['exercises']);

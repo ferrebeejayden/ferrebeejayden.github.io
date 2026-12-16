@@ -51,11 +51,7 @@ export const seriesKey = (p: Pick<SeriesPoint, 'loadType' | 'gymId' | 'equipment
   prBucket({ loadType: p.loadType, equipment, equipmentId: p.equipmentId, gymId: p.gymId });
 
 /** A short name for a place a lift was done (machine, else gym). */
-export function placeName(
-  key: string,
-  o: { equipmentId: string | null; equipmentName?: string | null; gymId: string | null; gymName?: string | null },
-  machineLoad: boolean,
-): PlaceName {
+export function placeName(key: string, o: { equipmentId: string | null; equipmentName?: string | null; gymId: string | null; gymName?: string | null }, machineLoad: boolean): PlaceName {
   if (!machineLoad) return { label: 'All sessions', sub: null, kind: 'all' };
   if (key.includes('|m|')) return { label: o.equipmentName?.trim() || 'Removed machine', sub: o.gymId ? o.gymName?.trim() || 'Removed gym' : null, kind: 'machine' };
   return { label: o.gymId ? o.gymName?.trim() || 'Removed gym' : 'No gym set', sub: 'machine not recorded', kind: 'gym' };

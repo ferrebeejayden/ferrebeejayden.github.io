@@ -188,7 +188,11 @@ export function StrengthChart({
               <Text variant="caption" tone="faint">
                 {`Latest session, ${formatDay(current.points[current.points.length - 1].date)}`}
                 {multi && current.kind !== 'all' ? ` · ${current.label}` : ''}
-                {bestIdx >= 0 && bestIdx !== curValues.length - 1 ? ` · best ${fmtV(curValues[bestIdx])} on ${formatDay(current.points[bestIdx].date)}` : bestIdx >= 0 && curValues.length > 1 ? ' · your best in this range' : ''}
+                {bestIdx >= 0 && bestIdx !== curValues.length - 1
+                  ? ` · best ${fmtV(curValues[bestIdx])} on ${formatDay(current.points[bestIdx].date)}`
+                  : bestIdx >= 0 && curValues.length > 1
+                    ? ' · your best in this range'
+                    : ''}
               </Text>
             </View>
           )}

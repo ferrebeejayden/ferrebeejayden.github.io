@@ -21,6 +21,7 @@ import { useLive } from '@/hooks/useLive';
 import { haptic } from '@/services/haptics';
 import { EmptyState } from '@/ui/layout';
 import { Button, Icon, Row, Stack, Text } from '@/ui/primitives';
+import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
@@ -29,6 +30,7 @@ const TABLES = ['sets', 'exercise_logs', 'workout_sessions', 'personal_records',
 const PAGE = 20;
 
 export function ExerciseHistory({ exerciseId, equipment, unilateral, metric, unit }: { exerciseId: string; equipment: EquipmentType; unilateral: boolean; metric: TrackingMetric; unit: WeightUnit }) {
+  const { wide } = useBreakpoint();
   const [limit, setLimit] = useState(PAGE);
   const rows = useLive(() => exerciseSessions(exerciseId, limit), [exerciseId, limit], TABLES);
   const total = useLive(() => exerciseSessionCount(exerciseId), [exerciseId], TABLES);
@@ -46,17 +48,24 @@ export function ExerciseHistory({ exerciseId, equipment, unilateral, metric, uni
       <Text variant="caption" tone="muted">
         {total.toLocaleString()} workout{total === 1 ? '' : 's'} · newest first · tap one to open it
       </Text>
-      {rows.map((r) => {
-        const p = bySession.get(r.sessionId);
-        const est = p ? e1rmShown(p.bestE1rm, r.loadType, unilateral) : null;
-        const summary = [
-          est ? `est. 1RM ${Math.round(fromKg(est.kg, unit))} ${unit}${est.qualifier ? ` ${est.qualifier}` : ''}` : null,
-          p && p.volumeKg > 0 ? `${Math.round(fromKg(p.volumeKg, unit)).toLocaleString()} ${unit} volume` : null,
-        ]
-          .filter(Boolean)
-          .join(' · ');
-        return <SessionBlock key={r.logId} r={r} unit={unit} metric={metric} summary={summary} place={showPlace ? placeText(r, equipment) : null} />;
-      })}
+      <View style={{ flexDirection: wide ? 'row' : 'column', flexWrap: 'wrap', gap: space.sm }}>
+        {rows.map((r) => {
+          const p = bySession.get(r.sessionId);
+          const est = p ? e1rmShown(p.bestE1rm, r.loadType, unilateral) : null;
+          const summary = [
+            est ? `est. 1RM ${Math.round(fromKg(est.kg, unit))} ${unit}${est.qualifier ? ` ${est.qualifier}` : ''}` : null,
+            p && p.volumeKg > 0 ? `${Math.round(fromKg(p.volumeKg, unit)).toLocaleString()} ${unit} volume` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ');
+          return (
+            // Two to a row on wide screens; a lone last card keeps its half width.
+            <View key={r.logId} style={wide ? { flexBasis: '40%', flexGrow: 1, maxWidth: '50%' } : undefined}>
+              <SessionBlock r={r} unit={unit} metric={metric} summary={summary} place={showPlace ? placeText(r, equipment) : null} stretch={wide} />
+            </View>
+          );
+        })}
+      </View>
       {rows.length < total && <Button title={`Show ${Math.min(PAGE, total - rows.length)} more`} variant="secondary" onPress={() => setLimit(limit + PAGE)} />}
     </Stack>
   );
@@ -69,7 +78,7 @@ function placeText(r: ExerciseSession, equipment: EquipmentType): string {
   return gym ?? 'No gym set';
 }
 
-function SessionBlock({ r, unit, metric, summary, place }: { r: ExerciseSession; unit: WeightUnit; metric: TrackingMetric; summary: string; place: string | null }) {
+function SessionBlock({ r, unit, metric, summary, place, stretch }: { r: ExerciseSession; unit: WeightUnit; metric: TrackingMetric; summary: string; place: string | null; stretch: boolean }) {
   const { c, ui } = useTheme();
   const kinds = (PR_ORDER as readonly string[]).filter((k) => r.records.includes(k)) as PrKind[];
   const sets = r.sets.map((s) => ({ set_type: s.setType, weight_kg: s.weightKg, reps: s.reps, rir: s.rir, rpe: s.rpe, duration_sec: s.durationSec, left_reps: s.leftReps, right_reps: s.rightReps }));
@@ -83,7 +92,7 @@ function SessionBlock({ r, unit, metric, summary, place }: { r: ExerciseSession;
       accessibilityRole="button"
       accessibilityLabel={`${formatDay(r.date, 'long')}, ${r.name}${place ? `, ${place}` : ''}. ${sets.map((s) => setText(s, log, unit)).join(', ')}${summary ? `. ${summary}` : ''}${kinds.length ? `. Records: ${kinds.map((k) => PR_SHORT[k]).join(', ')}` : ''}`}
       accessibilityHint="Opens the workout"
-      style={({ pressed }) => ({ backgroundColor: pressed ? c.surface2 : c.surface, borderRadius: ui.cardRadius, borderWidth: 1, borderColor: c.border, padding: space.md, gap: space.sm })}
+      style={({ pressed }) => ({ flex: stretch ? 1 : undefined, backgroundColor: pressed ? c.surface2 : c.surface, borderRadius: ui.cardRadius, borderWidth: 1, borderColor: c.border, padding: space.md, gap: space.sm })}
       {...insetFocus}
     >
       <View style={{ gap: 2 }}>

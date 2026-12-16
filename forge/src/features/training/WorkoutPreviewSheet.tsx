@@ -114,7 +114,9 @@ export function WorkoutPreviewSheet({
                 </Text>
               )}
             </View>
-            {switchable && <ListRow icon="swap-horizontal-outline" title="Switch version" subtitle="Another version of this workout for the coming days of your plan" onPress={() => (setSwitchUsed(true), setSwitching(true))} />}
+            {switchable && (
+              <ListRow icon="swap-horizontal-outline" title="Switch version" subtitle="Another version of this workout for the coming days of your plan" onPress={() => (setSwitchUsed(true), setSwitching(true))} />
+            )}
           </>
         )}
       </Sheet>

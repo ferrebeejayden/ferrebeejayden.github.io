@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, PixelRatio, Pressable, ScrollView, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -17,6 +17,7 @@ import { useSessionStats } from '@/features/training/history/useSessionStats';
 import { e1rmShown, setText } from '@/features/training/strength';
 import { useLive, useTables } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
+import { useSettled } from '@/hooks/useSettled';
 import { useToday } from '@/hooks/useToday';
 import { haptic } from '@/services/haptics';
 import { InfoButton } from '@/ui/components';
@@ -51,20 +52,6 @@ function usePagedHistory(filter: HistoryFilter, key: string, limit: number): Ses
   else rows = listHistory(filter, limit);
   cache.current = { key, version, limit, rows };
   return rows;
-}
-
-/** `value`, once it has stopped changing for `ms` (at once when it is cleared). */
-function useSettled(value: string, ms: number): string {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    if (!value) {
-      setSettled('');
-      return;
-    }
-    const t = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return value ? settled : '';
 }
 
 type RangeKey = 'all' | '30d' | '90d' | 'year' | 'lastYear' | 'custom';
@@ -135,10 +122,7 @@ export default function History() {
   const [sheet, setSheet] = useState<null | 'dates' | 'custom' | 'exercise' | 'workout'>(null);
 
   const r = resolveRange(range, day);
-  const filter: HistoryFilter = useMemo(
-    () => ({ query: query || undefined, from: r.from, to: r.to, prsOnly, templateId, exerciseId }),
-    [query, r.from, r.to, prsOnly, templateId, exerciseId],
-  );
+  const filter: HistoryFilter = useMemo(() => ({ query: query || undefined, from: r.from, to: r.to, prsOnly, templateId, exerciseId }), [query, r.from, r.to, prsOnly, templateId, exerciseId]);
   const key = JSON.stringify(filter);
   // Paging restarts whenever the filter changes.
   const [paging, setPaging] = useState({ key, limit: PAGE });
@@ -165,7 +149,10 @@ export default function History() {
     for (const p of points as ExercisePoint[]) {
       const top = setText(p.topWeightKg, p.topReps, p.loadType, unit, unilateral);
       const est = e1rmShown(p.bestE1rm, p.loadType, unilateral);
-      m.set(p.sessionId, [`${p.sets} set${p.sets === 1 ? '' : 's'}`, top ? `top ${top}` : null, est ? `est. 1RM ${Math.round(fromKg(est.kg, unit))} ${unit}${est.qualifier ? ` ${est.qualifier}` : ''}` : null].filter(Boolean).join(' · '));
+      m.set(
+        p.sessionId,
+        [`${p.sets} set${p.sets === 1 ? '' : 's'}`, top ? `top ${top}` : null, est ? `est. 1RM ${Math.round(fromKg(est.kg, unit))} ${unit}${est.qualifier ? ` ${est.qualifier}` : ''}` : null].filter(Boolean).join(' · '),
+      );
     }
     return m;
   }, [exerciseId, exercise, points, unit]);
@@ -225,7 +212,10 @@ export default function History() {
         keyExtractor={(it) => it.key}
         extraData={renderItem}
         getItemLayout={getItemLayout}
-        contentContainerStyle={[{ paddingHorizontal: sidePad, paddingBottom: insets.bottom + 40 }, { width: '100%', maxWidth: CONTENT_WIDTHS.default, alignSelf: 'center' }]}
+        contentContainerStyle={[
+          { paddingHorizontal: sidePad, paddingBottom: insets.bottom + 40 },
+          { width: '100%', maxWidth: CONTENT_WIDTHS.default, alignSelf: 'center' },
+        ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         initialNumToRender={10}
@@ -245,15 +235,7 @@ export default function History() {
                 </View>
               }
             />
-            <TextField
-              icon="search"
-              placeholder="Search workouts or exercises"
-              value={text}
-              onChangeText={setTextValue}
-              returnKeyType="search"
-              accessibilityLabel="Search history"
-              clearButtonMode="while-editing"
-            />
+            <TextField icon="search" placeholder="Search workouts or exercises" value={text} onChangeText={setTextValue} returnKeyType="search" accessibilityLabel="Search history" clearButtonMode="while-editing" />
             {(suggestExercises.length > 0 || suggestTemplates.length > 0) && (
               <Stack gap={space.xs}>
                 {suggestExercises.map((e) => (
@@ -404,7 +386,18 @@ function Suggestion({ icon, label, hint, onPress }: { icon: 'barbell-outline' | 
         haptic('selection');
         onPress();
       }}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: touch.min, paddingHorizontal: space.md, paddingVertical: space.xs, borderRadius: radius.lg, backgroundColor: pressed ? c.surface2 : c.surface, borderWidth: 1, borderColor: c.border })}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.md,
+        minHeight: touch.min,
+        paddingHorizontal: space.md,
+        paddingVertical: space.xs,
+        borderRadius: radius.lg,
+        backgroundColor: pressed ? c.surface2 : c.surface,
+        borderWidth: 1,
+        borderColor: c.border,
+      })}
     >
       <Icon name={icon} size={18} color={c.accent} />
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -428,10 +421,7 @@ function ExercisePicker({ exercises, value, onClose, onPick }: { exercises: read
     <Sheet visible onClose={onClose} title="Exercise">
       <TextField icon="search" placeholder="Search exercises" value={q} onChangeText={setQ} autoCorrect={false} accessibilityLabel="Search exercises" />
       <OptionList
-        options={[
-          ...(q.trim() ? [] : [{ value: '', label: 'Any exercise' }]),
-          ...shown.map((e) => ({ value: e.exerciseId, label: e.name, hint: `${e.sessions} workout${e.sessions === 1 ? '' : 's'}` })),
-        ]}
+        options={[...(q.trim() ? [] : [{ value: '', label: 'Any exercise' }]), ...shown.map((e) => ({ value: e.exerciseId, label: e.name, hint: `${e.sessions} workout${e.sessions === 1 ? '' : 's'}` }))]}
         value={value ?? ''}
         onChange={(v) => onPick(v || null)}
       />

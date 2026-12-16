@@ -381,7 +381,10 @@ async function restoreBackup(page, url, file) {
   const t0 = Date.now();
   await page.getByRole('button', { name: 'Restore', exact: true }).click({ timeout: 30000 });
   // "Restored 28,419 items" (1.6 groups the digits).
-  await page.getByText(/Restored [\d,]+ items?/).first().waitFor({ timeout: 300000 });
+  await page
+    .getByText(/Restored [\d,]+ items?/)
+    .first()
+    .waitFor({ timeout: 300000 });
   const ms = Date.now() - t0;
   await page.waitForTimeout(2500); // let the debounced IndexedDB save finish
   return ms;

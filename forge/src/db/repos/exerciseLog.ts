@@ -99,10 +99,10 @@ export function exerciseSessions(exerciseId: string, limit = 30, offset = 0): Ex
   }
   const ids = [...new Set(logs.map((l) => l.sessionId))];
   const records = new Map<string, Set<string>>();
-  for (const r of db().all<{ session_id: string; kind: string }>(
-    `SELECT session_id, kind FROM personal_records WHERE exercise_id = ? AND session_id IN (${placeholders(ids.length)}) AND ${ALIVE}`,
-    [exerciseId, ...ids],
-  )) {
+  for (const r of db().all<{ session_id: string; kind: string }>(`SELECT session_id, kind FROM personal_records WHERE exercise_id = ? AND session_id IN (${placeholders(ids.length)}) AND ${ALIVE}`, [
+    exerciseId,
+    ...ids,
+  ])) {
     const s = records.get(r.session_id) ?? new Set<string>();
     s.add(r.kind);
     records.set(r.session_id, s);

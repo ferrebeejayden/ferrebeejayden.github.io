@@ -113,9 +113,9 @@ export function summarizeLift(info: LiftInfo, points: readonly ExercisePoint[], 
   const note =
     same.length < s.points.length
       ? `Trend: ${s.mixed === 'gyms' ? 'latest gym' : 'latest machine'} only (${s.points.length - same.length} session${s.points.length - same.length === 1 ? '' : 's'} elsewhere).`
-    : s.hidden
-      ? `${LOAD_TYPE_LABELS[loadType]} only (${s.hidden} session${s.hidden === 1 ? '' : 's'} logged another way).`
-      : null;
+      : s.hidden
+        ? `${LOAD_TYPE_LABELS[loadType]} only (${s.hidden} session${s.hidden === 1 ? '' : 's'} logged another way).`
+        : null;
   const lastDate = latest?.date ?? null;
   return {
     id: info.id,
