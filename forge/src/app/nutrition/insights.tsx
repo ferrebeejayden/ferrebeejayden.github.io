@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { addDays, dayKey, formatDay, parseDay, startOfDayMs, today, weekday, WEEKDAY_LETTER } from '@/core/dates';
+import { addDays, dayKey, formatDay, startOfDayMs, today, weekday, WEEKDAY_LETTER } from '@/core/dates';
 import { KCAL_TOLERANCE, PROTEIN_MIN_FRACTION } from '@/core/nutrition/adherence';
 import { formatKcal } from '@/core/nutrition/servings';
 import { displayWeight, fromKg } from '@/core/units';
@@ -10,6 +10,7 @@ import { DayLoggedControl } from '@/features/nutrition/checkinUi';
 import { KeyValue, MacroBars } from '@/features/nutrition/components';
 import { intakeSummary, todaySoFar, weightTrend } from '@/features/nutrition/analytics';
 import { nutritionNav } from '@/features/nutrition/nav';
+import { shortDate } from '@/features/health/format';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { BarChart, LineChart, Legend } from '@/ui/charts';
@@ -25,11 +26,6 @@ const PERIODS: { value: Period; label: string }[] = [
   { value: '30', label: '30 days' },
   { value: '90', label: '90 days' },
 ];
-
-const shortDate = (d: string) => {
-  const x = parseDay(d);
-  return `${x.getMonth() + 1}/${x.getDate()}`;
-};
 
 export default function InsightsScreen() {
   const { c } = useTheme();

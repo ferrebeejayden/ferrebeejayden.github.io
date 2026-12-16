@@ -9,7 +9,7 @@ import { usePrefs } from '@/hooks/usePrefs';
 import { aiAvailable } from '@/services/ai/client';
 import { useAssistant } from '@/state/assistant';
 import { confirm, Segmented, SwitchRow, toast } from '@/ui/inputs';
-import { Group, Screen } from '@/ui/layout';
+import { EmptyState, Group, Screen } from '@/ui/layout';
 import { Button, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
@@ -32,6 +32,30 @@ export default function AiSettings() {
   const load = useAssistant((s) => s.load);
   useEffect(load, [load]);
   const setPerm = (k: DataCategory, v: boolean) => updatePreferences({ ai_permissions: { ...prefs.ai_permissions, [k]: v } as AiPermissions });
+  const deleteConversation = async () => {
+    if (await confirm({ title: 'Delete conversation?', message: 'Removes the messages stored on this device. Anything you applied stays in your log.', confirm: 'Delete', destructive: true })) {
+      clear();
+      toast('Conversation deleted');
+    }
+  };
+
+  // Without a server there is nothing to switch on or choose: say so, and keep only what still
+  // matters (deleting a conversation saved while a server was set up).
+  if (!aiAvailable())
+    return (
+      <Screen back title="AI assistant">
+        <EmptyState
+          icon="cloud-offline-outline"
+          title="Not available in this copy of Forge"
+          message={'The assistant needs an online service that whoever hosts Forge has to set up, and this copy doesn’t have one. Nothing is sent anywhere. Everything else works without it, including quick logging in a workout (“70\u00a0for\u00a08”).'}
+        />
+        {conv && (
+          <InfoSection icon="chatbubbles-outline" iconColor={tone} title="Saved conversation">
+            <Button title="Delete conversation" variant="danger" onPress={deleteConversation} />
+          </InfoSection>
+        )}
+      </Screen>
+    );
 
   return (
     <Screen back title="AI assistant" subtitle="Optional, off by default, and limited to what you allow">
@@ -44,11 +68,6 @@ export default function AiSettings() {
           icon="sparkles-outline"
         />
       </Group>
-      {!aiAvailable() && (
-        <Text variant="small" tone="warning">
-          This build has no assistant server configured, so the assistant cannot connect.
-        </Text>
-      )}
 
       <InfoSection icon="server-outline" iconColor={tone} title="Provider" hint="Keys live only on Forge's server, never in the app.">
         <Segmented
@@ -99,12 +118,7 @@ export default function AiSettings() {
           title="Delete conversation"
           variant="danger"
           disabled={!conv}
-          onPress={async () => {
-            if (await confirm({ title: 'Delete conversation?', message: 'Removes the messages stored on this device. Anything you applied stays in your log.', confirm: 'Delete', destructive: true })) {
-              clear();
-              toast('Conversation deleted');
-            }
-          }}
+          onPress={deleteConversation}
         />
       </InfoSection>
     </Screen>

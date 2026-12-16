@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
@@ -60,9 +61,12 @@ export default function SyncSettings() {
 
       {!configured ? (
         <Card>
-          <Text variant="small" tone="muted">
-            This build has no sync server configured. You can still back up with Export & import.
-          </Text>
+          <Stack gap={space.sm}>
+            <Text variant="small" tone="muted">
+              Sync isn’t set up in this copy of Forge: it needs an online service that whoever hosts Forge sets up. A backup file keeps your data just as safe.
+            </Text>
+            <Button title="Export a backup" icon="download-outline" variant="secondary" size="sm" onPress={() => router.push('/settings/data')} style={{ alignSelf: 'flex-start' }} />
+          </Stack>
         </Card>
       ) : account === undefined ? (
         <ActivityIndicator color={c.accent} />

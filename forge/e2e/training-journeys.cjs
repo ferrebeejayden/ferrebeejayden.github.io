@@ -554,7 +554,8 @@ async function startPlan(page, choice, sheetTitle = 'Activate training plan') {
 async function dayLabel(page, key) {
   const cell = vis(page.getByRole('button', { name: new RegExp(`^${esc(longDay(key))}(,|$)`) }));
   if (!(await shows(cell, 4000))) {
-    const more = page.getByRole('button', { name: 'Show the whole month', exact: true });
+    // Phones show one week; the month opens from "Month" (or, in the calendar card, "Show the whole month").
+    const more = page.getByRole('button', { name: /^(Show the whole month|Show the month calendar)$/ });
     if (await more.count()) await vis(more).click();
     await cell.waitFor({ timeout: 10_000 });
   }
@@ -952,7 +953,8 @@ RUN[2] = async (j) => {
     if (i === 1) {
       // The status window step highlights the status window and explains how progression works.
       const body = await d.innerText();
-      const around = await ringAround(box, page.locator('[aria-label*="start your level"]').first());
+      // With nothing logged the panel isn't a button (its own "Start a workout" is), so match its heading too.
+      const around = await ringAround(box, page.locator('[aria-label*="start your level"]').or(page.getByText('Log a workout to start your level', { exact: true })).first());
       j.ok(around && /worked out only from what you log/.test(body) && /never give XP/.test(body) && /Game features/.test(body), 'Step 2 rings the status window: only real logs count, games give no XP, Game features turns it off', body.split('\n').slice(0, 3).join(' | '));
       await j.shot(page, 'step-2-status', { key: true });
     }

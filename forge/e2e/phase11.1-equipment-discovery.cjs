@@ -535,7 +535,7 @@ async function dayCardText(page, key) {
     () => false,
   );
   if (!shown) {
-    const more = page.getByRole('button', { name: 'Show the whole month', exact: true });
+    const more = page.getByRole('button', { name: /^(Show the whole month|Show the month calendar)$/ });
     if (await more.count()) await vis(more).click();
     await cell.waitFor({ timeout: 10_000 });
   }

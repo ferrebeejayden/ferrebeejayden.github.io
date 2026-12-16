@@ -89,6 +89,7 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
   const [gymId, setGymId] = useState<string | null>(null);
   const list = useRef<FlatList<ExerciseIndexItem | null>>(null);
   // The text field updates immediately; ranking runs on the deferred value so typing never waits for the list.
+  // (Measured in 1.6: a debounce on top made typing slower here, about 24 → 45 ms per key, so there is none.)
   const search = useDeferredValue(query.trim());
 
   const index = useLive(() => exerciseIndex({ includeArchived: showArchived }), [showArchived], ['exercises', 'exercise_favorites', 'exercise_logs', 'exercise_prefs']);

@@ -113,8 +113,8 @@ function WebRestAlerts() {
     <Stack gap={space.xs}>
       <Text variant="smallStrong">Rest alerts in the browser</Text>
       <Text variant="caption" tone="muted">
-        When rest ends Forge beeps (sound on) and vibrates where the phone supports it (Android). If Forge is open in another tab or behind another app and the browser is still running it, a notification is shown. iPhone
-        and iPad pause web apps in the background, so there the alert comes when you return to Forge — the timer itself stays correct.
+        Forge beeps when rest ends, and vibrates on Android. In another tab or app you get a notification while the browser keeps Forge running. iPhone and iPad pause web apps in the
+        background, so there the alert waits until you come back; the timer itself stays right.
       </Text>
       <Row gap={space.sm} wrap>
         {perm === 'default' && (

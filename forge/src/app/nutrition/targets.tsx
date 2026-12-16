@@ -36,6 +36,8 @@ import { getActiveGoal, updateGoal, updateProfile } from '@/db/repos/settings';
 import { Explanation, KeyValue, Notice } from '@/features/nutrition/components';
 import { IssueList, MacroEditor, MacroSplitBar, MacroTile, MaintenanceSummary, WhatIfList } from '@/features/nutrition/editor';
 import { nutritionNav } from '@/features/nutrition/nav';
+import { checkinStatus, previewCheckin } from '@/features/nutrition/checkin';
+import { CONFIDENCE_LABEL } from '@/core/nutrition/expenditure';
 import { activityLines, AssumptionsEditor, CurrentActivityEditor, Disclosure, METHOD_CHOICES, MethodChoice, SummaryEditCard, type MethodChoiceValue } from '@/features/nutrition/forgeUi';
 import {
   actualTrainingDaysFor,
@@ -408,6 +410,7 @@ export default function TargetsScreen() {
         ) : (
           <Notice tone="info">Add your sex, age, height and a weigh-in to get a calculated estimate. You can still set targets by hand below.</Notice>
         )}
+        {!adaptive && maintenance != null && <CheckinHint maintenance={maintenance} />}
         {formula?.trainingUnknown && (
           <Notice tone="info">How do you train now? Forge counts no training until you say, so the range reaches up to your plan. Add it below.</Notice>
         )}
@@ -501,8 +504,8 @@ export default function TargetsScreen() {
           <Card level={2}>
             <KeyValue
               label={`Reach ${displayWeight(goalKg, u, 1)} ${u}`}
-              hint="From the likely range of your maintenance; the further out, the less certain. Real change slows as weight changes."
-              value={projection.latest ? `${formatDay(projection.earliest)} – ${formatDay(projection.latest)}` : `${formatDay(projection.earliest)} or later`}
+              hint={`Likely ${projection.latest ? `${formatDay(projection.earliest)} – ${formatDay(projection.latest)}` : `${formatDay(projection.earliest)} or later`}, from the likely range of your maintenance. Real change slows as weight changes.`}
+              value={`Around ${formatDay(addDays(today(), Math.round(projection.weeks * 7)))}`}
             />
           </Card>
         )}
@@ -716,5 +719,38 @@ export default function TargetsScreen() {
     <Screen back title="Targets" width="wide" footer={<Button title="Save targets" full onPress={() => void save()} disabled={errors.length > 0} />}>
       <Split main={main} side={side} sideWidth={380} />
     </Screen>
+  );
+}
+
+/**
+ * Before the first check-in has been applied, maintenance is the formula's. When the logs
+ * already point somewhere clearly different, say so and link to the check-in (which can change
+ * targets only when the user applies it). Nothing shows while the estimate is uncertain.
+ */
+function CheckinHint({ maintenance }: { maintenance: number }) {
+  const [hint] = useState(() => {
+    try {
+      const st = checkinStatus();
+      if (!st.due && !st.pending) return null;
+      const r = previewCheckin();
+      if (!r.ok || !r.preview.adaptive.used || r.preview.adaptive.confidence === 'low') return null;
+      return r.preview.adaptive;
+    } catch {
+      return null;
+    }
+  });
+  if (!hint) return null;
+  const kcal = roundKcal(hint.estimate);
+  if (Math.abs(kcal - maintenance) < 100) return null;
+  return (
+    <Card level={2}>
+      <Stack gap={space.sm}>
+        <Text variant="bodyStrong">{`Your logs point to about ${formatKcal(kcal)} kcal a day`}</Text>
+        <Text variant="small" tone="muted">
+          {`${CONFIDENCE_LABEL[hint.confidence]} confidence, from ${hint.completeDays} fully logged days and ${hint.weighIns} weigh-ins: ${kcal < maintenance ? 'less' : 'more'} than the ${formatKcal(maintenance)} kcal here. Your weekly check-in can update your targets; nothing changes until you apply it.`}
+        </Text>
+        <Button title="Review check-in" icon="pulse-outline" variant="secondary" size="sm" onPress={nutritionNav.checkin} style={{ alignSelf: 'flex-start' }} />
+      </Stack>
+    </Card>
   );
 }

@@ -16,7 +16,7 @@ import { InfoSection } from '@/features/settings/ui';
 import { Group, ListRow } from '@/ui/layout';
 import type { IconName } from '@/ui/primitives';
 
-import { DUE_ROUTES, DUE_TABLES, dueNow } from './due';
+import { DUE_ROUTES, DUE_TABLES, dueNow, HEALTH_DUE_KEYS } from './due';
 
 /** Where Forge runs right now, for reminders. */
 export function useReminderPlatform(): ReminderPlatform {
@@ -65,14 +65,14 @@ function useMinute(): number {
   return m;
 }
 
-/** The "Due now" section, or nothing when reminders are delivered here or nothing is due. */
+/** Health's "Due now" (health reminders only), or nothing when reminders are delivered here or nothing is due. */
 export function DueNowSection() {
   const delivered = useRemindersDelivered();
   const minute = useMinute();
-  const items = useLive(() => dueNow(), [minute], DUE_TABLES);
+  const items = useLive(() => dueNow().filter((d) => HEALTH_DUE_KEYS.has(d.key)), [minute], DUE_TABLES);
   if (delivered !== false || !items.length) return null;
   return (
-    <InfoSection title="Due now" hint="Your reminders, shown here because they can’t pop up on this device" action="Settings" onAction={() => router.push('/settings/notifications')}>
+    <InfoSection title="Due now" hint="Reminders can’t pop up on this device, so they wait here" action="Reminders" onAction={() => router.push('/settings/notifications')}>
       <Group>
         {items.map((d) => (
           <ListRow key={d.key} icon={ICONS[d.key]} title={d.title} subtitle={d.detail} onPress={() => router.push(DUE_ROUTES[d.key])} accessibilityLabel={`${d.title}, ${d.detail}. Open.`} />

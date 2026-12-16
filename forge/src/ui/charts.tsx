@@ -4,7 +4,7 @@
  * end markers with a 2 px surface ring, selective labels, press-and-drag tooltip.
  */
 import { useMemo, useState, type ReactNode } from 'react';
-import { Platform, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, View, type GestureResponderEvent, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { Row, Text } from './primitives';
@@ -58,6 +58,12 @@ export function Ring({
   );
 }
 
+/**
+ * Points a line (a trend) needs. Two points always make a straight line, which reads as a trend
+ * it isn't; with fewer, charts say what they need instead of drawing.
+ */
+export const MIN_LINE_POINTS = 3;
+
 export interface Point {
   x: number; // e.g. epoch ms or index
   y: number | null;
@@ -75,7 +81,13 @@ function niceTicks(min: number, max: number, count = 3): number[] {
   const span = max - min;
   const step0 = span / count;
   const mag = Math.pow(10, Math.floor(Math.log10(step0)));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= step0) ?? step0;
+  // Labels show at most one decimal, so below 1 the steps are 0.1, 0.2 and 0.5 (a 0.25 step
+  // read as 85.3, 85.0, 84.8, 84.5), allowing a tick or two more rather than halving the
+  // detail; and never finer than 0.1, where neighbouring labels would read the same.
+  const step =
+    mag >= 1
+      ? ([1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= step0) ?? step0)
+      : Math.max(0.1, [1, 2, 5, 10].map((m) => Number((m * mag).toFixed(6))).find((s) => s >= step0 * 0.8) ?? step0);
   const out: number[] = [];
   for (let v = Math.floor(min / step) * step; out.length < 50; v += step) {
     out.push(Number(v.toFixed(6)));
@@ -127,7 +139,7 @@ export function LineChart({
   const padT = 10;
   const padB = formatX ? 22 : 8;
   const geom = useMemo(() => {
-    if (all.length < 2 || !w) return null;
+    if (all.length < MIN_LINE_POINTS || !w) return null;
     const xs = all.map((p) => p.x);
     const ys = all.map((p) => p.y);
     const x0 = Math.min(...xs);
@@ -141,7 +153,7 @@ export function LineChart({
   }, [all, w, height, yMin, yMax, padR, padB]);
 
   const onLayout = (e: LayoutChangeEvent) => setW(e.nativeEvent.layout.width);
-  if (all.length < 2) {
+  if (all.length < MIN_LINE_POINTS) {
     return (
       <View style={[{ height, alignItems: 'center', justifyContent: 'center' }, style]}>
         <Text variant="small" tone="faint">
@@ -364,7 +376,7 @@ export function HBars({
 export function Sparkline({ values, width = 80, height = 28, color }: { values: (number | null)[]; width?: number; height?: number; color?: string }) {
   const { c } = useTheme();
   const pts = values.map((v, i) => ({ i, v })).filter((p) => p.v != null) as { i: number; v: number }[];
-  if (pts.length < 2) return <View style={{ width, height }} />;
+  if (pts.length < MIN_LINE_POINTS) return <View style={{ width, height }} />;
   const min = Math.min(...pts.map((p) => p.v));
   const max = Math.max(...pts.map((p) => p.v));
   const sx = (i: number) => 2 + (i / (values.length - 1)) * (width - 4);
@@ -390,6 +402,157 @@ export function Legend({ items }: { items: { label: string; color: string }[] })
         </Row>
       ))}
     </Row>
+  );
+}
+
+export interface TrendSeries {
+  key: string;
+  color: string;
+  /** Oldest first. `id` comes back in `onSelect`. */
+  points: { x: number; y: number; id: string }[];
+  /** Draw the line (enough points for a trend); otherwise only the points. */
+  line: boolean;
+}
+
+export interface TrendSelection {
+  series: string;
+  id: string;
+}
+
+/**
+ * A line per series with tap-to-select points (strength per machine). One y axis, hairline grid,
+ * 2 px lines, dots with a surface ring where points are sparse enough to tell apart, and the
+ * selected point marked with a crosshair. A tap picks the nearest point of any line (the dot is
+ * the visual, the whole plot is the target); dragging scrubs; the selection stays after the
+ * finger lifts so the caller can show its details and a way to open it. Series without enough
+ * points for a trend are drawn as dots only.
+ */
+export function TrendChart({
+  series,
+  height = 200,
+  formatY = fmtTick,
+  formatX,
+  selected,
+  onSelect,
+  endLabel,
+  accessibilityLabel,
+}: {
+  series: TrendSeries[];
+  height?: number;
+  formatY?: (v: number) => string;
+  formatX?: (x: number) => string;
+  selected?: TrendSelection | null;
+  onSelect?: (s: TrendSelection | null) => void;
+  /** Value printed at the end of the line (single-series charts). */
+  endLabel?: boolean;
+  accessibilityLabel: string;
+}) {
+  const { c } = useTheme();
+  const [w, setW] = useState(0);
+  const padL = 40;
+  const padR = endLabel ? 46 : 14;
+  const padT = 14;
+  const padB = formatX ? 24 : 10;
+  const geom = useMemo(() => {
+    const all = series.flatMap((s) => s.points);
+    if (!all.length || !w) return null;
+    const xs = all.map((p) => p.x);
+    const ys = all.map((p) => p.y);
+    let x0 = Math.min(...xs);
+    let x1 = Math.max(...xs);
+    if (x0 === x1) {
+      x0 -= 86400000;
+      x1 += 86400000;
+    }
+    const ticks = niceTicks(Math.min(...ys), Math.max(...ys), 3);
+    const y0 = ticks[0];
+    const y1 = ticks[ticks.length - 1];
+    const sx = (x: number) => padL + ((x - x0) / (x1 - x0)) * (w - padL - padR);
+    const sy = (y: number) => padT + (1 - (y - y0) / (y1 - y0 || 1)) * (height - padT - padB);
+    return { x0, x1, ticks, sx, sy };
+  }, [series, w, height, padR, padB]);
+
+  const pick = (lx: number, ly: number) => {
+    if (!geom || !onSelect) return;
+    let best: TrendSelection | null = null;
+    let bd = Infinity;
+    for (const s of series)
+      for (const p of s.points) {
+        // Time is what a finger aims at; height breaks ties between lines.
+        const dx = geom.sx(p.x) - lx;
+        const dy = (geom.sy(p.y) - ly) * 0.35;
+        const d = dx * dx + dy * dy;
+        if (d < bd) {
+          bd = d;
+          best = { series: s.key, id: p.id };
+        }
+      }
+    if (best && (best.series !== selected?.series || best.id !== selected?.id)) onSelect(best);
+  };
+  const sel = selected ? series.find((s) => s.key === selected.series)?.points.find((p) => p.id === selected.id) : null;
+  const selColor = selected ? (series.find((s) => s.key === selected.series)?.color ?? c.accent) : c.accent;
+  const plotW = Math.max(1, w - padL - padR);
+
+  return (
+    <View
+      style={{ height }}
+      onLayout={(e) => setW(e.nativeEvent.layout.width)}
+      {...(onSelect
+        ? {
+            onStartShouldSetResponder: () => true,
+            onResponderTerminationRequest: () => true,
+            onResponderGrant: (e: GestureResponderEvent) => pick(e.nativeEvent.locationX, e.nativeEvent.locationY),
+            onResponderMove: (e: GestureResponderEvent) => pick(e.nativeEvent.locationX, e.nativeEvent.locationY),
+          }
+        : null)}
+      accessibilityRole="image"
+      accessibilityLabel={accessibilityLabel}
+    >
+      {geom && (
+        <Svg width={w} height={height} pointerEvents="none">
+          {geom.ticks.map((t) => (
+            <G key={t}>
+              <Line x1={padL} x2={w - padR} y1={geom.sy(t)} y2={geom.sy(t)} stroke={c.chartGrid} strokeWidth={1} />
+              <SvgText fontFamily={chartFont} x={padL - 8} y={geom.sy(t) + 4} fontSize={11} fill={c.textFaint} textAnchor="end">
+                {formatY(t)}
+              </SvgText>
+            </G>
+          ))}
+          {sel && <Line x1={geom.sx(sel.x)} x2={geom.sx(sel.x)} y1={padT - 6} y2={height - padB} stroke={c.borderStrong} strokeWidth={1} />}
+          {series.map((s) => {
+            const pts = s.points;
+            if (!pts.length) return null;
+            const d = pts.map((p, i) => `${i ? 'L' : 'M'}${geom.sx(p.x).toFixed(1)},${geom.sy(p.y).toFixed(1)}`).join(' ');
+            // Dots on every session while they stay apart (≥ 14 px each); else the end only.
+            const sparse = pts.length <= plotW / 14;
+            const last = pts[pts.length - 1];
+            return (
+              <G key={s.key}>
+                {s.line && <Path d={d} stroke={s.color} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />}
+                {(sparse || !s.line) && pts.map((p) => <Circle key={p.id} cx={geom.sx(p.x)} cy={geom.sy(p.y)} r={s.line ? 3 : 4} fill={s.color} stroke={c.surface} strokeWidth={s.line ? 1.5 : 2} />)}
+                {s.line && !sparse && <Circle cx={geom.sx(last.x)} cy={geom.sy(last.y)} r={4} fill={s.color} stroke={c.surface} strokeWidth={2} />}
+                {endLabel && s.line && (
+                  <SvgText fontFamily={chartFont} x={geom.sx(last.x) + 8} y={geom.sy(last.y) + 4} fontSize={12} fontWeight="600" fill={c.text}>
+                    {formatY(last.y)}
+                  </SvgText>
+                )}
+              </G>
+            );
+          })}
+          {sel && <Circle cx={geom.sx(sel.x)} cy={geom.sy(sel.y)} r={6} fill={selColor} stroke={c.surface} strokeWidth={2.5} />}
+          {formatX && (
+            <>
+              <SvgText fontFamily={chartFont} x={padL} y={height - 6} fontSize={11} fill={c.textFaint}>
+                {formatX(geom.x0)}
+              </SvgText>
+              <SvgText fontFamily={chartFont} x={w - padR} y={height - 6} fontSize={11} fill={c.textFaint} textAnchor="end">
+                {formatX(geom.x1)}
+              </SvgText>
+            </>
+          )}
+        </Svg>
+      )}
+    </View>
   );
 }
 

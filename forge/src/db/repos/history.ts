@@ -16,6 +16,8 @@ export interface HistoryFilter {
   prsOnly?: boolean;
   /** Only workouts started from this template. */
   templateId?: string | null;
+  /** Only workouts that include this exercise (exact variation). */
+  exerciseId?: string | null;
 }
 
 function where(f: HistoryFilter): { sql: string; params: (string | number)[] } {
@@ -32,6 +34,10 @@ function where(f: HistoryFilter): { sql: string; params: (string | number)[] } {
   if (f.templateId) {
     w.push('s.template_id = ?');
     params.push(f.templateId);
+  }
+  if (f.exerciseId) {
+    w.push(`EXISTS (SELECT 1 FROM exercise_logs e WHERE e.session_id = s.id AND e.${ALIVE} AND e.exercise_id = ?)`);
+    params.push(f.exerciseId);
   }
   if (f.prsOnly) w.push(`EXISTS (SELECT 1 FROM personal_records p WHERE p.session_id = s.id AND p.${ALIVE})`);
   const q = f.query?.trim();
@@ -62,6 +68,13 @@ export function listHistory(f: HistoryFilter, limit: number, offset = 0): Sessio
 export function countHistory(f: HistoryFilter): number {
   const { sql, params } = where(f);
   return db().get<{ n: number }>(`SELECT COUNT(*) AS n FROM workout_sessions s WHERE ${sql}`, params)?.n ?? 0;
+}
+
+/** Matching workouts per month ("2026-03"), for the list's month headings. */
+export function historyMonths(f: HistoryFilter): Map<string, number> {
+  const { sql, params } = where(f);
+  const rows = db().all<{ month: string; n: number }>(`SELECT substr(s.date, 1, 7) AS month, COUNT(*) AS n FROM workout_sessions s WHERE ${sql} GROUP BY month`, params);
+  return new Map(rows.map((r) => [r.month, r.n]));
 }
 
 /** Templates that appear in the history, most used first (for the template filter). */
