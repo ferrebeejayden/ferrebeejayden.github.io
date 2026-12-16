@@ -5,6 +5,7 @@
 import { View } from 'react-native';
 
 import { diffDays, formatDay, today, type DayKey } from '@/core/dates';
+import { targetWeightIssue } from '@/core/nutrition/safety';
 import type { FitnessGoal } from '@/core/types';
 import { fromKg, toKg, trimNumber, type WeightUnit } from '@/core/units';
 import { InfoButton } from '@/ui/components';
@@ -29,9 +30,14 @@ export function TargetFields({
   targetDate,
   onChange,
   goal,
+  heightCm,
+  age,
 }: {
   /** Primary goal, to point out a target in the other direction. */
   goal?: FitnessGoal;
+  /** For the underweight-target check (1.6, audit NC-15). */
+  heightCm?: number | null;
+  age?: number | null;
   unit: WeightUnit;
   currentKg: number | null;
   targetKg: number | null;
@@ -47,9 +53,18 @@ export function TargetFields({
   const lower = currentKg != null && targetKg != null && targetKg < currentKg - 0.1;
   const higher = currentKg != null && targetKg != null && targetKg > currentKg + 0.1;
   const otherWay = (goal === 'muscle_building' && lower) || (goal === 'fat_loss' && higher);
+  const issue = targetWeightIssue({ targetKg, heightCm, age, currentKg });
   return (
     <Stack gap={space.md}>
       <NumberField label="Target weight (optional)" value={shown} onChangeValue={(v) => onChange({ targetKg: v == null ? null : toKg(v, unit), targetDate })} decimals={1} suffix={unit} />
+      {issue && (
+        <Row gap={space.sm} align="flex-start" accessibilityRole="alert">
+          <Icon name="alert-circle-outline" size={18} color={c.warning} style={{ marginTop: 1 }} />
+          <Text variant="small" style={{ flex: 1 }}>
+            {issue}
+          </Text>
+        </Row>
+      )}
       {otherWay && (
         <Row gap={space.sm} align="flex-start">
           <Icon name="information-circle-outline" size={18} color={c.info} style={{ marginTop: 1 }} />

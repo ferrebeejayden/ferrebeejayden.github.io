@@ -5,22 +5,23 @@ export const NUTRITION_EXPLANATIONS = {
   maintenance_range: {
     title: 'Why maintenance is a range',
     body: [
-      'Equations estimate the energy an average person of your size and activity burns. Resting-energy equations are within ±10% for about 4 in 5 adults, and the activity level adds its own uncertainty, so Forge shows a likely range of ±10% around the estimate.',
-      'Your targets start from the middle of the range. After two to three weeks of logging food and weighing in, the weekly check-in can narrow it down to what your own weight trend shows.',
+      'The Forge estimate is built from parts, and each part is uncertain: resting energy (equations miss by about 10% for many people), the base for your work day, your steps and each kind of training. Forge combines them into an 80% range: about 4 in 5 people with your numbers would fall inside it.',
+      'The range is wider when steps or training are not known, when training is self-reported, with a BMI of 35 or more, at 65 or older, or with body fat outside 10–40%. These widening amounts are Forge’s engineering defaults.',
+      'Your targets start from the middle. After about four weeks of complete logging and regular weigh-ins, the weekly check-in narrows the range to what your own weight trend shows.',
     ],
   },
   maintenance_method: {
-    title: 'Standard or detailed estimate',
+    title: 'How maintenance is estimated',
     body: [
-      'Standard (recommended): resting energy × one activity multiplier for your whole day. Simple, widely used and hard to double count.',
-      'Detailed: resting energy + everyday movement (without walking) + walking from your steps + your training sessions + digestion, each counted once. It shows where the energy goes but needs more assumptions, so it is not more accurate.',
-      'Both are estimates of the same thing and usually land within 10% of each other. Your weekly check-ins beat either one.',
+      'Forge estimate (default): resting energy × a base for your work day (walking left out), plus walking above 2,500 steps a day, plus each kind of training you do now, by type and minutes. Each part is counted once and shown with its share of the uncertainty.',
+      'Classic multiplier: resting energy × one activity factor for the whole day. Simple and widely used but approximate: the bands are wide, and “6 days a week” can mean very different days.',
+      'You can also adjust Forge’s assumptions, enter a maintenance you know, or set calories yourself. Weekly check-ins refine whichever you start from.',
     ],
   },
   activity_level: {
-    title: 'Activity level',
+    title: 'Activity level (classic multiplier)',
     body: [
-      'Forge suggests a level from three things you do now: training (hours a week weighted by effort: light 0.5, moderate 0.7, hard 1.0), your work day and your daily steps.',
+      'With the classic multiplier, Forge suggests a level from three things you do now: training (hours a week weighted by effort: light 0.5, moderate 0.7, hard 1.0), your work day and your daily steps.',
       'Training gives 0–4 points (under 1 h, 1–3, 3–6, 6–9, 9+ effort-weighted hours). Daily life gives the higher of work (desk 0, on your feet 1, physical 2, heavy 3) and steps (7,500+ is 1, 12,500+ is 2). The total picks the level.',
       'Lifting six days a week is not automatically “very active”: much of a session is rest between sets. You can always choose a different level.',
     ],
@@ -35,22 +36,22 @@ export const NUTRITION_EXPLANATIONS = {
   digestion: {
     title: 'Digestion (thermic effect of food)',
     body: [
-      'Digesting, absorbing and storing food costs energy: about 5–15% of daily expenditure on a mixed diet, more for protein. Forge uses 10% of what you eat in the detailed breakdown.',
-      'The standard multiplier already includes digestion, so it is only added as its own part when maintenance is built from parts.',
+      'Digesting, absorbing and storing food costs energy: about 5–15% of daily expenditure on a mixed diet, more for protein.',
+      'In the Forge estimate it is already inside the base for your work day. Steps and training above the base are divided by 0.9, so the food eaten to fuel them is counted too (an engineering default).',
     ],
   },
   daily_life: {
-    title: 'Everyday movement',
+    title: 'Your work day (the base)',
     body: [
-      'Sitting, standing, chores, self-care and the physical part of your job, without walking. For a desk day Forge uses 0.28 × resting energy, worked out from the FAO/WHO/UNU office-worker example after taking out its hour of walking and digestion.',
-      'The other levels (0.35 to 0.80 × resting) are Forge’s assumptions, chosen so a typical day lands in the matching FAO/WHO/UNU activity band. Walking comes from your steps, so a step is never counted twice.',
+      'The base covers resting energy, digestion, sitting, standing, chores and the physical part of your job, without walking. For a desk day Forge uses 1.45 × resting energy: the FAO/WHO/UNU office-worker day (1.53) with its hour of walking replaced by light activity.',
+      'On your feet adds 0.10, physical work 0.15 and heavy work 0.275. These adders are Forge’s engineering defaults and cover non-walking work only, because walking comes from your steps and is never counted twice.',
     ],
   },
   current_vs_planned: {
     title: 'Current training, not your plan',
     body: [
-      'Maintenance counts the sessions you train now. A plan you have just built is not counted until you are actually doing it, so your calories are not raised before your activity is.',
-      'Update “sessions a week now” in Goals once the new routine has stuck, or check the what-if to see the difference.',
+      'Maintenance counts the training you do now. A plan you have just built is not counted until you are actually doing it, so your calories are not raised before your activity is.',
+      'If Forge doesn’t know how you train now, it counts no training and widens the range upward instead of guessing from your plan. Update “Training right now” once a new routine has stuck, or check the what-if to see the difference.',
     ],
   },
   maintenance_what_if: {
@@ -140,8 +141,8 @@ export const NUTRITION_EXPLANATIONS = {
   checkin_confidence: {
     title: 'Check-in confidence',
     body: [
-      'Confidence grows with fully logged days, weigh-ins and the length of the period. Forge needs at least 7 fully logged days and 3 weigh-ins before a check-in can move your maintenance.',
-      'Low confidence moves the estimate only a little. A result more than 25% from your current estimate usually means some food went unlogged, so it counts half.',
+      'The check-in compares what you ate on complete days with your weight trend over the last 28 days. It needs at least 14 complete days and 8 weigh-ins, and leaves out the first 10 days after a diet start or a big target change, when weight change is mostly water and glycogen.',
+      'Forge weighs each new result against the current estimate by how certain each is, so a noisy week moves it only a little. Confidence comes from the width of the 80% range: high under ± 150 kcal, moderate under ± 300 kcal, otherwise low.',
     ],
   },
 } as const satisfies Record<string, Explanation>;

@@ -16,6 +16,7 @@ import { addDays, ageFromBirthDate, birthDateFromAge, diffDays, today, type DayK
 import { OCCUPATION_ACTIVITY_LEVEL } from '@/core/nutrition/energy';
 import { totalSessions, usesEffort, type CardioEffort, type CurrentActivity, type SessionType } from '@/core/nutrition/forgeEstimate';
 import { normalizeGoals, type GoalSelection } from '@/core/nutrition/goals';
+import { targetWeightIssue } from '@/core/nutrition/safety';
 import { requiredRate, strategyForAdjustment, weeklyChange } from '@/core/nutrition/targetEditor';
 import { defaultStrategyForGoal, defaultStrategyForGoals, STRATEGY_ADJUST, type CalorieStrategy } from '@/core/nutrition/targets';
 import { MAX_GOALS, type ActivityLevel, type AvatarConfig, type FitnessGoal, type OccupationType, type Sex, type StandardActivity, type TdeeMethod, type TrainingIntensity } from '@/core/types';
@@ -343,6 +344,12 @@ export function missingActivity(f: OnboardingForm): ('sessions' | 'minutes' | 'i
   return out;
 }
 
+/** Why the target weight can't be used (underweight for the height, or weight loss under 18). */
+export function goalTargetIssue(f: Pick<OnboardingForm, 'goal' | 'targetWeightKg' | 'heightCm' | 'age' | 'weightKg'>): string | null {
+  if (!WEIGHT_TARGET_GOALS.includes(f.goal)) return null;
+  return targetWeightIssue({ targetKg: f.targetWeightKg, heightCm: f.heightCm, age: f.age, currentKg: f.weightKg });
+}
+
 export function canContinue(step: OnboardingStep, f: OnboardingForm): boolean {
   switch (step) {
     case 'Body':
@@ -360,7 +367,8 @@ export function canContinue(step: OnboardingStep, f: OnboardingForm): boolean {
         (f.bodyFat == null || (f.bodyFat >= 3 && f.bodyFat <= 60))
       );
     case 'Goals':
-      return f.goalsChosen && (f.targetWeightKg == null || (f.targetWeightKg > 30 && f.targetWeightKg < 350));
+      // 1.6 (NC-15): no target in the underweight range, and no weight-loss target under 18.
+      return f.goalsChosen && (f.targetWeightKg == null || (f.targetWeightKg > 30 && f.targetWeightKg < 350 && goalTargetIssue(f) == null));
     case 'Daily activity':
       return missingActivity(f).length === 0;
     default:
