@@ -3,8 +3,12 @@ import { useEffect, useState } from 'react';
 
 import { today, type DayKey } from '@/core/dates';
 import type { DayTypeInfo } from '@/core/nutrition/dayType';
-import { COMPLETE_DAYS_TABLE, entriesFor, isDayComplete, mealSlots, mealTotals, type FoodEntry, type MealSlot, type MealTotal } from '@/db/repos/nutrition';
+import { COMPLETE_DAYS_TABLE, dayTotals, entriesFor, getNutritionPrefs, isDayComplete, mealSlots, mealTotals, type FoodEntry, type MealSlot, type MealTotal, type NutritionPrefs } from '@/db/repos/nutrition';
+import type { Nutrients } from '@/core/types';
 import { useLive } from '@/hooks/useLive';
+
+import { runDueAutoAdjust } from './checkin';
+import { daySummaryModel, type DaySummaryModel } from './daySummary';
 
 import { currentSearchMode, fdcKeyStorage, getFdcKey, type KeyStorage, type OnlineSearchMode } from './lookup';
 import { currentTargetSet, dayTypeInfo, targetsFor, type TargetRow, type TargetSet } from './plan';
@@ -31,6 +35,37 @@ export function useDayTargets(date: DayKey): { target: TargetRow | null; dayType
     [date],
     ['nutrition_targets', 'profile', 'workout_sessions', 'scheduled_workouts'],
   );
+}
+
+export function useNutritionPrefs(): NutritionPrefs {
+  return useLive(getNutritionPrefs, [], ['preferences']);
+}
+
+/** The day's totals, targets and the shared summary model (Nutrition tab and Home widget, NU-7). */
+export function useDaySummary(date: DayKey): { totals: Nutrients & { entries: number }; model: DaySummaryModel } & ReturnType<typeof useDayTargets> {
+  const totals = useLive(() => dayTotals(date), [date], ['food_entries']);
+  const targets = useDayTargets(date);
+  const { showFiber } = useNutritionPrefs();
+  return { ...targets, totals, model: daySummaryModel(totals, targets.target, { showFiber }) };
+}
+
+let autoAdjustChecked = false;
+
+/**
+ * Runs a due automatic weekly adjustment once per app start (only when the person turned
+ * automatic adjustments on; it shows up as today's suggestion with an undo). W3 left this to W4.
+ */
+export function useDueAutoAdjust(): void {
+  useEffect(() => {
+    if (autoAdjustChecked) return;
+    autoAdjustChecked = true;
+    try {
+      runDueAutoAdjust();
+    } catch {
+      // A failed check-in is retried at the next start; logging food never depends on it.
+      autoAdjustChecked = false;
+    }
+  }, []);
 }
 
 export function useTargetSet(date: DayKey = today()): TargetSet {

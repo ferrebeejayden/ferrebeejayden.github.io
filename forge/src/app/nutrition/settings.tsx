@@ -157,6 +157,18 @@ export default function NutritionSettingsScreen() {
         </Group>
       </Section>
 
+      <Section title="Diary">
+        <Group>
+          <SwitchRow
+            icon="leaf-outline"
+            label="Show fiber"
+            hint="Fiber beside protein, carbs and fat on the Nutrition tab and Home. Your fiber target is kept either way."
+            value={np.showFiber}
+            onChange={(v) => updateNutritionPrefs({ showFiber: v })}
+          />
+        </Group>
+      </Section>
+
       <Section title="Meals" hint="Rename, reorder or add meals. The four standard meals can’t be removed.">
         <Group>
           {slots.map((s, i) => (

@@ -77,6 +77,8 @@ export interface RecipeInput {
   name: string;
   /** undefined keeps the stored category; null clears it. */
   category?: string | null;
+  /** undefined keeps the stored star. */
+  favorite?: boolean;
   servings: number;
   cookedWeightG?: number | null;
   prepMin?: number | null;
@@ -273,7 +275,11 @@ export function saveRecipe(i: RecipeInput): string {
         if (grams == null || !(grams > 0)) return;
         insert('recipe_ingredients', { recipe_id: id, food_id: food.id, name: food.name, quantity: ing.quantity, unit: ing.unit, grams: Math.round(grams * 100) / 100, position }, { emit: false });
       });
-      syncRecipeFood(id, { emit: false });
+      const foodId = syncRecipeFood(id, { emit: false });
+      if (i.favorite !== undefined) {
+        update('recipes', id, { favorite: i.favorite ? 1 : 0 }, { emit: false });
+        if (foodId) update('foods', foodId, { favorite: i.favorite ? 1 : 0 }, { emit: false });
+      }
       emit(['recipes', 'recipe_ingredients', 'foods']);
       return id;
     }),

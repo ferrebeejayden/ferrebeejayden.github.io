@@ -1,28 +1,49 @@
 /**
- * Nutrition hub: the day (date, calories and macros vs target), the logging actions (search,
- * scan, quick add, saved meals), the food diary with every meal in one card, and one list for
- * recipes, meal plans, groceries, targets and the weekly check-in. Insights and settings sit
- * in the header. Desktop puts the diary beside the summary.
+ * Nutrition hub in three views (audit NU-6):
+ *  - Diary: the date (arrows or a calendar), the day so far with today's one suggestion, the
+ *    log bar and the food diary, all reachable on a phone without scrolling past other cards.
+ *  - Recipes: favourites and categories, log in one tap.
+ *  - Plan: meal plans, groceries, saved meals, targets, the weekly check-in and insights.
+ * Insights and settings stay in the header. Desktop puts the diary beside the summary.
  */
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { addDays, formatDay, relativeDay, today, type DayKey } from '@/core/dates';
 import { dayTypeLabel } from '@/core/nutrition/dayType';
 import { formatKcal } from '@/core/nutrition/servings';
-import { copyDay, copyEntries, copyMeal, dayTotals, deleteEntries, deleteEntry, entriesFor, mealName, restoreEntries, saveMealFromLog, setDayComplete, updateEntry, type FoodEntry } from '@/db/repos/nutrition';
+import {
+  copyDay,
+  copyEntries,
+  copyMeal,
+  deleteEntries,
+  deleteEntry,
+  entriesFor,
+  listSavedMeals,
+  mealName,
+  myFoods,
+  restoreEntries,
+  saveMealFromLog,
+  setDayComplete,
+  updateEntry,
+  type FoodEntry,
+} from '@/db/repos/nutrition';
 import { checkinStatus } from '@/features/nutrition/checkin';
-import { DateSwitcher, DaySummary, entryAmount, MealCard, MealChips, Notice } from '@/features/nutrition/components';
-import { useDayComplete, useDayTargets, useEntries, useMealSlots, useMealTotals } from '@/features/nutrition/hooks';
-import { nutritionNav } from '@/features/nutrition/nav';
-import { ActionBar, HubHeader, InfoSection, TileRow, type BarAction } from '@/features/settings/ui';
+import { entryAmount, MealCard, MealChips } from '@/features/nutrition/components';
+import { suggestionLine } from '@/features/nutrition/daySummary';
+import { useDayComplete, useDaySummary, useDueAutoAdjust, useEntries, useMealSlots, useMealTotals } from '@/features/nutrition/hooks';
+import { nutritionNav, param } from '@/features/nutrition/nav';
+import { RecipeList } from '@/features/nutrition/RecipeList';
+import { useNutritionSuggestion } from '@/features/nutrition/targetsUi';
+import { DayBar, LogBar, SummaryCard } from '@/features/nutrition/today';
+import { HubHeader, InfoSection, TileRow } from '@/features/settings/ui';
 import { TutorialAnchor } from '@/features/tutorial/anchors';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { aiAvailable } from '@/services/ai/client';
 import { haptic } from '@/services/haptics';
-import { confirm, Sheet, SwitchRow, TextField, toast } from '@/ui/inputs';
+import { confirm, Segmented, Sheet, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { Group, ListRow, Screen, Split, TextAction } from '@/ui/layout';
 import { useBreakpoint } from '@/ui/responsive';
 import { Button, Card, IconButton, Stack, Text } from '@/ui/primitives';
@@ -31,17 +52,69 @@ import { space } from '@/ui/tokens';
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
+type HubView = 'diary' | 'recipes' | 'plan';
+const VIEWS: { value: HubView; label: string }[] = [
+  { value: 'diary', label: 'Diary' },
+  { value: 'recipes', label: 'Recipes' },
+  { value: 'plan', label: 'Plan' },
+];
+const isView = (v: string | undefined): v is HubView => v === 'diary' || v === 'recipes' || v === 'plan';
+
 export default function NutritionScreen() {
+  const params = useLocalSearchParams<{ view?: string }>();
+  const initial = param(params.view);
+  const [view, setView] = useState<HubView>(isView(initial) ? initial : 'diary');
+  const [date, setDate] = useState<DayKey>(today());
+  const { wide } = useBreakpoint();
+  useDueAutoAdjust();
+
+  // Back on the tab after midnight: a diary left on "today" moves to the new today.
+  const lastToday = useRef(today());
+  useFocusEffect(
+    useCallback(() => {
+      const t = today();
+      if (t === lastToday.current) return;
+      const prev = lastToday.current;
+      lastToday.current = t;
+      setDate((d) => (d === prev ? t : d));
+    }, []),
+  );
+
+  const choose = (v: HubView) => {
+    setView(v);
+    router.setParams({ view: v === 'diary' ? undefined : v });
+  };
+
+  return (
+    <Screen tabBar width="wide">
+      <TutorialAnchor id="nutrition.main">
+        <HubHeader
+          title="Nutrition"
+          actions={
+            <>
+              <IconButton name="stats-chart-outline" label="Nutrition insights" onPress={nutritionNav.insights} />
+              <IconButton name="options-outline" label="Nutrition settings" onPress={nutritionNav.settings} />
+            </>
+          }
+        />
+      </TutorialAnchor>
+      <Segmented options={VIEWS} value={view} onChange={choose} accessibilityLabel="Nutrition view" style={wide ? { maxWidth: 480 } : undefined} />
+      {view === 'diary' ? <DiaryView date={date} setDate={setDate} /> : view === 'recipes' ? <RecipeList log={{ date }} /> : <PlanView date={date} />}
+    </Screen>
+  );
+}
+
+// ───────────────────────── Diary ─────────────────────────
+
+function DiaryView({ date, setDate }: { date: DayKey; setDate: (d: DayKey) => void }) {
   const { c } = useTheme();
   const prefs = usePrefs();
-  const [date, setDate] = useState<DayKey>(today());
-  const totals = useLive(() => dayTotals(date), [date], ['food_entries']);
   const entries = useEntries(date);
   const slots = useMealSlots();
   const meals = useMealTotals(date);
-  const { target, dayType, dayTypeInfo, split } = useDayTargets(date);
+  const { model, dayType, dayTypeInfo, split } = useDaySummary(date);
   const complete = useDayComplete(date);
-  const checkin = useLive(checkinStatus, [], ['nutrition_checkins', 'nutrition_targets', 'food_entries']);
+  const suggestion = suggestionLine(useNutritionSuggestion());
 
   const [mealSheet, setMealSheet] = useState<string | null>(null);
   const [entrySheet, setEntrySheet] = useState<FoodEntry | null>(null);
@@ -78,60 +151,34 @@ export default function NutritionScreen() {
   const removeEntry = (e: FoodEntry) => {
     deleteEntry(e.id);
     haptic('light');
-    toast(`Removed ${e.name}`, { label: 'Undo', onPress: () => restoreEntries([e.id]) });
+    toast(`Removed ${shortName(e.name)}`, { label: 'Undo', onPress: () => restoreEntries([e.id]) });
+  };
+
+  const moveEntry = (e: FoodEntry, meal: string) => {
+    if (meal === e.meal) return;
+    updateEntry(e.id, { meal });
+    haptic('selection');
+    toast(`Moved to ${mealName(meal, slots)}`, { label: 'Undo', onPress: () => updateEntry(e.id, { meal: e.meal }) });
   };
 
   const sheetMeal = mealSheet ? meals.find((m) => m.meal === mealSheet) : null;
   const sheetMealName = mealSheet ? mealName(mealSheet, slots) : '';
 
   const summary = (
-    <>
-      <DaySummary totals={totals} target={target} dayType={split ? dayType : null} dayTypeNote={split ? dayTypeLabel(dayTypeInfo) : undefined} onPressTarget={nutritionNav.targets} />
-
-      {!target && (
-        <Card>
-          <Stack gap={space.sm}>
-            <Notice>Set calorie and macro targets to see what’s left. Forge suggests a start from your profile.</Notice>
-            <Button title="Set targets" icon="flag-outline" size="sm" onPress={nutritionNav.targets} style={{ alignSelf: 'flex-start' }} />
-          </Stack>
-        </Card>
-      )}
-
-      {(checkin.pending || checkin.due) && (
-        <Group style={{ borderColor: c.accent }}>
-          <TileRow
-            dense
-            icon="pulse-outline"
-            title="Weekly check-in ready"
-            subtitle={checkin.pending?.recommendedKcal != null ? `Suggested target: ${formatKcal(checkin.pending.recommendedKcal)} kcal` : 'Intake vs your weight trend'}
-            accessibilityLabel="Open weekly check-in"
-            onPress={nutritionNav.checkin}
-          />
-        </Group>
-      )}
-    </>
+    <SummaryCard model={model} dayTypeLabel={split ? (dayType === 'training' ? 'Training day' : 'Rest day') : null} suggestion={suggestion} onPressTarget={nutritionNav.targets} />
   );
-
-  const barActions: BarAction[] = [
-    { key: 'search', label: 'Search food', icon: 'search-outline', color: c.accent, onPress: () => nutritionNav.search({ date }) },
-    { key: 'scan', label: 'Scan', icon: 'barcode-outline', color: c.info, onPress: () => nutritionNav.scan({ date }), accessibilityHint: 'Scan a barcode' },
-    { key: 'quick', label: 'Quick add', icon: 'flash-outline', color: c.warning, onPress: () => nutritionNav.quickAdd({ date }), accessibilityHint: 'Log calories and macros without a food' },
-    { key: 'saved', label: 'Saved meals', icon: 'bookmark-outline', color: c.success, onPress: () => nutritionNav.savedMeals({ date }) },
-  ];
-  if (isToday && prefs.ai_enabled && aiAvailable())
-    barActions.push({
-      key: 'photo',
-      label: 'Photo estimate',
-      icon: 'camera-outline',
-      color: c.category.mobility,
-      accessibilityLabel: 'Estimate a meal from a photo',
-      accessibilityHint: 'Opens the assistant, which prepares estimated entries for you to check',
-      onPress: () => router.push({ pathname: '/assistant', params: { task: 'log', photo: '1' } }),
-    });
-  const actions = <ActionBar actions={barActions} />;
+  const logBar = (
+    <LogBar
+      onSearch={() => nutritionNav.search({ date })}
+      onScan={() => nutritionNav.scan({ date })}
+      onQuickAdd={() => nutritionNav.quickAdd({ date })}
+      onPhoto={isToday && prefs.ai_enabled && aiAvailable() ? () => router.push({ pathname: '/assistant', params: { task: 'log', photo: '1' } }) : undefined}
+    />
+  );
+  const dayNote = split ? dayTypeLabel(dayTypeInfo) : null;
 
   const copyLabel = isToday ? 'Copy yesterday' : 'Copy prev. day';
-  const mealsBlock = (
+  const diary = (
     <InfoSection title="Food diary" right={<TextAction label={copyLabel} onPress={copyPrevDay} />}>
       <Card padded={false} style={{ overflow: 'hidden' }}>
         {meals.map((m, i) => (
@@ -152,66 +199,45 @@ export default function NutritionScreen() {
           <SwitchRow icon="checkmark-done-outline" label="Day fully logged" hint="Improves your weekly check-in" value={complete} onChange={(v) => setDayComplete(date, v)} />
         </View>
       </Card>
-    </InfoSection>
-  );
-
-  const planCook = (
-    <>
-      <InfoSection title="Plan & cook">
-        <Group>
-          <TileRow dense icon="restaurant-outline" color={c.category.cardio} title="Recipes" subtitle="Batch cooking, per serving" onPress={nutritionNav.recipes} />
-          <TileRow dense icon="calendar-outline" color={c.category.mobility} title="Meal plans" subtitle="Plan days, log in one tap" onPress={nutritionNav.plans} />
-          <TileRow dense icon="cart-outline" color={c.success} title="Grocery list" subtitle="Built from your meal plans" onPress={() => nutritionNav.grocery()} />
-          <TileRow dense icon="flag-outline" color={c.accent} title="Targets" subtitle={target ? `${formatKcal(target.kcal)} kcal · ${target.protein} g protein` : 'Not set'} onPress={nutritionNav.targets} />
-          <TileRow dense icon="pulse-outline" color={c.category.hypertrophy} title="Weekly check-in" subtitle="Adjusts targets to your weight trend" onPress={nutritionNav.checkin} />
-        </Group>
-      </InfoSection>
+      {dayNote ? (
+        <Text variant="caption" tone="muted">
+          {dayNote}
+        </Text>
+      ) : null}
       <Text variant="caption" tone="faint" center>
         Calories and nutrients are estimates.
       </Text>
-    </>
+    </InfoSection>
   );
 
   return (
-    <Screen tabBar width="wide">
-      <TutorialAnchor id="nutrition.main">
-        <HubHeader
-          title="Nutrition"
-          actions={
-            <>
-              <IconButton name="stats-chart-outline" label="Nutrition insights" onPress={nutritionNav.insights} />
-              <IconButton name="options-outline" label="Nutrition settings" onPress={nutritionNav.settings} />
-            </>
-          }
-        />
-      </TutorialAnchor>
+    <>
       {twoColumns ? (
-        // Desktop: the day's log on the left, the summary and tools beside it.
+        // Desktop: the day's log on the left, the summary and log bar beside it.
         <Split
-          sideWidth={380}
+          sideWidth={400}
           main={
             <>
-              <DateSwitcher date={date} onChange={setDate} />
-              {mealsBlock}
+              <DayBar date={date} onChange={setDate} />
+              {diary}
             </>
           }
           side={
             <>
               {summary}
-              {actions}
-              {planCook}
+              {logBar}
             </>
           }
         />
       ) : (
         <>
-          <DateSwitcher date={date} onChange={setDate} />
+          <DayBar date={date} onChange={setDate} />
           {summary}
-          {actions}
-          {mealsBlock}
-          {planCook}
+          {logBar}
+          {diary}
         </>
       )}
+
       {/* Meal options */}
       <Sheet visible={!!mealSheet} onClose={() => setMealSheet(null)} title={sheetMealName}>
         {mealSheet && (
@@ -285,7 +311,7 @@ export default function NutritionScreen() {
                   const ids = entries.filter((e) => e.meal === m).map((e) => e.id);
                   if (!(await confirm({ title: `Clear ${plural(ids.length, 'item')}?`, confirm: 'Clear', destructive: true }))) return;
                   deleteEntries(ids);
-                  toast('Meal cleared', { label: 'Undo', onPress: () => restoreEntries(ids) });
+                  toast(`${sheetMealName} cleared`, { label: 'Undo', onPress: () => restoreEntries(ids) });
                 }}
               />
             )}
@@ -307,9 +333,9 @@ export default function NutritionScreen() {
               slots={slots}
               value={entrySheet.meal}
               onChange={(meal) => {
-                updateEntry(entrySheet.id, { meal });
+                const e = entrySheet;
                 setEntrySheet(null);
-                haptic('selection');
+                moveEntry(e, meal);
               }}
             />
             <Group>
@@ -369,6 +395,49 @@ export default function NutritionScreen() {
           Quick-add entries aren’t included because they have no food to re-log.
         </Text>
       </Sheet>
-    </Screen>
+    </>
+  );
+}
+
+/** "Chicken, breast, meat only, cooked" → "Chicken, breast" for toasts. */
+function shortName(name: string): string {
+  const parts = name.split(',').map((s) => s.trim());
+  const s = parts.length > 2 ? `${parts[0]}, ${parts[1]}` : name;
+  return s.length > 40 ? `${s.slice(0, 38)}…` : s;
+}
+
+// ───────────────────────── Plan ─────────────────────────
+
+function PlanView({ date }: { date: DayKey }) {
+  const { c } = useTheme();
+  const { target } = useDaySummary(date);
+  const counts = useLive(() => ({ meals: listSavedMeals().length, foods: myFoods().length }), [], ['saved_meals', 'foods']);
+  const checkin = useLive(checkinStatus, [], ['nutrition_checkins', 'nutrition_targets', 'food_entries']);
+  const checkinText = checkin.pending ? 'Ready to review' : checkin.due ? 'Due now' : 'Adjusts targets to your weight trend';
+  const twoColumns = useBreakpoint().contentWidth >= 960;
+  const ahead = (
+    <InfoSection title="Plan ahead">
+      <Group>
+        <TileRow dense icon="calendar-outline" color={c.category.mobility} title="Meal plans" subtitle="Plan days, log them in one tap" onPress={nutritionNav.plans} />
+        <TileRow dense icon="cart-outline" color={c.success} title="Grocery list" subtitle="Built from your meal plans" onPress={() => nutritionNav.grocery()} />
+        <TileRow dense icon="bookmark-outline" color={c.category.cardio} title="Saved meals" subtitle={counts.meals ? `${plural(counts.meals, 'meal')} · log in one tap` : 'Save one from a meal’s ••• menu'} onPress={() => nutritionNav.savedMeals({ date })} />
+        <TileRow dense icon="create-outline" color={c.info} title="My foods" subtitle={counts.foods ? `${plural(counts.foods, 'food')} you created or scanned` : 'Create a food from its label'} onPress={() => nutritionNav.search({ date, tab: 'mine' })} />
+      </Group>
+    </InfoSection>
+  );
+  const goals = (
+    <InfoSection title="Targets & progress">
+      <Group>
+        <TileRow dense icon="flag-outline" color={c.accent} title="Targets" subtitle={target ? `${formatKcal(target.kcal)} kcal · ${Math.round(target.protein)} g protein` : 'Not set'} onPress={nutritionNav.targets} />
+        <TileRow dense icon="pulse-outline" color={c.category.hypertrophy} title="Weekly check-in" subtitle={checkinText} onPress={nutritionNav.checkin} />
+      </Group>
+    </InfoSection>
+  );
+  if (twoColumns) return <Split sideWidth={460} main={ahead} side={goals} />;
+  return (
+    <>
+      {ahead}
+      {goals}
+    </>
   );
 }

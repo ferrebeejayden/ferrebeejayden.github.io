@@ -1,13 +1,18 @@
-/** Calories and macros for today: a ring and macro bars (Expanded), or calories left (Compact tile). */
+/**
+ * Calories and macros for today: a ring and macro bars (Expanded), or calories left (Compact tile).
+ * The ring, bars and suggestion come from the Nutrition tab's model, so both always agree.
+ */
 import { router } from 'expo-router';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { DayKey } from '@/core/dates';
 import { dayTotals } from '@/db/repos/nutrition';
-import { useDayTargets } from '@/features/nutrition/hooks';
+import { suggestionLine } from '@/features/nutrition/daySummary';
+import { useDaySummary, useDayTargets, useDueAutoAdjust } from '@/features/nutrition/hooks';
 import { nutritionNav } from '@/features/nutrition/nav';
+import { useNutritionSuggestion } from '@/features/nutrition/targetsUi';
+import { SuggestionRow, SummaryRing } from '@/features/nutrition/today';
 import { useLive } from '@/hooks/useLive';
-import { Ring } from '@/ui/charts';
 import { useBreakpoint } from '@/ui/responsive';
 import { Button, IconButton, ProgressBar, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -64,17 +69,14 @@ export function NutritionWidget({ date, compact, style }: { date: DayKey; compac
 function NutritionCard({ date, style }: { date: DayKey; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme();
   const { width } = useBreakpoint();
-  const totals = useLive(() => dayTotals(date), [date], ['food_entries']);
-  const { target, dayType, split } = useDayTargets(date);
+  // One model for Home and the Nutrition tab: the same ring, numbers and suggestion (NU-7, NU-8).
+  const { totals, model, dayType, split } = useDaySummary(date);
+  const suggestion = useNutritionSuggestion();
+  // Home's own notice already shows "Review your targets"; the widget shows the other kinds.
+  const line = suggestion?.kind === 'review' ? null : suggestionLine(suggestion);
+  useDueAutoAdjust();
   const narrow = width < 375;
-  const kcalTarget = target?.kcal ?? 0;
-  const left = kcalTarget - totals.kcal;
-  const macros = [
-    { key: 'P', label: 'Protein', value: totals.protein, target: target?.protein ?? 0, color: c.protein },
-    { key: 'C', label: 'Carbs', value: totals.carbs, target: target?.carbs ?? 0, color: c.carbs },
-    { key: 'F', label: 'Fat', value: totals.fat, target: target?.fat ?? 0, color: c.fat },
-  ];
-  const leftText = kcalTarget ? (left >= 0 ? `${fmt(left)} left` : `${fmt(-left)} over`) : 'No target set';
+  const kcalTarget = model.target ?? 0;
   const title = split ? `Nutrition · ${dayType === 'training' ? 'Training day' : 'Rest day'}` : 'Nutrition';
   const actions = (
     <Row gap={space.sm}>
@@ -84,8 +86,8 @@ function NutritionCard({ date, style }: { date: DayKey; style?: StyleProp<ViewSt
     </Row>
   );
   const badge = (
-    <Text variant="caption" tone={left < 0 && kcalTarget ? 'warning' : 'muted'} tabular>
-      {leftText}
+    <Text variant="caption" tone="muted" tabular>
+      {`${fmt(model.eaten)} / ${fmt(kcalTarget)} kcal`}
     </Text>
   );
 
@@ -122,29 +124,26 @@ function NutritionCard({ date, style }: { date: DayKey; style?: StyleProp<ViewSt
       info="calories"
       right={badge}
       onPress={() => router.push('/nutrition')}
-      accessibilityLabel={`Nutrition: ${Math.round(totals.kcal)} of ${kcalTarget} calories`}
-      footer={actions}
+      accessibilityLabel={`Nutrition: ${model.accessibilityLabel}`}
+      footer={
+        <>
+          {line ? <SuggestionRow line={line} /> : null}
+          {actions}
+        </>
+      }
     >
       <Row gap={space.lg} align="center">
-        <Ring value={totals.kcal / kcalTarget} size={118} stroke={11} accessibilityLabel={`${Math.round(totals.kcal)} of ${kcalTarget} kcal`}>
-          <Text variant="h1" tabular>
-            {fmt(totals.kcal)}
-          </Text>
-          <Text variant="caption" tone="muted" tabular>
-            / {fmt(kcalTarget)} kcal
-          </Text>
-        </Ring>
+        <SummaryRing model={model} size={118} stroke={11} />
         <Stack gap={space.md} style={{ flex: 1, minWidth: 0 }}>
-          {macros.map((m) => (
+          {model.macros.map((m) => (
             <View key={m.key} style={{ gap: 4 }}>
               <Row justify="space-between">
                 <Text variant="small">{m.label}</Text>
-                <Text variant="small" tone="muted" tabular>
-                  {Math.round(m.value)}
-                  {m.target ? ` / ${Math.round(m.target)}` : ''} g
+                <Text variant="small" tone={m.over ? 'warning' : 'muted'} tabular>
+                  {m.text}
                 </Text>
               </Row>
-              <ProgressBar value={m.target ? m.value / m.target : 0} color={m.color} />
+              <ProgressBar value={m.progress} color={{ protein: c.protein, carbs: c.carbs, fat: c.fat, fiber: c.fiber }[m.key]} />
             </View>
           ))}
         </Stack>
