@@ -3,9 +3,10 @@ import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { today, type DayKey } from '@/core/dates';
-import { CONFIDENCE_TEXT, GAP_TEXT, type ReadinessGap } from '@/core/health/readiness';
+import { CONFIDENCE_TEXT, GAP_TEXT, readinessWorkoutText, type ReadinessGap } from '@/core/health/readiness';
 import { sourcesSummary } from '@/core/health/source';
 import { readinessFor, type ReadinessReport } from '@/db/repos/health';
+import { useHealthPrefs } from '@/features/health/healthPrefs';
 import { useLive } from '@/hooks/useLive';
 import { Ring } from '@/ui/charts';
 import { HeroCard, IconTile, InfoButton } from '@/ui/components';
@@ -135,6 +136,7 @@ function HeroHeader({ label, color }: { label: string; color: string }) {
 export function ReadinessCard({ date = today(), showCta = true, maxReasons = 3, hero = false }: { date?: DayKey; showCta?: boolean; maxReasons?: number; hero?: boolean }) {
   const { c } = useTheme();
   const r = useReadiness(date);
+  const holds = useHealthPrefs().display.readinessHoldsProgression;
   // Key inputs that are absent from a score (the full list with how-to is on the Recovery screen).
   const missing = r.gaps.filter((g) => g === 'sleep' || g === 'checkin').map((g) => GAP_TEXT[g].title.charAt(0).toLowerCase() + GAP_TEXT[g].title.slice(1));
   const ctaStyle = hero ? { alignSelf: 'flex-start' as const } : undefined;
@@ -163,6 +165,7 @@ export function ReadinessCard({ date = today(), showCta = true, maxReasons = 3, 
   }
   const band = readinessBand(r.score, c);
   const conf = r.confidence ? CONFIDENCE_TEXT[r.confidence] : null;
+  const workoutText = readinessWorkoutText(r.score, holds);
   return (
     <Frame
       hero={hero}
@@ -188,6 +191,11 @@ export function ReadinessCard({ date = today(), showCta = true, maxReasons = 3, 
         </View>
       </Row>
       <BasedOn r={r} />
+      {workoutText && (
+        <Text variant="small" tone="muted">
+          {workoutText}
+        </Text>
+      )}
       {showCta && missing.length > 0 && (
         <Text variant="caption" tone="muted">
           Not included yet: {missing.join(', ')}

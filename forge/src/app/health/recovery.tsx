@@ -6,18 +6,19 @@ import { addDays, formatMinutes, today, type DayKey } from '@/core/dates';
 import { GAP_TEXT, type ReadinessComponentKey } from '@/core/health/readiness';
 import { sourcesSummary } from '@/core/health/source';
 import { MUSCLE_LABELS, MUSCLES, type MuscleId } from '@/core/types';
-import { deleteCheckin, getCheckin, listCheckins, saveCheckin, type RecoveryCheckin } from '@/db/repos/health';
+import { deleteCheckin, getCheckin, listCheckins, saveCheckin, setReadinessHoldsProgression, type RecoveryCheckin } from '@/db/repos/health';
 import { useMuscleColors } from '@/features/exercises/useMuscleColors';
 import { useMetricColors } from '@/features/health/dashboard';
 import { longDate } from '@/features/health/format';
 import { ReadinessCard, readinessBand, useReadiness } from '@/features/health/ReadinessCard';
 import { HeartSheet } from '@/features/health/HeartSheet';
+import { useHealthPrefs } from '@/features/health/healthPrefs';
 import { DayStepper, Note, RatingRow, SourceBadge } from '@/features/health/ui';
 import { DetailSplit, InfoSection, PanelCard } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { haptic } from '@/services/haptics';
 import { HBars } from '@/ui/charts';
-import { confirm, TextField, toast } from '@/ui/inputs';
+import { confirm, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { IconTile } from '@/ui/components';
 import { Group, ListRow, Screen } from '@/ui/layout';
 import { MuscleMap } from '@/ui/MuscleMap';
@@ -86,6 +87,7 @@ export default function RecoveryScreen() {
                 )}
               </Group>
             </InfoSection>
+            <ReadinessSetting />
             <Note icon="medkit-outline">
               Readiness is an estimate to help plan training, not a medical assessment. If you feel unwell, have chest pain, or symptoms that persist, rest and talk to a health professional.
             </Note>
@@ -93,6 +95,31 @@ export default function RecoveryScreen() {
         }
       />
     </Screen>
+  );
+}
+
+/** The opt-in that lets a low readiness hold progression (off by default: a suggestion only). */
+function ReadinessSetting() {
+  const holds = useHealthPrefs().display.readinessHoldsProgression;
+  return (
+    <InfoSection title="Workouts">
+      <Card padded={false}>
+        <SwitchRow
+          icon="barbell-outline"
+          label="Let readiness hold progression"
+          hint={
+            holds
+              ? 'On: when readiness is under 40, suggested weights and reps stay at last time’s instead of going up. You can still change any set.'
+              : 'Off: readiness is only a suggestion. Your workout numbers never change because of it.'
+          }
+          value={holds}
+          onChange={(v) => {
+            setReadinessHoldsProgression(v);
+            toast(v ? 'Low readiness will hold progression' : 'Readiness is a suggestion only');
+          }}
+        />
+      </Card>
+    </InfoSection>
   );
 }
 
