@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Phase 11.1 exercise demonstrations, in the built PWA (Chromium via Playwright):
+ * Exercise demonstrations (Phase 11.1, extended in Phase 12), in the built PWA (Chromium via
+ * Playwright):
  *
  *   node scripts/build-pwa.mjs --base /forge --out <dist>
  *   node e2e/demonstrations.cjs <dist> [--port 8450] [--out DIR] [--shots DIR]
@@ -14,6 +15,19 @@
  *    illustration, instructions and credit; Push-Up (illustration never shown) falls back to the
  *    drawing with a note; Kettlebell Swing shows its drawing and instructions.
  * 6. Light theme on a desktop-sized window.
+ *
+ * Phase 12:
+ * 7. The two frames cross-fade (opacity swaps start ↔ end), Stop shows them side by side and
+ *    Play starts again; the fade pauses while the card is scrolled off screen or the page is
+ *    hidden, and carries on after.
+ * 8. With the device's reduce-motion setting, the pair is shown still with "Play once", which
+ *    shows each frame in turn once and returns to the pair.
+ * 9. A new illustration (Standing Hip Adduction (Cable), start = original frame 2) and the
+ *    alternating curl's "One arm" / "Other arm" labels.
+ * 10. A checked YouTube link is labelled "Video link (not reviewed by Forge)" and loads nothing
+ *    before a tap; the YouTube search stays.
+ * 11. The Demonstration credits screen (opened from About & privacy) is built from the manifest:
+ *    its counts and rows match src/data/exercises/demoManifest.json.
  *
  * Every request must stay on the local server (no third-party image hosts).
  *
@@ -65,6 +79,10 @@ const WITH = { id: 'bench-press-barbell', name: 'Bench Press (Barbell)', step: '
 const WITH_UNSEEN = { id: 'push-up', name: 'Push-Up', step: 'Lower your chest toward the floor' };
 const WITHOUT = { id: 'kettlebell-swing', name: 'Kettlebell Swing', step: 'Snap your hips forward' };
 const CREDIT = 'Image: Everkinetic (Greg Priday), CC BY-SA 4.0.';
+const NEW = { id: 'hip-adduction-cable', name: 'Standing Hip Adduction (Cable)', step: 'Squeeze your legs together against the resistance' };
+const ALTERNATING = { id: 'biceps-curl-dumbbell-alternating', name: 'Alternating Biceps Curl (Dumbbell)' };
+/** The manifest the credits screen is built from (read here independently of the app). */
+const MANIFEST = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src/data/exercises/demoManifest.json'), 'utf8'));
 
 const results = [];
 const assert = (cond, msg) => {
@@ -113,6 +131,39 @@ async function framesLoaded(page, timeout = 15_000) {
     { timeout },
   );
   return page.evaluate(() => ['start', 'end'].map((r) => document.querySelector(`[data-testid="demo-frame-${r}"] img`).getAttribute('src')));
+}
+
+/** Opacity of the start and end frames in the fading panel (the views that wrap the images). */
+function frameOpacity(page) {
+  return page.evaluate(() =>
+    ['start', 'end'].map((r) => {
+      const el = document.querySelector(`[data-testid="demo-fade"] [data-testid="demo-frame-${r}"]`);
+      return el ? Number(getComputedStyle(el.parentElement).opacity) : null;
+    }),
+  );
+}
+
+/** Counts style changes on the two fading frames from now on (window.__fadeChanges). */
+function watchFade(page) {
+  return page.evaluate(() => {
+    window.__fadeObs?.disconnect();
+    window.__fadeChanges = 0;
+    const obs = new MutationObserver((list) => (window.__fadeChanges += list.length));
+    for (const r of ['start', 'end']) {
+      const el = document.querySelector(`[data-testid="demo-fade"] [data-testid="demo-frame-${r}"]`);
+      if (el) obs.observe(el.parentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+    }
+    window.__fadeObs = obs;
+  });
+}
+const fadeChanges = (page) => page.evaluate(() => window.__fadeChanges);
+
+/** True when no part of the element is inside the window. */
+function offScreen(page, testId) {
+  return page.evaluate((id) => {
+    const r = document.querySelector(`[data-testid="${id}"]`).getBoundingClientRect();
+    return r.bottom <= 0 || r.top >= window.innerHeight;
+  }, testId);
 }
 
 async function hasStep(page, text) {
@@ -183,7 +234,10 @@ async function openPersistent(dir, vpKey, { offline = false, scheme = 'dark' } =
       assert(credit.startsWith(CREDIT), `credit "${credit}"`);
       await page.getByRole('link', { name: /Original images on Everkinetic/ }).waitFor();
       await page.getByRole('link', { name: /CC BY-SA 4\.0 licence/ }).waitFor();
-      await page.getByRole('img', { name: `${WITH.name}: line illustration of the start and end positions.` }).waitFor();
+      // Full motion (the default): the frames fade into each other first.
+      await page.getByTestId('demo-fade').waitFor();
+      await page.getByRole('img', { name: `${WITH.name}: line illustration fading between the start and end positions.` }).waitFor();
+      await page.getByRole('button', { name: 'Stop the fade and show both frames' }).waitFor();
       const radio = page.getByRole('tab', { name: 'Illustration', exact: true });
       assert((await radio.getAttribute('aria-selected')) === 'true', 'Illustration is selected');
       await hasStep(page, WITH.step);
@@ -201,6 +255,106 @@ async function openPersistent(dir, vpKey, { offline = false, scheme = 'dark' } =
       await page.getByRole('tab', { name: 'Illustration', exact: true }).click();
       await framesLoaded(page);
       return `${svg} SVG drawing(s); switched back`;
+    });
+
+    await check(`${WITH.name}: cross-fade swaps the frames; Stop shows the pair; Play starts again`, async () => {
+      await openExercise(page, local, WITH);
+      await framesLoaded(page);
+      if ((await page.getByTestId('demo-fade').count()) === 0) await page.getByRole('button', { name: 'Fade between the two frames' }).click();
+      await page.getByTestId('demo-fade').waitFor();
+      const seen = [];
+      const t0 = Date.now();
+      while (Date.now() - t0 < 5000) {
+        const o = await frameOpacity(page);
+        const key = `${o[0]}/${o[1]}`;
+        if (seen[seen.length - 1] !== key) seen.push(key);
+        if (seen.includes('1/0') && seen.includes('0/1')) break;
+        await page.waitForTimeout(100);
+      }
+      assert(seen.includes('1/0') && seen.includes('0/1'), `opacities seen: ${seen.join(', ')}`);
+      const between = seen.filter((k) => k !== '1/0' && k !== '0/1');
+      await shot(page, '08-bench-fade-iphone13-dark', page.getByTestId('movement-demo'));
+      await page.getByRole('button', { name: 'Stop the fade and show both frames' }).click();
+      await page.getByTestId('demo-pair').waitFor();
+      assert((await page.getByTestId('demo-fade').count()) === 0, 'fade hidden after Stop');
+      await page.getByRole('img', { name: `${WITH.name}: line illustration of the start and end positions.` }).waitFor();
+      await page.getByText('Both frames, side by side.', { exact: true }).waitFor();
+      await shot(page, '09-bench-pair-after-stop', page.getByTestId('movement-demo'));
+      await page.getByRole('button', { name: 'Fade between the two frames' }).click();
+      await page.getByTestId('demo-fade').waitFor();
+      return `opacity (start/end) went ${seen.join(' → ')}${between.length ? ` (mid-fade samples: ${between.length})` : ''}; Stop → pair; Play → fade`;
+    });
+
+    await check(`${WITH.name}: the fade pauses off screen and while the page is hidden`, async () => {
+      await page.getByTestId('demo-fade').waitFor();
+      await page.getByTestId('video-unreviewed').scrollIntoViewIfNeeded();
+      await page.getByText('Search YouTube — results not checked by Forge', { exact: true }).scrollIntoViewIfNeeded();
+      assert(await offScreen(page, 'demo-fade'), 'card scrolled off screen');
+      await page.waitForTimeout(300);
+      await watchFade(page);
+      await page.waitForTimeout(4500);
+      const away = await fadeChanges(page);
+      assert(away === 0, `${away} frame changes while off screen`);
+      await page.getByTestId('demo-fade').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(4500);
+      const back = await fadeChanges(page);
+      assert(back > 0, 'the fade carries on when back on screen');
+      // Hidden page (another tab or the app in the background).
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      if ((await page.getByTestId('demo-fade').count()) === 0) throw new Error('fade ended before the hidden-page check');
+      await watchFade(page);
+      await page.waitForTimeout(4000);
+      const hidden = await fadeChanges(page);
+      await page.evaluate(() => {
+        delete document.visibilityState;
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      assert(hidden === 0, `${hidden} frame changes while the page was hidden`);
+      await page.waitForTimeout(2500);
+      const after = await fadeChanges(page);
+      assert(after > 0 || (await page.getByTestId('demo-pair').count()) > 0, 'the fade carries on when the page is visible again');
+      return `off screen 4.5 s: ${away} changes; back on screen 4.5 s: ${back}; hidden 4 s: ${hidden}; visible again 2.5 s: ${after}`;
+    });
+
+    await check(`${WITH.name}: checked video link labelled not reviewed, search kept`, async () => {
+      const box = page.getByTestId('video-unreviewed');
+      await box.waitFor();
+      const text = (await box.innerText()).replace(/\s+/g, ' ');
+      assert(text.includes('Video link (not reviewed by Forge)'), `label: ${text}`);
+      assert(text.includes('Forge has not watched the video'), 'says it was not watched');
+      assert(!/verified/i.test(text), 'never says verified');
+      await page.getByText('Search YouTube — results not checked by Forge', { exact: true }).waitFor();
+      await box.getByRole('button', { name: 'Load the YouTube video here' }).waitFor();
+      const v = MANIFEST.videos.find((x) => x.exerciseId === WITH.id);
+      assert(v && text.includes(v.title) && text.includes(v.channel), `title and channel from the manifest: ${v && v.title}`);
+      await shot(page, '10-bench-video-link-not-reviewed', box);
+      return text.slice(0, 220);
+    });
+
+    await check(`${NEW.name}: new illustration (start = original frame 2)`, async () => {
+      const card = await openExercise(page, local, NEW);
+      const srcs = await framesLoaded(page);
+      assert(srcs[0] === `/forge/demos/v1/everkinetic/${NEW.id}-start.webp` && srcs[1] === `/forge/demos/v1/everkinetic/${NEW.id}-end.webp`, `frames ${srcs}`);
+      const credit = (await page.getByTestId('demo-credit').innerText()).trim();
+      assert(credit.startsWith(CREDIT), `credit "${credit}"`);
+      await hasStep(page, NEW.step);
+      await shot(page, '11-hip-adduction-cable-iphone13-dark', card);
+      return srcs.join(', ');
+    });
+
+    await check(`${ALTERNATING.name}: frames labelled One arm / Other arm`, async () => {
+      const card = await openExercise(page, local, ALTERNATING);
+      await framesLoaded(page);
+      if ((await page.getByTestId('demo-fade').count()) > 0) await page.getByRole('button', { name: 'Stop the fade and show both frames' }).click();
+      await page.getByTestId('demo-pair').waitFor();
+      await page.getByText('One arm', { exact: true }).waitFor();
+      await page.getByText('Other arm', { exact: true }).waitFor();
+      await page.getByRole('img', { name: `${ALTERNATING.name}: line illustration of one arm and other arm.` }).waitFor();
+      await shot(page, '12-alternating-curl-labels', card);
+      return 'labels shown';
     });
 
     await check(`${WITHOUT.name}: no illustration, drawing shown`, async () => {
@@ -243,6 +397,31 @@ async function openPersistent(dir, vpKey, { offline = false, scheme = 'dark' } =
       await page.getByText('Illustration licence (CC BY-SA 4.0)', { exact: true }).waitFor();
       await shot(page, '04-about-credits', page.getByText('Illustration licence (CC BY-SA 4.0)', { exact: true }));
       return 'credit row and licence row present';
+    });
+
+    await check('Demonstration credits screen is built from the manifest', async () => {
+      await page.getByRole('button', { name: 'Exercise illustrations and video links: open the demonstration credits' }).click();
+      await page.waitForURL(/\/settings\/credits/, { timeout: 15_000 });
+      await page.getByText('Demonstration credits', { exact: true }).first().waitFor();
+      const files = MANIFEST.images.reduce((n, e) => n + e.files.length, 0);
+      const summary = (await page.getByTestId('credits-summary').innerText()).replace(/\s+/g, ' ');
+      assert(summary.includes(`${MANIFEST.images.length} exercises have a line illustration (${files} image files`), `summary: ${summary}`);
+      assert(summary.includes(`${MANIFEST.videos.length} have a video link that Forge has not reviewed`), `summary: ${summary}`);
+      const count = (s) => [...MANIFEST.images, ...MANIFEST.videos, ...MANIFEST.notShipped].filter((e) => e.verification.status === s).length;
+      for (const [label, s] of [['Verified by review', 'verified-by-review'], ['Not reviewed', 'not-reviewed'], ['Plausible, not shipped', 'plausible']])
+        await page.getByText(`${label} (${count(s)})`, { exact: false }).first().waitFor();
+      const hip = MANIFEST.images.find((e) => e.exerciseId === NEW.id);
+      const hipFiles = hip.originalFiles.map((f) => f.file.split('/').pop()).join(' and ');
+      await page.getByText(`${hipFiles} · Verified by review`, { exact: false }).first().waitFor();
+      await page.getByText(`${MANIFEST.images.length} illustrated exercises`, { exact: true }).waitFor();
+      await page.getByText(`${MANIFEST.videos.length} video links`, { exact: true }).waitFor();
+      for (const e of MANIFEST.notShipped) await page.getByText(e.exerciseName, { exact: true }).first().waitFor();
+      const rows = await page.evaluate((names) => names.filter((n) => [...document.querySelectorAll('div,span')].some((el) => el.textContent === n)).length, MANIFEST.images.map((e) => e.exerciseName));
+      assert(rows === MANIFEST.images.length, `${rows} of ${MANIFEST.images.length} illustrated exercises listed`);
+      await shot(page, '13-credits-iphone13-dark');
+      await page.getByText('Checked but not shipped', { exact: true }).scrollIntoViewIfNeeded();
+      await shot(page, '14-credits-not-shipped-iphone13-dark');
+      return `${MANIFEST.images.length} illustrations (${files} files), ${MANIFEST.videos.length} video links, ${MANIFEST.notShipped.length} not shipped; all ${rows} illustrated exercises listed`;
     });
 
     await page.waitForTimeout(1500);
@@ -296,8 +475,47 @@ async function openPersistent(dir, vpKey, { offline = false, scheme = 'dark' } =
         await seed(p, local, { empty: true, now: T0 });
         const card = await openExercise(p, local, WITH);
         await framesLoaded(p);
+        await p.getByTestId('demo-fade').waitFor();
         await shot(p, '07-bench-illustration-desktop-light', card);
-        return 'frames loaded';
+        await openExercise(p, local, NEW);
+        await framesLoaded(p);
+        await shot(p, '15-hip-adduction-desktop-light', p.getByTestId('movement-demo'));
+        await go(p, local, 'settings/credits');
+        await appReady(p);
+        await p.getByTestId('credits-summary').waitFor();
+        await shot(p, '16-credits-desktop-light');
+        return 'fade, new illustration and credits on desktop';
+      } finally {
+        await browser.close();
+      }
+    });
+
+    await check('Reduced motion: still pair with Play once, which shows each frame once', async () => {
+      const browser = await chromium.launch();
+      try {
+        const c = await newContext(browser, 'iphone13', { reducedMotion: 'reduce', dpr: 2 });
+        await c.clock.install({ time: T0 });
+        const p = await c.newPage();
+        watch(p);
+        await seed(p, local, { empty: true, now: T0 });
+        const card = await openExercise(p, local, WITH);
+        await framesLoaded(p);
+        await p.waitForTimeout(2500);
+        assert((await p.getByTestId('demo-fade').count()) === 0, 'no fade without a tap');
+        await p.getByTestId('demo-pair').waitFor();
+        const btn = p.getByRole('button', { name: 'Fade between the two frames' });
+        // innerText starts with the icon font's glyph; the label is the last line.
+        const title = (await btn.innerText()).trim().split('\n').pop().trim();
+        assert(title === 'Play once', `button "${title}"`);
+        await shot(p, '17-bench-reduced-motion-pair', card);
+        await btn.click();
+        await p.getByTestId('demo-fade').waitFor();
+        await p.getByText('Showing each frame in turn.', { exact: true }).waitFor();
+        const t = Date.now();
+        await p.getByTestId('demo-pair').waitFor({ timeout: 9000 });
+        const secs = (Date.now() - t) / 1000;
+        assert(secs > 4 && secs < 8, `returned to the pair after ${secs.toFixed(1)} s (one cycle is 5.4 s)`);
+        return `pair with "Play once"; one cycle then back to the pair after ${secs.toFixed(1)} s`;
       } finally {
         await browser.close();
       }
