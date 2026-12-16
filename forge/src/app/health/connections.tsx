@@ -70,7 +70,7 @@ export default function ConnectionsScreen() {
           </Row>
           <Text variant="small" tone="muted">
             {Platform.OS === 'web'
-              ? 'Browsers can’t read Apple Health or Health Connect, so nothing syncs here automatically. Live sync is in the Forge app for iPhone and Android.'
+              ? 'Browsers can’t read Apple Health or Health Connect, so nothing syncs here automatically. Live sync needs a native Forge app, which isn’t published: the version you’re using is the web app.'
               : 'Apple Health and Health Connect need the Forge app on a supported phone.'}
           </Text>
           <Text variant="small" tone="muted">
@@ -110,7 +110,7 @@ export default function ConnectionsScreen() {
         </Group>
       </InfoSection>
 
-      <Section title="Live sync needs">
+      <Section title={Platform.OS === 'web' ? 'What a native app would need' : 'Live sync needs'}>
         <Columns max={2}>
           {(['ios', 'android'] as const).map((os) => (
             <Card key={os} style={{ gap: space.sm, flex: 1 }}>
