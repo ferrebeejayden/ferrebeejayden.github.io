@@ -73,6 +73,15 @@ export interface ProgressionBreak {
   to: DayKey | null;
 }
 
+/**
+ * One goal value and the first day it applied (goal_history). `from` is a 'YYYY-MM-DD' key;
+ * '0000-01-01' stands for "since before any change was recorded". Null value = no goal then.
+ */
+export interface ProgressionGoalSpan {
+  from: string;
+  value: number | null;
+}
+
 export interface ProgressionData {
   /** The local day the calculation is for; anything dated later is ignored. */
   today: DayKey;
@@ -85,12 +94,19 @@ export interface ProgressionData {
   habitsDone: { date: DayKey; habitId: string }[];
   /** Effective steps per day. */
   steps: { date: DayKey; steps: number }[];
-  /** Null = no step goal. */
+  /** The step goal now (null = none). Days before any recorded change use it too. */
   stepGoal: number | null;
+  /**
+   * The step goal over time, oldest first (optional). Each day is judged against the goal in
+   * force that day, so changing the goal never changes past days (audit HH-2).
+   */
+  stepGoals?: ProgressionGoalSpan[];
   /** Nights (naps excluded), minutes asleep, keyed by the day the night ended. */
   sleep: { date: DayKey; minutes: number }[];
-  /** Null = no sleep goal. */
+  /** The sleep goal now, in minutes (null = none). Nights before any recorded change use it too. */
   sleepGoalMin: number | null;
+  /** The sleep goal over time, oldest first (optional), as `stepGoals`. */
+  sleepGoals?: ProgressionGoalSpan[];
   /** Days with a recovery check-in. */
   checkins: DayKey[];
   /** ISO weekdays (0 = Monday … 6 = Sunday) the user plans to rest. Empty = none planned. */

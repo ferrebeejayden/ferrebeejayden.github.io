@@ -15,7 +15,7 @@ import { Pressable, View } from 'react-native';
 import { formatDay } from '@/core/dates';
 import { ongoingBreak } from '@/core/progression/breaks';
 import { anyProgression, BREAK_REASON_LABELS } from '@/core/progression/prefs';
-import { ATTRIBUTE_LABELS, ATTRIBUTES, attributeForCategory, RANKS, type Attribute } from '@/core/progression/rules';
+import { ATTRIBUTE_LABELS, ATTRIBUTES, attributeForCategory, RANKS, XP, type Attribute } from '@/core/progression/rules';
 import type { ProgressionState } from '@/core/progression/types';
 import { NextMilestoneList, RecentAchievementsList, useEarnedAchievements, useUpcomingAchievements } from '@/features/progression/AchievementBits';
 import { EMPTY_STATUS, hasProgress, masteryRankings, rankCounts, rankSummaryText, rankSummary, xpWindows, type AttributeFilter, type RankFilter, type SourceXp, type XpWindow } from '@/features/progression/model';
@@ -370,6 +370,9 @@ function HowItWorks() {
       <Text variant="small" tone="muted">
         XP comes from training days, working sets, following your plan, personal records, beating your last performance, cardio, reaching your weekly training target, streaks, habits, your step and sleep goals, recovery
         check-ins and planned rest days. Daily and weekly limits mean more training isn’t worth more than enough training. Food, water, body weight and games never count.
+      </Text>
+      <Text variant="small" tone="muted">
+        Each day counts against the step and sleep goals you had that day, so changing a goal never changes past XP. Step XP needs at least {n(XP.steps.minSteps)} steps and sleep XP at least {XP.sleep.minGoalMin / 60} hours (with {XP.sleep.graceMin} minutes’ grace), whatever the goal.
       </Text>
       <Text variant="small" tone="muted">
         Most XP also counts toward one attribute. Each exercise you train has its own mastery level and rank from its sessions, working sets and records.

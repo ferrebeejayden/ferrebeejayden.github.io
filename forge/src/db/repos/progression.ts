@@ -1,7 +1,8 @@
 /**
  * Loads what the progression engine reads (core/progression/engine, docs/13-PROGRESSION.md):
  * workouts with their working sets and comparison scores, records, cardio, habits, steps, sleep,
- * check-ins and the settings that shape the weekly target and rest days. Read-only.
+ * check-ins, the step and sleep goals over time (goal_history) and the settings that shape the
+ * weekly target and rest days. Read-only.
  *
  * Built for years of history: logs and sets are each read as one packed string, and everything
  * else with narrow queries. Nothing here
@@ -18,7 +19,7 @@ import { normalizeWeekStart, type DayKey } from '@/core/dates';
 import { dedupeIntervals, pickDaily } from '@/core/health/dedupe';
 import { isDone, isScheduled } from '@/core/health/habits';
 import { setStatus } from '@/core/progression/engine';
-import type { ProgressionBreak, ProgressionCardio, ProgressionData, ProgressionExercise, ProgressionSession, ProgressionSet } from '@/core/progression/types';
+import type { ProgressionBreak, ProgressionCardio, ProgressionData, ProgressionExercise, ProgressionGoalSpan, ProgressionSession, ProgressionSet } from '@/core/progression/types';
 import { e1rm } from '@/core/training/e1rm';
 import { effectiveLoadKg, resolvedRir } from '@/core/training/load';
 import { prBucket } from '@/core/training/prs';
@@ -28,6 +29,7 @@ import { db } from '../driver';
 import { ALIVE, placeholders } from '../helpers';
 import { jsonNumbers, jsonObject } from '../jsonShape';
 import { barWeight, sessionBodyweights } from './analytics';
+import { goalTimeline } from './goalHistory';
 import { sleepInterval } from './health/sleep';
 import type { ProgramMeta } from './programs';
 import { getPreferences, getProfile } from './settings';
@@ -48,6 +50,7 @@ export const PROGRESSION_TABLES = [
   'sleep_records',
   'recovery_checkins',
   'preferences',
+  'goal_history',
   'profile',
   'programs',
   'program_days',
@@ -58,6 +61,9 @@ export interface ProgressionSettings {
   weekStart: number;
   stepGoal: number | null;
   sleepGoalMin: number | null;
+  /** The step and sleep goals over time (goal_history), so each day is judged by its own goal. */
+  stepGoals: ProgressionGoalSpan[];
+  sleepGoals: ProgressionGoalSpan[];
   restWeekdays: number[];
   weeklyTarget: number | null;
   breaks: ProgressionBreak[];
@@ -99,6 +105,8 @@ export function progressionSettings(): ProgressionSettings {
     weekStart: normalizeWeekStart(prefs.week_start),
     stepGoal: positive(prefs.step_goal),
     sleepGoalMin: positive(prefs.sleep_goal_min),
+    stepGoals: goalTimeline('step_goal'),
+    sleepGoals: goalTimeline('sleep_goal_min'),
     restWeekdays,
     weeklyTarget: weeklyTarget(trainingDays),
     breaks: prefs.progression.breaks.map((b) => ({ from: b.from, to: b.to })),
@@ -338,8 +346,10 @@ export function loadProgressionData(today: DayKey, settings: ProgressionSettings
     habitsDone: loadHabits(today),
     steps: loadSteps(today, priority),
     stepGoal: settings.stepGoal,
+    stepGoals: settings.stepGoals,
     sleep: loadSleep(today, priority),
     sleepGoalMin: settings.sleepGoalMin,
+    sleepGoals: settings.sleepGoals,
     checkins: db()
       .all<{ date: string }>(`SELECT DISTINCT date FROM recovery_checkins WHERE ${ALIVE} AND date <= ?`, [today])
       .map((r) => r.date),

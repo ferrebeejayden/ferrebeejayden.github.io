@@ -47,8 +47,8 @@ document and that file agree.
 | Sessions started from a plan or scheduled workout | Plan XP |
 | Cardio sessions | Cardio XP, training days |
 | Habits done on their scheduled days | Habit XP |
-| Steps and the step goal | Step-goal XP |
-| Sleep (nights; naps excluded) and the sleep goal | Sleep-goal XP |
+| Steps and the step goal in force each day (goal history) | Step-goal XP |
+| Sleep (nights; naps excluded) and the sleep goal in force each night (goal history) | Sleep-goal XP |
 | Recovery check-ins | Check-in XP |
 | Training days, rest days and plan | Weekly target, planned rest days |
 | Recovery breaks (Settings) | Streak pauses |
@@ -72,8 +72,8 @@ week-start day.
 | Weekly target reached | 50 | once a week | Consistency |
 | Streak bonus on a target week: +10 for every earlier week in the streak | up to +50 | once a week | Consistency |
 | Habit done on a scheduled day | 5 | 15 a day | Consistency |
-| Step goal reached | 5 | once a day | Endurance |
-| Sleep goal reached: a night within 30 min of your sleep goal or longer | 8 | once a day | Recovery habits |
+| Step goal reached: that day's step goal, and never fewer than 5,000 steps | 5 | once a day | Endurance |
+| Sleep goal reached: a night within 30 min of that night's sleep goal or longer, the goal counting as at least 7 h | 8 | once a day | Recovery habits |
 | Recovery check-in | 4 | once a day | Recovery habits |
 | Planned rest day: no workout, with a training day in the 3 days before | 10 | 2 a week | Recovery habits |
 | Milestone, see §8 | 50–750 | once each | overall only |
@@ -126,6 +126,25 @@ short:
 - **Steps and sleep** use the same daily figures as Health: the day's steps from your chosen
   source, and the sleep ending that day (naps excluded) with duplicates from other sources removed.
   Nights longer than 24 hours are ignored.
+- **Goals that change.** Each day is judged against the step or sleep goal that was in force
+  that day, from the goal history (`goal_history`, kept since 1.6: every change through
+  Settings is recorded from the day it was made). Lowering a goal today therefore never adds XP
+  for earlier days, and raising it never takes earned XP away. "Nights of good sleep"
+  achievements count the same nights. Days before the first recorded change use the goal that
+  was set when the history started (or the current goal, when no change was ever recorded), so
+  older histories read as they did. Removing a goal stops step or sleep XP from that day on; the
+  days before keep theirs.
+- **Healthy floors.** A goal under a healthy minimum can't pay out (audit HH-2):
+  - **Sleep:** the goal counts as at least **7 hours**, the adult minimum in sleep guidelines
+    (American Academy of Sleep Medicine and Sleep Research Society, 2015), less the usual 30-minute
+    grace. Whatever the goal, a night needs 6 h 30 min or more for sleep XP, so a 4-hour goal earns
+    nothing for a 4-hour night. A longer goal is the user's choice and is used as set.
+  - **Steps:** step XP needs **5,000 steps** or more whatever the goal. Around 5,000 steps a day
+    is the usual line below which a day counts as sedentary (Tudor-Locke and colleagues, 2013), so
+    a token goal such as 1,000 steps doesn't earn XP for an ordinary day. A higher goal is used as
+    set.
+  The goals themselves are not changed: Health still shows progress against the user's own goal,
+  and Home's daily quests say where XP starts ("XP at 5,000") when a goal is under the floor.
 - **Planned rest days** are your rest weekdays from Settings (the rest days chosen in setup,
   or else the days that aren't training days), except a day with a session from your plan.
   Rest-day XP is added once the day is over. Light mobility work and cardio under 20 minutes
