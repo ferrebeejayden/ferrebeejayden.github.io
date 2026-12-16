@@ -197,7 +197,7 @@ export const SetRow = memo(function SetRow({ set, label, a11yName, previous, def
           {prevLine}
           {/* Last time's effort, smaller, so "24 × 8 @1" stays on one line. */}
           {prevRir != null ? (
-            <Text variant="caption" tone="faint" tabular>
+            <Text variant="caption" tone="muted" tabular>
               {` @${prevRir}`}
             </Text>
           ) : null}

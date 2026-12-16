@@ -64,33 +64,39 @@ export function StarterChips({ start }: { start: StartStatus }) {
   const color = useStarterColor();
   if (!start.starters.length) return null;
   return (
-    <Row gap={6} wrap>
+    <Row gap={6} wrap style={{ rowGap: 0 }}>
       {start.starters.map((s) => (
         <Pressable
           key={s.key}
           accessibilityRole="link"
           accessibilityLabel={`${ACTIONS[s.key]}${start.showXp ? `: ${s.label.toLowerCase()} earns ${s.xp} XP${s.orMore ? ' or more' : ''}` : ''}`}
           onPress={() => router.push(STARTER_ROUTES[s.key])}
-          hitSlop={4}
-          style={({ pressed }) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 6,
-            minHeight: 36,
-            paddingHorizontal: 10,
-            borderRadius: ui.controlRadius,
-            backgroundColor: withAlpha(color(s.key), pressed ? 0.2 : 0.1),
-          })}
+          // A 44 px tall touch target around a 36 px chip (hitSlop does nothing on the web).
+          style={{ minHeight: 44, justifyContent: 'center' }}
           {...insetFocus}
         >
-          <Icon name={STARTER_ICONS[s.key]} size={15} color={color(s.key)} />
-          <Text variant="caption" weight="600">
-            {s.label}
-          </Text>
-          {start.showXp && (
-            <Text variant="caption" tone="muted" tabular>
-              {starterXpText(s)}
-            </Text>
+          {({ pressed }) => (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                minHeight: 36,
+                paddingHorizontal: 10,
+                borderRadius: ui.controlRadius,
+                backgroundColor: withAlpha(color(s.key), pressed ? 0.2 : 0.1),
+              }}
+            >
+              <Icon name={STARTER_ICONS[s.key]} size={15} color={color(s.key)} />
+              <Text variant="caption" weight="600">
+                {s.label}
+              </Text>
+              {start.showXp && (
+                <Text variant="caption" tone="muted" tabular>
+                  {starterXpText(s)}
+                </Text>
+              )}
+            </View>
           )}
         </Pressable>
       ))}

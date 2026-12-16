@@ -312,7 +312,8 @@ const INSTRUMENT = () => {
 };
 
 const MARK = {
-  home: { sel: '[aria-label="Quick log"]' },
+  // "Edit Home" closes every Home from 1.3 on (1.6's "Quick log" button is new), so it marks a fully rendered Home in both builds.
+  home: { text: 'Edit Home' },
   training: { sel: '[aria-label="Workout history"]' },
   nutritionTab: { sel: '[aria-label="Nutrition insights"]' },
   // "Health connections" up to 1.5.1, "Health connections and imports" from 1.6.
@@ -407,7 +408,14 @@ async function prepareProfiles(b, server, dataset) {
     const s = await launch(seeded, { sw: false });
     const ms = await restoreBackup(s.page, server.url, path.join(WORK, `perf-${dataset}.json`));
     await s.page.goto(server.url, { waitUntil: 'load' });
-    await s.page.locator(MARK.home.sel).first().waitFor({ timeout: 120000 });
+    await s.page
+      .getByText(MARK.home.text, { exact: true })
+      .first()
+      .waitFor({ timeout: 120000 })
+      .catch(async (e) => {
+        await s.page.screenshot({ path: path.join(WORK, `seed-fail-${b.name}-${dataset}.png`) }).catch(() => {});
+        throw e;
+      });
     await s.page.waitForTimeout(2000);
     await s.ctx.close();
     for (const c of ['Cache', 'Code Cache', 'GPUCache', 'Service Worker']) fs.rmSync(path.join(seeded, 'Default', c), { recursive: true, force: true });
@@ -420,7 +428,7 @@ async function prepareProfiles(b, server, dataset) {
     const s = await launch(warm, { sw: true });
     for (let i = 0; i < 3; i++) {
       await s.page.goto(server.url, { waitUntil: 'load' });
-      await s.page.locator(MARK.home.sel).first().waitFor({ timeout: 120000 });
+      await s.page.getByText(MARK.home.text, { exact: true }).first().waitFor({ timeout: 120000 });
       // PWA builds: wait for the service worker to finish installing (precache) and take control.
       await s.page.evaluate(async () => {
         if (!('serviceWorker' in navigator)) return;

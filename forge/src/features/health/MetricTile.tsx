@@ -5,7 +5,7 @@
  * stub, never a zero bar that looks like data. An optional action (water's quick add) sits beside
  * the tile's own button, never inside it.
  */
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Line, Path, Rect } from 'react-native-svg';
 
@@ -16,7 +16,7 @@ import { radius, space } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
 
 import { useMetricColors } from './dashboard';
-import { HEALTH_METRIC_META, type HealthMetric } from './metrics';
+import { ensureContrast, HEALTH_METRIC_META, type HealthMetric } from './metrics';
 
 export interface MetricTileProps {
   metric: HealthMetric;
@@ -43,6 +43,8 @@ const CHART_H = 34;
 export function MetricTile({ metric, label, value, unit, caption, emptyText = 'Not logged', week, goal, line, onPress, accessibilityLabel, action, style }: MetricTileProps) {
   const { c, ui } = useTheme();
   const color = useMetricColors()[metric];
+  // The name is text, so it needs 4.5:1 (the icon and bars only need 3:1).
+  const labelColor = useMemo(() => ensureContrast(color, () => [c.surface, c.surface2], c.text, 4.5), [color, c]);
   const meta = HEALTH_METRIC_META[metric];
   return (
     <View style={[{ borderRadius: ui.cardRadius, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, overflow: 'hidden' }, style]}>
@@ -55,7 +57,7 @@ export function MetricTile({ metric, label, value, unit, caption, emptyText = 'N
       >
         <Row gap={6} style={{ paddingRight: action ? 40 : 0 }}>
           <Icon name={meta.icon} size={16} color={color} />
-          <Text variant="smallStrong" style={{ color, flexShrink: 1 }} numberOfLines={1}>
+          <Text variant="smallStrong" style={{ color: labelColor, flexShrink: 1 }} numberOfLines={1}>
             {label}
           </Text>
           {!action && (

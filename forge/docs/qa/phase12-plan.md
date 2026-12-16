@@ -6,7 +6,7 @@ Phase 12 ("The Complete Fitness Experience") starts from Forge 1.5.1, build
 1. how the audit was done;
 2. the prioritized issue register;
 3. how the work is split up;
-4. which test requirements change and why;
+4. which test requirements change and why (the final list is in [phase12.md](phase12.md#4-test-results));
 5. the checklist, which is kept up to date while the work happens.
 
 The final report is [phase12.md](phase12.md). The six full audit reports are in
@@ -205,11 +205,11 @@ The audits found these working, and they are not rebuilt:
 - ◐ W10 Design and responsive: replaced by the product redesign pass (desktop Home and Profile layouts, charts and axes, food names, month-first dates, Training and logger). The Minimal and Classic fitness theme presets were not made.
 
 ### Release
-- ☐ Integration and full regression
-- ☐ §31 journeys
-- ☐ §32 reference tests
-- ☐ Performance vs 1.5.1
-- ☐ UI audit
-- ☐ Docs and report
+- ☑ Integration and full regression
+- ☑ §31 journeys
+- ☑ §32 reference tests
+- ☑ Performance vs 1.5.1
+- ☑ UI audit
+- ☑ Docs and report
 - ☐ 1.6.0 release
 - ☐ Live upgrade checks
