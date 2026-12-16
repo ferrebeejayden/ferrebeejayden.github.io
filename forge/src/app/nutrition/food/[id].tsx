@@ -2,13 +2,14 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { formatDay, today } from '@/core/dates';
+import { formatDay, relativeDay, today } from '@/core/dates';
 import { checkableAllergies, checkableDiets } from '@/core/nutrition/diet';
 import { cookStateHint, defaultPortion, formatGrams, formatKcal, gramsFor, isBasicUnit, isLiquidFood, multiplyNutrients, quantityLabel, scaleNutrients, unitOptions, type UnitOption } from '@/core/nutrition/servings';
 import { EMPTY_NUTRIENTS } from '@/core/types';
+import { lastAmount } from '@/core/nutrition/portion';
 import { trimNumber } from '@/core/units';
-import { deleteEntry, ensureFood, foodFindings, getEntry, getFood, logFood, mealName, restoreEntries, suggestedMeal, toggleFavorite, updateEntry } from '@/db/repos/nutrition';
-import { DietFindings, MealChips, macroLine, Notice, NutrientPanel, SourceBadge } from '@/features/nutrition/components';
+import { deleteEntry, ensureFood, foodFindings, getEntry, getFood, lastPortions, logFood, mealName, restoreEntries, suggestedMeal, toggleFavorite, updateEntry } from '@/db/repos/nutrition';
+import { DietFindings, MealChips, macroLine, Notice, NutrientPanel, sourceLabel } from '@/features/nutrition/components';
 import { useMealSlots } from '@/features/nutrition/hooks';
 import { dismissPick, nutritionNav, param } from '@/features/nutrition/nav';
 import { completePick } from '@/features/nutrition/picker';
@@ -17,7 +18,7 @@ import { useProfile } from '@/hooks/usePrefs';
 import { haptic } from '@/services/haptics';
 import { NumberField, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
-import { Button, Chip, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { Badge, Button, Chip, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
@@ -42,7 +43,7 @@ function convertQuantity(grams: number, to: UnitOption): number {
 
 export default function FoodDetailScreen() {
   const { c } = useTheme();
-  const params = useLocalSearchParams<{ id: string; date?: string; meal?: string; entryId?: string; mode?: string; pickLabel?: string }>();
+  const params = useLocalSearchParams<{ id: string; date?: string; meal?: string; entryId?: string; mode?: string; pickLabel?: string; quantity?: string; unit?: string }>();
   const id = param(params.id) ?? '';
   const entryId = param(params.entryId);
   const pick = param(params.mode) === 'pick';
@@ -50,7 +51,18 @@ export default function FoodDetailScreen() {
   const entry = useLive(() => (entryId ? getEntry(entryId) : null), [entryId], ['food_entries']);
   const slots = useMealSlots();
 
-  const initial = entry ? { quantity: entry.quantity, unit: entry.unit } : defaultPortion(food?.servings ?? []);
+  // Start from: the entry being edited, else the amount the search row showed (typed or last
+  // time), else the amount last logged of this food (NU-3), else its default serving.
+  const passed = Number(param(params.quantity));
+  const passedUnit = param(params.unit);
+  const [initial] = useState(() => {
+    if (entry) return { quantity: entry.quantity, unit: entry.unit };
+    const servings = food?.servings ?? [];
+    if (passed > 0 && passedUnit && gramsFor(passed, passedUnit, servings) != null) return { quantity: passed, unit: passedUnit };
+    const last = food && !pick ? lastPortions([food.id]).get(food.id) : null;
+    const l = last && food ? lastAmount({ name: food.name, category: food.category, servings, per100: food.per100 }, last) : null;
+    return l ?? defaultPortion(servings);
+  });
   const [quantity, setQuantity] = useState<number | null>(initial.quantity);
   const [unit, setUnit] = useState(initial.unit);
   const [meal, setMeal] = useState(entry?.meal ?? param(params.meal) ?? suggestedMeal());
@@ -102,15 +114,17 @@ export default function FoodDetailScreen() {
         return;
       }
       if (entry) {
+        const before = { quantity: entry.quantity, unit: entry.unit, meal: entry.meal };
         updateEntry(entry.id, { quantity: q, unit: unitOpt.unit, meal });
         haptic('success');
+        toast('Entry updated', { label: 'Undo', onPress: () => updateEntry(entry.id, before) });
         router.back();
         return;
       }
       if (!food) return;
       const eid = logFood({ foodId: food.id, date, meal, quantity: q, unit: unitOpt.unit });
       haptic('success');
-      toast(`Added to ${mealName(meal, slots)}`, { label: 'Undo', onPress: () => deleteEntry(eid) });
+      toast(`Added ${quantityLabel(q, unitOpt.unit)} to ${mealName(meal, slots)}${date === today() ? '' : ` · ${relativeDay(date).toLowerCase()}`}`, { label: 'Undo', onPress: () => deleteEntry(eid) });
       router.back();
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Something went wrong.');
@@ -155,9 +169,10 @@ export default function FoodDetailScreen() {
       }
     >
       {food && (
+        // Where the numbers come from (NU-5), and raw or cooked when known.
         <Row gap={space.sm} wrap>
-          <SourceBadge food={food} />
-          {food.source !== 'usda' && food.state && <SourceBadge food={{ source: 'usda', state: food.state }} />}
+          <Badge label={sourceLabel(food)} tone={food.source === 'off' || food.source === 'fdc' ? 'info' : food.source === 'usda' ? 'muted' : 'accent'} />
+          {food.state && <Badge label={food.state === 'raw' ? 'Raw' : 'Cooked'} tone="muted" />}
         </Row>
       )}
 
@@ -191,11 +206,16 @@ export default function FoodDetailScreen() {
             />
           ))}
         </View>
-        <Text variant="caption" tone="muted" tabular>
-          {valid
-            ? `${quantityLabel(q, unitOpt.unit)} = ${formatGrams(grams)}${unitOpt.approx ? ' (assumes 1 g per ml — weigh it for accuracy)' : unitOpt.derived ? ' (worked out from the food’s other volume serving)' : ''}`
-            : 'Enter an amount'}
-        </Text>
+        {/* "40 g = 40 g" says nothing (NU-20): the weight line only shows for other units. */}
+        {!valid ? (
+          <Text variant="caption" tone="muted">
+            Enter an amount
+          </Text>
+        ) : unitOpt.unit !== 'g' ? (
+          <Text variant="caption" tone="muted" tabular>
+            {`${quantityLabel(q, unitOpt.unit)} = ${formatGrams(grams)}${unitOpt.approx ? ' (assumes 1 g per ml — weigh it for accuracy)' : unitOpt.derived ? ' (worked out from the food’s other volume serving)' : ''}`}
+          </Text>
+        ) : null}
         {cookHint && <Notice icon="flame-outline">{cookHint}</Notice>}
       </Stack>
 

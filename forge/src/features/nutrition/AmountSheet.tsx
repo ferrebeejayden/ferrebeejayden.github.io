@@ -46,7 +46,8 @@ export function AmountSheet({
   );
 }
 
-function AmountEditor({
+/** The amount editor on its own, for a sheet that already has a title (saved meals). */
+export function AmountEditor({
   servings,
   per100,
   initial,
@@ -93,7 +94,7 @@ function AmountEditor({
         ))}
       </View>
       <Text variant="small" tone="muted" tabular>
-        {valid ? `${quantityLabel(q, opt.unit)} = ${formatGrams(grams)} · ${formatKcal(scaleNutrients(per100, grams).kcal)} kcal` : 'Enter an amount'}
+        {valid ? `${opt.unit === 'g' ? '' : `${quantityLabel(q, opt.unit)} = ${formatGrams(grams)} · `}${formatKcal(scaleNutrients(per100, grams).kcal)} kcal` : 'Enter an amount'}
       </Text>
       <Row gap={space.sm}>
         {onRemove && <Button title="Remove" variant="danger" icon="trash-outline" onPress={onRemove} />}

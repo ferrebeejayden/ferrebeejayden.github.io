@@ -15,12 +15,13 @@ import { isPlainObject, jsonArray } from '../../jsonShape';
 
 export type FoodSource = 'usda' | 'custom' | 'off' | 'fdc' | 'recipe';
 
+/** Where a food's numbers come from, named honestly (audit NU-5). */
 export const FOOD_SOURCE_LABELS: Record<FoodSource, string> = {
   usda: 'USDA',
-  custom: 'Custom',
-  off: 'Scanned',
+  custom: 'Your food',
+  off: 'Open Food Facts',
   fdc: 'USDA FDC',
-  recipe: 'Recipe',
+  recipe: 'Your recipe',
 };
 
 export interface FoodRow {

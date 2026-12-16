@@ -23,8 +23,9 @@ export interface PickContext {
 }
 
 export const nutritionNav = {
-  search: (p: LogContext & PickContext = {}) => router.push({ pathname: '/nutrition/search', params: clean({ ...p }) }),
-  food: (id: string, p: LogContext & PickContext & { entryId?: string } = {}) => router.push({ pathname: '/nutrition/food/[id]', params: { id, ...clean({ ...p }) } }),
+  search: (p: LogContext & PickContext & { tab?: 'all' | 'recent' | 'frequent' | 'favorites' | 'mine' } = {}) => router.push({ pathname: '/nutrition/search', params: clean({ ...p }) }),
+  /** `quantity`/`unit`: the amount to start from (the one a search row showed). */
+  food: (id: string, p: LogContext & PickContext & { entryId?: string; quantity?: number; unit?: string } = {}) => router.push({ pathname: '/nutrition/food/[id]', params: { id, ...clean({ ...p }) } }),
   replaceFood: (id: string, p: LogContext & PickContext = {}) => router.replace({ pathname: '/nutrition/food/[id]', params: { id, ...clean({ ...p }) } }),
   custom: (p: LogContext & PickContext & { id?: string; barcode?: string; copyFrom?: string; name?: string } = {}) => router.push({ pathname: '/nutrition/custom', params: clean({ ...p }) }),
   scan: (p: LogContext & PickContext = {}) => router.push({ pathname: '/nutrition/scan', params: clean({ ...p }) }),

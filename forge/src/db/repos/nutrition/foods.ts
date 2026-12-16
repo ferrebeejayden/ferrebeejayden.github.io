@@ -3,8 +3,9 @@
  * materialised USDA) plus the bundled reference set; custom food CRUD; favourites;
  * barcode lookup.
  */
+import { addDays, today, type DayKey } from '@/core/dates';
 import { barcodeVariants, cleanBarcode } from '@/core/nutrition/foodApis';
-import { searchFoods } from '@/core/nutrition/foodSearch';
+import { smartSearchFoods, type QueryAmount } from '@/core/nutrition/searchQuery';
 import type { Serving } from '@/core/nutrition/servings';
 import type { FoodFacts } from '@/core/nutrition/diet';
 import type { Nutrients, ReferenceFood } from '@/core/types';
@@ -16,13 +17,14 @@ import { ALIVE, insert, json, placeholders, remove, update } from '../../helpers
 import { cleanServings, ensureFood, foodRow, mapFood, nutrientColumns, onReferenceSourceChange, referenceFood, referenceFoods, refToFood, type Food, type FoodRow, type FoodSource } from './common';
 import { refreshRecipesUsing } from './recipes';
 
-export type FoodTab = 'recent' | 'favorites' | 'mine' | 'all';
+export type FoodTab = 'recent' | 'frequent' | 'favorites' | 'mine' | 'all';
 
 export const FOOD_TABS: { value: FoodTab; label: string }[] = [
-  { value: 'recent', label: 'Recent' },
-  { value: 'favorites', label: 'Favorites' },
-  { value: 'mine', label: 'My foods' },
   { value: 'all', label: 'All' },
+  { value: 'recent', label: 'Recent' },
+  { value: 'frequent', label: 'Frequent' },
+  { value: 'favorites', label: 'Favorites' },
+  { value: 'mine', label: 'Mine' },
 ];
 
 const USER_SOURCES: FoodSource[] = ['custom', 'off', 'fdc', 'recipe'];
@@ -136,42 +138,147 @@ function rows(where: string, params: (string | number)[] = [], order = 'name COL
 
 const userWhere = `source IN (${USER_SOURCES.map((s) => `'${s}'`).join(',')})`;
 
+export interface FoodSearchResult {
+  foods: Food[];
+  /** The words searched instead when nothing matched the query as typed (typo correction). */
+  corrected: string | null;
+  /** An amount typed with the food ("2 eggs", "150 g chicken"). */
+  amount: QueryAmount | null;
+}
+
+/**
+ * `searchFoodHits` with what the search understood: a corrected spelling and a typed amount
+ * (audit NU-1, NU-2). An empty query lists the tab as `searchFoodHits` does.
+ */
+export function searchFoodResults(query: string, tab: FoodTab = 'all', limit = 50): FoodSearchResult {
+  const q = query.trim();
+  if (!q) return { foods: searchFoodHits('', tab, limit), corrected: null, amount: null };
+  const ix = storedIndex();
+  const pool = tab === 'recent' ? ix.recent : tab === 'favorites' ? ix.favorites : tab === 'mine' ? ix.mine : tab === 'frequent' ? frequentPool(ix) : ix.all;
+  const r = smartSearchFoods(pool, q, { limit, boostIds: ix.boostIds, recentIds: ix.recentIds });
+  return { foods: toFoods(r.items), corrected: r.corrected, amount: r.amount };
+}
+
+/** Stored candidates for the foods in the Frequent list (searched within on the Frequent tab). */
+function frequentPool(ix: StoredIndex): Candidate[] {
+  const ids = new Set(frequentFoodIds({ limit: 200 }).map((f) => f.id));
+  return ix.stored.filter((c) => ids.has(c.id));
+}
+
 /**
  * Foods for a search tab. An empty query lists the tab (recents by recency, favourites and
  * my foods by name / recency, "All" = recents then popular staples); a query ranks the
- * tab's pool with `searchFoods` (favourites and staples boosted, recents boosted).
+ * tab's pool (favourites and staples boosted, recents boosted), with typed amounts, aliases
+ * and typo correction (see `searchFoodResults`).
  */
 export function searchFoodHits(query: string, tab: FoodTab = 'all', limit = 50): Food[] {
   const q = query.trim();
-  if (!q) {
-    const recentRows = tab === 'recent' || tab === 'all' ? rows('last_used_at IS NOT NULL', [], 'last_used_at DESC', tab === 'all' ? 10 : limit) : [];
-    switch (tab) {
-      case 'recent':
-        return recentRows.map(mapFood);
-      case 'favorites':
-        return rows('favorite = 1', [], 'name COLLATE NOCASE', limit).map(mapFood);
-      case 'mine':
-        return rows(userWhere, [], 'COALESCE(last_used_at, updated_at) DESC', limit).map(mapFood);
-      case 'all': {
-        const out: Food[] = recentRows.map(mapFood);
-        const seen = new Set(out.map((f) => f.id));
-        const stored = new Map(POPULAR.length ? rows(`id IN (${placeholders(POPULAR.length)})`, POPULAR).map((r) => [r.id, r]) : []);
-        for (const id of POPULAR) {
-          if (out.length >= limit) break;
-          if (seen.has(id)) continue;
-          const r = stored.get(id);
-          const ref = r ? null : referenceFood(id);
-          if (r) out.push(mapFood(r));
-          else if (ref) out.push(refToFood(ref));
-          seen.add(id);
-        }
-        return out;
+  if (q) return searchFoodResults(q, tab, limit).foods;
+  const recentRows = tab === 'recent' || tab === 'all' ? rows('last_used_at IS NOT NULL', [], 'last_used_at DESC', tab === 'all' ? 10 : limit) : [];
+  switch (tab) {
+    case 'recent':
+      return recentRows.map(mapFood);
+    case 'favorites':
+      return rows('favorite = 1', [], 'name COLLATE NOCASE', limit).map(mapFood);
+    case 'mine':
+      return rows(userWhere, [], 'COALESCE(last_used_at, updated_at) DESC', limit).map(mapFood);
+    case 'frequent':
+      return frequentFoods({ limit }).map((f) => f.food);
+    case 'all': {
+      const out: Food[] = recentRows.map(mapFood);
+      const seen = new Set(out.map((f) => f.id));
+      const stored = new Map(POPULAR.length ? rows(`id IN (${placeholders(POPULAR.length)})`, POPULAR).map((r) => [r.id, r]) : []);
+      for (const id of POPULAR) {
+        if (out.length >= limit) break;
+        if (seen.has(id)) continue;
+        const r = stored.get(id);
+        const ref = r ? null : referenceFood(id);
+        if (r) out.push(mapFood(r));
+        else if (ref) out.push(refToFood(ref));
+        seen.add(id);
       }
+      return out;
     }
   }
-  const ix = storedIndex();
-  const pool = tab === 'recent' ? ix.recent : tab === 'favorites' ? ix.favorites : tab === 'mine' ? ix.mine : ix.all;
-  return toFoods(searchFoods(pool, q, { limit, boostIds: ix.boostIds, recentIds: ix.recentIds }));
+  return [];
+}
+
+// ───────────────────────── Recent amounts and frequent foods ─────────────────────────
+
+export interface LastPortion {
+  quantity: number;
+  unit: string;
+  /** Grams as logged (null for quick adds, which have no food). */
+  grams: number | null;
+  date: DayKey;
+  meal: string;
+}
+
+/**
+ * The amount most recently logged of each food (audit NU-3), read from the log itself, so it
+ * needs no stored column and comes back with a restored backup.
+ */
+export function lastPortions(foodIds: readonly string[]): Map<string, LastPortion> {
+  const out = new Map<string, LastPortion>();
+  const ids = [...new Set(foodIds)].filter((id) => !id.startsWith('fdc:'));
+  for (let i = 0; i < ids.length; i += 400) {
+    const chunk = ids.slice(i, i + 400);
+    const rows = db().all<{ food_id: string; quantity: number; unit: string; grams: number | null; date: string; meal: string }>(
+      `SELECT e.food_id, e.quantity, e.unit, e.grams, e.date, e.meal FROM food_entries e
+       JOIN (SELECT food_id, MAX(logged_at) AS at FROM food_entries WHERE ${ALIVE} AND food_id IN (${placeholders(chunk.length)}) GROUP BY food_id) x
+         ON x.food_id = e.food_id AND x.at = e.logged_at
+       WHERE e.${ALIVE} ORDER BY e.created_at DESC`,
+      chunk,
+    );
+    for (const r of rows) if (!out.has(r.food_id) && Number(r.quantity) > 0) out.set(r.food_id, { quantity: Number(r.quantity), unit: r.unit, grams: r.grams ?? null, date: r.date, meal: r.meal });
+  }
+  return out;
+}
+
+export interface FrequentFood {
+  food: Food;
+  /** Days in the window the food was logged on. */
+  days: number;
+}
+
+/** Ids of the foods logged on the most days lately (≥ `minDays`), most days first. */
+function frequentFoodIds(opts: { meal?: string; days?: number; limit?: number; minDays?: number; to?: DayKey } = {}): { id: string; days: number }[] {
+  const to = opts.to ?? today();
+  const from = addDays(to, -(opts.days ?? 60));
+  const params: (string | number)[] = [from, to];
+  let where = `${ALIVE} AND food_id IS NOT NULL AND date >= ? AND date <= ?`;
+  if (opts.meal) {
+    where += ' AND meal = ?';
+    params.push(opts.meal);
+  }
+  params.push(opts.minDays ?? 2, opts.limit ?? 10);
+  return db()
+    .all<{ food_id: string; n: number }>(`SELECT food_id, COUNT(DISTINCT date) AS n, MAX(logged_at) AS last FROM food_entries WHERE ${where} GROUP BY food_id HAVING n >= ? ORDER BY n DESC, last DESC LIMIT ?`, params)
+    .map((r) => ({ id: r.food_id, days: Number(r.n) }));
+}
+
+/**
+ * Foods logged on the most days in the last `days` days (default 60), optionally at one meal
+ * (audit NU-10). Deleted foods are left out; a food needs at least `minDays` days (default 2).
+ */
+export function frequentFoods(opts: { meal?: string; days?: number; limit?: number; minDays?: number; to?: DayKey } = {}): FrequentFood[] {
+  const top = frequentFoodIds({ ...opts, limit: (opts.limit ?? 10) + 10 });
+  if (!top.length) return [];
+  const full = new Map(
+    db()
+      .all<FoodRow>(
+        `SELECT * FROM foods WHERE ${ALIVE} AND id IN (${placeholders(top.length)})`,
+        top.map((t) => t.id),
+      )
+      .map((r) => [r.id, mapFood(r)]),
+  );
+  const out: FrequentFood[] = [];
+  for (const t of top) {
+    const food = full.get(t.id);
+    if (food) out.push({ food, days: t.days });
+    if (out.length >= (opts.limit ?? 10)) break;
+  }
+  return out;
 }
 
 /** Most recently logged foods, newest first. */
@@ -256,12 +363,25 @@ export function deleteFood(id: string): void {
   remove('foods', id);
 }
 
+/** Undo for `deleteFood` (audit NU-16). */
+export function restoreFood(id: string): void {
+  const r = foodRow(id);
+  if (!r || r.deleted_at == null || r.source === 'usda' || r.source === 'recipe') return;
+  update('foods', id, { deleted_at: null });
+}
+
 export function setFavorite(id: string, favorite: boolean): void {
+  let recipe = false;
   db().tx(() => {
-    ensureFood(id, { emit: false });
+    const f = ensureFood(id, { emit: false });
     update('foods', id, { favorite: favorite ? 1 : 0 }, { emit: false });
+    // A recipe's food and the recipe carry the same star (recipe list and search agree).
+    if (f?.recipeId && db().get(`SELECT id FROM recipes WHERE id = ?`, [f.recipeId])) {
+      update('recipes', f.recipeId, { favorite: favorite ? 1 : 0 }, { emit: false });
+      recipe = true;
+    }
   });
-  emit('foods');
+  emit(recipe ? ['foods', 'recipes'] : 'foods');
 }
 
 export function toggleFavorite(id: string): boolean {

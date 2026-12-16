@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 
-import { deleteFood, getFood, saveFood } from '@/db/repos/nutrition';
+import { deleteFood, getFood, restoreFood, saveFood } from '@/db/repos/nutrition';
 import { blankFoodValues, FoodForm, valuesFromFood } from '@/features/nutrition/FoodForm';
 import { nutritionNav, param } from '@/features/nutrition/nav';
 import { haptic } from '@/services/haptics';
@@ -39,8 +39,9 @@ export default function CustomFoodScreen() {
             color={c.danger}
             onPress={async () => {
               if (!(await confirm({ title: `Delete ${existing!.name}?`, message: 'It disappears from search. Days you already logged keep their values.', confirm: 'Delete', destructive: true }))) return;
-              deleteFood(existing!.id);
-              toast('Food deleted');
+              const fid = existing!.id;
+              deleteFood(fid);
+              toast(`${existing!.name} deleted`, { label: 'Undo', onPress: () => restoreFood(fid) });
               router.back();
             }}
           />

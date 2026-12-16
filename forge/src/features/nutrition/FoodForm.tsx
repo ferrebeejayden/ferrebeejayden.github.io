@@ -75,10 +75,27 @@ export function FoodForm({ initial, submitLabel, onSubmit, busy, note }: { initi
             label="Size"
             value={v.servingGrams}
             onChangeValue={(servingGrams) => set({ servingGrams })}
-            suffix="g"
+            suffix={v.servingUnit}
             containerStyle={{ flex: 2 }}
             decimals={1}
             error={tried && v.basis === 'serving' && !(v.servingGrams && v.servingGrams > 0) ? 'Required' : null}
+          />
+        </Row>
+        {/* Drinks list their serving in ml (audit NU-23). */}
+        <Row gap={space.sm}>
+          <Text variant="caption" tone="muted" style={{ flex: 1 }}>
+            {v.servingUnit === 'ml' ? 'Counted as 1 g per ml — close for drinks, not for oils or syrups.' : 'Serving size unit'}
+          </Text>
+          <Segmented
+            options={[
+              { value: 'g', label: 'g' },
+              { value: 'ml', label: 'ml' },
+            ]}
+            value={v.servingUnit}
+            onChange={(servingUnit) => set({ servingUnit })}
+            size="sm"
+            accessibilityLabel="Serving size unit"
+            style={{ width: 120 }}
           />
         </Row>
         <NumberField

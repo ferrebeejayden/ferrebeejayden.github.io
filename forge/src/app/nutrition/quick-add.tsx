@@ -44,8 +44,11 @@ export default function QuickAddScreen() {
     const values = { name: name.trim() || null, kcal: pos(kcal) || null, protein: pos(protein), carbs: pos(carbs), fat: pos(fat), fiber: pos(fiber), isEstimate: estimate };
     try {
       if (editing) {
+        const n = entry.nutrients;
+        const before = { name: entry.name, kcal: n.kcal, protein: n.protein, carbs: n.carbs, fat: n.fat, fiber: n.fiber, isEstimate: entry.isEstimate, meal: entry.meal };
         updateQuickAdd(entry.id, { ...values, meal });
         haptic('success');
+        toast('Quick add updated', { label: 'Undo', onPress: () => updateQuickAdd(entry.id, before) });
         router.back();
         return;
       }
