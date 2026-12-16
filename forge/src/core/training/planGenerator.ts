@@ -954,7 +954,7 @@ const EXTRA_SLACK_SEC = 60;
  * focus work); then rests are shortened; only then does anything drop below a floor. Cover
  * work (a small muscle's only direct exercise of the week) is kept until rests are shortened.
  */
-function fit(w: Work, budget: number, lookup: ExerciseLookup, opts: { keepWarmups?: boolean; restLocked?: (x: Item) => boolean; room?: (x: Item, sets: number) => boolean; score?: (x: Item) => number } = {}) {
+function fit(w: Work, budget: number, lookup: ExerciseLookup, opts: { keepWarmups?: boolean; restLocked?: (x: Item) => boolean; room?: (x: Item, sets: number) => boolean; score?: (x: Item) => number; mainsBeforeCover?: boolean } = {}) {
   const free = (x: Item) => !opts.restLocked?.(x);
   const over = () => sessionSeconds({ exercises: w.items }, lookup) > budget;
   const wayOver = () => sessionSeconds({ exercises: w.items }, lookup) > budget + EXTRA_SLACK_SEC;
@@ -1013,7 +1013,10 @@ function fit(w: Work, budget: number, lookup: ExerciseLookup, opts: { keepWarmup
         (x) => x.role === 'main' && x.restSec > 150 && free(x),
         (x) => ({ ...x, restSec: x.restSec >= 240 ? 180 : 150 }),
       ),
-    // 6. Cover work, then ramp sets before later lifts and the first lift's second ramp set.
+    // 6. On muscle-building plans, a fourth set of a main lift goes before a small muscle's only
+    //    direct exercise (1.6). Then cover work, ramp sets before later lifts and the first
+    //    lift's second ramp set.
+    () => !!opts.mainsBeforeCover && w.items.some((x) => x.cover && !x.focus) && cut((x) => lift(x) && x.role === 'main' && !x.focus && x.sets > 3),
     () => lifts() > 2 && dropLast(w, (x) => !!x.cover && !x.focus),
     () =>
       !opts.keepWarmups &&
@@ -1998,8 +2001,11 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
   const coverAreas: FocusArea[] = ['side_delts', 'biceps', 'triceps', 'rear_delts'];
   const casual = i.goal === 'general' || i.sessionMinutes <= 45 || hardPerWeek <= 2;
   if (casual) coverAreas.push('calves', 'abs');
-  /** Frees `sets` working sets (and an exercise place when the session is full), or changes nothing. */
-  const makeRoom = (w: Work, sets: number, mainsToo: boolean): boolean => {
+  /**
+   * Frees `sets` working sets (and an exercise place when the session is full), or changes nothing.
+   * `focusToo`: focus work may give as well (its gains are checked again in step 5b).
+   */
+  const makeRoom = (w: Work, sets: number, mainsToo: boolean, focusToo = false): boolean => {
     const occ = occurrences(w);
     const saved = { items: w.items.map((x) => ({ ...x })), used: new Set(w.used), spare: [...w.spare] };
     const undo = () => {
@@ -2008,20 +2014,25 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       w.spare = saved.spare;
       return false;
     };
-    if (lifting(w).length >= B.sessionExercises) {
+    const may = (x: Item) => (focusToo || !x.focus) && !x.cover;
+    /** Leaves out the non-main exercise its muscles can spare most easily (at least `min` sets). */
+    const dropOne = (min: number) => {
       const m = volume();
       const out = lifting(w)
-        .filter((x) => x.role !== 'main' && !x.focus && !x.cover && canGive(x, x.sets * occ, m))
-        .sort((p, q) => slack(q, q.sets * occ, m) - slack(p, p.sets * occ, m))[0];
-      if (!out || !dropLast(w, (y) => y === out)) return undo();
-    }
+        .filter((x) => x.role !== 'main' && may(x) && x.sets >= min && canGive(x, x.sets * occ, m))
+        .sort((p, q) => (p.focus ? 1 : 0) - (q.focus ? 1 : 0) || slack(q, q.sets * occ, m) - slack(p, p.sets * occ, m))[0];
+      return !!out && dropLast(w, (y) => y === out);
+    };
+    if (lifting(w).length >= B.sessionExercises && !dropOne(0)) return undo();
     for (let short = total(w) + sets - B.sessionSets; short > 0; short--) {
       const m = volume();
       const d = lifting(w)
-        .filter((x) => (x.role !== 'main' || mainsToo) && !x.focus && !x.cover && x.sets > setFloor && canGive(x, occ, m))
-        .sort((p, q) => slack(q, occ, m) - slack(p, occ, m) || (p.role === 'main' ? 1 : 0) - (q.role === 'main' ? 1 : 0))[0];
-      if (!d) return undo();
-      d.sets -= 1;
+        .filter((x) => (x.role !== 'main' || mainsToo) && may(x) && x.sets > setFloor && canGive(x, occ, m))
+        .sort((p, q) => (p.focus ? 1 : 0) - (q.focus ? 1 : 0) || slack(q, occ, m) - slack(p, occ, m) || (p.role === 'main' ? 1 : 0) - (q.role === 'main' ? 1 : 0))[0];
+      if (d) d.sets -= 1;
+      // No set to spare: a whole exercise its muscles can spare makes the room instead.
+      else if (dropOne(Math.min(short, setFloor))) short = total(w) + sets - B.sessionSets + 1;
+      else return undo();
     }
     return true;
   };
@@ -2038,7 +2049,8 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
     for (const w of hosts) {
       if (weekTotal() + 2 * occurrences(w) > B.weeklySets) break;
       if (!slotFits(w, slot) || !choose(slot, w.used, ctx, { fits: fitsSession(w) })) continue;
-      if (!makeRoom(w, 2, i.goal === 'general')) continue;
+      // Focus work gives only when nothing else can: the cover minimum comes before focus extras.
+      if (!makeRoom(w, 2, i.goal === 'general') && !makeRoom(w, 2, i.goal === 'general', true)) continue;
       const item = add(w, b(slot, 'accessory', true), focus.get(a) ?? null);
       if (!item) continue;
       item.sets = 2;
@@ -2124,6 +2136,7 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       restLocked,
       room: (x, n) => canGive(x, n * occ, volume()),
       score: (x) => slack(x, 0, volume()),
+      mainsBeforeCover: i.goal === 'hypertrophy',
     });
     // Time freed by leaving out a requested extra is not given to more lifting.
     if (w.lostExtra) continue;
