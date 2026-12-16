@@ -296,6 +296,57 @@ app.
   2. Look at Home and Training, and finish a short workout.
   *Should:* No XP, levels, ranks or achievements appear anywhere, with no empty boxes. Turning it back on brings everything back as it was.
 
+### Forge 1.6
+
+- [ ] **Update from 1.5.1**
+  1. Before updating, note your calorie target, your level and XP, and how your Home looks.
+  2. Open the installed app, wait for "Update ready" and tap Restart.
+  3. Look at Home, Nutrition and Profile.
+  *Should:* Your calorie and macro targets, level and XP are the same as before. A Home you arranged looks exactly as it did; a Home you never changed shows the new layout, and Edit Home can add steps, sleep or water back.
+
+- [ ] **Log a workout with the bottom bar**
+  1. Start a workout. Type a weight and reps for a set and tick it, then tap "+ Set" in the bottom bar.
+  2. On an exercise with a suggestion, compare the suggestion, the set row and the bottom bar, then tap Use.
+  3. Add a timed set (a plank), tap Hold, and Stop after the beep.
+  *Should:* The suggestion, the row and the bottom bar show the same numbers, the weight only goes up after you tap Use, "+ Set" adds a set without scrolling, and the hold timer gives a short get-ready count, beeps at the target time (and buzzes, where the phone allows), and Stop logs the time held.
+
+- [ ] **Search and log food with the phone keyboard**
+  1. Nutrition › Diary › search. Type "chiken brest", then "150 g rice", then a food you logged before.
+  2. Log one with the + on its row, and delete it from the diary, then tap Undo.
+  *Should:* The typo still finds chicken breast, the amount is filled in from what you typed, the + logs the amount you used last time, and Undo brings the entry back. The keyboard never covers the results.
+
+- [ ] **Scan a barcode with the camera**
+  1. Nutrition › Diary › scan. Allow the camera.
+  2. Scan a packaged food, then a shop's own price label or a coupon if you have one.
+  *Should:* A known product opens with its label values and its source named. A shop or coupon code gets a clear screen to search or type the label instead of a failed lookup.
+
+- [ ] **Weekly check-in**
+  1. After a week of logging and at least three weigh-ins, open Nutrition › Weekly check-in.
+  2. Read the estimate and suggestion, then tap "Keep current" (or Apply).
+  *Should:* Nothing changes until you tap a button, a suggestion moves calories by at most 150 kcal, and the numbers fit the screen without zooming.
+
+- [ ] **Steps and sleep from the Health tab**
+  1. On a day with nothing logged, tap the Steps tile.
+  2. Go back and tap the Sleep tile.
+  *Should:* Steps opens with the entry ready and the number keyboard up, and the Save button stays above the keyboard. Sleep opens the log sheet straight away.
+
+- [ ] **Import an Apple Health export (iPhone)**
+  1. In the Health app: your picture › Export All Health Data, and save export.zip to Files.
+  2. Forge › Health › Import › Apple Health export: choose the file, read the preview, import.
+  3. Import the same file again.
+  *Should:* The file is read without the app freezing, the preview counts what will be added, and the second import adds nothing new. Your own entries are unchanged.
+
+- [ ] **Share a workout with a friend**
+  1. Open a saved workout › Share, and send it as a file or a text code through Messages.
+  2. On the other phone, open the file or paste the code in Forge.
+  *Should:* The other phone shows a preview and adds a new copy; nothing of theirs is overwritten, and no account is needed.
+
+- [ ] **Exercise demonstrations**
+  1. Open an exercise with an illustration (Bench Press) and watch it.
+  2. Turn on Reduce Motion in the phone's settings and open it again.
+  3. Open one with a video link and tap it.
+  *Should:* The two pictures cross-fade smoothly, stay still with Reduce Motion on, and the video loads only after you tap it, labelled "not reviewed by Forge".
+
 ### Offline and data
 
 - [ ] **Use it without internet**
