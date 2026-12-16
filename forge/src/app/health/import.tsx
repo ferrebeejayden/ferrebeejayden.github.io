@@ -6,6 +6,7 @@ import { formatDay } from '@/core/dates';
 import { IMPORT_KIND_LABELS, parseHealthCsv } from '@/core/health/importCsv';
 import type { LengthUnit, WeightUnit } from '@/core/units';
 import { applyHealthImport, previewHealthImport, type HealthImportResult } from '@/db/repos/health';
+import { AppleExportCard } from '@/features/health/AppleExportImport';
 import { useMetricColors } from '@/features/health/dashboard';
 import { Note } from '@/features/health/ui';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -62,6 +63,7 @@ export default function HealthImportScreen() {
 
   return (
     <Screen title="Import health data" subtitle="Weight, steps, sleep and more from a file" back>
+      <AppleExportCard />
       <Card style={{ gap: space.sm }}>
         <Row gap={space.md}>
           <IconTile icon="document-text-outline" color={color} size={40} iconSize={20} />
@@ -172,7 +174,8 @@ export default function HealthImportScreen() {
 
       <View style={{ gap: space.sm }}>
         <Note>
-          Imported values are labelled “File import” everywhere they appear. Importing the same file again doesn’t create duplicates, readings already in Forge are skipped, and anything you delete stays deleted.
+          Values from a CSV file are labelled “File import”, and values from an Apple Health export “Apple Health”, everywhere they appear. Importing the same file again doesn’t create duplicates, readings already in
+          Forge are skipped, and anything you delete stays deleted.
         </Note>
         <Note>When a day has both a manual value and an imported one, the source priority on Steps &amp; activity decides which is used. Manual entries win by default.</Note>
         <Note icon="lock-closed-outline">The file is read on this device only; nothing is uploaded.</Note>
