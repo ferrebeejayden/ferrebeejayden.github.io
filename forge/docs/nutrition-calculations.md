@@ -1,31 +1,50 @@
 # Nutrition calculations
 
-How Forge estimates maintenance calories, turns it into a calorie target and macros for one or
-several goals, and how the weekly check-in refines it. Code: `src/core/nutrition/energy.ts`
-(maintenance and the activity suggestion), `src/core/nutrition/targets.ts` (calorie target and
-macros), `src/core/nutrition/goals.ts` (several goals), `src/core/nutrition/targetEditor.ts`
-(target options, rates, review comparison), `src/core/nutrition/adaptive.ts` (check-in),
-`src/features/nutrition/plan.ts` (profile → plan, review). Tests: `tests/tdeeRegression.test.ts`,
-`tests/multiGoal.test.ts` and `tests/nutritionAudit.test.ts` reproduce every number on this page.
+How Forge 1.6 estimates maintenance calories, refines it from logged food and weight, turns it
+into a calorie target and macros, and keeps the result safe. It replaces the 1.5 page after the
+phase 12 nutrition audit (`docs/qa/phase12-audit/nutrition-calc.md`, issues NC-1 to NC-21).
+
+Code lives in `src/core/nutrition/` (`rmr`, `forgeEstimate`, `energy`, `days`, `expenditure`,
+`checkinDecision`, `targets`, `macroFormats`, `weekly`, `safety`) and
+`src/features/nutrition/plan.ts` / `checkin.ts`.
+Tests pin the numbers on this page (`tests/forgeEstimate.test.ts`, `adaptiveKalman`,
+`nutritionPlanning`, `nutritionRepo16`, `nutritionAudit`, `tdeeRegression`, `onboarding`), with
+expected values worked out independently of the code.
+
+Values marked **engineering default** are Forge's assumptions. They are reasonable, explained
+and editable where it matters, but they are not verified constants.
 
 ## Summary
 
-- **Standard method (default):** resting energy (Mifflin–St Jeor) × one activity multiplier.
-  Nothing is added on top: the multiplier already covers walking, exercise and digestion.
-- **Detailed method (optional):** resting energy + everyday movement (without walking) + walking
-  + training + digestion, each counted once. It never uses an overall multiplier.
-- **Activity level** is suggested from current training (weighted by effort), the work day and
-  current steps. Six lifting sessions a week alone do not make someone "very active". The person
-  can choose another level; plans they have not started are what-ifs only.
-- **Targets:** maintenance, −100, −200, −300, −500, a custom deficit, a small surplus (+250) or a
-  custom surplus, with the expected weekly rate.
-- **Several goals:** calories follow the body-composition goals; protein follows the highest need
-  of all goals; fat stays within 20–35 % of calories; carbs fill the rest within a range for the
-  training; fiber is 14 g per 1,000 kcal and sits inside carbs.
-- **Precision:** calculations use exact unit conversions; energy is shown to 10 kcal, maintenance
-  with a ±10 % range, macros in whole grams.
-- **Saved targets are never rewritten.** When the calculation now differs noticeably, Forge shows
-  "Review your targets" with old and new numbers; nothing changes until the person chooses.
+- **Current, not planned (NC-2).** Maintenance counts what the person does now; a planned routine
+  is a what-if. An older profile that never said how it trains now counts as "unknown": no
+  training, a range reaching up to the plan, and one question.
+- **Forge estimate (default):** RMR × a base for the work day (no walking) + steps above 2,500 +
+  each kind of training by type and minutes, each counted once, with an 80 % range from the parts.
+- **Adaptive expenditure:** complete days and weigh-ins over 28 days, a robust slope and a Kalman
+  filter; calibration days left out; honest refusals.
+- **Consent:** targets never change without the person, except an optional auto-adjust (off by
+  default, at most 100 kcal a week, undoable).
+- **Macros:** protein → fat floor → carbs → fiber on one reference weight; 4P + 4C + 9F within
+  ±10 kcal.
+- **Safety:** no deficit under 18 or below BMI 18.5, no target weight below BMI 18.5, a floor, and
+  "talk to a professional" when maintenance is under it. Pregnancy, breastfeeding and eating
+  disorders are not covered, and the app says so.
+- **Precision:** exact unit conversions, nothing rounded before the last step; energy shown to
+  10 kcal, macros in whole grams.
+
+## What is asked (current vs planned)
+
+| Group | Stored in | Used for maintenance? |
+| --- | --- | --- |
+| Body: sex, age, height, weight, optional body fat | profile, body measurements | yes |
+| Work day now: desk, on your feet, physical, heavy | `profile.occupation` | yes (base) |
+| Steps now: average a day, or "not sure" with a daily-life level | `profile.avg_steps`, `nutrition_json.notSureLevel` | yes |
+| Training now: per type (weights, circuits, running, cycling, swimming, sport, walking), times a week, minutes; effort for cardio only; "do your steps include workouts?" | `profile.current_activity_json` (with `current_sessions_per_week` kept in step) | yes |
+| Plans: training days, session length, step goal | `profile.training_days`, `session_minutes`, `preferences.step_goal` | **never**: what-ifs only |
+
+With 4 or more weeks of logged workouts, the targets screen offers them as a suggestion for
+"what you do now". The person accepts it; it is never applied by itself.
 
 ## Resting energy
 
@@ -36,370 +55,376 @@ men:   10 × weight + 6.25 × height − 5 × age + 5
 women: 10 × weight + 6.25 × height − 5 × age − 161
 ```
 
-With a plausible body-fat percentage (over 3 % and under 60 %), Katch–McArdle is used instead:
-`370 + 21.6 × lean mass (kg)`. Mifflin–St Jeor predicted resting energy within 10 % of measured
-in more non-obese and obese adults than other equations (Frankenfield et al. 2005); its overall
-accuracy was about 82 %, lower in obesity (Frankenfield 2013). Forge says: "within ±10 % for about
-4 in 5 adults; individual error can be larger".
+Katch–McArdle (`370 + 21.6 × lean mass in kg`) is used only when body fat is between 5 % and
+50 % (NC-17), with the note "estimated body fat is not exact". Outside that range Forge uses
+Mifflin–St Jeor and says why. Mifflin–St Jeor was within 10 % in more adults than other equations,
+but individual errors remain (Frankenfield et al. 2005).
 
-## Standard method (default)
-
-```
-maintenance = resting energy × multiplier
-```
-
-| Level | Multiplier | Description shown |
-| --- | ---: | --- |
-| Sedentary | 1.2 | Desk day, few steps, little or no exercise |
-| Lightly active | 1.375 | Some exercise, or an active job or many steps |
-| Moderately active | 1.55 | Regular training most of the week |
-| Very active | 1.725 | Lots of hard training plus an active day |
-| Extremely active | 1.9 | Very hard daily training and physical work |
-
-These are the conventional "Harris–Benedict activity coefficients" (described as such by
-Ramirez-Marrero et al. 2014). **No primary validation was found**; Forge labels them
-approximations. They behave like a physical activity level (PAL = total ÷ resting): the FAO/WHO/UNU
-(2004) bands are 1.40–1.69 sedentary/light, 1.70–1.99 active, 2.00–2.40 vigorous, and NASEM (2023)
-uses inactive 1.0–< 1.53, low active 1.53–< 1.68, active 1.68–< 1.85, very active 1.85–< 2.50. A
-PAL total already includes digestion (FAO/WHO/UNU: "BMR times PAL is equal to TEE"), so Forge
-never adds digestion, walking or training to a multiplier.
-
-### Activity suggestion
-
-From what the person does **now** (`suggestActivity`):
+## The Forge estimate (default)
 
 ```
-hard-equivalent hours  H = sessions a week × minutes ÷ 60 × effort weight
-                           (light 0.5, moderate 0.7, hard 1.0)
-exercise points          H < 1 → 0 · 1–< 3 → 1 · 3–< 6 → 2 · 6–< 9 → 3 · ≥ 9 → 4
-work points              desk 0 · standing 1 · physical 2 · heavy 3
-step points              < 7,500 → 0 · 7,500–12,499 → 1 · ≥ 12,500 → 2
-daily-life points        max(work, steps)
-level                    min(4, exercise + daily life) → sedentary … extremely active
+Base      = RMR × base PAL for the work day
+Steps     = max(0, steps − 2,500) × kcal per step
+            kcal per step = (3.5 × 3.5 × kg ÷ 200 − 1.4 × RMR ÷ 1,440) ÷ 100 ÷ 0.9
+Exercise  = Σ sessions a week × minutes × (MET × 3.5 × kg ÷ 200 − 1.4 × RMR ÷ 1,440) ÷ 0.9 ÷ 7
+Maintenance = Base + Steps + Exercise
 ```
 
-- Effort weights reflect that much of a lifting session is rest between sets.
-- Work and steps take the maximum, not the sum: a physical job and many steps are largely the same
-  movement.
-- Step bands follow Tudor-Locke & Bassett (2004): 7,500–9,999 "somewhat active", > 12,500 "highly
-  active". The brief suggested 12,000 for the top band; Forge uses the published 12,500.
-- Unknown steps count as under 7,500. Without a work-day answer, the older activity answer is
-  mapped (sedentary and lightly active → desk, moderately active → standing, active → physical,
-  very active → heavy).
-- Planned sessions and the step goal never change the suggestion; they are what-ifs.
-- A level the person picks (`profile.standard_activity`) wins; the suggestion stays visible.
+**Base PAL.** It includes digestion and incidental movement but not walking.
 
-## Detailed method (optional)
+- Desk: the FAO/WHO/UNU office-worker day is 36.7 PAR-hours ÷ 24 = 1.53 and includes 1 hour of
+  walking at PAR 3.2 (FAO/WHO/UNU 2004, chapter 5). Replacing that hour with 1 hour at PAR 1.4
+  gives 34.9 ÷ 24 = **1.454**.
+- On your feet +0.10, physical work +0.15, heavy work +0.275 (**engineering defaults**). They
+  cover non-walking work only, because walking comes from steps. This fixes NC-5, where a heavy
+  job's walking was counted twice.
+- Check: a desk base with 6,000 steps gives 1.527 × RMR, close to the FAO office day's 1.53.
+
+**Steps.** Walking at 3.5 MET and 100 steps a minute (the moderate-intensity floor in
+Tudor-Locke et al. 2011). The 1.4 × RMR already inside the base is subtracted, and
+the result is divided by 0.9 so the food eaten to fuel it is counted too. The 2,500-step baseline
+is an **engineering default**. Unknown steps use a typical number for the work day (desk 6,000,
+on your feet 9,000, physical 11,000, heavy 12,000); "not sure" uses the daily-life level picked
+(4,000, 6,500, 9,000, 11,500 or 14,000). Both widen the range.
+
+**Exercise.** Net METs (MET above the resting energy already in the base). This is the reason
+for net rather than gross METs (Kozey et al. 2010). The MET values are **engineering defaults**
+taken from the Compendium of Physical Activities; the values themselves were not re-verified.
+
+| Type | Easy | Moderate | Hard |
+| --- | ---: | ---: | ---: |
+| Weights (traditional sets) | 3.5–5.0 band, no effort question | | |
+| Circuits | 4.3 | 6.0 | 8.0 |
+| Running | 8.3 | 9.8 | 11.0 |
+| Cycling | 5.8 | 7.5 | 10.0 |
+| Swimming | 5.8 | 7.0 | 9.8 |
+| Sport | 6.0 | 7.0 | 8.0 |
+| Walking (as a workout) | 3.0 | 3.5 | 5.0 |
+
+- Weights use the middle of the band (4.25). The band's spread goes into the range. Effort is not
+  asked for weights: a lifting session's cost depends little on how close the sets are to failure
+  (NC-3).
+- When the step count includes workouts, walks and runs are counted through steps only (NC-4).
+  Weights, cycling, swimming and sport are still costed as sessions.
+- Training adds its own cost only. It never moves the whole day to a higher activity tier, so
+  heavy lifting does not imply high expenditure outside the gym (Pontzer et al. 2016 also argue
+  against stacking activity tiers).
+
+### Uncertainty
+
+Each part's standard deviation is combined:
 
 ```
-maintenance = (resting + everyday movement + walking + training) ÷ (1 − 0.10)
-digestion   = maintenance − (resting + everyday movement + walking + training)
+SD   = √((0.08 × Base)² + (0.06 × Base)² + SD_steps² + SD_training² + SD_bodyfat²)
+SD_steps    = 0.15 × Steps when known, else 2,500 × kcal per step
+SD_training = Σ sessions × (cost at high MET − cost at low MET) ÷ 2 ÷ √3 ÷ 7
+80 % range  = Maintenance ± (1.2816 × SD + extra × Maintenance)
 ```
 
-| Part | Formula | Basis |
-| --- | --- | --- |
-| Resting | Mifflin–St Jeor / Katch–McArdle | Mifflin et al. 1990 |
-| Everyday movement (no walking, no exercise, no digestion) | resting × f; desk f = 0.28 | FAO/WHO/UNU 2004 office-worker day (derived below); other levels are **Forge assumptions** |
-| Walking | steps × 0.00035 kcal × kg | ACSM walking equation, net 0.1 mL/kg/m ≈ 0.5 kcal/kg/km; 0.7 m step length is an **assumption** |
-| Training | sessions × minutes × (MET − 1) × 3.5 × kg ÷ 200 ÷ 7 | Compendium: 3.5 MET (02054) for typical lifting, 6.0 MET (02050) for hard sessions; net of resting |
-| Digestion | 10 % of intake | Westerterp 2004: 5–15 % of daily expenditure on a mixed diet; 10 % is the midpoint |
+The 8 % and 6 % are **engineering defaults**: Mifflin–St Jeor is within about 10 % for most
+adults (Frankenfield et al. 2005), and the audit put activity error at about 5–8 %. Extra width
+(**engineering defaults**, each added to the half-width as a share of maintenance):
 
-Everyday movement factors: desk 0.28 (derived), lightly active 0.35, standing 0.45, physical 0.60,
-heavy 0.80 (assumptions chosen so a typical day without exercise lands inside the matching
-FAO/WHO/UNU band). When the work-day answer is set, it chooses the factor in both methods.
+| Reason | Extra |
+| --- | ---: |
+| Steps not known | 4 % |
+| Training self-reported, not from logs | 3 % |
+| BMI 35 or more | 3 % |
+| Age 65 or more | 3 % |
+| Body fat used and outside 10–40 % | 3 % |
 
-Desk derivation: the FAO/WHO/UNU Table 5.1 office-worker day has PAL 36.7 ÷ 24 = 1.53 and
-includes 1 h walking at PAR 3.2. Removing walking (2.2 ÷ 24 = 0.092) and digestion (≈ 10 % of the
-total, 0.153) leaves 1.53 − 1 − 0.092 − 0.153 ≈ 0.28 × resting energy. Only the sitting/office,
-walking, driving and light-leisure rows of that table were confirmed; the other rows were not
-checked line by line.
+When current training is unknown, the range also reaches up to what the planned sessions would add.
 
-Training uses net METs because resting energy is already counted. 1 MET is defined as 3.5
-mL/kg/min; Byrne et al. (2005) measured a mean resting value of 2.6 mL/kg/min, so MET-based
-energy can be overstated by about a third. Device "active calories" and logged cardio are not
-added, so nothing is counted twice.
+### Plausibility warnings (NC-17)
 
-### Why standard is the default
+- Weight, height or age not positive: no estimate.
+- Total over 2.4 × RMR: "people rarely sustain this for long". FAO/WHO/UNU put sustainable PAL at
+  2.40 or less, and Black et al. (1996) found limits of about 1.2–4.5 × BMR.
+- More than 20 hours of exercise a week, or more than 40,000 steps a day: "check the number".
+- Body fat outside 5–50 %: not used.
+- Under 18: the equations were built for adults.
 
-| | Standard | Detailed |
-| --- | --- | --- |
-| Inputs | resting energy, one level | resting energy, work day, steps, sessions, minutes, effort |
-| Assumptions | one conventional multiplier | factor per work day, step length, METs, 10 % digestion |
-| Double counting risk | none (one number for the whole day) | avoided by design (each part once) |
-| Validated? | multipliers are conventional, not validated | only the desk factor is derived; the rest are assumptions |
-| Typical difference | — | within about 10 % of standard (example: +6 %) |
+## Method choices
 
-Both are estimates with about ±10 % uncertainty; the detailed one shows where energy goes but adds
-assumptions rather than accuracy. The standard method is simpler to explain and matches what most
-people expect. The weekly check-in replaces either one with the person's own data.
+The targets screen offers five choices. The basis switch "Estimate / Check-ins / Your number" is
+kept.
 
-## Worked example (the reported case)
+1. **Forge estimate** (default, above).
+2. **Classic multiplier:** RMR × 1.2, 1.375, 1.55, 1.725 or 1.9, labelled approximate. These are
+   conventional coefficients without primary validation; their bands are wide.
+3. **Adjust assumptions:** the base PAL for the work day (1.3–2.0), the step baseline (0–6,000),
+   one MET for weights (2.5–8) and a scale for cardio METs (0.5–1.5). Edits outside these bounds
+   are ignored. They are saved in `preferences.nutrition_json` and can be switched off without
+   losing them.
+4. **Known maintenance:** a number from a metabolic test or past tracking
+   (`goals.maintenance_override_kcal`).
+5. **Custom calories:** macros set by hand, with the same safety checks.
 
-Male, 21 years, 5 ft 10 in, 195 lb, six 60-minute lifting sessions a week at moderate effort,
-6,000 steps a day, desk day. Goals: consistent habits (primary), fat loss, muscle building.
+With the classic multiplier, Forge suggests a level from current training (hours a week weighted
+light 0.5, moderate 0.7, hard 1.0), the work day and steps, as in 1.5. Planned sessions and the
+step goal never change it.
 
-Exact conversions: 195 × 0.45359237 = 88.45051215 kg; 70 × 2.54 = 177.8 cm. Resting energy:
-10 × 88.45051215 + 6.25 × 177.8 − 5 × 21 + 5 = 1,895.76 kcal (shown as ≈ 1,900).
+## Worked example: the owner
 
-### Standard
+Male, 21, 5 ft 10 in (177.8 cm), 195 lb (195 × 0.45359237 = 88.4505 kg), desk job, about 7,000
+steps a day that do not include gym time, no regular cardio, weights in 60-minute sessions.
+Six sessions are **planned**; how many are done now was not given, so 0, 3 and 6 are shown.
 
-H = 6 × 1 h × 0.7 = 4.2 → 2 exercise points; desk 0, 6,000 steps 0 → daily life 0. Level 2:
-**moderately active**.
+| Part | Calculation | kcal a day |
+| --- | --- | ---: |
+| RMR | 10 × 88.4505 + 6.25 × 177.8 − 5 × 21 + 5 | 1,895.76 |
+| Base (desk) | 1,895.76 × 34.9 ÷ 24 | 2,756.74 |
+| Steps | (7,000 − 2,500) × 0.0397167 | +178.72 |
+| **Maintenance, 0 sessions now** | | **2,935.47 → 2,940 (likely 2,580–3,290)** |
+| One session | 3.5 MET 238.3 · 4.25 MET 315.7 · 5.0 MET 393.1 | per session |
+| 3 sessions now | + 3 × 315.69 ÷ 7 = +135.30 | **3,070.77 → 3,070** |
+| 6 sessions now | + 6 × 315.69 ÷ 7 = +270.60 | **3,206.06 → 3,210** |
+| What-if: plan 6 while doing 3 | shown, never applied | +135 |
 
-| Level | × | Maintenance |
-| --- | ---: | ---: |
-| Sedentary | 1.2 | 2,270 |
-| Lightly active | 1.375 | 2,610 |
-| **Moderately active (suggested)** | **1.55** | **2,940** (likely 2,640–3,230) |
-| Very active | 1.725 | 3,270 |
-| Extremely active | 1.9 | 3,600 |
+1.5 showed BMR ≈ 1,900, multiplier 1.725 and maintenance ≈ 3,270 because the six planned
+sessions were read as six current ones. The audit's expected bands are 2,940 with none, 3,040–3,100
+with three and 3,140–3,270 with six. All three results above fall inside them.
 
-### Detailed (desk day)
+Calorie targets from these (recomposition −100, rounded to 10): 2,840 with none, 2,970 with three
+and 3,110 with six. A lean bulk (+250) gives 3,190, 3,320 and 3,460.
 
-| Part | kcal (exact) | Shown |
-| --- | ---: | ---: |
-| Resting | 1,895.8 | 1,900 |
-| Everyday movement 0.28 × resting | 530.8 | +530 |
-| Walking 6,000 × 0.00035 × 88.45 | 185.7 | +190 |
-| Training 6 × 60 × 2.5 × 3.5 × 88.45 ÷ 200 ÷ 7 | 199.0 | +200 |
-| Digestion (10 %) | 312.4 | +310 |
-| **Maintenance** (PAL 1.65) | 3,123.7 | **3,120** (likely 2,810–3,440) |
+Macros at 2,840 kcal (fat loss and muscle building together, a recomposition): protein 2.0 g/kg ×
+88.45 = 177 g; fat 25 % = 79 g; carbs (2,840 − 708 − 711) ÷ 4 = 355 g; fiber min(14 × 2.84 = 40,
+0.25 × 355 = 88) = 40 g. Check: 4 × 177 + 4 × 355 + 9 × 79 = 2,839 kcal.
 
-With the older "lightly active" answer and no work day saved, everyday movement is 0.35 × resting
-(663.5) and maintenance ≈ 3,270 (PAL 1.73). Choosing "Desk" gives the numbers above.
+In onboarding, the same person answering "six weight sessions now, 6,000 steps" gets 3,166 →
+3,170 (likely 2,710–3,620, the range wider because training is self-reported).
 
-### What Forge 1.2 showed, and why
+## Adaptive expenditure (weekly check-in)
 
-Forge 1.2 (formula version 2, kept as `estimateTdeeV2`) used resting × 1.25 for everyday movement
-plus every step, training and 10 % digestion: 1,896 + 474 + 186 + 199 + 306 = **3,061**, target
-2,960 (−100). Its daily-life factors (1.2–1.5) were not calibrated to a reference day, and its
-protein came from the primary goal only: consistent habits gave 1.4 g/kg = 124 g, carbs filled the
-rest (456 g), fat 0.8 g/kg (71 g). The new default is ≈ 2,940, between the FAO/WHO/UNU-calibrated
-detailed estimate (3,120) and the "lightly active" multiplier (2,610).
+| Step | Rule |
+| --- | --- |
+| Calibration | Days 1–10 after a diet start, the first target, or a target change of 300 kcal or more are left out. Early weight change is mostly water and glycogen (glycogen is stored with about 3–4 parts water, Kreitzman et al. 1992). |
+| Window | The latest 28 days after any calibration days. Needs at least 14 complete days, at least 60 % of usable days complete, and 8 weigh-ins. Otherwise Forge says exactly what is missing and keeps the estimate. |
+| Complete days | Marked "Yes" or "Fasted" on "Was this day fully logged?", or not marked but at least 90 % of the usual day with food in 3+ meals (**engineering defaults**). The usual day is the median of marked days when there are 5 or more, else of all logged days. Other days are left out, never counted as zero. The share of complete days is shown. |
+| Intake | Mean of complete days. |
+| Slope | Theil–Sen: the median of every pairwise slope of the daily weigh-ins, so one salty meal can't swing it. |
+| Observation | expenditure = mean intake − slope × 7,700 kcal/kg. SE² = SD_intake² ÷ n + (7,700 × SE_slope)², SE_slope = residual SD ÷ √Σ(t − t̄)², at least 60 kcal. |
+| Filter | Kalman, state = maintenance. Starts at the formula ± 9 %; drifts 75 kcal a week. Each observation's variance is SE² × 28 ÷ 7, because weekly windows overlap (the first observation is treated the same way, which is conservative). |
+| Gates | An observation outside 1.1–4.5 × RMR is not used (Black et al. 1996). While calibrating (the 10 + 28 days after a start), an observation more than 25 % from the estimate is rejected, and a move up while eating below the estimate, or down while eating above it, waits for clean data. |
+| Output | Starting estimate, current estimate with its 80 % range, confidence (high under ± 150 kcal, moderate under ± 300, else low), trend, average intake, share of complete days, recommendation and a plain explanation. |
 
-### Target options (standard maintenance 2,938.4)
+The 7,700 kcal/kg rule is a short-term approximation; over months it overstates change because
+expenditure adapts (Hall 2008; Thomas et al. 2013; Hall et al. 2011). It is only used here to turn
+a 4-week slope into energy.
 
-| Option | Target | Expected change |
-| --- | ---: | --- |
-| Maintenance | 2,940 | about stable |
-| −100 | 2,840 | about 0.1 kg (0.2 lb) a week |
-| −200 | 2,740 | about 0.2 kg (0.4 lb) a week |
-| −300 | 2,640 | about 0.3 kg (0.6 lb) a week |
-| −500 | 2,440 | about 0.5 kg (1.0 lb) a week |
-| Small surplus +250 | 3,190 | about 0.2 kg (0.5 lb) a week |
-| Custom deficit / surplus | maintenance ± 25 kcal steps, within the safety limits | |
+Worked Kalman step: start 2,800 ± 9 % (SD 252), observation 3,125 with SE 60 inflated × 4
+(variance 14,400). Gain = 252² ÷ (252² + 14,400) = 0.815; estimate 2,800 + 0.815 × 325 ≈ 3,065;
+SD ≈ 108, 80 % range ± 139.
 
-Rates use 7,700 kcal per kg (3,500 kcal per lb). That is a short-term approximation: over months it
-overstates the change because expenditure adapts (Hall et al. 2011; Thomas et al. 2013).
+### Synthetic scenario results
 
-### Macros for the three goals
+`tests/adaptiveKalman.test.ts` simulates people with a known true maintenance (weight follows
+energy balance plus seeded day-to-day water noise) and runs weekly check-ins. Over 25 seeds:
 
-Fat loss + muscle building → recomposition-style −100 kcal: **2,840 kcal**.
+| Scenario | Result |
+| --- | --- |
+| Maintenance, formula 300 low | within ± 150 of the truth from day 55 (worst seen 95) |
+| Gain, formula 200 high | within ± 150 from day 55 (worst 100) |
+| 30 % of days half-logged | within ± 150 from day 55; counting every day would read about 310 kcal low |
+| A third of days not logged | within ± 150 from day 55 (worst 122) |
+| Audit scenario A (start 2,900, truth 2,600 then 2,400, 1.5 kg water drop, ± 0.58 kg noise) | never above 2,900 while calibrating (1.5 went to 3,108); error ≤ 175 by day 69 (mean 87), ≤ 150 by day 90 |
+| Water drop with an exact formula | never pushed up during the cut |
+| Formula too low during a cut | waits at the formula until calibration ends, then catches up by day 55 |
+| Surplus start with water gain | never pushed down |
+| One weigh-in a week | refuses (needs 8 in 28 days); two a week works |
+| Under 60 % complete days, or 10 days of data | refuses and says what is missing |
 
-| | Grams | g/kg | % energy | Rule |
-| --- | ---: | ---: | ---: | --- |
-| Protein | 177 | 2.0 | 25 % | highest need: fat loss, 2.0 g/kg |
-| Fat | 79 | 0.89 | 25 % | 25 % default, within 20–35 % |
-| Carbs | 355 | 4.0 | 50 % | remainder; inside 3–5 g/kg for lifting |
-| Fiber | 40 | — | (in carbs) | 14 × 2.84 |
+The 80 % range held the truth in at least 80 % of check-ins from day 55.
 
-4 × 177 + 4 × 355 + 9 × 79 = 2,839 kcal. The habits goal changes nothing here: it never lowers
-protein or calories for someone who lifts.
+### Check-in decision (NU-14)
 
-## Several goals
+- Five one-tap 1–5 questions (hunger, energy, training performance, recovery, how doable the plan
+  is) and "my goal changed". They are stored with the check-in (`answers_json`); the estimate's
+  details are stored in `details_json`.
+- Not enough data or an unused observation: keep the target.
+- Goal changed: hold, and review targets for the new goal.
+- In a deficit, any strain signal (hunger 4–5, or energy, performance or recovery 1–2) stops
+  further cuts. A plan that is hard to keep up (1–2) eases the deficit by up to 100 kcal, never
+  above the estimate.
+- Otherwise move toward the goal target by at most 150 kcal a week. Changes under 50 are ignored.
+  Never below the floor.
+- Maintenance under the floor: hold, and suggest a doctor or dietitian.
+- Optional auto-adjust (`preferences.nutrition_json`): off by default. It applies at most 100 kcal
+  a week, only when the 80 % half-width is under 200 kcal, with 21 or more complete days, no strain
+  signal and within the safety limits. Each change is logged in the check-in history and can be
+  undone.
+- The coach shows the last stored check-in between check-ins. It does not re-run it daily (NC-9).
+- One suggestion at a time (NU-8). Priority: an automatic adjustment from the last week (so it can
+  be undone), then a pending check-in, a due check-in, the one-time "how do you train now?" question,
+  and a targets review only when no check-in is waiting. Check-in prompts and nutrition coaching
+  can each be turned off in Nutrition settings.
 
-**Calories** come from the body-composition goals only (`defaultStrategyForGoals`):
+## Goals and macros
 
-- fat loss + muscle building (any order) → recomposition-style small deficit (−100);
-- otherwise the highest-ranked of fat loss (−500), muscle building (+250), recomposition (−100),
-  maintenance (0);
-- no body-composition goal → maintenance.
+**Order:** protein → fat floor → carbs as the remainder → fiber.
 
-Conflicts (fat loss vs muscle building, fat loss vs strength, endurance vs muscle, deficits vs
-performance) are explained with what Forge does about them. None is blocked.
+**Reference weight (NC-12).** Actual weight below BMI 30. At BMI 30 or more, an adjusted weight:
+ideal (BMI 25) + 0.25 × (actual − ideal). With a known body fat, lean mass ÷ 0.85 when lower. The
+same reference is used for protein, the fat floor, carb ranges and the editor's checks.
 
-**Protein** (g per kg of reference weight a day) is the highest need across all goals:
+**Calories** follow the body-composition goals. Fat loss −500, muscle gain +250, recomposition (or
+fat loss with muscle gain) −100, maintenance 0. With no body-composition goal (strength,
+endurance, general athletic, general health), calories stay at maintenance. Custom deficits and
+surpluses are allowed with warnings, within the safety limits below.
+
+**Protein** (g per kg of reference weight) is the highest need of all selected goals:
 
 | Goal | Lifts | Doesn't lift |
 | --- | ---: | ---: |
 | Fat loss | 2.0 | 1.6 |
 | Recomposition | 2.0 | 2.0 |
 | Muscle building | 1.8 | 1.8 |
-| Strength, athletic, endurance | 1.6 | 1.6 |
+| Strength, general athletic, endurance | 1.6 | 1.6 |
 | Cardio fitness | 1.6 | 1.4 |
-| Maintenance, general health, mobility, recovery, habits | 1.6 | 1.2 |
+| Maintenance, general health and others | 1.6 | 1.2 |
 
-Any lifting deficit (adjustment ≤ −50 kcal) raises protein to at least 2.0 g/kg. Why: Morton et
-al. (2018) found gains plateau around 1.62 g/kg (95 % CI 1.03–2.20), hence 1.6 for anyone who lifts;
-1.8 for muscle building sits inside 1.6–2.2 (Iraki et al. 2019) and 1.4–2.0 (Jäger et al. 2017);
-deficits need more (Jäger: 2.3–3.1 g/kg may be needed; Helms et al. 2014: 2.3–3.1 g/kg of lean
-mass), so 2.0 g/kg of body weight is a conservative floor. 1.2 g/kg without lifting is Forge's
-choice: above the 0.8 g/kg RDA and inside 1.2–2.0 for active people (Thomas et al. 2016).
+Any lifting deficit raises protein to at least 2.0 g/kg. Gains plateau around 1.62 g/kg (Morton
+et al. 2018). 1.4–2.0 g/kg is the general range for exercising people, with more in a deficit
+(Jäger et al. 2017; Helms et al. 2014). 1.6–2.2 g/kg is the off-season bodybuilding range (Iraki
+et al. 2019).
 
-**Reference weight.** With a known body-fat percentage, lean mass ÷ 0.85 (lean mass at a typical
-15 % body fat) when lower than body weight. Without it, at BMI ≥ 30 an adjusted body weight:
-ideal (BMI 25) + 0.25 × (actual − ideal) (Joslin 2018; Dobbie et al. 2026). The basis is shown.
-Example: 140 kg, 178 cm → 79.2 + 0.25 × 60.8 = 94.4 kg → 189 g at 2.0 g/kg (1.35 g per kg of
-actual weight). Joslin lists 1.0–1.5 g/kg adjusted for adults with obesity and no reliable data
-above 2 g/kg adjusted; Forge's maximum is 2.0.
+**Fat** starts at 25 % of calories, within 20–35 % and at least 0.5 g/kg (Iraki et al. 2019:
+0.5–1.5 g/kg). General athletic keeps fat at 25 % or more.
 
-**Fat** starts at 25 % of calories, stays within the AMDR of 20–35 % (IOM 2005) and at least
-0.5 g/kg (Iraki et al. 2019: 0.5–1.5 g/kg).
+**Carbs** fill the rest, checked against a range:
 
-**Carbs** are the remainder, checked against a range: 3–5 g/kg for lifting (Thomas et al. 2016
-"light"; Iraki et al. 2019 "≥ 3–5"), 5–7 g/kg with an endurance or athletic goal (Thomas et al.
-2016 "moderate"), 45–65 % of calories without lifting. Above the range, the extra moves to fat (up
-to 35 %); below it, fat is lowered toward 20 % first. Whatever cannot be fixed within those limits
-is flagged, not hidden.
+- lifting: 3–5 g/kg (Iraki et al. 2019: at least 3–5);
+- endurance: 5–7 g/kg (from Thomas et al. 2016; the figure was not re-checked in 1.6);
+- general athletic (not endurance, NC-11): 4–6 g/kg, the band moving from 4–5 at 120 training
+  minutes a week or less to 5–6 at 600 or more (**engineering default**);
+- no lifting: 45–65 % of calories.
 
-**Fiber** is 14 g per 1,000 kcal (the basis of the IOM Adequate Intake). Forge counts fiber inside
-carbohydrate, as US labels and USDA data do, so `kcal = 4 × protein + 4 × carbs + 9 × fat` and the
-fiber target adds nothing. Each of protein, fat, carbs and fiber can be edited; the others
-rebalance to keep that equation.
+Outside the range, Forge moves energy between carbs and fat within fat's limits and flags what it
+cannot fix.
 
-### Five combinations (same person, standard maintenance 2,938.4)
+**Fiber** = min(14 g per 1,000 kcal, 0.25 × carbs) (NC-13). Fiber sits inside carbs, so it adds no
+calories of its own.
 
-| Goals | Calories | Protein | Fat | Carbs | Fiber |
-| --- | --- | --- | --- | --- | --- |
-| Consistency + fat loss + muscle building | recomposition −100 → 2,840 | 177 g · 2.0 g/kg (fat loss) · 25 % | 79 g · 25 % | 355 g · 4.0 g/kg · 50 % | 40 g |
-| Strength + fat loss | fat loss −500 → 2,440 | 177 g · 2.0 g/kg (fat loss) · 29 % | 68 g · 25 % | 280 g · 3.2 g/kg · 46 % | 34 g |
-| Muscle building + endurance | lean bulk +250 → 3,190 | 159 g · 1.8 g/kg (muscle) · 20 % | 87 g · 25 % | 443 g · 5.0 g/kg · 56 % | 45 g |
-| Recomposition + general health | recomposition −100 → 2,840 | 177 g · 2.0 g/kg (recomposition) · 25 % | 79 g · 25 % | 355 g · 4.0 g/kg · 50 % | 40 g |
-| Maintenance + strength | maintenance → 2,940 | 142 g · 1.6 g/kg (strength) · 19 % | 82 g · 25 % | 409 g · 4.6 g/kg · 56 % | 41 g |
+**Energy check.** 4 × protein + 4 × carbs + 9 × fat must be within ±10 kcal of the calorie target.
+Whole-gram rounding moves it by at most about 6.5 kcal. A logged day can differ for other reasons,
+and the app explains them: alcohol has 7 kcal per g but no macro of its own, labels often count
+fiber at about 2 kcal per g, and each label number is rounded.
 
-With endurance, carbs at 25 % fat would fall just short of 5 g/kg, so fat is lowered slightly
-(87 g, 24.5 %) to reach it.
+**Formats.** Macros can be entered in g/day, g/kg, g/lb or % of calories. Grams are stored, with
+the entry in `basis_json`. Per-kg and per-lb entries follow body weight: carbs refill the same
+calories, and the change is shown as a review, never applied silently.
+
+**Optional limits** (`extras_json`): a sodium range, a sugar limit and a saturated fat limit (g or
+% of calories). Food data has total sugar only, not added sugar, so the sugar limit is compared
+with total sugar and the app says so. Lower sodium is never praised. Forge sets no default numbers.
+
+**Simple and advanced.** Simple shows calories and protein. Advanced adds carbs, fat, fiber,
+formats, the training/rest split, weekday targets and the optional limits.
+
+**Training and rest days (NC-10).** The split is built from the actual training days: sessions
+scheduled in the next 4 weeks, else workouts logged in the last 4 weeks. The planned weekdays are
+never used to size it. Each week the split is rebuilt for that week's training days (a logged
+workout, else the schedule, else the training weekdays), so the week always adds up to 7 × the
+daily target. The rest-day cut is capped at 15 % of the daily target and never goes below the floor.
+
+**Weekday targets.** Seven numbers with locks. Locked days keep their number. The rest of the
+weekly total is shared among the open days in proportion, rounded to 10, with the rounding put on
+the largest open day, so the week adds up exactly. They are saved as `day_type = 'weekday'` rows,
+which 1.5 ignores.
+
+**Saved targets are never changed silently.** When the calculation now differs noticeably (100
+kcal or more and 4 % or more, or a big protein change), a review shows old and new numbers and
+why. Nothing changes until the person chooses. The review is paused while current training is
+unknown.
 
 ## Calorie target and safety limits
 
-Target = maintenance + adjustment, rounded to 10 kcal. Forge marks an adjustment **not suitable**
-and explains why when the target is below the calorie floor (the higher of estimated resting
-energy and 1,200 kcal for women / 1,500 kcal for men), the loss is faster than about 1 % of body
-weight a week, the deficit is more than 25 % of maintenance, or the surplus is more than 500 kcal.
-Garthe et al. (2011) found slower loss (0.7 % vs 1.4 % of body weight a week) preserved lean mass
-better; Helms et al. (2014) suggest 0.5–1 % a week; Iraki et al. (2019) suggest gaining about
-0.25–0.5 % a week, which the +250 kcal small surplus matches for most adults.
+Target = maintenance + adjustment, rounded to 10 kcal.
 
-## Weekly check-in (adaptive)
+- **Under 18:** maintenance only, with a note that a doctor or dietitian can help with weight
+  goals. Weight-loss target weights are not accepted.
+- **Adult BMI under 18.5:** no deficit and a supportive note. A target weight under BMI 18.5 can't
+  be set; one saved earlier shows the note.
+- **Deficit cap:** the smaller of 25 % of maintenance and about 1 % of body weight a week. The
+  surplus is capped at 500.
+- **Floor:** the higher of estimated resting energy and 1,200 kcal (women) or 1,500 kcal (men).
+- **Maintenance under the floor:** no target is suggested. The app says to talk to a doctor or
+  dietitian (NC-16).
+- Very low intake is never rewarded. Adherence counts ±10 % around the target, never "the lower
+  the better".
+- **Projections (NC-20)** come from the adaptive estimate when there is one. The 80 % band combines
+  the estimate's uncertainty carried into the rate, 0.4 kg of trend noise and 2 % rate drift per
+  week (**engineering defaults**), so it widens with the horizon. A goal date is shown as a range;
+  when the slow end does not reach the goal, Forge does not give a latest date.
+- Not covered: pregnancy, breastfeeding and eating disorders. The targets, check-in and onboarding
+  screens say so and point to a doctor or dietitian. This is general information, not medical
+  advice.
 
-Unchanged in approach: average logged intake (unlogged days skipped, not counted as zero) minus the
-energy implied by the smoothed, gap-aware weight trend (lag-corrected) gives observed expenditure.
-Phase 9.1 adds:
+## Insights (NU-4)
 
-- **Enough data first:** at least 7 fully logged days and 3 weigh-ins before an observation can
-  move maintenance; otherwise the check-in says what is missing and maintenance stays.
-- **Confidence** in words (low < 0.4 ≤ moderate < 0.7 ≤ high). Maintenance moves 0.6 × confidence
-  of the way toward the observation.
-- **Implausible results** (more than 25 % from the current estimate, usually missed logging) count
-  at half confidence.
-- Changes are capped at 150 kcal a week and are **never applied without the person** (Apply or
-  Keep current).
+- The period ends yesterday. Today is shown on its own as "so far today".
+- When any day in the period is marked complete, averages and adherence use complete days only
+  (the same rule as the check-in). Days marked "not fully logged" are always left out, and the app
+  counts them.
+- Days under target are split into "under target on complete days" and "may just be partly
+  logged", so incomplete logging is not read as eating less.
 
-## Precision and rounding
+## Existing users (upgrade from 1.5.1)
 
-Calculations keep full precision: unit conversions use 0.45359237 kg per lb and 2.54 cm per in,
-and nothing is rounded before the last step. Display rounds energy to 10 kcal (including every
-part of the breakdown), shows maintenance with a ±10 % range, macros in whole grams and rates to
-0.1 kg / 0.1 lb.
+- Saved targets are never rewritten. New behaviour appears as a review.
+- `tdee_method` null or `'advanced'` (the 1.5 detailed method) is read as the Forge estimate, its
+  corrected successor. `'standard'` stays the classic multiplier. Stored values are not changed.
+- `current_sessions_per_week` null means "unknown", never "same as planned". It is counted as no
+  training with a wider range, and the app asks once. A number saved in 1.5 is read as that many
+  weight sessions of the saved length.
+- The 1.5 "Day fully logged" list (kv `nutrition.complete_days`) still reads as complete. Marking
+  a day complete or fasted still writes it, so a backup opened in 1.5 shows the same days.
+- The first 1.6 check-in starts from the last 1.5 estimate (± 9 %) if there is one.
+- New storage uses migration v12 only: `nutrition_days`, `profile.current_activity_json`,
+  `preferences.nutrition_json`, `nutrition_targets.weekday / basis_json / extras_json`,
+  `nutrition_checkins.answers_json / details_json`. All are nullable and ignored by 1.5.
 
-## Existing users
+## Engineering defaults
 
-- Saved targets (`nutrition_targets`) are never changed by a formula update. `targetsReview()`
-  compares the target in effect with what the calculation gives now; it only reads.
-- "Review your targets" appears (Nutrition › Targets, Nutrition settings, and as a short notice on
-  Home once "What's new" has been dismissed) only when the target in effect was calculated (not
-  set by hand, by a coach or by a check-in), there is no training/rest split, and the difference
-  is noticeable (≥ 100 kcal and ≥ 4 %, or protein ≥ 15 g and ≥ 10 %). "Use new targets" saves a
-  new calculated row from today (history kept); "Keep mine" hides that comparison until the
-  numbers change.
-- Profiles without `tdee_method` use the standard method; without `occupation`, the older activity
-  answer is mapped; without `training_intensity`, moderate.
-- The check-in starts from the latest adaptive estimate, else the maintenance stored with the
-  targets, else the current plan, so a formula change never jumps an existing check-in.
-- No schema change: Phase 9.1 uses the nullable profile fields added in migration v9 and the
-  existing key-value table for a dismissed review.
-
-## Assumptions and items not validated
-
-| Item | Status |
-| --- | --- |
-| Standard multipliers 1.2–1.9 | conventional; no primary validation found |
-| Activity suggestion points and effort weights | Forge's rule (brief's algorithm), not validated |
-| Everyday movement factors except desk | Forge assumptions within FAO/WHO/UNU bands |
-| Desk factor 0.28 | derived from FAO/WHO/UNU Table 5.1 (four rows confirmed) |
-| 0.7 m step length | assumption; the 0.413/0.415 × height factor was not confirmed |
-| Digestion 10 % of intake | midpoint of 5–15 % (Westerterp 2004) |
-| 3.5 / 6.0 MET for lifting | Compendium values; 1 MET may overstate resting energy (Byrne 2005) |
-| Protein 1.2 g/kg without lifting, 1.4 g/kg cardio | Forge choices within cited ranges |
-| Reference weight lean mass ÷ 0.85 | Forge convention for lean-mass based targets |
-| Barakat et al. 2020 protein figure | not confirmed; only the main argument is used |
-| Iraki et al. 2019 surplus of 10–20 % | only partly confirmed; Forge uses +250 kcal |
-| IOM 2005 PAL categories | seen only in secondary sources; NASEM 2023 bands are used instead |
+Work-day adders (+0.10 / +0.15 / +0.275), the 2,500-step baseline, typical and "not sure" steps,
+the MET table, the weights band 3.5–5.0, the ±15 % cardio spread, the 8 % / 6 % SDs and the
+widening amounts, the complete-day rule, the Kalman start (±9 %), drift (75 kcal a week) and SE
+floor (60 kcal), the calibration direction rule, check-in caps (150, 50, ease 100), auto-adjust
+limits, the 15 % rest-day cap, general athletic carbs, projection noise and drift, and protein
+of 1.2 g/kg without lifting (1.4 for cardio fitness).
 
 ## References
 
-1. Mifflin MD, St Jeor ST, Hill LA, Scott BJ, Daugherty SA, Koh YO. A new predictive equation for
-   resting energy expenditure in healthy individuals. Am J Clin Nutr. 1990;51(2):241–247.
-   PMID 2305711.
-2. Frankenfield D, Roth-Yousey L, Compher C. Comparison of predictive equations for resting
-   metabolic rate in healthy nonobese and obese adults: a systematic review. J Am Diet Assoc.
-   2005;105(5):775–789. PMID 15883556.
-3. Frankenfield DC. Bias and accuracy of resting metabolic rate equations in non-obese and obese
-   adults. Clin Nutr. 2013;32(6):976–982. PMID 23631843.
-4. Ramirez-Marrero FA, Edens KL, Joyner MJ, Curry TB. Obes Control Ther. 2014.
-   PMID 25844399; PMC4383286. (Describes the multipliers as conventional activity coefficients.)
-5. FAO/WHO/UNU. Human energy requirements: Report of a Joint FAO/WHO/UNU Expert Consultation,
-   Rome, 17–24 October 2001. Food and Nutrition Technical Report Series 1. Rome: FAO; 2004.
-   https://www.fao.org/4/y5686e/y5686e00.htm (chapter 5: y5686e07.htm).
-6. National Academies of Sciences, Engineering, and Medicine. Dietary Reference Intakes for
-   Energy. Washington, DC: The National Academies Press; 2023.
-   https://nap.nationalacademies.org/read/26818
-7. Westerterp KR. Diet induced thermogenesis. Nutr Metab (Lond). 2004;1:5.
-   doi:10.1186/1743-7075-1-5.
-8. American College of Sports Medicine. ACSM's Guidelines for Exercise Testing and Prescription.
-   11th ed. Wolters Kluwer; 2021. (Walking equation; the book text itself was not checked.)
-9. Hall C, Figueroa A, Fernhall B, Kanaley JA. Energy expenditure of walking and running:
-   comparison with prediction equations. Med Sci Sports Exerc. 2004;36(12):2128–2134.
-   PMID 15570150.
-10. Ainsworth BE, Haskell WL, Herrmann SD, et al. 2011 Compendium of Physical Activities: a second
-    update of codes and MET values. Med Sci Sports Exerc. 2011;43(8):1575–1581.
-    doi:10.1249/MSS.0b013e31821ece12.
-11. Herrmann SD, Willis EA, Ainsworth BE, et al. 2024 Adult Compendium of Physical Activities: a
-    third update of the energy costs of human activities. J Sport Health Sci. 2024;13(1):6–12.
-    PMID 38242596.
-12. Byrne NM, Hills AP, Hunter GR, Weinsier RL, Schutz Y. Metabolic equivalent: one size does not
-    fit all. J Appl Physiol. 2005. PMID 15831804.
-13. Tudor-Locke C, Bassett DR Jr. How many steps/day are enough? Preliminary pedometer indices for
-    public health. Sports Med. 2004;34(1):1–8. doi:10.2165/00007256-200434010-00001.
-14. Morton RW, Murphy KT, McKellar SR, et al. A systematic review, meta-analysis and
-    meta-regression of the effect of protein supplementation on resistance training-induced gains
-    in muscle mass and strength in healthy adults. Br J Sports Med. 2018;52(6):376–384.
-    doi:10.1136/bjsports-2017-097608.
-15. Jäger R, Kerksick CM, Campbell BI, et al. International Society of Sports Nutrition Position
-    Stand: protein and exercise. J Int Soc Sports Nutr. 2017;14:20.
-    doi:10.1186/s12970-017-0177-8.
-16. Helms ER, Aragon AA, Fitschen PJ. Evidence-based recommendations for natural bodybuilding
-    contest preparation: nutrition and supplementation. J Int Soc Sports Nutr. 2014;11:20.
-    doi:10.1186/1550-2783-11-20.
-17. Thomas DT, Erdman KA, Burke LM. American College of Sports Medicine Joint Position Statement:
-    Nutrition and Athletic Performance. Med Sci Sports Exerc. 2016;48(3):543–568.
-    doi:10.1249/MSS.0000000000000852. (Also J Acad Nutr Diet. 2016;116(3):501–528.)
-18. Institute of Medicine. Dietary Reference Intakes for Energy, Carbohydrate, Fiber, Fat, Fatty
-    Acids, Cholesterol, Protein, and Amino Acids. Washington, DC: The National Academies Press;
-    2005. doi:10.17226/10490.
-19. Hall KD, Sacks G, Chandramohan D, et al. Quantification of the effect of energy imbalance on
-    bodyweight. Lancet. 2011;378(9793):826–837. PMID 21872751.
-20. Thomas DM, Martin CK, Lettieri S, et al. Can a weight loss of one pound a week be achieved with
-    a 3500-kcal deficit? Commentary on a commonly accepted rule. Int J Obes. 2013;37(12):1611–1613.
-    doi:10.1038/ijo.2013.51.
-21. Garthe I, Raastad T, Refsnes PE, Koivisto A, Sundgot-Borgen J. Effect of two different
-    weight-loss rates on body composition and strength and power-related performance in elite
-    athletes. Int J Sport Nutr Exerc Metab. 2011;21(2):97–104. PMID 21558571.
-22. Barakat C, Pearson J, Escalante G, Campbell B, De Souza EO. Body recomposition: can trained
-    individuals build muscle and lose fat at the same time? Strength Cond J. 2020;42(5):7–21.
-    doi:10.1519/SSC.0000000000000584.
-23. Iraki J, Fitschen P, Espinar S, Helms E. Nutrition recommendations for bodybuilders in the
-    off-season: a narrative review. Sports (Basel). 2019;7(7):154. doi:10.3390/sports7070154.
-24. Joslin Diabetes Center. Clinical Nutrition Guideline for Overweight and Obese Adults. 2018.
-25. Dobbie LJ, et al. EASO/EFAD/ECPO consensus statement on incretin-based therapies. Lancet
-    Diabetes Endocrinol. 2026. doi:10.1016/S2213-8587(26)00122-1.
+Statuses are from the phase 12 audit (`docs/qa/phase12-audit/nutrition-calc.md`, section 6):
+**read** means the claim used here was checked in the full text or abstract; **record** means only
+the citation was confirmed.
+
+1. FAO/WHO/UNU. *Human energy requirements*. FAO Food and Nutrition Technical Report Series 1,
+   2004, chapter 5. **Read** (office day 1.53 with 1 h walking at PAR 3.2; PAL ≤ 2.40).
+2. Mifflin MD et al. *Am J Clin Nutr* 1990;51:241–7. PMID 2305711. **Record.**
+3. Frankenfield D et al. *J Am Diet Assoc* 2005;105:775–89. PMID 15883556. **Read.**
+4. Black AE et al. *Eur J Clin Nutr* 1996;50:72–92. PMID 8641250. **Read** (about 1.2–4.5 × BMR).
+5. Hall KD, Chow CC. *Am J Clin Nutr* 2011;94:66–74. PMID 21562087. **Read.**
+6. Hall KD. *Int J Obes* 2008;32:573–6. PMID 17848938. **Read.**
+7. Thomas DM et al. *Int J Obes* 2013;37:1611–3. PMID 23628852. **Read.**
+8. Hall KD et al. *Lancet* 2011;378:826–37. PMID 21872751. **Record.**
+9. Kreitzman SN et al. *Am J Clin Nutr* 1992;56(1 Suppl):292S–293S. PMID 1615908. **Read**
+   (glycogen with 3–4 parts water).
+10. Morton RW et al. *Br J Sports Med* 2018;52:376–84. PMID 28698222. **Read.**
+11. Jäger R et al. *J Int Soc Sports Nutr* 2017;14:20. PMID 28642676. **Read.**
+12. Helms ER et al. *J Int Soc Sports Nutr* 2014;11:20. PMID 24864135. **Read.**
+13. Iraki J et al. *Sports* 2019;7:154. PMID 31247944. **Read.**
+14. Tudor-Locke C et al. *Int J Behav Nutr Phys Act* 2011;8:79. PMID 21798015. **Read**
+    (100 steps a minute).
+15. Pontzer H et al. *Curr Biol* 2016;26:410–7. PMID 26832439. **Read.**
+16. Kozey S et al. *J Phys Act Health* 2010;7:508–16. PMID 20683093. **Read.**
+17. Thomas DT, Erdman KA, Burke LM. ACSM position statement. *Med Sci Sports Exerc*
+    2016;48:543–68. PMID 26891166. **Record** (source of the 5–7 g/kg endurance carbs).
+18. Herrmann SD et al. 2024 Adult Compendium of Physical Activities. *J Sport Health Sci*
+    2024;13:6–12. PMID 38242596. **Record** (MET values not verified).
+
+**Not verified, not used for any number here:** NASEM 2023 *Dietary Reference Intakes for Energy*
+(equations and PAL bands; the source could not be opened during the audit), IOM 2005 PAL
+categories, Byrne et al. 2005, the Compendium MET values themselves, and the Joslin 2018 adjusted
+body weight (carried over from 1.5, not re-checked).
