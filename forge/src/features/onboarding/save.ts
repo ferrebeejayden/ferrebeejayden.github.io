@@ -109,6 +109,7 @@ export function saveOnboarding(start: OnboardingStart, f: OnboardingForm, initia
         occupation: f.occupation,
         avg_steps: draft.avg_steps,
         current_sessions_per_week: keptUnlessChanged(f.currentSessions, initial.currentSessions, saved.current_sessions_per_week),
+        current_activity: draft.current_activity ?? null,
         session_minutes: draft.session_minutes,
         training_intensity: keptUnlessChanged(draft.training_intensity, initial.intensity, saved.training_intensity),
         tdee_method: f.method,
