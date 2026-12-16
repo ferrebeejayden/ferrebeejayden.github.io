@@ -836,16 +836,17 @@ module.exports = function register(RUN, names, PENDING, h) {
     const ph = async (c, label) => `${await c.getByLabel(`${label} weight in kg`, { exact: true }).getAttribute('placeholder')} × ${await c.getByLabel(`${label} reps`, { exact: true }).getAttribute('placeholder')}`;
     const b1 = await sugOf(bench);
     j.ok(/^Suggestion: Try 70 kg × 8\. .{12,}/.test(b1 || ''), 'Bench (3 × 7 at 70 kg last time, range 6–8): “Try 70 kg × 8” with a reason', b1);
-    j.ok((await ph(bench, 'Set 1')) === '70 × 7', 'Nothing changes before approval: Set 1 still shows last time, 70 × 7', await ph(bench, 'Set 1'));
+    // 1.6: one more rep at the same weight is today's target, so the rows, the dock and the
+    // suggestion agree (more weight still waits for "Use"; see below).
+    j.ok((await ph(bench, 'Set 1')) === '70 × 8', 'Same weight, one more rep: Set 1 already shows today’s target, 70 × 8', await ph(bench, 'Set 1'));
     const l1 = await sugOf(lat);
     j.ok(/^Suggestion: Try 10 kg each × 14\. .{12,}/.test(l1 || ''), 'Lateral raise (3 × 13 at 10 kg each, range 12–15): “Try 10 kg each × 14” with a reason', l1);
     await j.shot(page, 'suggestions', { key: true });
 
-    // The bench is logged by hand (no "Use"); the lateral raise takes the suggestion.
+    // The bench is logged by hand; the lateral raise is ticked as shown.
     await h.logSets(page, BENCH, [[70, 8, 2], [70, 8, 2], [70, 8, 2]]);
     await skipRest(page);
-    await lat.getByRole('button', { name: /^Use suggestion for / }).click();
-    j.ok((await ph(lat, 'Set 1')) === '10 × 14', '“Use” fills the lateral raise with 10 × 14', await ph(lat, 'Set 1'));
+    j.ok((await lat.getByRole('button', { name: /^Use suggestion for / }).count()) === 0 && (await ph(lat, 'Set 1')) === '10 × 14', 'No “Use” needed for one more rep: the lateral raise rows show 10 × 14', await ph(lat, 'Set 1'));
     for (const k of [1, 2, 3]) {
       await h.tick(lat, `Set ${k}`);
       await skipRest(page);

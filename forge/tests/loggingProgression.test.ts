@@ -29,7 +29,7 @@ import { saveTemplate } from '@/db/repos/templates';
 import { buildDraftExercise } from '@/features/workout/build';
 import { cleanSetup, setupFields } from '@/features/workout/setup';
 import { useRestTimer } from '@/state/timer';
-import { flushDraft, nextSetLabel, useWorkout } from '@/state/workout';
+import { filledSet, flushDraft, nextSetLabel, useWorkout } from '@/state/workout';
 
 import { freshDb } from './helpers/db';
 import { logSession, type TestSet } from './helpers/training';
@@ -106,18 +106,83 @@ describe('progression scenarios (double progression)', () => {
     expect(s.targetReps).toBe(8);
   });
 
-  it('a suggestion is only a suggestion: the sets keep last time’s numbers until "Use"', () => {
+  it('a suggestion that keeps the weight is today’s target: rows, dock and card agree', () => {
+    // Revised in 1.6: this used to assert that the rows kept last time's 80 × 7 while the card
+    // said "Try 80 kg × 8". The card and the rows disagreeing read as a bug; only a suggestion
+    // that adds load still waits for "Use" (next test).
     setExercisePrefs(BENCH, { rep_min: 6, rep_max: 10 });
     logSession({ date: '2026-11-05', gymId: city, exercises: [{ id: BENCH, sets: sets(80, 7) }] });
     const e = buildDraftExercise(BENCH, ctx(city))!;
-    expect(e.suggestion).toMatchObject({ weightKg: 80, targetReps: 8 });
-    // What a tick records without "Use": last time's 80 × 7, not the suggested 80 × 8.
+    expect(e.suggestion).toMatchObject({ weightKg: 80, targetReps: 8, optIn: false });
+    // Nothing is written into the sets: the suggestion is read on top, so "Not today" can drop it.
     expect(e.sets.every((s) => s.weightKg == null && s.reps == null && s.targetReps == null)).toBe(true);
-    expect(setDefaults(e, 0)).toMatchObject({ weightKg: 80, reps: 7 });
-    // "Use" fills the targets (still not the logged values: the lifter ticks them).
+    expect(e.sets.map((_, i) => setDefaults(e, i))).toEqual(e.sets.map(() => expect.objectContaining({ weightKg: 80, reps: 8 })));
+    expect(applySuggestion(e)).toBe(e);
+    expect(setDefaults({ ...e, suggestionStatus: 'dismissed' }, 0)).toMatchObject({ weightKg: 80, reps: 7 });
+  });
+
+  it('a suggestion that adds weight waits for "Use": the rows keep last time’s numbers', () => {
+    setExercisePrefs(BENCH, { rep_min: 6, rep_max: 8 });
+    logSession({ date: '2026-11-05', gymId: city, exercises: [{ id: BENCH, sets: sets(80, 8) }] });
+    const e = buildDraftExercise(BENCH, ctx(city))!;
+    expect(e.suggestion).toMatchObject({ weightKg: 82.5, targetReps: 6, optIn: true });
+    expect(setDefaults(e, 0)).toMatchObject({ weightKg: 80, reps: 8 });
     const used = applySuggestion(e);
-    expect(setDefaults(used, 0)).toMatchObject({ weightKg: 80, reps: 8 });
+    expect(setDefaults(used, 0)).toMatchObject({ weightKg: 82.5, reps: 6 });
     expect(used.sets.every((s) => s.weightKg == null && !s.completed)).toBe(true);
+  });
+
+  it('Upper B: a saved "3 × 10" in an 8–10 range after 24 kg × 8 shows 24 × 9 on the card, every row and the dock', () => {
+    // Found on a phone: the card said "Try 24 kg each × 9" while the rows and dock showed the
+    // saved workout's fixed 10 reps. The fixed target sits inside the range double progression
+    // moves through, so the suggestion (from last time) sets today's reps.
+    const tpl = saveTemplate({
+      folderId: null,
+      name: 'Upper B',
+      notes: null,
+      warmupNotes: null,
+      color: null,
+      exercises: [
+        {
+          id: 'te-incline',
+          exerciseId: INCLINE_DB,
+          name: 'Incline Bench Press (Dumbbell)',
+          supersetGroup: null,
+          repMin: 8,
+          repMax: 10,
+          targetRir: 2,
+          restSec: 150,
+          loadType: 'per_dumbbell',
+          progression: 'double',
+          notes: null,
+          alternatives: [],
+          sets: [
+            { id: 'w', setType: 'warmup' as const, targetReps: 8, targetWeightKg: null, targetRir: null, targetDurationSec: null, targetDistanceM: null },
+            ...[1, 2, 3].map((i) => ({ id: `s${i}`, setType: 'normal' as const, targetReps: 10, targetWeightKg: null, targetRir: null, targetDurationSec: null, targetDistanceM: null })),
+          ],
+        },
+      ],
+    });
+    logSession({ date: '2026-11-05', gymId: city, exercises: [{ id: INCLINE_DB, loadType: 'per_dumbbell', sets: [{ w: 12, r: 8, type: 'warmup' }, { w: 24, r: 8, rir: 1 }, { w: 24, r: 8, rir: 1 }, { w: 24, r: 8, rir: 2 }] }] });
+    updatePreferences({ active_gym_id: city });
+    expect(w().startTemplate(tpl)).toBe(true);
+    const e = w().draft!.exercises[0];
+    expect(e.suggestion).toMatchObject({ weightKg: 24, targetReps: 9, optIn: false });
+    const work = e.sets.map((s, i) => ({ s, i })).filter(({ s }) => s.setType === 'normal');
+    // Rows (placeholders) and the dock (filledSet, what a tick records) both say 24 × 9.
+    for (const { i } of work) {
+      expect(setDefaults(e, i)).toMatchObject({ weightKg: 24, reps: 9 });
+      expect(filledSet(e, i)).toMatchObject({ weightKg: 24, reps: 9 });
+    }
+    // The warm-up keeps its own numbers.
+    expect(filledSet(e, 0)).toMatchObject({ weightKg: 12, reps: 8 });
+    // One tap logs 24 × 9; "Not today" puts the saved workout's 10 back on the sets left.
+    expect(w().completeSet(e.id, work[0].s.id, { noTimer: true })).toBe(true);
+    expect(w().draft!.exercises[0].sets[work[0].i]).toMatchObject({ weightKg: 24, reps: 9, completed: true });
+    w().dismissSuggestion(e.id);
+    const after = w().draft!.exercises[0];
+    expect(filledSet(after, work[1].i)).toMatchObject({ weightKg: 24, reps: 10 });
+    expect(after.sets[work[0].i]).toMatchObject({ weightKg: 24, reps: 9 });
   });
 });
 
@@ -160,10 +225,13 @@ describe('5. equipment changes keep their own history', () => {
     const a = saveEquipment({ gym_id: city, name: 'Leg extension A', kind: 'machine_selectorized' });
     const b = saveEquipment({ gym_id: city, name: 'Leg extension B', kind: 'machine_selectorized' });
     logSession({ date: '2026-11-05', gymId: city, exercises: [{ id: LEG_EXT, equipmentId: a, sets: sets(45, 12) }] });
-    // Same machine: last time's weight and reps are what a tick records.
+    // Same machine: its own numbers are what a tick records (last time's 45 kg, with the
+    // suggestion's one more rep, which keeps the weight and so is today's target).
     const same = buildDraftExercise(LEG_EXT, ctx(city), null, { equipmentId: a })!;
     expect(same.previous?.otherLoad).toBeFalsy();
-    expect(setDefaults(same, 0)).toMatchObject({ weightKg: 45, reps: 12, source: 'previous' });
+    expect(same.suggestion).toMatchObject({ weightKg: 45, targetReps: 13, optIn: false });
+    expect(setDefaults(same, 0)).toMatchObject({ weightKg: 45, reps: 13, source: 'target' });
+    expect(setDefaults({ ...same, suggestionStatus: 'dismissed' }, 0)).toMatchObject({ weightKg: 45, reps: 12, source: 'previous' });
     // Another machine at the same gym, and the same lift at another gym: shown, not recorded.
     const other = buildDraftExercise(LEG_EXT, ctx(city), null, { equipmentId: b })!;
     const away = buildDraftExercise(LEG_EXT, ctx(riverside))!;

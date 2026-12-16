@@ -89,9 +89,11 @@ export interface DraftExercise {
   notes: string | null;
   sets: DraftSet[];
   /**
-   * Progression suggestion shown on the card. It is never written into the sets by itself: the
-   * lifter taps "Use" (fills the remaining working sets' targets, see applySuggestion) or "Not
-   * today" (hides it for this workout).
+   * Progression suggestion shown on the card. One that keeps or lowers the load ("24 kg × 9:
+   * keep the weight, one more rep") is today's target straight away: the set rows and the dock
+   * show its numbers (see plannedTarget), so the card never says one thing and the rows another.
+   * One that adds load (`optIn`) waits for "Use" (fills the remaining working sets' targets, see
+   * applySuggestion). "Not today" hides either for this workout.
    */
   suggestion?: DraftSuggestion | null;
   /** What the lifter did with the suggestion. Optional: older drafts load. */
@@ -134,6 +136,12 @@ export interface DraftSuggestion {
   alternatives?: boolean;
   /** The progression method used. */
   method?: string;
+  /**
+   * True when it adds load (more weight, or less assistance) over last time: the sets keep last
+   * time's numbers until "Use". False: it is today's target without a tap. Undefined (drafts
+   * saved before 1.6): treated as before, opt-in.
+   */
+  optIn?: boolean;
 }
 
 export interface SuggestionUndo {
@@ -236,17 +244,52 @@ export interface SetDefaults {
   source: 'target' | 'today' | 'previous' | null;
 }
 
+/** The suggestion is in effect without a tap: it keeps or lowers the load and wasn't hidden. */
+export function suggestionInEffect(e: Partial<Pick<DraftExercise, 'suggestion' | 'suggestionStatus'>>): boolean {
+  const g = e.suggestion;
+  if (!g || g.optIn !== false || e.suggestionStatus === 'dismissed' || e.suggestionStatus === 'used') return false;
+  if (g.action === 'harder' || g.action === 'none') return false;
+  return g.weightKg != null || g.targetReps != null || g.durationSec != null || g.distanceM != null;
+}
+
+export interface PlannedTarget {
+  weightKg: number | null;
+  reps: number | null;
+  durationSec: number | null;
+  distanceM: number | null;
+}
+
+/**
+ * A set's target for today: what the saved workout (or "Use") put on the set, with a suggestion
+ * that is in effect on top for working sets (a planned rep range keeps the reps inside it, as
+ * "Use" does). Warm-ups and drop sets keep their own numbers.
+ */
+export function plannedTarget(ex: Partial<Pick<DraftExercise, 'suggestion' | 'suggestionStatus'>>, s: DraftSet): PlannedTarget {
+  const own: PlannedTarget = { weightKg: s.targetWeightKg, reps: s.targetReps, durationSec: s.targetDurationSec ?? null, distanceM: s.targetDistanceM ?? null };
+  if (setFamily(s.setType) !== 'work' || !suggestionInEffect(ex)) return own;
+  const g = ex.suggestion!;
+  const lo = s.targetRepMin ?? null;
+  const hi = s.targetRepMax ?? null;
+  const r = g.targetReps;
+  return {
+    weightKg: g.weightKg ?? own.weightKg,
+    reps: r == null ? own.reps : Math.min(hi ?? r, Math.max(lo ?? r, r)),
+    durationSec: g.durationSec ?? own.durationSec,
+    distanceM: g.distanceM ?? own.distanceM,
+  };
+}
+
 /**
  * What one tap on "complete" should record for an empty field, in order:
  *  1. today's last completed set of the same family, when it deviated from the plan
  *     (you went up to 62.5 on set 1 → set 2 offers 62.5), unless this set has its own,
  *     different planned target (pyramids keep their plan);
- *  2. the set's target (template, progression suggestion or plan);
+ *  2. the set's target for today (template, "Use", or a suggestion in effect: plannedTarget);
  *  3. the previous session's matching set (warm-ups matched to warm-ups); its weight only when
  *     it was the same machine or gym for machine and cable loads (see PreviousSnapshot.otherLoad);
  *  4. today's last completed set of the same family.
  */
-export function setDefaults(ex: Pick<DraftExercise, 'sets' | 'previous'>, index: number): SetDefaults {
+export function setDefaults(ex: Pick<DraftExercise, 'sets' | 'previous'> & Partial<Pick<DraftExercise, 'suggestion' | 'suggestionStatus'>>, index: number): SetDefaults {
   const s = ex.sets[index];
   if (!s) return { weightKg: null, reps: null, durationSec: null, distanceM: null, source: null };
   const fam = setFamily(s.setType);
@@ -259,14 +302,16 @@ export function setDefaults(ex: Pick<DraftExercise, 'sets' | 'previous'>, index:
       break;
     }
   }
-  const followToday = earlier != null && earlier.weightKg != null && (s.targetWeightKg == null || s.targetWeightKg === earlier.targetWeightKg) && earlier.weightKg !== earlier.targetWeightKg;
+  const t = plannedTarget(ex, s);
+  const et = earlier ? plannedTarget(ex, earlier) : null;
+  const followToday = earlier != null && earlier.weightKg != null && (t.weightKg == null || t.weightKg === et!.weightKg) && earlier.weightKg !== et!.weightKg;
   let weightKg: number | null;
   let source: SetDefaults['source'];
   if (followToday) {
     weightKg = earlier!.weightKg;
     source = 'today';
-  } else if (s.targetWeightKg != null) {
-    weightKg = s.targetWeightKg;
+  } else if (t.weightKg != null) {
+    weightKg = t.weightKg;
     source = 'target';
   } else if (prev?.weightKg != null && !ex.previous?.otherLoad) {
     weightKg = prev.weightKg;
@@ -277,22 +322,22 @@ export function setDefaults(ex: Pick<DraftExercise, 'sets' | 'previous'>, index:
   }
   return {
     weightKg,
-    reps: s.targetReps ?? prev?.reps ?? earlier?.reps ?? null,
-    durationSec: s.targetDurationSec ?? prev?.durationSec ?? earlier?.durationSec ?? null,
-    distanceM: s.targetDistanceM ?? prev?.distanceM ?? earlier?.distanceM ?? null,
+    reps: t.reps ?? prev?.reps ?? earlier?.reps ?? null,
+    durationSec: t.durationSec ?? prev?.durationSec ?? earlier?.durationSec ?? null,
+    distanceM: t.distanceM ?? prev?.distanceM ?? earlier?.distanceM ?? null,
     source,
   };
 }
 
-// ───────────── Progression suggestion (opt-in) ─────────────
+// ───────────── Progression suggestion: "Use" for one that adds load ─────────────
 
 /** Sets a suggestion applies to: working sets not ticked yet (warm-ups and drop sets keep their own numbers). */
 export const suggestionTargets = (e: Pick<DraftExercise, 'sets'>) => e.sets.filter((s) => !s.completed && setFamily(s.setType) === 'work');
 
-/** True when "Use" has something to fill. */
-export function canUseSuggestion(e: Pick<DraftExercise, 'sets' | 'suggestion'>): boolean {
+/** True when "Use" has something to fill (a suggestion already in effect has nothing left to fill). */
+export function canUseSuggestion(e: Pick<DraftExercise, 'sets' | 'suggestion'> & Partial<Pick<DraftExercise, 'suggestionStatus'>>): boolean {
   const g = e.suggestion;
-  if (!g || g.action === 'harder' || g.action === 'none') return false;
+  if (!g || g.action === 'harder' || g.action === 'none' || suggestionInEffect(e)) return false;
   if (g.weightKg == null && g.targetReps == null && g.durationSec == null && g.distanceM == null) return false;
   return suggestionTargets(e).length > 0;
 }
@@ -411,6 +456,30 @@ export function currentSet(d: WorkoutDraft): SetRef | null {
     if (r) return r;
   }
   return null;
+}
+
+// ───────────── Drop sets ─────────────
+
+/**
+ * The next drop's weight: about 20% lighter than the set it drops from, rounded down to the
+ * load step and always at least one step lighter. Null when there is nothing to drop from
+ * (no weight, or already at the lightest step).
+ */
+export function dropWeight(fromKg: number | null | undefined, stepKg: number | null | undefined): number | null {
+  if (fromKg == null || !(fromKg > 0)) return null;
+  const step = stepKg && stepKg > 0 ? stepKg : 0;
+  let w = fromKg * 0.8;
+  if (step) w = Math.floor(w / step + 1e-9) * step;
+  if (step && w > fromKg - step) w = fromKg - step;
+  w = Math.round(w * 1000) / 1000;
+  return w > 0 ? w : null;
+}
+
+/** Index of the last set in the drop chain that starts at `index` (the set itself when no drop follows). */
+export function dropChainEnd(sets: readonly Pick<DraftSet, 'setType'>[], index: number): number {
+  let k = index;
+  while (sets[k + 1]?.setType === 'drop') k++;
+  return k;
 }
 
 /** Working-set ordinal (warm-ups excluded) and count, for "Set 2 of 3". */

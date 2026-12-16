@@ -279,7 +279,12 @@ app.
 - [ ] **A progression suggestion**
   1. Finish a workout where every working set of one exercise reaches the top of its rep range.
   2. Start that exercise again, read its suggestion, then tap "Use suggestion".
-  *Should:* Your sets keep the last numbers until you tap Use; the suggestion says why. Nothing in your routine changes by itself.
+  *Should:* More weight waits for Use: your sets keep the last numbers until you tap it, and the suggestion says why. A suggestion that keeps the weight (one more rep, a few more seconds) or lowers it is already in your sets and the dock, with "Not today" to go back to last time. Nothing in your routine changes by itself.
+
+- [ ] **A plank with the hold timer**
+  1. Add a plank (or any timed exercise) to a workout and tap Hold in the dock.
+  2. Get into position during the 3-second count, hold, then tap Stop.
+  *Should:* The clock starts after the count, a target fills the bar (with a sound and buzz when reached, if they are on), and Stop logs the time held on that set and starts the rest.
 
 - [ ] **Close Forge mid-set**
   1. During a workout, type a weight and reps for a set, then straight away swipe Forge away in the app switcher.

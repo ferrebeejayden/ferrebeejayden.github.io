@@ -3,12 +3,13 @@
  * preferences, the template (if any), previous performance (same machine → same gym →
  * anywhere), saved equipment settings and the progression engine.
  *
- * The progression suggestion is shown on the card only: working sets default to last time's
- * numbers (or what the saved workout planned) until the lifter taps "Use" (core/workout
- * applySuggestion). Nothing here raises a weight by itself.
+ * The progression suggestion and the sets agree: a suggestion that keeps or lowers the load
+ * ("keep 24 kg, try for 9") is today's target, so the rows and the dock show it (core/workout
+ * plannedTarget). One that adds load waits for "Use" (applySuggestion); until then the sets keep
+ * last time's numbers (or what the saved workout planned). Nothing here raises a weight by itself.
  */
 import { uuid } from '@/core/ids';
-import { methodFor, suggestProgression, type ProgressionMethod } from '@/core/training/progression';
+import { addsLoad, methodFor, suggestProgression, type ProgressionMethod } from '@/core/training/progression';
 import { isMachineLoad } from '@/core/training/prs';
 import { recommendRest } from '@/core/training/rest';
 import type { LoadType } from '@/core/types';
@@ -137,15 +138,16 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
   const working = sets.filter((s) => s.setType !== 'warmup').length;
   let suggestion: DraftExercise['suggestion'] = null;
   if (method !== 'manual') {
+    // Only sessions logged the same way (a per-side top weight isn't comparable with a total),
+    // and for machines and cables only this machine or this gym (another one's numbers differ).
+    const history = exerciseHistory(exerciseId, 6, ctx.gymId, equipmentId, opts.before, loadType, { machineLoad: isMachineLoad(loadType, ex.equipment) }).filter((h) => h.sets.some((x) => x.completed));
     const s = suggestProgression({
       method,
       repMin,
       repMax,
       targetRir,
       incrementKg,
-      // Only sessions logged the same way (a per-side top weight isn't comparable with a total),
-      // and for machines and cables only this machine or this gym (another one's numbers differ).
-      history: exerciseHistory(exerciseId, 6, ctx.gymId, equipmentId, opts.before, loadType, { machineLoad: isMachineLoad(loadType, ex.equipment) }).filter((h) => h.sets.some((x) => x.completed)),
+      history,
       plannedSets: working,
       readiness: ctx.readiness ?? null,
       deload: ctx.deload,
@@ -170,12 +172,14 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
         hold: s.hold ?? null,
         alternatives: !!s.alternatives,
         method: s.method,
+        optIn: addsLoad({ history, loadType }, s),
       };
   }
 
   // Targets: warm-ups copy the previous session's warm-ups. Working sets keep only what the
-  // saved workout planned: the suggestion is not written in (that needs "Use"), so empty fields
-  // fall back to last time's numbers when ticked (see setDefaults).
+  // saved workout planned: the suggestion is not written in. One in effect is read on top
+  // (plannedTarget); one that adds load needs "Use". Empty fields then fall back to last time's
+  // numbers when ticked (see setDefaults).
   const prevWarm = prev?.sets.filter((s) => s.set_type === 'warmup') ?? [];
   let wi = 0;
   for (const s of sets) {

@@ -245,7 +245,7 @@ interface LastTop {
   distanceM: number | null;
 }
 
-function lastTop(input: ProgressionInput): LastTop | null {
+function lastTop(input: Pick<ProgressionInput, 'history' | 'loadType'>): LastTop | null {
   const last = input.history[0];
   if (!last) return null;
   const sign = input.loadType === 'assisted' ? -1 : 1;
@@ -259,6 +259,19 @@ function lastTop(input: ProgressionInput): LastTop | null {
     durationSec: t.length ? Math.max(...t.map((x) => x.durationSec ?? 0)) : null,
     distanceM: d.length ? Math.max(...d.map((x) => x.distanceM ?? 0)) : null,
   };
+}
+
+/**
+ * True when the suggestion adds load over last time's top set: more weight, or less assistance
+ * on an assisted machine. The logger asks before using one of these ("Use"); a suggestion that
+ * keeps or lowers the load (another rep, a few more seconds, a deload) is today's target as is.
+ */
+export function addsLoad(input: Pick<ProgressionInput, 'history' | 'loadType'>, s: Pick<ProgressionSuggestion, 'weightKg' | 'action'>): boolean {
+  if (s.weightKg == null || s.action === 'none' || s.action === 'harder') return false;
+  const top = lastTop(input);
+  if (top?.weightKg == null) return false;
+  const sign = input.loadType === 'assisted' ? -1 : 1;
+  return sign * s.weightKg > sign * top.weightKg + 1e-9;
 }
 
 /** True when the suggestion asks for more than last time (more load, reps, time or distance, or a harder version). */

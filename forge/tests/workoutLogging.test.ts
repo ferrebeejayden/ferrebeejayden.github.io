@@ -46,7 +46,11 @@ beforeEach(async () => {
   useRestTimer.setState({ timer: null });
 });
 
-describe('suggestions are opt-in', () => {
+describe('suggestions: more weight is opt-in, the rest is today’s target', () => {
+  // Revised in 1.6. Every case used to assert that the sets kept last time's numbers until
+  // "Use", so the card said "Try 11 reps" while the rows showed 10. Now the card and the rows
+  // agree: a suggestion that keeps the load (more reps, time or distance) is today's target, and
+  // only one that adds weight waits for "Use".
   type Field = 'weightKg' | 'reps' | 'durationSec' | 'distanceM';
   const cases: { name: string; metric: TrackingMetric; loadType: LoadType; equipment?: EquipmentType; last: Partial<DraftSet>[]; check: Field[]; up: Field }[] = [
     { name: 'Press', metric: 'weight_reps', loadType: 'total', equipment: 'machine_selectorized', last: [{ weightKg: 60, reps: 12, rir: 2 }, { weightKg: 60, reps: 12, rir: 2 }], check: ['weightKg', 'reps'], up: 'weightKg' },
@@ -56,37 +60,63 @@ describe('suggestions are opt-in', () => {
   ];
   const suggested = (g: NonNullable<DraftExercise['suggestion']>, k: Field) => (k === 'reps' ? g.targetReps : g[k]) ?? null;
 
-  for (const c of cases) {
-    it(`${c.metric}: without "Use" the sets never default above last time; "Use" fills them`, () => {
+  it('weight_reps: without "Use" the sets never default above last time; "Use" fills them', () => {
+    const c = cases[0];
+    const id = mk(c.name, c.metric, c.loadType, c.equipment);
+    logOnce(id, c.last);
+    w().startEmpty('Today');
+    w().addExercises([id]);
+    const e = exAt();
+    expect(e.suggestion).toMatchObject({ optIn: true });
+    // The suggestion asks for more weight than last time…
+    const target = suggested(e.suggestion!, c.up)!;
+    expect(target).toBeGreaterThan(Math.max(...c.last.map((s) => (s[c.up] as number) ?? 0)));
+    expect(e.suggestionStatus ?? null).toBeNull();
+    for (let i = 0; i < e.sets.length; i++) {
+      const f = filledSet(e, i);
+      for (const k of c.check) {
+        const lastMax = Math.max(...c.last.map((s) => (s[k] as number) ?? 0));
+        expect(f[k] as number | null).not.toBeNull();
+        expect(f[k] as number).toBeLessThanOrEqual(lastMax);
+      }
+    }
+    // One tap per set still works and records last time's numbers.
+    expect(w().completeSet(e.id, e.sets[0].id, { noTimer: true })).toBe(true);
+    for (const k of c.check) expect(exAt().sets[0][k]).toBe(c.last[0][k]);
+    // "Use" fills the rest (never the ticked set).
+    expect(canUseSuggestion(exAt())).toBe(true);
+    w().acceptSuggestion(e.id);
+    const used = exAt();
+    expect(used.suggestionStatus).toBe('used');
+    for (const k of c.check) expect(used.sets[0][k]).toBe(c.last[0][k]);
+    expect(used.sets.length).toBeGreaterThan(1);
+    expect(filledSet(used, 1)[c.up]).toBeCloseTo(target, 5);
+  });
+
+  for (const c of cases.slice(1)) {
+    it(`${c.metric}: the suggestion keeps the load, so every set shows it; "Not today" goes back to last time`, () => {
       const id = mk(c.name, c.metric, c.loadType, c.equipment);
       logOnce(id, c.last);
       w().startEmpty('Today');
       w().addExercises([id]);
       const e = exAt();
-      expect(e.suggestion).toBeTruthy();
-      // The suggestion asks for more than last time…
+      expect(e.suggestion).toMatchObject({ optIn: false });
       const target = suggested(e.suggestion!, c.up)!;
       expect(target).toBeGreaterThan(Math.max(...c.last.map((s) => (s[c.up] as number) ?? 0)));
-      expect(e.suggestionStatus ?? null).toBeNull();
-      for (let i = 0; i < e.sets.length; i++) {
-        const f = filledSet(e, i);
-        for (const k of c.check) {
-          const lastMax = Math.max(...c.last.map((s) => (s[k] as number) ?? 0));
-          expect(f[k] as number | null).not.toBeNull();
-          expect(f[k] as number).toBeLessThanOrEqual(lastMax);
-        }
-      }
-      // One tap per set still works and records last time's numbers.
+      // Rows and dock show the suggestion; nothing to "Use"; nothing written into the sets.
+      for (let i = 0; i < e.sets.length; i++) expect(filledSet(e, i)[c.up]).toBeCloseTo(target, 5);
+      expect(canUseSuggestion(e)).toBe(false);
+      expect(e.sets.every((s) => s.targetReps == null && s.targetDurationSec == null && s.targetDistanceM == null)).toBe(true);
+      // Load never goes above last time.
+      if (c.check.includes('weightKg')) for (let i = 0; i < e.sets.length; i++) expect(filledSet(e, i).weightKg).toBe(c.last[0].weightKg);
+      // One tap records today's target.
       expect(w().completeSet(e.id, e.sets[0].id, { noTimer: true })).toBe(true);
-      for (const k of c.check) expect(exAt().sets[0][k]).toBe(c.last[0][k]);
-      // "Use" fills the rest (never the ticked set).
-      expect(canUseSuggestion(exAt())).toBe(true);
-      w().acceptSuggestion(e.id);
-      const used = exAt();
-      expect(used.suggestionStatus).toBe('used');
-      for (const k of c.check) expect(used.sets[0][k]).toBe(c.last[0][k]);
-      expect(used.sets.length).toBeGreaterThan(1);
-      expect(filledSet(used, 1)[c.up]).toBeCloseTo(target, 5);
+      expect(exAt().sets[0][c.up]).toBeCloseTo(target, 5);
+      // "Not today": the sets left go back to last time's numbers; the ticked one stays.
+      w().dismissSuggestion(e.id);
+      const lastMax = Math.max(...c.last.map((s) => (s[c.up] as number) ?? 0));
+      for (let i = 1; i < exAt().sets.length; i++) expect(filledSet(exAt(), i)[c.up] as number).toBeLessThanOrEqual(lastMax);
+      expect(exAt().sets[0][c.up]).toBeCloseTo(target, 5);
     });
   }
 
