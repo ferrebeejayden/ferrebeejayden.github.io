@@ -253,10 +253,7 @@ function frequentFoodIds(opts: { meal?: string; days?: number; limit?: number; m
   }
   params.push(opts.minDays ?? 2, opts.limit ?? 10);
   return db()
-    .all<{ food_id: string; n: number }>(
-      `SELECT food_id, COUNT(DISTINCT date) AS n, MAX(logged_at) AS last FROM food_entries WHERE ${where} GROUP BY food_id HAVING n >= ? ORDER BY n DESC, last DESC LIMIT ?`,
-      params,
-    )
+    .all<{ food_id: string; n: number }>(`SELECT food_id, COUNT(DISTINCT date) AS n, MAX(logged_at) AS last FROM food_entries WHERE ${where} GROUP BY food_id HAVING n >= ? ORDER BY n DESC, last DESC LIMIT ?`, params)
     .map((r) => ({ id: r.food_id, days: Number(r.n) }));
 }
 
@@ -269,7 +266,10 @@ export function frequentFoods(opts: { meal?: string; days?: number; limit?: numb
   if (!top.length) return [];
   const full = new Map(
     db()
-      .all<FoodRow>(`SELECT * FROM foods WHERE ${ALIVE} AND id IN (${placeholders(top.length)})`, top.map((t) => t.id))
+      .all<FoodRow>(
+        `SELECT * FROM foods WHERE ${ALIVE} AND id IN (${placeholders(top.length)})`,
+        top.map((t) => t.id),
+      )
       .map((r) => [r.id, mapFood(r)]),
   );
   const out: FrequentFood[] = [];

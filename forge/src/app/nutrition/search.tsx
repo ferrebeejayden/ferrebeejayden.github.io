@@ -41,7 +41,7 @@ import { space } from '@/ui/tokens';
 function shortFoodName(name: string): string {
   const parts = name.split(',').map((x) => x.trim());
   const s = parts.length > 2 ? `${parts[0]}, ${parts[1]}` : name;
-  return (s.length > 36 ? `${s.slice(0, 34)}…` : s).toLowerCase();
+  return s.length > 36 ? `${s.slice(0, 34)}…` : s;
 }
 
 const EMPTY: Record<FoodTab, { icon: 'time-outline' | 'star-outline' | 'create-outline' | 'search-outline' | 'repeat-outline'; title: string; message: string }> = {
@@ -137,7 +137,7 @@ export default function FoodSearchScreen() {
     try {
       const id = logFood({ foodId: f.id, date, meal, quantity: p.quantity, unit: p.unit });
       haptic('success');
-      toast(`Added ${quantityLabel(p.quantity, p.unit)} ${shortFoodName(f.name)} to ${where}`, { label: 'Undo', onPress: () => deleteEntries([id]) });
+      toast(`Added ${shortFoodName(f.name)} (${quantityLabel(p.quantity, p.unit)}) to ${where}`, { label: 'Undo', onPress: () => deleteEntries([id]) });
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Could not log that food.');
     }

@@ -47,7 +47,10 @@ export function RecipeList({ log, showNew = true }: { log?: LogContext; showNew?
   const q = useDeferredValue(query.trim().toLowerCase());
 
   const used = new Set(recipes.map((r) => r.category).filter((x): x is string => !!x));
-  const cats = [...RECIPE_CATEGORIES.filter((x) => used.has(x.value)).map((x) => ({ value: x.value as string, label: x.label as string })), ...[...used].filter((u) => !RECIPE_CATEGORIES.some((x) => x.value === u)).map((u) => ({ value: u, label: recipeCategoryLabel(u)! }))];
+  const cats = [
+    ...RECIPE_CATEGORIES.filter((x) => used.has(x.value)).map((x) => ({ value: x.value as string, label: x.label as string })),
+    ...[...used].filter((u) => !RECIPE_CATEGORIES.some((x) => x.value === u)).map((u) => ({ value: u, label: recipeCategoryLabel(u)! })),
+  ];
   const favorites = recipes.some((r) => r.favorite);
   const active = filter === 'favorites' ? (favorites ? filter : 'all') : filter !== 'all' && !used.has(filter) ? 'all' : filter;
   const shown = recipes.filter((r) => (active === 'all' ? true : active === 'favorites' ? r.favorite : r.category === active) && (!q || r.name.toLowerCase().includes(q)));
@@ -110,7 +113,13 @@ export function RecipeList({ log, showNew = true }: { log?: LogContext; showNew?
               accessibilityLabel={`${r.name}${r.favorite ? ', favorite' : ''}. Edit recipe`}
               actions={
                 <>
-                  <IconButton name={r.favorite ? 'star' : 'star-outline'} size={20} color={r.favorite ? c.warning : c.textMuted} label={r.favorite ? `Remove ${r.name} from favorites` : `Add ${r.name} to favorites`} onPress={() => star(r)} />
+                  <IconButton
+                    name={r.favorite ? 'star' : 'star-outline'}
+                    size={20}
+                    color={r.favorite ? c.warning : c.textMuted}
+                    label={r.favorite ? `Remove ${r.name} from favorites` : `Add ${r.name} to favorites`}
+                    onPress={() => star(r)}
+                  />
                   <IconButton name="add-circle" size={28} color={c.accent} label={`Log ${r.name}`} disabled={!r.ingredientCount} onPress={() => logRecipe(r)} />
                 </>
               }

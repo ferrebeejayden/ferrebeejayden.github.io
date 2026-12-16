@@ -114,7 +114,13 @@ export default function SavedMealsScreen() {
               accessibilityLabel={`${m.name}${m.favorite ? ', favorite' : ''}. Show details, scale or edit`}
               actions={
                 <>
-                  <IconButton name={m.favorite ? 'star' : 'star-outline'} size={20} color={m.favorite ? c.warning : c.textMuted} label={m.favorite ? `Remove ${m.name} from favorites` : `Add ${m.name} to favorites`} onPress={() => star(m)} />
+                  <IconButton
+                    name={m.favorite ? 'star' : 'star-outline'}
+                    size={20}
+                    color={m.favorite ? c.warning : c.textMuted}
+                    label={m.favorite ? `Remove ${m.name} from favorites` : `Add ${m.name} to favorites`}
+                    onPress={() => star(m)}
+                  />
                   <IconButton name="add-circle" size={28} color={c.accent} label={`Log ${m.name} to ${mealName(meal, slots)}`} onPress={() => log(m)} />
                 </>
               }
@@ -130,7 +136,7 @@ export default function SavedMealsScreen() {
         visible={!!open}
         onClose={close}
         title={editItem ? editItem.name : open?.name}
-        footer={open && !editItem ? <Button title={`Log${scaleWords(scale)} to ${mealName(meal, slots)}`} full onPress={() => log(open, scale)} disabled={!open.items.length} /> : undefined}
+        footer={open && !editItem ? <Button title={`Log ${scale === 1 ? '' : `${SCALE_LABEL[scale]} `}to ${mealName(meal, slots)}`} full onPress={() => log(open, scale)} disabled={!open.items.length} /> : undefined}
       >
         {open && editItem ? (
           <Stack gap={space.md}>

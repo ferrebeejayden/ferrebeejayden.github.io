@@ -39,8 +39,7 @@ export const RECIPE_CATEGORIES = [
   { value: 'drink', label: 'Drink' },
 ] as const;
 
-export const recipeCategoryLabel = (c: string | null | undefined): string | null =>
-  !c ? null : (RECIPE_CATEGORIES.find((x) => x.value === c)?.label ?? c.charAt(0).toUpperCase() + c.slice(1));
+export const recipeCategoryLabel = (c: string | null | undefined): string | null => (!c ? null : (RECIPE_CATEGORIES.find((x) => x.value === c)?.label ?? c.charAt(0).toUpperCase() + c.slice(1)));
 
 export interface Recipe {
   id: string;
@@ -145,7 +144,11 @@ function favoriteOf(r: RecipeRow, foodFavorites: ReadonlySet<string>): boolean {
 function foodFavorites(rows: readonly RecipeRow[]): Set<string> {
   const ids = rows.filter((r) => r.favorite == null && r.food_id).map((r) => r.food_id!);
   if (!ids.length) return new Set();
-  return new Set(db().all<{ id: string }>(`SELECT id FROM foods WHERE favorite = 1 AND id IN (${placeholders(ids.length)})`, ids).map((x) => x.id));
+  return new Set(
+    db()
+      .all<{ id: string }>(`SELECT id FROM foods WHERE favorite = 1 AND id IN (${placeholders(ids.length)})`, ids)
+      .map((x) => x.id),
+  );
 }
 
 function mapRecipe(r: RecipeRow, ingredients: RecipeIngredient[], favs: ReadonlySet<string> = foodFavorites([r])): Recipe {

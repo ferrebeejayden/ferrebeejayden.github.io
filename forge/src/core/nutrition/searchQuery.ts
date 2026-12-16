@@ -41,7 +41,8 @@ const UNIT_WORDS: [RegExp, AmountUnit, number][] = [
   [/^(servings?|portions?)$/, 'serving', 1],
   [/^(scoops?)$/, 'scoop', 1],
 ];
-const UNIT_PATTERN = 'fl ?oz|fluid ounces?|kilogrammes?|kilograms?|kilos?|kgs?|grammes?|grams?|gr|g|ounces?|oz|pounds?|lbs?|millilit(?:er|re)s?|mls?|lit(?:er|re)s?|l|cups?|tbsps?|tbs|tablespoons?|tsps?|teaspoons?|slices?|pieces?|pcs?|servings?|portions?|scoops?';
+const UNIT_PATTERN =
+  'fl ?oz|fluid ounces?|kilogrammes?|kilograms?|kilos?|kgs?|grammes?|grams?|gr|g|ounces?|oz|pounds?|lbs?|millilit(?:er|re)s?|mls?|lit(?:er|re)s?|l|cups?|tbsps?|tbs|tablespoons?|tsps?|teaspoons?|slices?|pieces?|pcs?|servings?|portions?|scoops?';
 const FRACTIONS: Record<string, number> = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
 const NUMBER = '(\\d+(?:[.,]\\d+)?(?:\\s+\\d+\\/\\d+)?|\\d+\\/\\d+|[½¼¾⅓⅔⅛]|half(?:\\s+an?)?)';
 // "150g chicken", "2 eggs", "1 cup of rice", "½ cup oats"; the number must not be glued to a
@@ -280,7 +281,10 @@ function rankVariants<T extends { id: string; name: string }>(items: readonly T[
       if (!prev || r.score > prev.score) best.set(r.item.id, r);
     }
   }
-  return [...best.values()].sort(compareRanked).slice(0, opts.limit ?? 50).map((r) => r.item);
+  return [...best.values()]
+    .sort(compareRanked)
+    .slice(0, opts.limit ?? 50)
+    .map((r) => r.item);
 }
 
 /**

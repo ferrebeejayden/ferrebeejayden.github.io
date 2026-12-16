@@ -171,9 +171,7 @@ export function logSavedMeal(id: string, date: DayKey, meal: string, scale = 1):
   if (!m) return [];
   const f = Number.isFinite(scale) && scale > 0 ? scale : 1;
   const q = (v: number) => Math.round(v * f * 100) / 100;
-  const ids = batch(() =>
-    db().tx(() => m.items.map((it) => logFood({ foodId: it.foodId, date, meal, quantity: q(it.quantity), unit: it.unit, fallbackGrams: it.grams * f, source: 'saved_meal' }))),
-  );
+  const ids = batch(() => db().tx(() => m.items.map((it) => logFood({ foodId: it.foodId, date, meal, quantity: q(it.quantity), unit: it.unit, fallbackGrams: it.grams * f, source: 'saved_meal' }))));
   update('saved_meals', id, {}, { emit: true });
   return ids;
 }

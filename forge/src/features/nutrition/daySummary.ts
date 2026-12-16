@@ -86,9 +86,7 @@ export function daySummaryModel(totals: Pick<Nutrients, 'kcal' | MacroKey>, targ
     macros,
     proteinToGo: protein != null && protein > 0 && eaten > 0 ? protein : null,
     accessibilityLabel:
-      kcalTarget != null
-        ? `${formatKcal(eaten)} of ${formatKcal(kcalTarget)} kcal eaten, ${ringValue} ${over ? 'over' : 'left'}. ${macroText}.`
-        : `${formatKcal(eaten)} kcal eaten, no target set. ${macroText}.`,
+      kcalTarget != null ? `${formatKcal(eaten)} of ${formatKcal(kcalTarget)} kcal eaten, ${ringValue} ${over ? 'over' : 'left'}. ${macroText}.` : `${formatKcal(eaten)} kcal eaten, no target set. ${macroText}.`,
   };
 }
 

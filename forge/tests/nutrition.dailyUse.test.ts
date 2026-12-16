@@ -39,7 +39,11 @@ import {
   setRecipeFavorite,
   setReferenceFoodSource,
   setSavedMealFavorite,
+  getEntry,
+  quickAdd,
+  updateEntry,
   updateNutritionPrefs,
+  updateQuickAdd,
   updateSavedMealItem,
 } from '@/db/repos/nutrition';
 import { ensureSingletons } from '@/db/repos/settings';
@@ -50,7 +54,13 @@ import { isLiquidFood, unitOptions } from '@/core/nutrition/servings';
 const n = (p: Partial<Nutrients>): Nutrients => ({ ...EMPTY_NUTRIENTS, ...p });
 const REFS: ReferenceFood[] = [
   { id: 'usda-egg00001', name: 'Egg, whole, raw, fresh', category: 'eggs', per100g: n({ kcal: 143, protein: 12.6, fat: 9.5 }), servings: [{ label: '1 large', grams: 50 }], state: 'raw' },
-  { id: 'usda-oats0001', name: 'Cereals, oats, regular and quick, not fortified, dry', category: 'grains_pasta', per100g: n({ kcal: 379, protein: 13.2, carbs: 67.7, fat: 6.5, fiber: 10.1 }), servings: [{ label: '1 cup', grams: 81 }] },
+  {
+    id: 'usda-oats0001',
+    name: 'Cereals, oats, regular and quick, not fortified, dry',
+    category: 'grains_pasta',
+    per100g: n({ kcal: 379, protein: 13.2, carbs: 67.7, fat: 6.5, fiber: 10.1 }),
+    servings: [{ label: '1 cup', grams: 81 }],
+  },
   { id: 'usda-banana01', name: 'Bananas, raw', category: 'fruits', per100g: n({ kcal: 89, protein: 1.1, carbs: 22.8, fat: 0.3, fiber: 2.6 }), servings: [{ label: '1 medium', grams: 118 }], state: 'raw' },
 ];
 const [EGG, OATS, BANANA] = REFS.map((r) => r.id);
@@ -129,7 +139,10 @@ describe('saved meals (NU-9, NU-16)', () => {
   function meal() {
     const a = logFood({ foodId: EGG, date: D, meal: 'breakfast', quantity: 2, unit: '1 large' });
     const b = logFood({ foodId: OATS, date: D, meal: 'breakfast', quantity: 60, unit: 'g' });
-    return createSavedMeal('Usual breakfast', entriesFor(D).filter((e) => [a, b].includes(e.id))).id;
+    return createSavedMeal(
+      'Usual breakfast',
+      entriesFor(D).filter((e) => [a, b].includes(e.id)),
+    ).id;
   }
 
   it('logs the whole meal scaled', () => {
@@ -241,5 +254,26 @@ describe('custom foods in ml (NU-23)', () => {
     const v = blankFoodValues({ name: 'Bar', servingLabel: '1 bar', servingGrams: 50 });
     v.nutrients.kcal = 200;
     expect(evaluateFoodForm(v).input!.servings).toEqual([{ label: '1 bar', grams: 50, default: true }]);
+  });
+});
+
+describe('undo restores diary edits exactly (NU-16)', () => {
+  it('an amount, unit or meal change', () => {
+    const id = logFood({ foodId: EGG, date: D, meal: 'breakfast', quantity: 2, unit: '1 large' });
+    const before = getEntry(id)!;
+    updateEntry(id, { quantity: 150, unit: 'g', meal: 'lunch' });
+    expect(getEntry(id)).toMatchObject({ grams: 150, meal: 'lunch' });
+    updateEntry(id, { quantity: before.quantity, unit: before.unit, meal: before.meal });
+    const after = getEntry(id)!;
+    expect(after).toMatchObject({ quantity: 2, unit: '1 large', grams: 100, meal: 'breakfast' });
+    expect(after.nutrients.kcal).toBeCloseTo(before.nutrients.kcal, 6);
+  });
+
+  it('a quick-add change', () => {
+    const id = quickAdd({ date: D, meal: 'snack', name: 'Latte', kcal: 180, protein: 9 });
+    const e = getEntry(id)!;
+    updateQuickAdd(id, { name: 'Big latte', kcal: 260, protein: 13, meal: 'breakfast' });
+    updateQuickAdd(id, { name: e.name, kcal: e.nutrients.kcal, protein: e.nutrients.protein, carbs: e.nutrients.carbs, fat: e.nutrients.fat, fiber: e.nutrients.fiber, isEstimate: e.isEstimate, meal: e.meal });
+    expect(getEntry(id)).toMatchObject({ name: 'Latte', meal: 'snack', nutrients: { kcal: 180, protein: 9 } });
   });
 });

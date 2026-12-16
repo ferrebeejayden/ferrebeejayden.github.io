@@ -164,9 +164,7 @@ function DiaryView({ date, setDate }: { date: DayKey; setDate: (d: DayKey) => vo
   const sheetMeal = mealSheet ? meals.find((m) => m.meal === mealSheet) : null;
   const sheetMealName = mealSheet ? mealName(mealSheet, slots) : '';
 
-  const summary = (
-    <SummaryCard model={model} dayTypeLabel={split ? (dayType === 'training' ? 'Training day' : 'Rest day') : null} suggestion={suggestion} onPressTarget={nutritionNav.targets} />
-  );
+  const summary = <SummaryCard model={model} dayTypeLabel={split ? (dayType === 'training' ? 'Training day' : 'Rest day') : null} suggestion={suggestion} onPressTarget={nutritionNav.targets} />;
   const logBar = (
     <LogBar
       onSearch={() => nutritionNav.search({ date })}
@@ -239,7 +237,7 @@ function DiaryView({ date, setDate }: { date: DayKey; setDate: (d: DayKey) => vo
       )}
 
       {/* Meal options */}
-      <Sheet visible={!!mealSheet} onClose={() => setMealSheet(null)} title={sheetMealName}>
+      <Sheet visible={!!mealSheet} onClose={() => setMealSheet(null)} title={sheetMealName || undefined}>
         {mealSheet && (
           <Group>
             <ListRow
@@ -420,8 +418,22 @@ function PlanView({ date }: { date: DayKey }) {
       <Group>
         <TileRow dense icon="calendar-outline" color={c.category.mobility} title="Meal plans" subtitle="Plan days, log them in one tap" onPress={nutritionNav.plans} />
         <TileRow dense icon="cart-outline" color={c.success} title="Grocery list" subtitle="Built from your meal plans" onPress={() => nutritionNav.grocery()} />
-        <TileRow dense icon="bookmark-outline" color={c.category.cardio} title="Saved meals" subtitle={counts.meals ? `${plural(counts.meals, 'meal')} · log in one tap` : 'Save one from a meal’s ••• menu'} onPress={() => nutritionNav.savedMeals({ date })} />
-        <TileRow dense icon="create-outline" color={c.info} title="My foods" subtitle={counts.foods ? `${plural(counts.foods, 'food')} you created or scanned` : 'Create a food from its label'} onPress={() => nutritionNav.search({ date, tab: 'mine' })} />
+        <TileRow
+          dense
+          icon="bookmark-outline"
+          color={c.category.cardio}
+          title="Saved meals"
+          subtitle={counts.meals ? `${plural(counts.meals, 'meal')} · log in one tap` : 'Save one from a meal’s ••• menu'}
+          onPress={() => nutritionNav.savedMeals({ date })}
+        />
+        <TileRow
+          dense
+          icon="create-outline"
+          color={c.info}
+          title="My foods"
+          subtitle={counts.foods ? `${plural(counts.foods, 'food')} you created or scanned` : 'Create a food from its label'}
+          onPress={() => nutritionNav.search({ date, tab: 'mine' })}
+        />
       </Group>
     </InfoSection>
   );

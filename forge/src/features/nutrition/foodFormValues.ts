@@ -34,7 +34,22 @@ const emptyValues = (): NutrientValues => Object.fromEntries(NUTRIENT_KEYS.map((
 const toValues = (n: Nutrients): NutrientValues => Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, Math.round(n[k] * 10) / 10])) as NutrientValues;
 
 export function blankFoodValues(over: Partial<FoodFormValues> = {}): FoodFormValues {
-  return { name: '', brand: '', barcode: '', basis: 'serving', servingLabel: '1 serving', servingGrams: null, servingUnit: 'g', nutrients: emptyValues(), extraServings: [], category: null, state: null, facts: null, tags: null, ...over };
+  return {
+    name: '',
+    brand: '',
+    barcode: '',
+    basis: 'serving',
+    servingLabel: '1 serving',
+    servingGrams: null,
+    servingUnit: 'g',
+    nutrients: emptyValues(),
+    extraServings: [],
+    category: null,
+    state: null,
+    facts: null,
+    tags: null,
+    ...over,
+  };
 }
 
 /** Form values from a stored food: per default serving when it has one, else per 100 g. */

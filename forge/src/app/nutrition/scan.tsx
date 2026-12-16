@@ -197,7 +197,13 @@ export default function ScanScreen() {
           <Text variant="small" tone="muted">
             {`${phase.code}: ${t.body}`}
           </Text>
-          {phase.why !== 'coupon' && <Button title="Search foods" icon="search" onPress={() => router.replace({ pathname: '/nutrition/search', params: Object.fromEntries(Object.entries(ctx).filter(([, v]) => v != null)) as Record<string, string> })} />}
+          {phase.why !== 'coupon' && (
+            <Button
+              title="Search foods"
+              icon="search"
+              onPress={() => router.replace({ pathname: '/nutrition/search', params: Object.fromEntries(Object.entries(ctx).filter(([, v]) => v != null)) as Record<string, string> })}
+            />
+          )}
           {phase.why !== 'coupon' && <Button title="Enter from label" variant="secondary" icon="create-outline" onPress={() => createManually('')} />}
           <Button title="Scan again" variant={phase.why === 'coupon' ? 'primary' : 'ghost'} onPress={rescan} />
         </Stack>

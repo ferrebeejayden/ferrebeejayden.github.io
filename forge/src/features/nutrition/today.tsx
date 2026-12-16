@@ -95,7 +95,18 @@ export function CalendarSheet({ visible, date, onClose, onPick }: { visible: boo
   }, [visible, date]);
   const grid = monthGrid(month, weekStart);
   const last = addDays(grid.from, grid.cells - 1);
-  const logged = useLive(() => (visible ? new Set(dailyTotals(grid.from, last).filter((d) => d.entries > 0).map((d) => d.date)) : new Set<string>()), [visible, grid.from, last], ['food_entries']);
+  const logged = useLive(
+    () =>
+      visible
+        ? new Set(
+            dailyTotals(grid.from, last)
+              .filter((d) => d.entries > 0)
+              .map((d) => d.date),
+          )
+        : new Set<string>(),
+    [visible, grid.from, last],
+    ['food_entries'],
+  );
   const t = today();
   const [y, m] = month.split('-').map(Number);
   const letters = weekdayOrder(weekStart).map((i) => ({ letter: WEEKDAY_LETTER[i], name: WEEKDAY_LONG[i] }));
