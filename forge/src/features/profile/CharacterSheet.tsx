@@ -192,7 +192,8 @@ export function AchievementsShelf({ state }: { state: ProgressionState | null })
   const { c } = useTheme();
   const p = usePrefs().progression;
   const earned = useEarnedAchievements(p, 4);
-  const upcoming = useUpcomingAchievements(state, p, 1);
+  // The hero's XP bar already shows the next level, so the shelf points at something else.
+  const upcoming = useUpcomingAchievements(state, p, 4).filter((u) => u.achievement.category !== 'level').slice(0, 1);
   const stored = useLive(() => (p.achievements ? listAchievements() : []), [p.achievements], ['achievements']);
   if (!p.achievements) return null;
   const allowed = ACHIEVEMENTS.filter((a) => achievementAllowed(a.category, p));
