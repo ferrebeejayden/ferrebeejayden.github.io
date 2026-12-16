@@ -95,11 +95,15 @@ export default function PantryScreen() {
         />
       ) : (
         <>
-          {grouped.map(({ s, list }) => (
-            <Section key={s} title={s}>
-              <Group>{list.map(row)}</Group>
-            </Section>
-          ))}
+          {grouped.length === 1 ? (
+            <Group>{grouped[0].list.map(row)}</Group>
+          ) : (
+            grouped.map(({ s, list }) => (
+              <Section key={s} title={s}>
+                <Group>{list.map(row)}</Group>
+              </Section>
+            ))
+          )}
           <Row gap={space.sm}>
             <Button title="Add a food" icon="search" variant="secondary" style={{ flex: 1 }} onPress={pick} />
             <Button title="Add by name" variant="ghost" onPress={() => setDraft({ id: null, foodId: null, name: '', quantity: null, unit: 'g' })} />

@@ -231,6 +231,14 @@ describe('too little to plan with', () => {
     expect(generateMealPlan(base({ slots: ['breakfast', 'lunch', 'dinner', 'snack'], options: [opt('apple', ['snack'], 95, 0)] })).status).toBe('too_little');
   });
 
+  it('does not inflate the other meals to cover an empty slot', () => {
+    // Lunch has no option. Dinner's share is half of 2200 = 1100 kcal: 1100 / 600 = 1.83 → 1.75 (1050 kcal),
+    // within 5 % of 1100, so it stays at 1.75 instead of growing towards the whole day.
+    const plan = generateMealPlan(base({ slots: ['lunch', 'dinner'], targets: [{ kcal: 2200, protein: 120 }], options: [opt('d', ['dinner'], 600, 40)] }));
+    expect(plan.meals.map((m) => [m.key, m.servings])).toEqual([['d', 1.75]]);
+    expect(plan.days[0].kcalOk).toBe(false);
+  });
+
   it('plans what it can and marks the gaps', () => {
     const plan = generateMealPlan(base({ slots: ['lunch', 'dinner'], options: [opt('d', ['dinner'], 600, 40)] }));
     expect(plan.status).toBe('partial');

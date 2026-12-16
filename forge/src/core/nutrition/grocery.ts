@@ -235,8 +235,9 @@ export function lineCost(buyGrams: number, price: PriceInfo | null, servings: re
   return { cost: Math.round(n.packs * price.price * 100) / 100, packs: n.packs, packGrams: n.packGrams, status: 'priced' };
 }
 
-/** "Buy 2 × 500 g" (or "Buy 3 × 6 pcs"). */
+/** "2 × 500 g", "3 × 6 pcs", or just "13" when the price is per piece. */
 export function packsLabel(packs: number, pack: PackSize): string {
+  if (pack.unit === 'pcs' && pack.qty === 1) return String(packs);
   return `${packs} × ${packLabel(pack)}`;
 }
 

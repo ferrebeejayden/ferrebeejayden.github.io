@@ -301,10 +301,14 @@ function summarize(meals: readonly PlannedMeal[], input: PlannerInput, byKey: Re
   });
 }
 
-/** Moves portions a quarter serving at a time until the day is within FIT_AIM of its calories. */
-function fitDay(meals: PlannedMeal[], target: DayTarget | null, byKey: ReadonlyMap<string, PlannerOption>): void {
-  if (!target || !(target.kcal > 0)) return;
-  const T = target.kcal;
+/**
+ * Moves portions a quarter serving at a time until the day is within FIT_AIM of its calories.
+ * `share` is the part of the day the planned slots cover: when a slot has nothing to fill it,
+ * the other meals are not inflated to make up for it (the day shows as short instead).
+ */
+function fitDay(meals: PlannedMeal[], target: DayTarget | null, byKey: ReadonlyMap<string, PlannerOption>, share = 1): void {
+  if (!target || !(target.kcal > 0) || !(share > 0)) return;
+  const T = target.kcal * Math.min(1, share);
   for (let iter = 0; iter < 60; iter++) {
     const total = meals.reduce((s, m) => s + (byKey.get(m.key)?.perServing.kcal ?? 0) * m.servings, 0);
     if (Math.abs(total - T) <= FIT_AIM * T) return;
@@ -443,7 +447,8 @@ export function generateMealPlan(input: PlannerInput): GeneratedPlan {
       useCount.set(best.key, (useCount.get(best.key) ?? 0) + 1);
       if (batchPick) batchSource = { day, key: best.key };
     }
-    fitDay(today, target, byKey);
+    const covered = today.reduce((sum, m) => sum + (shares[m.slot] ?? 0), 0);
+    fitDay(today, target, byKey, covered);
     meals.push(...today);
   }
   return finish(input, meals, excluded, gaps, byKey);

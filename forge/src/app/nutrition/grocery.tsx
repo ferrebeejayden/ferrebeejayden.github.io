@@ -119,7 +119,7 @@ function CheckRow({ item, mode, currency, onPrice, onRemove }: { item: GroceryIt
           accessibilityRole="button"
           accessibilityLabel={cost ? `Price ${cost}. Edit` : `Add a price for ${n.title}`}
           onPress={() => onPrice(item)}
-          style={({ pressed }) => ({ minWidth: 72, paddingHorizontal: space.md, alignItems: 'flex-end', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+          style={({ pressed }) => ({ minWidth: 56, paddingHorizontal: space.md, alignItems: 'flex-end', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
         >
           {cost ? (
             <Text variant={big ? 'bodyStrong' : 'smallStrong'} tabular tone={done ? 'faint' : 'default'}>
@@ -130,9 +130,7 @@ function CheckRow({ item, mode, currency, onPrice, onRemove }: { item: GroceryIt
               {'Check\npack size'}
             </Text>
           ) : (
-            <Text variant="caption" tone="faint">
-              Add price
-            </Text>
+            <Icon name="pricetag-outline" size={18} color={c.textFaint} />
           )}
         </Pressable>
       )}
@@ -254,7 +252,7 @@ export default function GroceryScreen() {
               <Row justify="space-between" align="flex-end">
                 <Stack gap={0} style={{ flexShrink: 1 }}>
                   <Text variant="overline" tone="muted">
-                    {cost.unpriced && cost.priced ? 'Estimated, priced items' : 'Estimated total'}
+                    {!cost.priced ? 'Estimated total' : cost.unpriced ? 'Priced so far' : 'Estimated total'}
                   </Text>
                   <Text variant="display" tabular tone={cost.priced ? (over ? 'warning' : 'default') : 'faint'}>
                     {cost.priced ? money(cost.total) : '—'}
@@ -264,35 +262,34 @@ export default function GroceryScreen() {
                   <Button title={cost.budget != null ? `Budget ${money(cost.budget)}` : 'Set budget'} size="sm" variant="ghost" icon="wallet-outline" onPress={() => setBudgetDraft(cost.budget ?? null)} />
                 )}
               </Row>
-              {cost.budget != null && cost.budget > 0 && cost.priced > 0 && <ProgressBar value={Math.min(1, cost.total / cost.budget)} color={over ? c.warning : c.success} />}
+              {cost.budget != null && cost.budget > 0 && cost.priced > 0 && <ProgressBar value={Math.min(1, cost.total / cost.budget)} color={over ? c.warning : cost.unpriced ? c.textFaint : c.success} />}
               <Text variant="small" tone="muted">
-                {[
-                  cost.priced ? `${cost.priced} of ${toBuy} priced` : 'No prices yet: tap “Add price” on an item and Forge remembers it',
-                  cost.unpriced && cost.priced ? `${cost.unpriced} without a price` : null,
-                  cost.otherCurrency ? `${cost.otherCurrency} in another currency, not added` : null,
-                  cost.budget != null && cost.priced ? (over ? `${money(cost.total - cost.budget)} over budget` : `${money(cost.budget - cost.total)} left`) : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+                {!cost.priced
+                  ? 'No prices yet. Tap the tag on an item to add what you pay; Forge remembers it.'
+                  : [
+                      cost.unpriced ? `${cost.unpriced} of ${toBuy} items have no price yet, so the real total is higher` : `All ${cost.priced} items priced`,
+                      cost.otherCurrency ? `${cost.otherCurrency} in another currency, not added` : null,
+                      cost.budget != null && !cost.unpriced ? (over ? `${money(cost.total - cost.budget)} over budget` : `${money(cost.budget - cost.total)} under budget`) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
               </Text>
+              <Row gap={space.xs} wrap style={{ marginLeft: -space.sm }}>
+                <Button title={pantryCount ? `Pantry · ${pantryCount}` : 'Pantry'} icon="file-tray-stacked-outline" size="sm" variant="ghost" onPress={() => router.push('/nutrition/pantry')} />
+                <Button title="Prices" icon="pricetags-outline" size="sm" variant="ghost" onPress={() => router.push('/nutrition/prices')} />
+              </Row>
             </Stack>
           </Card>
 
-          <Row gap={space.sm} wrap>
-            <Segmented
-              size="sm"
-              accessibilityLabel="View"
-              options={[
-                { value: 'list', label: 'List' },
-                { value: 'shop', label: 'Shop' },
-              ]}
-              value={mode}
-              onChange={setMode}
-              style={{ minWidth: 150 }}
-            />
-            <Chip icon="file-tray-stacked-outline" label={pantryCount ? `Pantry · ${pantryCount}` : 'Pantry'} onPress={() => router.push('/nutrition/pantry')} />
-            <Chip icon="pricetags-outline" label="Prices" onPress={() => router.push('/nutrition/prices')} />
-          </Row>
+          <Segmented
+            accessibilityLabel="View"
+            options={[
+              { value: 'list', label: 'List' },
+              { value: 'shop', label: 'Shop' },
+            ]}
+            value={mode}
+            onChange={setMode}
+          />
 
           {regenPlan && mode === 'list' && (
             <Row gap={space.sm}>
@@ -305,7 +302,7 @@ export default function GroceryScreen() {
           {!regenPlan && plans.length > 0 && mode === 'list' && <Button title="Build from a meal plan" icon="calendar-outline" variant="secondary" onPress={() => setFromPlan(true)} />}
 
           {sections.map(({ s, list }) => (
-            <Section key={s} title={s} action={mode === 'list' ? `${list.length}` : undefined}>
+            <Section key={s} title={s}>
               <Group>
                 {list.map((i) => (
                   <CheckRow key={i.id} item={i} mode={mode} currency={currency} onPrice={setPricing} onRemove={remove} />

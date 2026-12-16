@@ -73,28 +73,20 @@ export default function PlansScreen() {
         <Row gap={space.md} align="flex-start">
           <IconTile icon="sparkles" size={44} iconSize={22} />
           <Stack gap={2} style={{ flex: 1 }}>
-            <Text variant="h2">Plan my week</Text>
+            <Text variant="h2">Let Forge plan your meals</Text>
             <Text variant="small" tone="muted">
-              Meals from your own recipes, sized to your targets. Swap anything, then get a shopping list with what it costs.
+              From your own recipes, sized to your targets. Swap anything, then shop from a costed list.
             </Text>
           </Stack>
         </Row>
-        <Row gap={space.sm}>
-          <Button title="Plan my week" icon="sparkles" style={{ flex: 1 }} onPress={() => planMy(7)} />
-          <Button title="Plan a day" variant="secondary" style={{ flex: 1 }} onPress={() => planMy(1)} />
+        <Button title="Plan my week" icon="sparkles" full size="lg" onPress={() => planMy(7)} />
+        <Row gap={space.sm} justify="space-between">
+          <Button title="Just one day" variant="ghost" size="sm" onPress={() => planMy(1)} />
+          <Button title="Preferences" size="sm" variant="ghost" icon="options-outline" onPress={() => router.push(hasPlannerPrefs() ? '/nutrition/plan/preferences' : { pathname: '/nutrition/plan/preferences', params: { next: 'generate' } })} />
         </Row>
-        {summary ? (
-          <Row gap={space.sm}>
-            <Text variant="caption" tone="muted" style={{ flex: 1 }} numberOfLines={2}>
-              {summary}
-            </Text>
-            <Button title="Preferences" size="sm" variant="ghost" icon="options-outline" onPress={() => router.push('/nutrition/plan/preferences')} />
-          </Row>
-        ) : (
-          <Text variant="caption" tone="faint">
-            Optional and separate from logging: nothing is logged until you log a planned day.
-          </Text>
-        )}
+        <Text variant="caption" tone="faint" numberOfLines={2}>
+          {summary ?? 'Optional and separate from logging: nothing is logged until you log a planned day.'}
+        </Text>
       </HeroCard>
 
       {templates.length > 0 && (

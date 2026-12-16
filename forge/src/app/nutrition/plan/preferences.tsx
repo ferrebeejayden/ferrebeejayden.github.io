@@ -5,7 +5,7 @@
  */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable } from 'react-native';
 
 import { WEEKDAY_SHORT } from '@/core/dates';
 import { COMMON_CURRENCIES, currencyForLocale, currencySymbol, MAX_PEOPLE, MAX_SNACKS, PROTEIN_LABELS, PROTEIN_PREFS, SKILLS, splitWords, type CookingSkill, type MealPlannerPrefs } from '@/core/nutrition/plannerPrefs';
@@ -16,8 +16,9 @@ import { ALLERGENS, DIETS } from '@/features/profile/options';
 import { useProfile } from '@/hooks/usePrefs';
 import { useLive } from '@/hooks/useLive';
 import { NumberField, Segmented, Stepper, SwitchRow, TextField } from '@/ui/inputs';
-import { Screen, Section } from '@/ui/layout';
-import { Button, Card, Chip, Row, Stack, Text } from '@/ui/primitives';
+import { Group, Screen, Section } from '@/ui/layout';
+import { Button, Card, Chip, Icon, Row, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 const TIMES = [null, 15, 30, 45, 60] as const;
@@ -40,6 +41,8 @@ export default function PlannerPreferencesScreen() {
   const [exclude, setExclude] = useState(() => getPlannerPrefs().excludeWords.join(', '));
   const [dislikes, setDislikes] = useState(() => getPlannerPrefs().dislikes.join(', '));
   const [moreCurrencies, setMoreCurrencies] = useState(false);
+  const { c } = useTheme();
+  const [more, setMore] = useState(false);
   const set = (patch: Partial<MealPlannerPrefs>) => updatePlannerPrefs(patch);
 
   const toggleProfile = (key: 'diet_prefs' | 'allergies', v: string) => {
@@ -51,6 +54,8 @@ export default function PlannerPreferencesScreen() {
   const suggested = currencyForLocale(locale());
   const currencies = [...new Set([prefs.currency, suggested, ...COMMON_CURRENCIES].filter((x): x is string => !!x))];
   const shownCurrencies = moreCurrencies ? currencies : currencies.slice(0, 5);
+
+  const moreCount = (prefs.proteins.length ? 1 : 0) + (prefs.dislikes.length ? 1 : 0) + (prefs.skill ? 1 : 0) + (prefs.batchPrepDays.length ? 1 : 0);
 
   const finish = () => {
     // Saving once marks the preferences as seen, so "Plan my week" goes straight to the plan next time.
@@ -73,12 +78,12 @@ export default function PlannerPreferencesScreen() {
           <Stack gap={space.sm}>
             <Stepper showLabel label="Meals a day" hint={MEALS_LABEL[prefs.mealsPerDay - 1]} value={prefs.mealsPerDay} min={1} max={3} onChange={(v) => set({ mealsPerDay: v })} />
             <Stepper showLabel label="Snacks a day" value={prefs.snacks} min={0} max={MAX_SNACKS} onChange={(v) => set({ snacks: v })} />
-            <Stepper showLabel label="People" hint="Shopping amounts are multiplied; portions stay per person." value={prefs.people} min={1} max={MAX_PEOPLE} onChange={(v) => set({ people: v })} />
+            <Stepper showLabel label="People" hint="Multiplies the shopping list" value={prefs.people} min={1} max={MAX_PEOPLE} onChange={(v) => set({ people: v })} />
           </Stack>
         </Card>
       </Section>
 
-      <Section title="What you eat" hint="Diet and allergies are shared with the rest of Nutrition.">
+      <Section title="What you eat" hint="Shared with the rest of Nutrition.">
         <Stack gap={space.md}>
           <Row gap={space.xs} wrap>
             {DIETS.filter((d) => d !== 'No preference').map((d) => (
@@ -105,29 +110,9 @@ export default function PlannerPreferencesScreen() {
             }}
             maxLength={300}
           />
-          <TextField
-            label="Not keen on"
-            placeholder="e.g. olives, liver"
-            value={dislikes}
-            onChangeText={(t) => {
-              setDislikes(t);
-              set({ dislikes: splitWords(t) });
-            }}
-            maxLength={300}
-          />
           <Text variant="caption" tone="muted">
-            Meals are left out when an ingredient’s name or food data matches. It’s a filter, not a guarantee a meal is free of an allergen. Always read labels.
+            Meals are left out when an ingredient’s name or food data matches. It’s a filter, not a promise a meal is free of an allergen. Always read labels.
           </Text>
-          <Stack gap={space.xs}>
-            <Text variant="smallStrong" tone="muted">
-              Proteins you like
-            </Text>
-            <Row gap={space.xs} wrap>
-              {PROTEIN_PREFS.map((x) => (
-                <Chip key={x} label={PROTEIN_LABELS[x]} selected={prefs.proteins.includes(x)} onPress={() => set({ proteins: toggle(prefs.proteins, x) })} />
-              ))}
-            </Row>
-          </Stack>
         </Stack>
       </Section>
 
@@ -143,41 +128,15 @@ export default function PlannerPreferencesScreen() {
               ))}
             </Row>
           </Stack>
-          <Card padded={false}>
-            <View style={{ paddingHorizontal: space.lg }}>
-              <SwitchRow
-                label="Cook once, eat twice"
-                hint={prefs.batchPrepDays.length ? 'Lunches are batch-cooked on the days below and eaten for up to 3 days.' : 'Dinner’s leftovers become the next day’s lunch.'}
-                value={prefs.leftovers}
-                onChange={(v) => set({ leftovers: v })}
-              />
-            </View>
-          </Card>
-          {prefs.leftovers && (
-            <Stack gap={space.xs}>
-              <Text variant="smallStrong" tone="muted">
-                Batch-cook on (optional)
-              </Text>
-              <Row gap={space.xs} wrap>
-                {WEEKDAY_SHORT.map((d, i) => (
-                  <Chip key={d} label={d} selected={prefs.batchPrepDays.includes(i)} onPress={() => set({ batchPrepDays: toggle(prefs.batchPrepDays, i).sort((a, b) => a - b) })} />
-                ))}
-              </Row>
-            </Stack>
-          )}
-          <Stack gap={space.xs}>
-            <Text variant="smallStrong" tone="muted">
-              Cooking skill
-            </Text>
-            <Row gap={space.xs} wrap>
-              {SKILLS.map((s) => (
-                <Chip key={s} label={SKILL_LABEL[s]} selected={prefs.skill === s} onPress={() => set({ skill: prefs.skill === s ? null : s })} />
-              ))}
-            </Row>
-            <Text variant="caption" tone="faint">
-              Kept for later: recipes don’t record how hard they are yet, so skill isn’t checked.
-            </Text>
-          </Stack>
+          <Group>
+            <SwitchRow
+              label="Cook once, eat twice"
+              hint={prefs.batchPrepDays.length ? 'Lunch is batch-cooked on your batch days and eaten for up to 3 days.' : 'Dinner’s leftovers become the next day’s lunch.'}
+              value={prefs.leftovers}
+              onChange={(v) => set({ leftovers: v })}
+            />
+            <SwitchRow label="Suggest basic meals" hint="Simple meals made from foods in Forge’s food data (USDA), for when your own recipes run short." value={prefs.useBasicFoods} onChange={(v) => set({ useBasicFoods: v })} />
+          </Group>
         </Stack>
       </Section>
 
@@ -213,18 +172,66 @@ export default function PlannerPreferencesScreen() {
         </Stack>
       </Section>
 
-      <Section title="Ideas">
-        <Card padded={false}>
-          <View style={{ paddingHorizontal: space.lg }}>
-            <SwitchRow
-              label="Suggest basic meals"
-              hint="Simple meals made from foods in Forge’s food data (USDA values), for when your own recipes run short."
-              value={prefs.useBasicFoods}
-              onChange={(v) => set({ useBasicFoods: v })}
-            />
-          </View>
-        </Card>
-      </Section>
+      <Pressable accessibilityRole="button" aria-expanded={more} onPress={() => setMore((v) => !v)} style={{ minHeight: 48, justifyContent: 'center', marginTop: space.sm }}>
+        <Row gap={space.sm}>
+          <Text variant="h2" style={{ flex: 1 }}>
+            More preferences
+          </Text>
+          <Text variant="small" tone="muted">
+            {moreCount ? `${moreCount} set` : 'Proteins, dislikes, skill'}
+          </Text>
+          <Icon name={more ? 'chevron-up' : 'chevron-down'} size={18} color={c.textMuted} />
+        </Row>
+      </Pressable>
+      {more && (
+        <Stack gap={space.md}>
+          <Stack gap={space.xs}>
+            <Text variant="smallStrong" tone="muted">
+              Proteins you like
+            </Text>
+            <Row gap={space.xs} wrap>
+              {PROTEIN_PREFS.map((x) => (
+                <Chip key={x} label={PROTEIN_LABELS[x]} selected={prefs.proteins.includes(x)} onPress={() => set({ proteins: toggle(prefs.proteins, x) })} />
+              ))}
+            </Row>
+          </Stack>
+          <TextField
+            label="Not keen on"
+            placeholder="e.g. olives, liver"
+            value={dislikes}
+            onChangeText={(t) => {
+              setDislikes(t);
+              set({ dislikes: splitWords(t) });
+            }}
+            maxLength={300}
+          />
+          {prefs.leftovers && (
+            <Stack gap={space.xs}>
+              <Text variant="smallStrong" tone="muted">
+                Batch-cook lunch on
+              </Text>
+              <Row gap={space.xs} wrap>
+                {WEEKDAY_SHORT.map((d, i) => (
+                  <Chip key={d} label={d} selected={prefs.batchPrepDays.includes(i)} onPress={() => set({ batchPrepDays: toggle(prefs.batchPrepDays, i).sort((a, b) => a - b) })} />
+                ))}
+              </Row>
+            </Stack>
+          )}
+          <Stack gap={space.xs}>
+            <Text variant="smallStrong" tone="muted">
+              Cooking skill
+            </Text>
+            <Row gap={space.xs} wrap>
+              {SKILLS.map((sk) => (
+                <Chip key={sk} label={SKILL_LABEL[sk]} selected={prefs.skill === sk} onPress={() => set({ skill: prefs.skill === sk ? null : sk })} />
+              ))}
+            </Row>
+            <Text variant="caption" tone="faint">
+              Kept for later: recipes don’t record how hard they are yet, so skill isn’t checked.
+            </Text>
+          </Stack>
+        </Stack>
+      )}
     </Screen>
   );
 }

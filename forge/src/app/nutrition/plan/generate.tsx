@@ -22,7 +22,7 @@ import { haptic } from '@/services/haptics';
 import { FadeIn, HeroCard, IconTile } from '@/ui/components';
 import { confirm, Segmented, Sheet, Stepper, toast } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Masonry, Screen, Section } from '@/ui/layout';
-import { Badge, Button, Card, Chip, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { Badge, Button, Card, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
@@ -33,8 +33,9 @@ const SOURCE_LABEL: Record<PlannerOption['source'], string> = {
   recipe: 'Your recipe',
   saved_meal: 'Saved meal',
   usual: 'You often eat this',
-  basic: 'Basic meal from Forge’s food data',
+  basic: 'Basic meal from Forge’s food data (USDA)',
 };
+const SOURCE_SHORT: Record<PlannerOption['source'], string> = { recipe: 'Recipe', saved_meal: 'Saved meal', usual: 'Usual', basic: 'Basic meal' };
 
 const servingsText = (s: number) => `${Number(s.toFixed(2))} serving${s === 1 ? '' : 's'}`;
 const shortDate = (d: DayKey) => `${MONTHS_SHORT[parseDay(d).getMonth()]} ${parseDay(d).getDate()}`;
@@ -94,7 +95,7 @@ function MealRow({ meal, option, slotName, leftover, people, onOpen, onSwap, can
             {name}
           </Text>
           <Text variant="small" tone="muted" tabular numberOfLines={1}>
-            {`${servingsText(meal.servings)}${people > 1 ? ' each' : ''} · ${formatKcal(kcal)} kcal · ${Math.round(protein)} g protein`}
+            {`×${Number(meal.servings.toFixed(2))} · ${formatKcal(kcal)} kcal · ${Math.round(protein)} g protein`}
           </Text>
         </FadeIn>
       </Pressable>
@@ -152,6 +153,7 @@ export default function GeneratePlanScreen() {
   const avgTargetProtein = avg((d) => d.target?.protein ?? 0, withTarget);
   const cost = plan.days.reduce((s, d) => s + d.cost, 0);
   const pricedAny = plan.days.some((d) => d.cost > 0);
+  const usedMeals = new Set(plan.meals.map((m) => m.key)).size;
   const unpricedMeals = new Set(plan.meals.filter((m) => byKey.get(m.key)?.costPerServing == null).map((m) => m.key)).size;
   const budgetDay = dailyBudget(prefs.budget);
   const budget = budgetDay != null ? budgetDay * days : null;
@@ -202,7 +204,7 @@ export default function GeneratePlanScreen() {
   const startChoices: { date: DayKey; label: string }[] = [
     { date: now, label: 'Today' },
     { date: addDays(now, 1), label: 'Tomorrow' },
-    ...(weekday(now) !== 6 && weekday(now) !== 0 ? [{ date: nextMonday(now), label: `Mon ${shortDate(nextMonday(now))}` }] : []),
+    ...(weekday(now) !== 6 && weekday(now) !== 0 ? [{ date: nextMonday(now), label: `Mon ${parseDay(nextMonday(now)).getDate()}` }] : []),
   ];
 
   const tagged = [...(input.diet?.diets ?? []).filter((d) => d && d !== 'No preference'), ...(input.diet?.allergies ?? []), ...prefs.excludeWords, ...prefs.dislikes];
@@ -274,10 +276,9 @@ export default function GeneratePlanScreen() {
                       {slotName(slot)}
                     </Text>
                     <Text variant="small" tone="muted">
-                      {`Nothing suits ${slotName(slot).toLowerCase()} yet.`}
+                      Nothing to suggest yet
                     </Text>
                   </Stack>
-                  <Button title="Add recipe" size="sm" variant="ghost" onPress={() => nutritionNav.recipe('new')} />
                 </Row>
               ) : null;
             }
@@ -334,11 +335,9 @@ export default function GeneratePlanScreen() {
           ]}
           value={days}
           onChange={setDays}
-          style={{ minWidth: 150 }}
+          style={{ width: 150 }}
         />
-        {startChoices.map((s) => (
-          <Chip key={s.date} label={s.label} selected={start === s.date} onPress={() => setStart(s.date)} accessibilityLabel={`Start ${s.label}`} />
-        ))}
+        <Segmented size="sm" accessibilityLabel="Start on" options={startChoices.map((s) => ({ value: s.date, label: s.label }))} value={start} onChange={setStart} style={{ flexGrow: 1, minWidth: 230, maxWidth: 360 }} />
       </Row>
 
       <HeroCard>
@@ -363,14 +362,21 @@ export default function GeneratePlanScreen() {
         <Row gap={space.lg} wrap align="flex-start">
           <Fact value={formatKcal(avgKcal)} label={withTarget.length ? `kcal a day · target ${formatKcal(avgTargetKcal)}` : 'kcal a day'} />
           <Fact value={`${Math.round(avgProtein)} g`} label={withTarget.length ? `protein a day · target ${Math.round(avgTargetProtein)} g` : 'protein a day'} />
-          {pricedAny ? (
+          {pricedAny && unpricedMeals === 0 ? (
             <Fact
               value={formatMoney(cost, prefs.currency)}
-              label={`${unpricedMeals ? `priced meals only · ${unpricedMeals} without a price` : days === 1 ? 'for the day' : 'for the week'}${budget != null ? ` · budget ${formatMoney(budget, prefs.currency)}` : ''}`}
+              label={`${days === 1 ? 'for the day' : 'for the week'}${people > 1 ? ` for ${people}` : ''}${budget != null ? ` · budget ${formatMoney(budget, prefs.currency)}` : ''}`}
               tone={budget != null && cost > budget ? 'warning' : undefined}
             />
           ) : null}
         </Row>
+        {unpricedMeals > 0 && (
+          <Text variant="caption" tone="muted">
+            {pricedAny
+              ? `${usedMeals - unpricedMeals} of ${usedMeals} meals have prices. The shopping list shows what it costs.`
+              : 'No prices yet. Add them on the shopping list and meals show what they cost.'}
+          </Text>
+        )}
         {!withTarget.length && (
           <Row gap={space.sm}>
             <Text variant="small" tone="muted" style={{ flex: 1 }}>
@@ -381,6 +387,23 @@ export default function GeneratePlanScreen() {
         )}
       </HeroCard>
 
+      {plan.gaps.length > 0 && (
+        <Card>
+          <Row gap={space.md} align="flex-start">
+            <Icon name="information-circle-outline" size={20} color={c.warning} />
+            <Stack gap={space.sm} style={{ flex: 1 }}>
+              <Text variant="small">
+                {`Nothing in your library suits ${[...new Set(plan.gaps.map((g) => slotName(g.slot).toLowerCase()))].join(' or ')} yet, so ${plan.gaps.length === input.days * input.slots.length ? 'those slots are' : 'some slots are'} empty. Other meals aren’t enlarged to make up for it.`}
+              </Text>
+              <Row gap={space.sm} wrap>
+                <Button title="Add a recipe" size="sm" variant="secondary" onPress={() => nutritionNav.recipe('new')} />
+                {!prefs.useBasicFoods && <Button title="Use basic meals" size="sm" variant="ghost" onPress={() => updatePlannerPrefs({ useBasicFoods: true })} />}
+              </Row>
+            </Stack>
+          </Row>
+        </Card>
+      )}
+
       {bp === 'phone' ? <Stack gap={space.md}>{dayCards}</Stack> : <Masonry max={days === 1 ? 1 : 3}>{dayCards}</Masonry>}
 
       {anyNotes && (
@@ -389,9 +412,9 @@ export default function GeneratePlanScreen() {
             <Row gap={space.sm}>
               <Icon name="funnel-outline" size={18} color={c.textMuted} />
               <Stack gap={0} style={{ flex: 1 }}>
-                <Text variant="bodyStrong">Excludes ingredients you tagged</Text>
+                <Text variant="bodyStrong">{tagged.length ? 'Excludes ingredients you tagged' : 'Nothing excluded'}</Text>
                 <Text variant="caption" tone="muted" numberOfLines={notesOpen ? undefined : 1}>
-                  {tagged.length ? tagged.join(', ') : 'Nothing tagged'}
+                  {tagged.length ? tagged.join(', ') : 'Tag allergies or foods to leave out in preferences'}
                   {plan.excluded.length ? ` · ${plan.excluded.length} meal${plan.excluded.length === 1 ? '' : 's'} left out` : ''}
                 </Text>
               </Stack>
@@ -483,7 +506,7 @@ export default function GeneratePlanScreen() {
                       <ListRow
                         key={o.key}
                         title={o.name}
-                        subtitle={`${SOURCE_LABEL[o.source]} · ${formatKcal(o.perServing.kcal)} kcal · ${Math.round(o.perServing.protein)} g protein a serving`}
+                        subtitle={`${SOURCE_SHORT[o.source]} · ${formatKcal(o.perServing.kcal)} kcal · ${Math.round(o.perServing.protein)} g protein${o.minutes ? ` · ${o.minutes} min` : ''}`}
                         subtitleLines={1}
                         left={<View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: cur ? slotColor(openMeal.kind) : c.surface3 }} />}
                         right={cur ? <Icon name="checkmark" size={18} color={c.accent} /> : undefined}
