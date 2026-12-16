@@ -85,21 +85,53 @@ export function dailyQuests(i: QuestInput): Quest[] {
   const trainEarned = TRAINING_SOURCES.reduce((a, s) => a + (earned[s] ?? 0), 0);
   const k = i.training.kind;
   if (k === 'done') {
-    out.push({ key: 'train', title: 'Train', detail: i.training.doneName ? `Done · ${i.training.doneName}` : 'Done', progress: 1, done: true, reward: trainEarned ? xp(`+${n(trainEarned)} XP`) : null, earned: trainEarned });
+    out.push({
+      key: 'train',
+      title: 'Train',
+      detail: i.training.doneName ? `Done · ${i.training.doneName}` : 'Done',
+      progress: 1,
+      done: true,
+      reward: trainEarned ? xp(`+${n(trainEarned)} XP`) : null,
+      earned: trainEarned,
+    });
   } else if (k === 'rest') {
     out.push({ key: 'train', title: 'Rest and recover', detail: 'Planned rest never breaks your streak', progress: 0, done: false, reward: null, earned: earned.rest_day ?? 0 });
   } else if (k === 'recovery' || k === 'cardio') {
-    out.push({ key: 'train', title: k === 'cardio' ? 'Cardio' : 'Active recovery', detail: i.training.name ?? (k === 'cardio' ? 'Planned today' : 'A walk, mobility or light cardio'), progress: 0, done: false, reward: k === 'cardio' ? xp(`${XP.trainingDay.xp}+ XP`) : null, earned: trainEarned });
+    out.push({
+      key: 'train',
+      title: k === 'cardio' ? 'Cardio' : 'Active recovery',
+      detail: i.training.name ?? (k === 'cardio' ? 'Planned today' : 'A walk, mobility or light cardio'),
+      progress: 0,
+      done: false,
+      reward: k === 'cardio' ? xp(`${XP.trainingDay.xp}+ XP`) : null,
+      earned: trainEarned,
+    });
   } else {
     const detail = k === 'in_progress' ? 'In progress' : k === 'planned' ? (i.training.name ?? 'Planned today') : 'Any workout counts';
-    out.push({ key: 'train', title: k === 'planned' || k === 'in_progress' ? `Train${i.training.name ? `: ${i.training.name}` : ''}` : 'Train', detail, progress: k === 'in_progress' ? 0.5 : 0, done: false, reward: xp(`${XP.trainingDay.xp}+ XP`), earned: trainEarned });
+    out.push({
+      key: 'train',
+      title: k === 'planned' || k === 'in_progress' ? `Train${i.training.name ? `: ${i.training.name}` : ''}` : 'Train',
+      detail,
+      progress: k === 'in_progress' ? 0.5 : 0,
+      done: false,
+      reward: xp(`${XP.trainingDay.xp}+ XP`),
+      earned: trainEarned,
+    });
   }
 
   // ── Steps ──
   if (i.stepGoal && i.stepGoal > 0) {
     const steps = i.steps ?? 0;
     const done = steps >= i.stepGoal;
-    out.push({ key: 'steps', title: `${n(i.stepGoal)} steps`, detail: i.steps == null ? 'No steps logged yet' : `${n(steps)} / ${n(i.stepGoal)}`, progress: clamp(steps / i.stepGoal), done, reward: xp(done ? `+${XP.steps.xp} XP` : `${XP.steps.xp} XP`), earned: earned.steps ?? 0 });
+    out.push({
+      key: 'steps',
+      title: `${n(i.stepGoal)} steps`,
+      detail: i.steps == null ? 'No steps logged yet' : `${n(steps)} / ${n(i.stepGoal)}`,
+      progress: clamp(steps / i.stepGoal),
+      done,
+      reward: xp(done ? `+${XP.steps.xp} XP` : `${XP.steps.xp} XP`),
+      earned: earned.steps ?? 0,
+    });
   }
 
   // ── Sleep (last night) ──
@@ -135,16 +167,42 @@ export function dailyQuests(i: QuestInput): Quest[] {
 
   // ── Recovery check-in (only for people who do them) ──
   if (i.checkin.regular || i.checkin.done) {
-    out.push({ key: 'checkin', title: 'Recovery check-in', detail: i.checkin.done ? 'Done' : 'How you feel, in 20 seconds', progress: i.checkin.done ? 1 : 0, done: i.checkin.done, reward: xp(i.checkin.done ? `+${XP.checkin.xp} XP` : `${XP.checkin.xp} XP`), earned: earned.checkin ?? 0 });
+    out.push({
+      key: 'checkin',
+      title: 'Recovery check-in',
+      detail: i.checkin.done ? 'Done' : 'How you feel, in 20 seconds',
+      progress: i.checkin.done ? 1 : 0,
+      done: i.checkin.done,
+      reward: xp(i.checkin.done ? `+${XP.checkin.xp} XP` : `${XP.checkin.xp} XP`),
+      earned: earned.checkin ?? 0,
+    });
   }
 
   // ── Goals without XP ──
   if (i.proteinTarget && i.proteinTarget > 0) {
-    out.push({ key: 'protein', title: `${n(i.proteinTarget)} g protein`, detail: `${n(i.protein)} / ${n(i.proteinTarget)} g`, progress: clamp(i.protein / i.proteinTarget), done: i.protein >= i.proteinTarget, reward: null, earned: 0, goalOnly: true });
+    out.push({
+      key: 'protein',
+      title: `${n(i.proteinTarget)} g protein`,
+      detail: `${n(i.protein)} / ${n(i.proteinTarget)} g`,
+      progress: clamp(i.protein / i.proteinTarget),
+      done: i.protein >= i.proteinTarget,
+      reward: null,
+      earned: 0,
+      goalOnly: true,
+    });
   }
   if (i.waterGoalMl && i.waterGoalMl > 0) {
     const f = i.formatWater ?? ((ml: number) => `${n(ml)} ml`);
-    out.push({ key: 'water', title: `${f(i.waterGoalMl)} water`, detail: `${f(i.waterMl)} / ${f(i.waterGoalMl)}`, progress: clamp(i.waterMl / i.waterGoalMl), done: i.waterMl >= i.waterGoalMl, reward: null, earned: 0, goalOnly: true });
+    out.push({
+      key: 'water',
+      title: `${f(i.waterGoalMl)} water`,
+      detail: `${f(i.waterMl)} / ${f(i.waterGoalMl)}`,
+      progress: clamp(i.waterMl / i.waterGoalMl),
+      done: i.waterMl >= i.waterGoalMl,
+      reward: null,
+      earned: 0,
+      goalOnly: true,
+    });
   }
   return out;
 }

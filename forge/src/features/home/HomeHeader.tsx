@@ -4,6 +4,7 @@
  * progression that renders only when real, computed data exists (see progression.ts).
  */
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { formatDay, type DayKey } from '@/core/dates';
@@ -13,12 +14,13 @@ import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { aiAvailable } from '@/services/ai/client';
 import { resolvedAvatar } from '@/features/profile/AvatarEditor';
 import { Avatar } from '@/ui/Avatar';
-import { Button, IconButton, ProgressBar, Row, Text } from '@/ui/primitives';
+import { Button, Icon, IconButton, ProgressBar, Row, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space, touch } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
 
 import { greeting } from './dates';
+import { QuickLogSheet } from './QuickLogSheet';
 import { progressionLine, progressionSummary } from './progression';
 
 const AVATAR = 44;
@@ -26,7 +28,9 @@ const AVATAR = 44;
 export function HomeHeader({ date, onEdit }: { date: DayKey; onEdit: () => void }) {
   const prefs = usePrefs();
   const profile = useProfile();
+  const { c } = useTheme();
   const assistant = prefs.ai_enabled && aiAvailable();
+  const [logging, setLogging] = useState(false);
   return (
     <View style={{ paddingTop: space.sm, gap: space.sm }}>
       <Row gap={space.md}>
@@ -49,10 +53,21 @@ export function HomeHeader({ date, onEdit }: { date: DayKey; onEdit: () => void 
         </View>
         <Row gap={0} style={{ marginRight: -space.sm }}>
           {assistant && <IconButton name="sparkles-outline" label="Assistant" onPress={() => router.push('/assistant')} />}
-          <IconButton name="options-outline" label="Customize dashboard" onPress={onEdit} />
+          <Pressable
+            onPress={() => setLogging(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Quick log"
+            style={({ pressed }) => ({ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
+            {...insetFocus}
+          >
+            <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="add" size={24} color={c.onAccent} />
+            </View>
+          </Pressable>
         </Row>
       </Row>
       <ProgressionSlot />
+      <QuickLogSheet visible={logging} onClose={() => setLogging(false)} date={date} />
     </View>
   );
 }

@@ -110,8 +110,11 @@ export function WidgetHeader({ id, title, info, action, onAction, right, small }
 const noSelect = Platform.OS === 'web' ? ({ userSelect: 'none', WebkitTouchCallout: 'none' } as unknown as ViewStyle) : null;
 
 /**
- * A widget card. With `onPress` the whole card is one button (give it an accessibilityLabel
- * that reads the key numbers); controls inside stay separately pressable.
+ * A widget card. With `onPress` the card is one button (give it an accessibilityLabel that reads
+ * the key numbers). Controls never sit inside that button (a button inside a button is invalid
+ * on the web and confusing to screen readers): when the header has a control (the "i", an action
+ * or `right`) the header stays outside it, and `footer` (a row of actions) goes after it. Only
+ * `children` must be free of controls.
  */
 export function WidgetCard({
   id,
@@ -127,6 +130,7 @@ export function WidgetCard({
   gap = space.md,
   flush,
   small,
+  footer,
 }: {
   id: WidgetId;
   title?: string;
@@ -143,6 +147,8 @@ export function WidgetCard({
   flush?: boolean;
   /** Compact tile: a smaller header. */
   small?: boolean;
+  /** Controls under the content (outside the card's button). */
+  footer?: ReactNode;
 }) {
   const ch = useWidgetChrome();
   const { onLongPress } = useContext(WidgetPressContext);
@@ -169,8 +175,33 @@ export function WidgetCard({
       {ch.sheen && <PanelSheen radius={ch.borderRadius} borderWidth={ch.borderWidth} edgeInside />}
       {flush ? <View style={{ paddingHorizontal: space.lg, paddingTop: Math.max(pad, space.sm), paddingBottom: space.xs }}>{header}</View> : header}
       {children}
+      {footer}
     </CardFrameContext.Provider>
   );
+  const headerControls = !!(info || right || (action && onAction));
+  if (onPress && (headerControls || footer)) {
+    const head = flush ? <View style={{ paddingHorizontal: space.lg, paddingTop: Math.max(pad, space.sm), paddingBottom: space.xs }}>{header}</View> : header;
+    return (
+      <View style={s}>
+        <CardFrameContext.Provider value={null}>
+          {ch.sheen && <PanelSheen radius={ch.borderRadius} borderWidth={ch.borderWidth} edgeInside />}
+          {head}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={accessibilityLabel}
+            onPress={onPress}
+            onLongPress={onLongPress}
+            delayLongPress={450}
+            style={({ pressed }) => [{ flexGrow: 1, gap: flush ? space.xs : gap }, noSelect, pressed && { opacity: 0.85 }]}
+            {...insetFocus}
+          >
+            {children}
+          </Pressable>
+          {footer}
+        </CardFrameContext.Provider>
+      </View>
+    );
+  }
   if (onPress)
     return (
       <Pressable

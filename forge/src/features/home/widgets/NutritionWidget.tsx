@@ -92,20 +92,39 @@ function NutritionCard({ date, style }: { date: DayKey; style?: StyleProp<ViewSt
   // No target yet: show what was logged (real numbers) and the one step that adds a target.
   if (!kcalTarget)
     return (
-      <WidgetCard id="nutrition" style={style} title={title} onPress={() => router.push('/nutrition')} accessibilityLabel={`Nutrition: ${Math.round(totals.kcal)} calories logged, no target set`}>
+      <WidgetCard
+        id="nutrition"
+        style={style}
+        title={title}
+        onPress={() => router.push('/nutrition')}
+        accessibilityLabel={`Nutrition: ${Math.round(totals.kcal)} calories logged, no target set`}
+        footer={
+          <>
+            <WidgetEmpty title="No calorie target yet" message="Set a target and Forge shows what’s left for the day and how your macros add up." action="Set targets" onAction={() => nutritionNav.targets()} />
+            {actions}
+          </>
+        }
+      >
         <Text variant="h2" tabular>
           {fmt(totals.kcal)}{' '}
           <Text variant="small" tone="muted">
             kcal logged · P {Math.round(totals.protein)} · C {Math.round(totals.carbs)} · F {Math.round(totals.fat)} g
           </Text>
         </Text>
-        <WidgetEmpty title="No calorie target yet" message="Set a target and Forge shows what’s left for the day and how your macros add up." action="Set targets" onAction={() => nutritionNav.targets()} />
-        {actions}
       </WidgetCard>
     );
 
   return (
-    <WidgetCard id="nutrition" style={style} title={title} info="calories" right={badge} onPress={() => router.push('/nutrition')} accessibilityLabel={`Nutrition: ${Math.round(totals.kcal)} of ${kcalTarget} calories`}>
+    <WidgetCard
+      id="nutrition"
+      style={style}
+      title={title}
+      info="calories"
+      right={badge}
+      onPress={() => router.push('/nutrition')}
+      accessibilityLabel={`Nutrition: ${Math.round(totals.kcal)} of ${kcalTarget} calories`}
+      footer={actions}
+    >
       <Row gap={space.lg} align="center">
         <Ring value={totals.kcal / kcalTarget} size={118} stroke={11} accessibilityLabel={`${Math.round(totals.kcal)} of ${kcalTarget} kcal`}>
           <Text variant="h1" tabular>
@@ -130,7 +149,6 @@ function NutritionCard({ date, style }: { date: DayKey; style?: StyleProp<ViewSt
           ))}
         </Stack>
       </Row>
-      {actions}
     </WidgetCard>
   );
 }

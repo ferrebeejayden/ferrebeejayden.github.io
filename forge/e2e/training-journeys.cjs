@@ -2081,7 +2081,7 @@ RUN[22] = async (j) => {
   j.ok((await look.getAttribute('aria-checked')) === 'true' && bg1 !== bg0, 'Appearance: Midnight Blue chosen; the background changes', `${bg0} → ${bg1}`);
   await open(page, '');
   const order = async () => {
-    await vis(btn(page, 'Customize dashboard')).click();
+    await vis(btn(page, 'Edit Home')).click();
     const loc = page.getByRole('button', { name: /\. Widget options$/ });
     await vis(loc).waitFor();
     return loc.evaluateAll((els) => els.filter((e) => !e.closest('[inert]')).map((e) => e.getAttribute('aria-label').split(', ')[0]));
@@ -2094,7 +2094,7 @@ RUN[22] = async (j) => {
   await ws.getByRole('button', { name: 'Move earlier', exact: true }).click();
   await closeSheet(ws);
   await vis(btn(page, 'Done editing Home')).click();
-  await vis(btn(page, 'Customize dashboard')).waitFor();
+  await vis(btn(page, 'Edit Home')).waitFor();
   const want = [moved, o0[0], ...o0.slice(2)];
   await reload(page);
   const o1 = await order();

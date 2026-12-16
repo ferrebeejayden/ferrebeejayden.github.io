@@ -302,7 +302,7 @@ const INSTRUMENT = () => {
 };
 
 const MARK = {
-  home: { sel: '[aria-label="Customize dashboard"]' },
+  home: { sel: '[aria-label="Quick log"]' },
   training: { sel: '[aria-label="Workout history"]' },
   nutritionTab: { sel: '[aria-label="Nutrition insights"]' },
   healthTab: { sel: '[aria-label="Health connections"]' },

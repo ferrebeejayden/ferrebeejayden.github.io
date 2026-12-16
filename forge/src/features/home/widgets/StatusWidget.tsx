@@ -65,21 +65,29 @@ export function StatusWidget({ style }: { style?: StyleProp<ViewStyle> }) {
     </View>
   );
 
+  // The panel's header (with the compact/expanded switch) stays outside the button that opens
+  // the progression screen: a button inside a button is invalid on the web.
   return (
-    <Pressable
-      {...tutorialAnchor('home.status')}
-      accessibilityRole="button"
-      accessibilityLabel={pending ? `${name ? `${name}. ` : ''}Status, loading. Opens your progression.` : statusLabel(model, name)}
-      onPress={() => router.push(LEVEL_ROUTE)}
-      onLongPress={onLongPress}
-      delayLongPress={450}
-      style={({ pressed }) => [{ flex: 1 }, style, pressed && { opacity: 0.9 }]}
-      {...insetFocus}
-    >
+    <View {...tutorialAnchor('home.status')} style={[{ flex: 1 }, style]}>
       <SystemPanel title="Status" tone="accent" right={pending || model.empty ? undefined : toggle} style={{ flex: 1 }}>
-        {pending ? <PendingStatus avatar={avatar} name={name} /> : model.empty ? <EmptyStatus avatar={avatar} name={name} /> : <StatusBody model={model} expanded={expanded} avatar={avatar} name={name} />}
+        {!pending && model.empty ? (
+          // Nothing earned yet: the empty state has its own button, so the panel isn't one.
+          <EmptyStatus avatar={avatar} name={name} />
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={pending ? `${name ? `${name}. ` : ''}Status, loading. Opens your progression.` : statusLabel(model, name)}
+            onPress={() => router.push(LEVEL_ROUTE)}
+            onLongPress={onLongPress}
+            delayLongPress={450}
+            style={({ pressed }) => [{ flexGrow: 1 }, pressed && { opacity: 0.9 }]}
+            {...insetFocus}
+          >
+            {pending ? <PendingStatus avatar={avatar} name={name} /> : <StatusBody model={model} expanded={expanded} avatar={avatar} name={name} />}
+          </Pressable>
+        )}
       </SystemPanel>
-    </Pressable>
+    </View>
   );
 }
 
@@ -197,12 +205,15 @@ function StatusBody({ model, expanded, avatar, name }: { model: StatusModel; exp
     <Stack gap={space.md}>
       <Identity avatar={avatar} name={name} model={model} />
       {model.level && (
-        <Stack gap={6}>
-          <XpBar value={model.level.into} max={model.level.span} level={model.level.level} size="md" label={`Level ${model.level.level + 1}`} showValue accessibilityLabel="Experience to the next level" />
-          <Text variant="caption" tone="muted" tabular>
-            {model.level.xpToGo.toLocaleString('en-GB')} XP to level {model.level.level + 1} · {model.level.xp.toLocaleString('en-GB')} XP in total
-          </Text>
-        </Stack>
+        <XpBar
+          value={model.level.into}
+          max={model.level.span}
+          level={model.level.level}
+          size="md"
+          label={`${model.level.xpToGo.toLocaleString('en-GB')} XP to level ${model.level.level + 1}`}
+          showValue
+          accessibilityLabel="Experience to the next level"
+        />
       )}
       <RankLine model={model} />
       {expanded ? (

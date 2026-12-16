@@ -24,6 +24,7 @@ import { weekProgress } from '@/features/training/weekProgress';
 import { WorkoutPreviewSheet } from '@/features/training/WorkoutPreviewSheet';
 import { prValueText } from '@/features/workout/format';
 import { startEmptyFlow, startTemplateFlow } from '@/features/workout/start';
+import { useProgression } from '@/features/progression/useProgression';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { useWorkout } from '@/state/workout';
@@ -128,7 +129,12 @@ function useWeek(date: DayKey) {
     const target = p.planned || Math.max(0, Math.round(profile.training_days.length));
     return { planned: p.planned, plannedDone: p.done, extra: p.extra, done: p.logged, target };
   }, [days, profile.training_days.length]);
-  const streak = useMemo(() => weeklyStreaks(dates, date, prefs.week_start, () => Math.max(1, Math.min(w.target, 3))), [dates, date, prefs.week_start, w.target]);
+  // One streak across Forge: the progression engine's (weeks reaching your weekly target, recovery
+  // breaks respected), the same number the status window shows. Until it is computed (just after
+  // Home first paints), the same rule from workout dates alone.
+  const state = useProgression();
+  const fallback = useMemo(() => weeklyStreaks(dates, date, prefs.week_start, () => Math.max(1, w.target)), [dates, date, prefs.week_start, w.target]);
+  const streak = state ? { current: state.streak.weeks, longest: state.streak.best } : fallback;
   return { w, count, streak };
 }
 

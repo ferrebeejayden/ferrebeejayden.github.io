@@ -139,7 +139,13 @@ export function QuestsWidget({ date, style }: { date: DayKey; style?: StyleProp<
               onPress={() => open(q)}
               action={
                 q.key === 'water' ? (
-                  <IconButton name="add-circle" color={c.info} size={26} label={`Add ${formatFluid(glass, prefs.unit_fluid)} of water`} onPress={() => addWater({ amountMl: glass, beverage: 'water', date }, prefs.unit_fluid)} />
+                  <IconButton
+                    name="add-circle"
+                    color={c.info}
+                    size={26}
+                    label={`Add ${formatFluid(glass, prefs.unit_fluid)} of water`}
+                    onPress={() => addWater({ amountMl: glass, beverage: 'water', date }, prefs.unit_fluid)}
+                  />
                 ) : undefined
               }
             />
@@ -162,7 +168,7 @@ function QuestRow({ q, onPress, action }: { q: Quest; onPress: () => void; actio
         style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 6, opacity: pressed ? 0.7 : 1 })}
         {...insetFocus}
       >
-        <QuestMark progress={q.progress} done={q.done} color={tone} icon={ICONS[q.key]} />
+        <QuestMark progress={q.progress} done={q.done} color={tone} icon={q.key === 'train' && q.title === 'Rest and recover' ? 'moon-outline' : ICONS[q.key]} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text variant="smallStrong" numberOfLines={1} style={q.done ? { color: c.textMuted } : undefined}>
             {q.title}
