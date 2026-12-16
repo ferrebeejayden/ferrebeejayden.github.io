@@ -2195,7 +2195,7 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
 
 
   // 5b. Every focus area gains on the plan without focus areas (1.6, TR-1), in at least two of:
-  //     two more sets a week (direct sets plus half the sets where it helps), one more training
+  //     two more sets a week (direct sets plus half the sets where it helps, or direct sets alone), one more training
   //     day, an earlier place in a session, one more exercise a week. It is never placed later.
   //     The ordering above handles the place. Here a focus area short of two takes one more set,
   //     then one more exercise (on a day without it first, so it gains a day too), paid for by
@@ -2215,10 +2215,12 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
     const was = before(incline, muscles) ?? now;
     let days = 0;
     let exercises = 0;
+    let directNow = 0;
     let earlier = false;
     let later = false;
     for (const w of hard) {
       const n = lifting(w).filter((x) => trainsArea(x, a)).length;
+      directNow += lifting(w).reduce((t, x) => t + (trainsArea(x, a) && !x.durationSec ? x.sets : 0), 0) * occurrences(w);
       if (n) days += occurrences(w);
       exercises += n * occurrences(w);
       const f = firstAt(w, a);
@@ -2229,7 +2231,10 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       }
     }
     const b = baseCount.get(a) ?? { days: 0, exercises: 0 };
-    const sets = now - was >= FOCUS_GAIN - 0.01;
+    // Two more sets a week: counting half sets where it helps, or direct sets alone (a focus that
+    // moves work from a helper lift to direct work has gained, though the half sets drop).
+    const directWas = baseAreas?.get(a)?.direct ?? directNow;
+    const sets = now - was >= FOCUS_GAIN - 0.01 || directNow - directWas >= FOCUS_GAIN - 0.01;
     const day = days >= b.days + 0.99;
     const exercise = exercises >= b.exercises + 0.99;
     return { sets, day, exercise, earlier, later, count: [sets, day, exercise, earlier].filter(Boolean).length, gain: now - was };
@@ -2270,14 +2275,22 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       }
       return true;
     };
-    /** One set from other work in `w` whose areas keep their floors (other work before focus work). */
+    /**
+     * One set from other work in `w` whose areas keep their floors (other work before focus work).
+     * When none can, a set from a smaller muscle's accessory (calves, delts, arms, glutes, down to
+     * two sets): a focus area outranks a small muscle's minimum, and the reasons name the cost.
+     */
+    const smallOnly = (y: Item) => !y.focus && !y.cover && y.role === 'accessory' && checks.filter((c) => raises(y, c)).every((c) => !c.level && c.target < T.lo);
     const takeSet = (w: Work, a: FocusArea, keep: Item | null): boolean => {
       if (keepSets) return false;
       const occ = occurrences(w);
       const m = volume();
-      const d = lifting(w)
-        .filter((y) => y !== keep && !trainsArea(y, a) && y.sets > (y.role === 'main' ? 3 : setFloor) && canGive(y, occ, m))
-        .sort((p, q) => (p.focus ? 1 : 0) - (q.focus ? 1 : 0) || slack(q, occ, m) - slack(p, occ, m) || (p.role === 'main' ? 1 : 0) - (q.role === 'main' ? 1 : 0))[0];
+      const pool = lifting(w).filter((y) => y !== keep && !trainsArea(y, a) && y.sets > (y.role === 'main' ? 3 : setFloor));
+      const d =
+        pool
+          .filter((y) => canGive(y, occ, m))
+          .sort((p, q) => (p.focus ? 1 : 0) - (q.focus ? 1 : 0) || slack(q, occ, m) - slack(p, occ, m) || (p.role === 'main' ? 1 : 0) - (q.role === 'main' ? 1 : 0))[0] ??
+        pool.filter(smallOnly).sort((p, q) => slack(q, occ, m) - slack(p, occ, m))[0];
       if (!d) return false;
       d.sets -= 1;
       moved.push({ to: a, from: [...new Set(checks.filter((c) => !c.incline && raises(d, c)).map((c) => c.area))], sets: occ });
@@ -2335,6 +2348,16 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
         arrange(w);
         let ok = fitsBudget(w);
         for (let n = 0; !ok && n < 3 && takeSet(w, a, null); n++) ok = fitsBudget(w);
+        // Still no room: the area's own exercises in the session pay (its sets spread over one
+        // more exercise), never below two sets each.
+        for (let n = 0; !ok && n < 3; n++) {
+          const own = lifting(w)
+            .filter((y) => y !== item && y.role !== 'main' && trainsArea(y, a) && y.sets > setFloor)
+            .sort((p, q) => q.sets - p.sets)[0];
+          if (!own) break;
+          own.sets -= 1;
+          ok = fitsBudget(w);
+        }
         if (ok && better(a, prev)) {
           if (newDay) addedDays.set(a, sessionName(w));
           return true;
