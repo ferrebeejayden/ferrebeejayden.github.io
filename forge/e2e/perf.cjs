@@ -491,6 +491,44 @@ async function startupRun(b, server, profile, scenario) {
 
 // ───────────────────────── UI tour ─────────────────────────
 
+/**
+ * Types `text` at about 8 keys a second, like a person, and measures input delay per key
+ * (keydown → next frame), long tasks while typing and until the results settle, and how long
+ * after the last key the screen stopped changing.
+ */
+async function typeLikeAPerson(page, box, text) {
+  await box.click();
+  await page.evaluate(() => {
+    const P = window.__perf;
+    P.kf.length = 0;
+    P.mark0 = performance.now();
+  });
+  await page.keyboard.type(text, { delay: 120 });
+  return page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const P = window.__perf;
+        const typed = performance.now();
+        const check = () => {
+          const now = performance.now();
+          if (now - Math.max(P.mut, typed) >= 500 || now - typed > 15000) {
+            const lt = P.lt.filter(([st, d]) => st + d >= P.mark0);
+            const kf = [...P.kf].sort((a, b) => a - b);
+            return resolve({
+              keyToFrameMedianMs: Math.round(kf[Math.floor(kf.length / 2)] ?? 0),
+              keyToFrameMaxMs: Math.round(kf[kf.length - 1] ?? 0),
+              settledAfterLastKeyMs: Math.round(Math.max(P.mut, typed) - typed),
+              longTasks: lt.length,
+              longTaskMs: Math.round(lt.reduce((a, [, d]) => a + d, 0)),
+            });
+          }
+          setTimeout(check, 50);
+        };
+        check();
+      }),
+  );
+}
+
 /** Clicks, then waits for the marker; returns times relative to the pointerdown, plus settle and long tasks. */
 async function interact(page, action, marker, { settleQuiet = 400, timeout = 60000 } = {}) {
   await page.evaluate(() => {
@@ -689,36 +727,7 @@ async function uiRun(b, server, profile) {
     // key (keydown → next frame), long tasks while typing and until the results settle.
     {
       const box = page.locator(MARK.history.sel).first();
-      await box.click();
-      await page.evaluate(() => {
-        const P = window.__perf;
-        P.kf.length = 0;
-        P.mark0 = performance.now();
-      });
-      await page.keyboard.type('deadlift', { delay: 120 });
-      const res = await page.evaluate(
-        () =>
-          new Promise((resolve) => {
-            const P = window.__perf;
-            const typed = performance.now();
-            const check = () => {
-              const now = performance.now();
-              if (now - Math.max(P.mut, typed) >= 500 || now - typed > 15000) {
-                const lt = P.lt.filter(([st, d]) => st + d >= P.mark0);
-                const kf = [...P.kf].sort((a, b) => a - b);
-                return resolve({
-                  keyToFrameMedianMs: Math.round(kf[Math.floor(kf.length / 2)] ?? 0),
-                  keyToFrameMaxMs: Math.round(kf[kf.length - 1] ?? 0),
-                  settledAfterLastKeyMs: Math.round(Math.max(P.mut, typed) - typed),
-                  longTasks: lt.length,
-                  longTaskMs: Math.round(lt.reduce((a, [, d]) => a + d, 0)),
-                });
-              }
-              setTimeout(check, 50);
-            };
-            check();
-          }),
-      );
+      const res = await typeLikeAPerson(page, box, 'deadlift');
       r.historySearch = res;
       await box.fill('');
       await page.waitForTimeout(800);
@@ -737,6 +746,10 @@ async function uiRun(b, server, profile) {
       for (const ch of q) keys.push(await interact(page, () => page.keyboard.type(ch), null, { settleQuiet: 250 }));
       r.search[q] = { perKeystroke: summary(keys.map((k) => k.toSettled)), longTaskMs: keys.reduce((a, k) => a + k.longTaskMs, 0) };
     }
+    // Typing a whole query without waiting for results in between, as people do.
+    await field.fill('');
+    await page.waitForTimeout(400);
+    r.exerciseTyping = await typeLikeAPerson(page, field, 'bench press');
     await field.fill('bench');
     await page.waitForTimeout(800);
     r.exerciseDetail = await interact(

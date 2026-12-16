@@ -65,7 +65,7 @@ const SCOPES: { value: Scope; label: string; icon: React.ComponentProps<typeof C
 const NONE: string[] = [];
 /** The list's side padding; chip rows use it as a negative margin so they scroll to the edge. */
 const LIST_PAD = space.lg;
-/** Search runs once typing pauses this long (one search per word, not per letter). */
+/** While typing goes on, search waits for a pause this long (see useSettled). */
 const SEARCH_DELAY_MS = 150;
 const EDGE_ROW = { marginHorizontal: -LIST_PAD };
 /** Tables whose changes can change substitutes (favourites, hidden, recent use, gym equipment, avoid list and level, a workout's place). */
@@ -91,8 +91,9 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
   const [filters, setFilters] = useState(false);
   const [gymId, setGymId] = useState<string | null>(null);
   const list = useRef<FlatList<ExerciseIndexItem | null>>(null);
-  // The text field updates immediately. Ranking waits until typing pauses (one search per word,
-  // not per letter) and then runs on the deferred value, so typing never waits for the list.
+  // The text field updates immediately. A key after a pause ranks at once; while typing goes on,
+  // ranking waits for a pause (not once per letter). It runs on the deferred value, so typing
+  // never waits for the list.
   const search = useDeferredValue(useSettled(query.trim(), SEARCH_DELAY_MS));
 
   const index = useLive(() => exerciseIndex({ includeArchived: showArchived }), [showArchived], ['exercises', 'exercise_favorites', 'exercise_logs', 'exercise_prefs']);

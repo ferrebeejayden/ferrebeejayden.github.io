@@ -31,7 +31,7 @@ import { radius, space, touch } from '@/ui/tokens';
 const TABLES = ['workout_sessions', 'exercise_logs', 'personal_records', 'sets'];
 /** Rows fetched per page; the list asks for the next page as you near the end. */
 const PAGE = 40;
-/** Search waits this long after the last key, so typing a word runs one query, not one per letter. */
+/** While typing goes on, search waits for a pause this long, so a word is not one query per letter. */
 const SEARCH_DELAY_MS = 180;
 const NO_EXERCISES: TrainedExercise[] = [];
 
