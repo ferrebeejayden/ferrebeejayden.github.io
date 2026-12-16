@@ -36,7 +36,7 @@ import { getActiveGoal, updateGoal, updateProfile } from '@/db/repos/settings';
 import { Explanation, KeyValue, Notice } from '@/features/nutrition/components';
 import { IssueList, MacroEditor, MacroSplitBar, MacroTile, MaintenanceSummary, WhatIfList } from '@/features/nutrition/editor';
 import { nutritionNav } from '@/features/nutrition/nav';
-import { AssumptionsEditor, CurrentActivityEditor, Disclosure, MethodChoice, type MethodChoiceValue } from '@/features/nutrition/forgeUi';
+import { activityLines, AssumptionsEditor, CurrentActivityEditor, Disclosure, METHOD_CHOICES, MethodChoice, SummaryEditCard, type MethodChoiceValue } from '@/features/nutrition/forgeUi';
 import {
   actualTrainingDaysFor,
   computePlan,
@@ -49,7 +49,7 @@ import {
   type MacroSet,
   type TargetRow,
 } from '@/features/nutrition/plan';
-import { GoalNutritionNote, MaintenanceDetails, ReviewTargetsCard, TargetOptionPicker, useTargetsReview } from '@/features/nutrition/targetsUi';
+import { GoalNutritionNote, MaintenanceDetails, ReviewTargetsCard, TargetOptionPicker, useTargetsReviewOnTargets } from '@/features/nutrition/targetsUi';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { haptic } from '@/services/haptics';
 import { HeroCard, InfoButton } from '@/ui/components';
@@ -57,6 +57,7 @@ import { confirm, NumberField, Segmented, Stepper, SwitchRow, toast } from '@/ui
 import { useLive } from '@/hooks/useLive';
 import { Group, ListRow, Screen, Section, Split } from '@/ui/layout';
 import { Button, Card, Chip, Row, Stack, Text } from '@/ui/primitives';
+import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
@@ -101,7 +102,8 @@ export default function TargetsScreen() {
   const formula = useMemo(() => (weightKg ? computePlan({ profile, weightKg, bodyFatPct: bodyFat, goal: goalType }) : null), [profile, weightKg, bodyFat, goalType]);
   const formulaKcal = formula ? roundKcal(formula.estimate.tdee) : null;
   const adaptiveKcal = adaptive ? roundKcal(adaptive.tdee) : null;
-  const review = useTargetsReview();
+  const review = useTargetsReviewOnTargets();
+  const { wide } = useBreakpoint();
   const [basis, setBasis] = useState<MaintenanceSource>(validMaintenance(goal?.maintenance_override_kcal) ? 'custom' : adaptive ? 'adaptive' : 'formula');
   const [override, setOverride] = useState<number | null>(goal?.maintenance_override_kcal ?? formulaKcal ?? adaptiveKcal);
   const maintenance: number | null = basis === 'custom' && validMaintenance(override) ? override : basis === 'adaptive' && adaptiveKcal != null ? adaptiveKcal : (formulaKcal ?? adaptiveKcal);
@@ -161,6 +163,8 @@ export default function TargetsScreen() {
     validMaintenance(goal?.maintenance_override_kcal) ? 'known' : profile.tdee_method === 'standard' ? 'standard' : getNutritionPrefs().useAssumptions ? 'adjusted' : 'forge',
   );
   const [howOpen, setHowOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(() => currentActivityFor(profile) == null);
+  const [methodOpen, setMethodOpen] = useState(false);
 
   /** New calorie target: recommended macros in auto mode, else carbs/fat absorb the change. */
   const retarget = (kcal: number, m: number | null = maintenance) => {
@@ -299,8 +303,53 @@ export default function TargetsScreen() {
         })
       : [];
 
+  const edited = !saved.all || (['kcal', 'protein', 'carbs', 'fat'] as const).some((k) => Math.round(saved.all![k]) !== macros[k]);
+  const reviewCard = review ? <ReviewTargetsCard review={review} onAccepted={() => router.back()} /> : null;
+  const hero = (
+    <HeroCard>
+      <Stack gap={space.xs}>
+        <Row gap={4}>
+          <Text variant="overline" tone="muted" style={{ flex: 1 }}>
+            {edited ? 'New daily target' : 'Daily target'}
+          </Text>
+          <InfoButton topic="calories" size={16} />
+        </Row>
+        <Row gap={6} align="flex-end">
+          <Text variant="metricLarge" tabular>
+            {formatKcal(macros.kcal)}
+          </Text>
+          <Text variant="small" tone="muted" style={{ marginBottom: 6 }}>
+            kcal
+          </Text>
+        </Row>
+        {change && maintenance != null && (
+          <Text variant="small" tone="muted" tabular>
+            {`${adjustment === 0 ? 'At maintenance' : `${adjustment > 0 ? '+' : '−'}${formatKcal(Math.abs(adjustment))} vs ${formatKcal(maintenance)}`} · ${rateLabel(change.kgPerWeek, u === 'lb' ? 'lb' : 'kg')}`}
+          </Text>
+        )}
+      </Stack>
+      <Row gap={space.md} wrap>
+        <MacroTile label="Protein" grams={macros.protein} color={c.protein} />
+        {!simple && <MacroTile label="Carbs" grams={macros.carbs} color={c.carbs} />}
+        {!simple && <MacroTile label="Fat" grams={macros.fat} color={c.fat} />}
+        {!simple && <MacroTile label="Fiber" grams={macros.fiber} color={c.fiber} />}
+      </Row>
+      {!simple && <MacroSplitBar m={macros} />}
+      {split && (
+        <Text variant="small" tone="muted" tabular>
+          {`Training days ${formatKcal(split.training.kcal)} · rest days ${formatKcal(split.rest.kcal)} kcal`}
+        </Text>
+      )}
+      {!simple && Math.abs(macroEnergy(macros) - macros.kcal) > 10 && (
+        <Text variant="caption" tone="warning">{`Protein, carbs and fat add up to ${formatKcal(macroEnergy(macros))} kcal.`}</Text>
+      )}
+    </HeroCard>
+  );
+
   const main = (
     <>
+      {!wide && reviewCard}
+      {!wide && hero}
       <Segmented<NutritionMode>
         size="sm"
         accessibilityLabel="Targets view"
@@ -315,7 +364,7 @@ export default function TargetsScreen() {
       {formula?.calories.needsProfessional && (
         <Notice tone="warning">Your estimated maintenance is below the lowest target Forge suggests, so it won’t suggest a deficit. Please talk to a doctor or dietitian.</Notice>
       )}
-      <Section title="Maintenance" hint="What you burn on an average day. An estimate to start from — logging food and weigh-ins refines it.">
+      <Section title="Maintenance" hint="What you burn on an average day. Weekly check-ins refine it from your logs.">
         {maintenance != null && range ? (
           <MaintenanceSummary kcal={maintenance} range={range} source={source} confidence={adaptive?.confidence}>
             <Stack gap={space.xs}>
@@ -363,27 +412,42 @@ export default function TargetsScreen() {
           <Notice tone="info">How do you train now? Forge counts no training until you say, so the range reaches up to your plan. Add it below.</Notice>
         )}
         <Card>
-          <Stack gap={space.sm}>
-            <Row gap={4}>
-              <Text variant="bodyStrong" style={{ flex: 1 }}>
-                What you do now
-              </Text>
-              <InfoButton topic="training_energy" size={16} />
-            </Row>
+          <SummaryEditCard
+            title="Training now"
+            info={<InfoButton topic="training_energy" size={16} />}
+            lines={activityLines(currentActivityFor(profile))}
+            empty={currentActivityFor(profile) ? 'No regular training right now' : 'Not answered yet'}
+            open={activityOpen}
+            onToggle={() => setActivityOpen((o) => !o)}
+          >
             <CurrentActivityEditor value={currentActivityFor(profile)} onChange={changeCurrent} />
-            {logged && logged.sessions.length > 0 && profile.current_activity?.source !== 'logged' && (
-              <Card level={2}>
-                <Stack gap={space.xs}>
-                  <Text variant="small">{`Your last 4 weeks of logged workouts: ${logged.sessions.map((x) => `${x.perWeek}× ${x.type === 'resistance' ? 'weights' : x.type} (${x.minutes} min)`).join(', ')} a week.`}</Text>
-                  <Button title="Use my logged workouts" variant="secondary" size="sm" style={{ alignSelf: 'flex-start' }} onPress={() => changeCurrent({ ...logged, updatedAt: Date.now() })} />
-                </Stack>
-              </Card>
-            )}
-          </Stack>
+          </SummaryEditCard>
+          {logged && logged.sessions.length > 0 && profile.current_activity?.source !== 'logged' && (
+            <Card level={2} style={{ marginTop: space.sm }}>
+              <Stack gap={space.xs}>
+                <Text variant="smallStrong">From your last 4 weeks of workouts</Text>
+                {activityLines(logged).map((l) => (
+                  <Text key={l} variant="small" tone="muted">
+                    {l}
+                  </Text>
+                ))}
+                <Button title="Use my logged workouts" variant="secondary" size="sm" style={{ alignSelf: 'flex-start' }} onPress={() => changeCurrent({ ...logged, updatedAt: Date.now() })} />
+              </Stack>
+            </Card>
+          )}
         </Card>
         <Card>
           <Stack gap={space.sm}>
-            <MethodChoice value={method} onChange={chooseMethod} />
+            <SummaryEditCard
+              title="Method"
+              info={<InfoButton topic="maintenance_method" size={16} />}
+              lines={[METHOD_CHOICES.find((m) => m.value === method)?.label ?? 'Forge estimate']}
+              open={methodOpen}
+              onToggle={() => setMethodOpen((o) => !o)}
+              editLabel="Change"
+            >
+              <MethodChoice title={false} value={method} onChange={chooseMethod} />
+            </SummaryEditCard>
             {method === 'adjusted' && (
               <AssumptionsEditor
                 occupation={formula?.forge?.occupation ?? profile.occupation ?? 'desk'}
@@ -397,7 +461,7 @@ export default function TargetsScreen() {
             {formula && (method === 'forge' || method === 'adjusted' || method === 'standard') && (
               <>
                 <Disclosure title={howOpen ? 'Hide how it’s built' : 'How it’s built'} open={howOpen} onToggle={() => setHowOpen((o) => !o)} />
-                {howOpen && <MaintenanceDetails plan={formula} onMethod={(m) => chooseMethod(m === 'standard' ? 'standard' : 'forge')} onActivity={(l) => changeEstimate({ standard_activity: l })} />}
+                {howOpen && <MaintenanceDetails embedded plan={formula} onMethod={(m) => chooseMethod(m === 'standard' ? 'standard' : 'forge')} onActivity={(l) => changeEstimate({ standard_activity: l })} />}
               </>
             )}
           </Stack>
@@ -611,46 +675,9 @@ export default function TargetsScreen() {
 
   const side = (
     <>
-      {review && <ReviewTargetsCard review={review} onAccepted={() => router.back()} />}
-      <HeroCard>
-        <Stack gap={space.xs}>
-          <Row gap={4}>
-            <Text variant="overline" tone="muted" style={{ flex: 1 }}>
-              New daily target
-            </Text>
-            <InfoButton topic="calories" size={16} />
-          </Row>
-          <Row gap={6} align="flex-end">
-            <Text variant="metricLarge" tabular>
-              {formatKcal(macros.kcal)}
-            </Text>
-            <Text variant="small" tone="muted" style={{ marginBottom: 6 }}>
-              kcal
-            </Text>
-          </Row>
-          {change && maintenance != null && (
-            <Text variant="small" tone="muted" tabular>
-              {`${adjustment === 0 ? 'At maintenance' : `${adjustment > 0 ? '+' : '−'}${formatKcal(Math.abs(adjustment))} vs ${formatKcal(maintenance)}`} · ${rateLabel(change.kgPerWeek, u === 'lb' ? 'lb' : 'kg')}`}
-            </Text>
-          )}
-        </Stack>
-        <Row gap={space.md} wrap>
-          <MacroTile label="Protein" grams={macros.protein} color={c.protein} />
-          {!simple && <MacroTile label="Carbs" grams={macros.carbs} color={c.carbs} />}
-          {!simple && <MacroTile label="Fat" grams={macros.fat} color={c.fat} />}
-          {!simple && <MacroTile label="Fiber" grams={macros.fiber} color={c.fiber} />}
-        </Row>
-        {!simple && <MacroSplitBar m={macros} />}
-        {split && (
-          <Text variant="small" tone="muted" tabular>
-            {`Training days ${formatKcal(split.training.kcal)} · rest days ${formatKcal(split.rest.kcal)} kcal`}
-          </Text>
-        )}
-        {!simple && Math.abs(macroEnergy(macros) - macros.kcal) > 10 && (
-          <Text variant="caption" tone="warning">{`Protein, carbs and fat add up to ${formatKcal(macroEnergy(macros))} kcal.`}</Text>
-        )}
-      </HeroCard>
-      {saved.all && (
+      {wide && reviewCard}
+      {wide && hero}
+      {saved.all && (wide || edited) && (
         <Card level={2}>
           <Stack gap={2}>
             <Text variant="caption" tone="muted">

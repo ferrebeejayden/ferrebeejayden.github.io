@@ -50,11 +50,13 @@ export function weeklyLabel(kgPerWeek: number, pctPerWeek: number, unit: WeightU
 export function RangeBar({ range }: { range: MaintenanceRange }) {
   const { c } = useTheme();
   if (range.spread === 0) return null;
+  // The estimate sits where it really is inside the range (a range that reaches up to a plan is lopsided).
+  const at = range.high > range.low ? Math.max(0, Math.min(1, (range.mid - range.low) / (range.high - range.low))) : 0.5;
   return (
     <View accessible accessibilityLabel={`Likely range ${formatKcal(range.low)} to ${formatKcal(range.high)} kcal`} style={{ gap: 6 }}>
       <View style={{ height: 8, borderRadius: 4, backgroundColor: c.surface3, justifyContent: 'center' }}>
-        <View style={{ position: 'absolute', left: '15%', right: '15%', height: 8, borderRadius: 4, backgroundColor: c.accentSoft }} />
-        <View style={{ position: 'absolute', left: '50%', marginLeft: -6, width: 12, height: 12, borderRadius: 6, backgroundColor: c.accent, borderWidth: 2, borderColor: c.surface }} />
+        <View style={{ position: 'absolute', left: '12%', right: '12%', height: 8, borderRadius: 4, backgroundColor: c.accentSoft }} />
+        <View style={{ position: 'absolute', left: `${12 + 76 * at}%`, marginLeft: -7, width: 14, height: 14, borderRadius: 7, backgroundColor: c.accent, borderWidth: 2, borderColor: c.surface }} />
       </View>
       <Row justify="space-between">
         <Text variant="caption" tone="muted" tabular>

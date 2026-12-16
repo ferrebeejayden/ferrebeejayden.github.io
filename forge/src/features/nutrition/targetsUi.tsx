@@ -44,7 +44,7 @@ import { Explanation } from './components';
 import { ForgeBreakdown, ForgeWarnings } from './forgeUi';
 import { IssueList, MacroSplitBar, MacroTile } from './editor';
 import { todayNutritionSuggestion, type NutritionSuggestion } from './checkin';
-import { acceptTargetsReview, dismissTargetsReview, TARGETS_REVIEW_KEY, type Plan, type TargetsReview } from './plan';
+import { acceptTargetsReview, dismissTargetsReview, TARGETS_REVIEW_KEY, targetsReview, type Plan, type TargetsReview } from './plan';
 
 const kcal10 = (v: number) => roundKcal(v).toLocaleString('en-US');
 const perKg = (g: number, kg: number) => (kg > 0 ? (Math.round((g / kg) * 10) / 10).toFixed(1) : '–');
@@ -65,6 +65,14 @@ export function useNutritionSuggestion(): NutritionSuggestion | null {
 export function useTargetsReview(): TargetsReview | null {
   const s = useNutritionSuggestion();
   return s?.kind === 'review' ? s.review : null;
+}
+
+/**
+ * The review on the Targets screen itself: shown whenever there is one (and not dismissed),
+ * because the person came there to manage targets. Elsewhere it waits its turn (NU-8).
+ */
+export function useTargetsReviewOnTargets(): TargetsReview | null {
+  return useLive(() => targetsReview(), [], REVIEW_TABLES) ?? null;
 }
 
 function CompareRow({ label, now, next, unit, strong }: { label: string; now: number; next: number; unit: string; strong?: boolean }) {
@@ -327,25 +335,33 @@ export function IntensityPicker({ value, onChange }: { value: TrainingIntensity;
  * The maintenance method and how the estimate is built: activity level (standard) or the five
  * parts (detailed), behind one "How it’s built" toggle so the screen stays short.
  */
-export function MaintenanceDetails({ plan, onMethod, onActivity }: { plan: Plan; onMethod: (m: TdeeMethod) => void; onActivity: (level: StandardActivity | null) => void }) {
-  const [open, setOpen] = useState(false);
+/**
+ * How maintenance is built. `embedded`: the caller already offers the method choice and its own
+ * "How it's built" toggle, so only the parts (and the activity level for the classic multiplier)
+ * are shown.
+ */
+export function MaintenanceDetails({ plan, onMethod, onActivity, embedded }: { plan: Plan; onMethod: (m: TdeeMethod) => void; onActivity: (level: StandardActivity | null) => void; embedded?: boolean }) {
+  const [openState, setOpen] = useState(false);
+  const open = embedded || openState;
   const s = plan.estimate.standard;
   return (
     <Stack gap={space.md}>
-      <MethodPicker value={plan.method} onChange={onMethod} />
+      {!embedded && <MethodPicker value={plan.method} onChange={onMethod} />}
       {plan.method === 'standard' ? (
         <ActivityLevelPicker estimate={s} onChange={onActivity} />
-      ) : plan.forge ? (
+      ) : plan.forge && !embedded ? (
         <Text variant="small" tone="muted">{`≈ ${kcal10(plan.forge.tdee)} kcal, likely ${kcal10(plan.range.low)}–${kcal10(plan.range.high)}. The classic multiplier gives ≈ ${kcal10(s.tdee)} kcal.`}</Text>
       ) : null}
-      <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen((o) => !o)} style={{ minHeight: touch.min, justifyContent: 'center' }}>
-        <Row gap={4}>
-          <Text variant="smallStrong" tone="accent">
-            {open ? 'Hide how it’s built' : 'How it’s built'}
-          </Text>
-          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} />
-        </Row>
-      </Pressable>
+      {!embedded && (
+        <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen((o) => !o)} style={{ minHeight: touch.min, justifyContent: 'center' }}>
+          <Row gap={4}>
+            <Text variant="smallStrong" tone="accent">
+              {open ? 'Hide how it’s built' : 'How it’s built'}
+            </Text>
+            <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} />
+          </Row>
+        </Pressable>
+      )}
       {open &&
         (plan.method === 'standard' ? (
           <Stack gap={4}>
@@ -363,6 +379,9 @@ export function MaintenanceDetails({ plan, onMethod, onActivity }: { plan: Plan;
           <Stack gap={space.sm}>
             <ForgeBreakdown f={plan.forge} rangeLow={plan.range.low} rangeHigh={plan.range.high} />
             <ForgeWarnings f={plan.forge} />
+            {embedded && (
+              <Text variant="caption" tone="faint" tabular>{`For comparison, the classic multiplier gives ≈ ${kcal10(s.tdee)} kcal.`}</Text>
+            )}
           </Stack>
         ) : (
           <AdvancedBreakdown t={plan.estimate.advanced} />

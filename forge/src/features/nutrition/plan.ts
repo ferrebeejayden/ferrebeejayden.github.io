@@ -432,10 +432,8 @@ export function reviewReasons(saved: Pick<TargetRow, 'kcal' | 'tdee_estimate'>, 
   const out: string[] = [];
   const before = saved.tdee_estimate;
   if (before != null && Math.abs(before - plan.maintenance) >= 30)
-    out.push(`Maintenance was ${k10(before)} kcal when these targets were saved; it’s now about ${k10(plan.maintenance)} (likely ${k10(plan.range.low)}–${k10(plan.range.high)}).`);
-  if (plan.method === 'forge')
-    out.push('Since 1.6, Forge estimates maintenance from what you do now (work day, steps and each kind of training) instead of a multiplier, and planned sessions are only a what-if.');
-  out.push('Nothing changes unless you choose to update.');
+    out.push(`Maintenance is now about ${k10(plan.maintenance)} kcal (likely ${k10(plan.range.low)}–${k10(plan.range.high)}); it was ${k10(before)} when you saved these.`);
+  if (plan.method === 'forge') out.push('Forge now counts the training you do today, not your plan.');
   return out;
 }
 

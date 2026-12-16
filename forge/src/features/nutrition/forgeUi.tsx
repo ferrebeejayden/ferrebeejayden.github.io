@@ -3,7 +3,7 @@
  * editor and the "what you do now" editor. Planned training never appears here except as a
  * what-if (see editor.tsx `WhatIfList`).
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { roundKcal, OCCUPATION_LABELS } from '@/core/nutrition/energy';
@@ -131,15 +131,17 @@ export const METHOD_CHOICES: { value: MethodChoiceValue; label: string; hint: st
   { value: 'custom', label: 'Set calories myself', hint: 'Type your calorie target under Macros.' },
 ];
 
-export function MethodChoice({ value, onChange }: { value: MethodChoiceValue; onChange: (v: MethodChoiceValue) => void }) {
+export function MethodChoice({ value, onChange, title = true }: { value: MethodChoiceValue; onChange: (v: MethodChoiceValue) => void; title?: boolean }) {
   return (
     <Stack gap={space.xs}>
-      <Row gap={4}>
-        <Text variant="smallStrong" style={{ flex: 1 }}>
-          How to set maintenance
-        </Text>
-        <InfoButton topic="maintenance_method" size={16} />
-      </Row>
+      {title && (
+        <Row gap={4}>
+          <Text variant="smallStrong" style={{ flex: 1 }}>
+            How to set maintenance
+          </Text>
+          <InfoButton topic="maintenance_method" size={16} />
+        </Row>
+      )}
       <OptionList options={METHOD_CHOICES} value={value} onChange={onChange} />
     </Stack>
   );
@@ -276,6 +278,71 @@ export function CurrentActivityEditor({ value, onChange }: { value: CurrentActiv
           onChange={(b) => save(a.sessions, { stepsIncludeWorkouts: b })}
         />
       )}
+    </Stack>
+  );
+}
+
+/** "4× a week" / "every other week" for a session count. */
+export function perWeekText(n: number): string {
+  if (n === 0.5) return 'every other week';
+  const v = Number.isInteger(n) ? String(n) : n.toFixed(1);
+  return `${v}× a week`;
+}
+
+/** One line per kind of training, e.g. "Weights · 4× a week · 60 min". */
+export function activityLines(a: Pick<CurrentActivity, 'sessions'> | null): string[] {
+  return (a?.sessions ?? []).map(
+    (s) => `${SESSION_TYPE_LABELS[s.type].label} · ${perWeekText(s.perWeek)} · ${s.minutes} min${usesEffort(s.type) && s.effort ? ` · ${CARDIO_EFFORT_LABELS[s.effort].label.toLowerCase()}` : ''}`,
+  );
+}
+
+/**
+ * A card row that shows a short summary and opens an editor in place ("Edit" / "Done"). Keeps the
+ * targets screen calm: the answers are visible, the controls only when wanted.
+ */
+export function SummaryEditCard({
+  title,
+  lines,
+  empty,
+  open,
+  onToggle,
+  editLabel = 'Edit',
+  info,
+  children,
+}: {
+  title: string;
+  lines: string[];
+  empty?: string;
+  open: boolean;
+  onToggle: () => void;
+  editLabel?: string;
+  info?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <Stack gap={space.sm}>
+      <Row gap={space.xs} align="flex-start">
+        <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
+          <Row gap={4}>
+            <Text variant="bodyStrong">{title}</Text>
+            {info}
+          </Row>
+          {!open &&
+            (lines.length ? (
+              lines.map((l) => (
+                <Text key={l} variant="small" tone="muted">
+                  {l}
+                </Text>
+              ))
+            ) : empty ? (
+              <Text variant="small" tone="muted">
+                {empty}
+              </Text>
+            ) : null)}
+        </Stack>
+        <Button title={open ? 'Done' : editLabel} variant="ghost" size="sm" onPress={onToggle} accessibilityLabel={open ? `Done editing ${title.toLowerCase()}` : `${editLabel} ${title.toLowerCase()}`} />
+      </Row>
+      {open && children}
     </Stack>
   );
 }
