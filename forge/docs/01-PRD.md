@@ -54,12 +54,19 @@ follow; implementation status is tracked in [`CHECKLIST.md`](../CHECKLIST.md).
 
 ### E2 Onboarding
 - Multi-step flow collecting every field in the brief. Optional fields are clearly skippable.
-- Produces: user profile, preferences, initial goal, initial nutrition targets, suggested training split.
+- Body and daily activity can be skipped with "Set up nutrition later" (1.6): no targets are
+  saved or invented then, and Nutrition, its Home widget and the targets screen offer "Set up
+  your targets" until there are some.
+- Produces: user profile, preferences, initial goal, initial nutrition targets (unless set up
+  later), suggested training split, and a Home laid out for the main goal (only while Home is
+  untouched).
 - Every answer is editable later from Profile.
 
 ### E3 Home dashboard
 - Widgets: today's workout + start, calories/macros ring, steps, water, sleep, weight + weekly trend, consistency, readiness, upcoming workouts, habits, recent PRs, AI insight.
 - Users can reorder, hide and resize (compact/full) widgets. The layout is saved in preferences.
+- Ready-made layouts (Home > Layouts, with a preview): Balanced (default), one per goal group
+  (Food & weight, Build muscle, Get stronger, Endurance, Everyday health) and Detailed.
 - Weekly and monthly summary entry points.
 
 ### E4 Exercise library

@@ -10,9 +10,11 @@
  *   - A rest day says that rest counts once the day is over (the engine awards it then).
  *   - Goals the user hasn't set (no step goal, no sleep goal, no habits due) are left out rather
  *     than invented.
+ *   - A step or sleep goal under the healthy floor (5,000 steps, 7 h) stays the user's goal, but
+ *     the quest says XP starts at the floor and shows XP only once the engine would award it.
  */
 import type { TodayKind } from '@/features/home/todayPlan';
-import { XP, type XpSource } from '@/core/progression/rules';
+import { sleepXpThreshold, stepXpThreshold, XP, type XpSource } from '@/core/progression/rules';
 import type { XpEvent } from '@/core/progression/types';
 import type { DayKey } from '@/core/dates';
 
@@ -121,16 +123,21 @@ export function dailyQuests(i: QuestInput): Quest[] {
   }
 
   // ── Steps ──
+  // A goal under the healthy floor is still the user's goal, but XP needs the floor (rules.ts
+  // stepXpThreshold), so the quest says where XP starts and shows XP only once it is earned.
   if (i.stepGoal && i.stepGoal > 0) {
     const steps = i.steps ?? 0;
     const done = steps >= i.stepGoal;
+    const xpAt = stepXpThreshold(i.stepGoal);
+    const xpDone = steps >= xpAt;
+    const floor = xpAt > i.stepGoal ? ` · XP at ${n(xpAt)}` : '';
     out.push({
       key: 'steps',
       title: `${n(i.stepGoal)} steps`,
-      detail: i.steps == null ? 'No steps logged yet' : `${n(steps)} / ${n(i.stepGoal)}`,
+      detail: i.steps == null ? `No steps logged yet${floor}` : `${n(steps)} / ${n(i.stepGoal)}${floor}`,
       progress: clamp(steps / i.stepGoal),
       done,
-      reward: xp(done ? `+${XP.steps.xp} XP` : `${XP.steps.xp} XP`),
+      reward: xpDone ? xp(`+${XP.steps.xp} XP`) : floor ? null : xp(`${XP.steps.xp} XP`),
       earned: earned.steps ?? 0,
     });
   }
@@ -138,15 +145,18 @@ export function dailyQuests(i: QuestInput): Quest[] {
   // ── Sleep (last night) ──
   if (i.sleepGoalMin && i.sleepGoalMin > 0) {
     const min = i.sleepMin ?? 0;
-    // The engine counts a night within the grace of the goal (rules.ts XP.sleep.graceMin).
+    // The engine counts a night within the grace of the goal (rules.ts XP.sleep.graceMin), and
+    // never one under the healthy floor (sleepXpThreshold), whatever the goal.
     const done = i.sleepMin != null && min >= i.sleepGoalMin - XP.sleep.graceMin;
+    const xpDone = i.sleepMin != null && min >= sleepXpThreshold(i.sleepGoalMin);
+    const floor = i.sleepGoalMin < XP.sleep.minGoalMin ? ` · XP at ${hm(XP.sleep.minGoalMin)}` : '';
     out.push({
       key: 'sleep',
       title: `Sleep ${hm(i.sleepGoalMin)}`,
-      detail: i.sleepMin == null ? 'Last night isn’t logged' : `${hm(min)} last night`,
+      detail: i.sleepMin == null ? `Last night isn’t logged${floor}` : `${hm(min)} last night${floor}`,
       progress: clamp(min / i.sleepGoalMin),
       done,
-      reward: xp(done ? `+${XP.sleep.xp} XP` : `${XP.sleep.xp} XP`),
+      reward: xpDone ? xp(`+${XP.sleep.xp} XP`) : floor ? null : xp(`${XP.sleep.xp} XP`),
       earned: earned.sleep ?? 0,
     });
   }

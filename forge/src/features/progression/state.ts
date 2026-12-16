@@ -34,7 +34,7 @@ export function gameFeaturesOn(): boolean {
 }
 
 /** Tables the settings come from; a write there only recomputes when a setting progression uses changed. */
-const SETTINGS_TABLES: readonly string[] = ['preferences', 'profile', 'programs', 'program_days'];
+const SETTINGS_TABLES: readonly string[] = ['preferences', 'goal_history', 'profile', 'programs', 'program_days'];
 const DATA_TABLES = PROGRESSION_TABLES.filter((t) => !SETTINGS_TABLES.includes(t));
 
 let settingsCache: { db: Db; version: string; settings: ProgressionSettings; key: string } | null = null;

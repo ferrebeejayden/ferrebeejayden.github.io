@@ -251,7 +251,7 @@ async function run(browser, server, w, vp, look) {
     // ── Progression switched off ──
     await reseed(page, server, look, { preferences: { progression_json: ALL_OFF } });
     await go(page, server, '/');
-    check(`${tag}: all off: no status window`, !(await visibleText(page, 'Status')) && !(await visibleText(page, 'Log a workout to start your level')));
+    check(`${tag}: all off: no status window`, !(await visibleText(page, 'Status')) && !(await visibleText(page, 'What earns XP')));
     await shot(page, errors, `24-off-home-${tag}`);
     await page.getByRole('button', { name: 'Edit Home', exact: true }).first().click();
     await settle(page, 700);
@@ -276,8 +276,9 @@ async function run(browser, server, w, vp, look) {
   try {
     await reseed(p2, server, look, { empty: true });
     await go(p2, server, '/');
-    check(`${tag}: empty status says how to start`, await visibleText(p2, 'Log a workout to start your level'));
-    check(`${tag}: empty status shows no level`, !(await p2.getByText(/^To level \d+$/i).count()));
+    // 1.6 (HH-9): a new user sees the real start, Level 1 at 0 of 50 XP, and what earns XP.
+    check(`${tag}: empty status shows the real start`, await visibleText(p2, 'Level 1 · 0 / 50 XP'));
+    check(`${tag}: empty status says what earns XP`, await visibleText(p2, 'What earns XP'));
     await shot(p2, e2, `20-empty-home-${tag}`);
     await go(p2, server, 'progress/level');
     await shot(p2, e2, `21-empty-progression-${tag}`);

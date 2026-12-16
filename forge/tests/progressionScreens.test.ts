@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays } from '@/core/dates';
 import { computeProgression, emptyProgressionData } from '@/core/progression/engine';
 import { DEFAULT_PROGRESSION_PREFS } from '@/core/progression/prefs';
-import { levelForXp, levelProgress, nextRank, RANK_FROM_LEVEL, rankForLevel, xpForLevel } from '@/core/progression/rules';
+import { levelForXp, levelProgress, nextRank, RANK_FROM_LEVEL, rankForLevel, XP, xpForLevel } from '@/core/progression/rules';
 import type { MasteryState, ProgressionData, ProgressionSession } from '@/core/progression/types';
 import { MUSCLE_GROUPS, MUSCLE_LABELS, type MuscleId } from '@/core/types';
 import {
@@ -17,7 +17,6 @@ import {
   attributeHistory,
   attributeMilestones,
   attributesWithData,
-  EMPTY_STATUS,
   hasProgress,
   historyHasData,
   masteryCard,
@@ -31,8 +30,12 @@ import {
   recentAttributeGains,
   setsDelta,
   sourcesOf,
+  startStatus,
+  starterDetail,
+  starterXpText,
   statusLabel,
   statusModel,
+  XP_STARTERS,
   xpBySource,
   xpWindows,
 } from '@/features/progression/model';
@@ -97,14 +100,48 @@ function m(exerciseId: string, xp: number, category: string | null = 'strength',
 }
 
 describe('the status window model', () => {
-  it('is empty, with no numbers, before anything earns XP', () => {
+  // 1.6 (audit HH-9): before anything earns XP the window shows the real start, Level 1 at
+  // 0 of 50 XP, and what earns XP (it used to say "Log a workout to start your level" and show
+  // no level at all). Still no sample numbers: only the start and the rules' own XP.
+  it('is empty before anything earns XP, and shows the real start: Level 1, 0 of 50 XP', () => {
     for (const s of [null, undefined, empty]) {
       const model = statusModel(s, prefs);
       expect(model).toEqual({ empty: true, level: null, rank: null, attributes: [], streak: null });
     }
     expect(hasProgress(empty)).toBe(false);
-    expect(statusLabel(statusModel(empty, prefs), 'Sam')).toBe(`Sam. ${EMPTY_STATUS.title}. Opens your progression.`);
-    expect(EMPTY_STATUS.title).toBe('Log a workout to start your level');
+    const start = startStatus(prefs);
+    expect(start.title).toBe('Level 1 · 0 / 50 XP');
+    expect(start.level).toEqual({ level: 1, xp: 0, next: xpForLevel(2, 'overall') });
+    expect(xpForLevel(2, 'overall')).toBe(50);
+    expect(statusLabel(statusModel(empty, prefs), 'Sam', prefs)).toBe('Sam. Level 1 · 0 / 50 XP. Opens your progression.');
+  });
+
+  it('says what earns XP with the rules’ own numbers: workouts, step and sleep goals, habits, check-ins', () => {
+    expect(XP_STARTERS.map((x) => x.key)).toEqual(['workout', 'steps', 'sleep', 'habit', 'checkin']);
+    const xp = Object.fromEntries(XP_STARTERS.map((x) => [x.key, x.xp]));
+    expect(xp).toEqual({ workout: XP.trainingDay.xp, steps: XP.steps.xp, sleep: XP.sleep.xp, habit: XP.habit.xp, checkin: XP.checkin.xp });
+    expect(starterXpText(XP_STARTERS[0]!)).toBe(`${XP.trainingDay.xp}+ XP`);
+    expect(starterXpText(XP_STARTERS[1]!)).toBe(`${XP.steps.xp} XP`);
+    expect(XP_STARTERS.find((x) => x.key === 'steps')!.detail).toContain('5,000');
+    expect(XP_STARTERS.find((x) => x.key === 'sleep')!.detail).toContain('7 h');
+    // With levels off the lines never mention XP.
+    for (const x of XP_STARTERS) expect(starterDetail(x, false)).not.toMatch(/XP/);
+    expect(starterDetail(XP_STARTERS.find((x) => x.key === 'habit')!, true)).toContain(`${XP.habit.maxPerDay} XP a day`);
+  });
+
+  it('the start follows the switches: no level or XP with levels off', () => {
+    const noLevels = startStatus({ ...prefs, levels: false });
+    expect(noLevels.level).toBeNull();
+    expect(noLevels.showXp).toBe(false);
+    expect(noLevels.title).not.toMatch(/Level|XP/);
+    expect(noLevels.starters.length).toBe(XP_STARTERS.length);
+    const ranksOnly = startStatus({ ...prefs, levels: false, attributes: false });
+    expect(ranksOnly.starters.map((x) => x.key)).toEqual(['workout']);
+    expect(ranksOnly.title).not.toMatch(/Level|XP/);
+    const none = startStatus({ ...prefs, levels: false, attributes: false, mastery: false });
+    expect(none.starters).toEqual([]);
+    expect(none.level).toBeNull();
+    expect(statusLabel(statusModel(empty, { ...prefs, levels: false }), null, { ...prefs, levels: false })).not.toContain('Level 1');
   });
 
   it('shows the engine’s level, highest rank and attributes with XP, most first', () => {

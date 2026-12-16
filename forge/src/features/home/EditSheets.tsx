@@ -8,18 +8,20 @@ import { router } from 'expo-router';
 import { Fragment, useEffect, useState } from 'react';
 import { View } from 'react-native';
 
-import type { WidgetConfig, WidgetId, WidgetSize } from '@/db/repos/settings';
+import { getActiveGoal, type WidgetConfig, type WidgetId, type WidgetSize } from '@/db/repos/settings';
 import { socialApi } from '@/features/social/api';
+import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { aiAvailable } from '@/services/ai/client';
 import { IconTile } from '@/ui/components';
 import { Segmented, Sheet } from '@/ui/inputs';
 import { Group } from '@/ui/layout';
 import { Badge, Button, Icon, Row, Stack, Text } from '@/ui/primitives';
+import { mixColor } from '@/ui/color';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
-import { LAYOUT_INFO, matchesLayout, visibleWidgets, type LayoutKey } from './layout';
+import { LAYOUT_INFO, LAYOUT_KEYS, LAYOUTS, layoutForGoal, matchesLayout, packRows, visibleWidgets, type LayoutKey } from './layout';
 import { catalogNote } from './progressionWidgets';
 import { tintColor } from './WidgetCard';
 import { canResize, catalogGroups, effectiveSize, SIZE_LABELS, sizesText, supportedSizes, WIDGET_META, type WidgetRequirement } from './widgetMeta';
@@ -130,39 +132,106 @@ export function WidgetCatalog({ visible, onClose, list, onAdd }: { visible: bool
 
 export function LayoutsSheet({ visible, onClose, list, onApply }: { visible: boolean; onClose: () => void; list: readonly WidgetConfig[]; onApply: (key: LayoutKey) => void }) {
   const { c } = useTheme();
-  const keys: LayoutKey[] = ['minimal', 'detailed'];
+  const goal = useLive(() => getActiveGoal()?.type ?? null, [], ['goals']);
+  const suggested = goal ? layoutForGoal(goal) : null;
   return (
     <Sheet visible={visible} onClose={onClose} title="Layouts">
       <Text variant="small" tone="muted">
         Start from a ready-made Home, then change it however you like. Widgets you take off stay in the catalogue.
       </Text>
       <Group>
-        {keys.map((k) => {
+        {LAYOUT_KEYS.map((k) => {
           const current = matchesLayout(list, k);
+          const info = LAYOUT_INFO[k];
           return (
-            <Row key={k} gap={space.md} style={{ minHeight: 72, paddingHorizontal: space.lg, paddingVertical: space.md }}>
-              <IconTile icon={k === 'minimal' ? 'grid-outline' : 'apps-outline'} color={c.accent} size={36} iconSize={18} />
+            <Row key={k} gap={space.md} align="flex-start" style={{ paddingHorizontal: space.lg, paddingVertical: space.md }}>
+              <LayoutPreview layout={k} />
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Row gap={space.sm}>
-                  <Text variant="bodyStrong">{LAYOUT_INFO[k].title}</Text>
+                <Row gap={space.sm} wrap>
+                  <Text variant="bodyStrong">{info.title}</Text>
                   {k === 'minimal' && <Badge label="Default" tone="muted" />}
+                  {k === suggested && <Badge label="Your goal" tone="accent" />}
                 </Row>
+                {info.goals ? (
+                  <Text variant="caption" tone="accent">
+                    {info.goals}
+                  </Text>
+                ) : null}
                 <Text variant="caption" tone="muted">
-                  {LAYOUT_INFO[k].description}
+                  {info.description}
                 </Text>
+                <View style={{ marginTop: space.sm, alignSelf: 'flex-start' }}>
+                  {current ? (
+                    <Row gap={4} accessibilityLabel={`${info.title} is the current layout`}>
+                      <Icon name="checkmark-circle" size={16} color={c.textMuted} />
+                      <Text variant="caption" tone="muted">
+                        Current
+                      </Text>
+                    </Row>
+                  ) : (
+                    <Button title="Use" size="sm" variant="tonal" accessibilityLabel={`Use the ${info.title} layout`} onPress={() => onApply(k)} />
+                  )}
+                </View>
               </View>
-              {current ? (
-                <Text variant="caption" tone="muted" accessibilityLabel={`${LAYOUT_INFO[k].title} is the current layout`}>
-                  Current
-                </Text>
-              ) : (
-                <Button title="Use" size="sm" variant="tonal" accessibilityLabel={`Use the ${LAYOUT_INFO[k].title} layout`} onPress={() => onApply(k)} />
-              )}
             </Row>
           );
         })}
       </Group>
     </Sheet>
+  );
+}
+
+/** Columns and block heights of the layout thumbnail (a phone Home: two columns). */
+const PREVIEW = { width: 58, height: 92, pad: 5, gap: 3, full: 13, compact: 11 } as const;
+
+/**
+ * A small picture of a ready-made Home: each widget a block in its tint, at its size, packed
+ * the way the phone grid packs them. Decorative (the row's text says what is on it).
+ */
+function LayoutPreview({ layout }: { layout: LayoutKey }) {
+  const { c } = useTheme();
+  const rows = packRows(
+    LAYOUTS[layout].map((w) => ({ id: w.id, span: effectiveSize(w) === 'compact' ? 1 : 2 })),
+    2,
+  );
+  const inner = PREVIEW.width - PREVIEW.pad * 2;
+  const half = (inner - PREVIEW.gap) / 2;
+  return (
+    <View
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
+      style={{
+        width: PREVIEW.width,
+        height: PREVIEW.height,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: c.border,
+        backgroundColor: c.bg,
+        padding: PREVIEW.pad,
+        gap: PREVIEW.gap,
+        overflow: 'hidden',
+      }}
+    >
+      {rows.map((row, i) => (
+        <View key={i} style={{ flexDirection: 'row', gap: PREVIEW.gap }}>
+          {row.map((w) => {
+            const tint = tintColor(c, WIDGET_META[w.id].tint);
+            return (
+              <View
+                key={w.id}
+                style={{
+                  width: w.span === 2 ? inner : half,
+                  height: w.span === 2 ? PREVIEW.full : PREVIEW.compact,
+                  borderRadius: 3,
+                  backgroundColor: mixColor(c.surface2, tint, c.mode === 'light' ? 0.28 : 0.4),
+                }}
+              />
+            );
+          })}
+        </View>
+      ))}
+    </View>
   );
 }
 

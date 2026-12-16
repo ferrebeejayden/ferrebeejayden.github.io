@@ -8,7 +8,8 @@
  *
  * The chevron switches between the two and saves it (Settings → Progression → Status window
  * shows the same choice). Tapping the panel opens the progression screen. Every part follows its
- * switch; with nothing logged it says "Log a workout to start your level" and shows no numbers.
+ * switch; with nothing logged it shows the real start, "Level 1 · 0 / 50 XP", and what earns XP
+ * (each a link to log it), no sample numbers (audit HH-9).
  * Progression comes from the shared cache (useProgression), never recomputed per widget.
  */
 import { router } from 'expo-router';
@@ -18,7 +19,8 @@ import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { ATTRIBUTES } from '@/core/progression/rules';
 import { getPreferences, updatePreferences } from '@/db/repos/settings';
 import { useEarnedAchievements, useUpcomingAchievements, NextMilestoneList, RecentAchievementsList } from '@/features/progression/AchievementBits';
-import { ATTRIBUTE_ABBR, ATTRIBUTE_SHORT, EMPTY_STATUS, rankHolders, statusLabel, statusModel, type StatusAttribute, type StatusModel } from '@/features/progression/model';
+import { ATTRIBUTE_ABBR, ATTRIBUTE_SHORT, rankHolders, startStatus, statusLabel, statusModel, type StatusAttribute, type StatusModel } from '@/features/progression/model';
+import { StarterChips, StarterHeading, StartXpBar } from '@/features/progression/StartBits';
 import { ATTRIBUTE_GAIN_NOTE, ATTRIBUTE_ICONS, attributeColor, attributeGain, attributeRoute, LEVEL_ROUTE } from '@/features/progression/ui';
 import { useProgression, useProgressionPending } from '@/features/progression/useProgression';
 import { resolvedAvatar } from '@/features/profile/AvatarEditor';
@@ -77,7 +79,7 @@ export function StatusWidget({ style }: { style?: StyleProp<ViewStyle> }) {
         ) : (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={pending ? `${name ? `${name}. ` : ''}Status, loading. Opens your progression.` : statusLabel(model, name)}
+            accessibilityLabel={pending ? `${name ? `${name}. ` : ''}Status, loading. Opens your progression.` : statusLabel(model, name, p)}
             onPress={() => router.push(LEVEL_ROUTE)}
             onLongPress={onLongPress}
             delayLongPress={450}
@@ -298,7 +300,6 @@ function StatusAchievements() {
   );
 }
 
-/** Nothing logged yet: what will appear, and the one thing that starts it. No numbers. */
 /** Shown for the moment before the first computation: the compact layout's shape, no numbers. */
 function PendingStatus({ avatar, name }: { avatar: ReturnType<typeof resolvedAvatar>; name: string | null }) {
   const { c, ui } = useTheme();
@@ -324,19 +325,41 @@ function PendingStatus({ avatar, name }: { avatar: ReturnType<typeof resolvedAva
   );
 }
 
+/** Nothing earned yet: Level 1 at 0 XP (levels on) and what earns XP, each a link. No samples. */
 function EmptyStatus({ avatar, name }: { avatar: ReturnType<typeof resolvedAvatar>; name: string | null }) {
+  const p = usePrefs().progression;
+  const start = startStatus(p);
   return (
     <Stack gap={space.md}>
       <Row gap={space.md}>
         {avatar && <Avatar avatar={avatar} name={name} size={52} label="" hideWhenNone />}
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Text variant="h3">{EMPTY_STATUS.title}</Text>
-          <Text variant="small" tone="muted">
-            {EMPTY_STATUS.message}
-          </Text>
+          {start.level ? (
+            <>
+              <Text variant="h2" numberOfLines={1}>
+                {name ?? 'Your status'}
+              </Text>
+              <Text variant="small" tone="muted" tabular>
+                {start.title}
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text variant="h3">{start.title}</Text>
+              <Text variant="small" tone="muted">
+                {start.message}
+              </Text>
+            </>
+          )}
         </View>
+        {start.level && <LevelBadge level={start.level.level} size="lg" />}
       </Row>
-      <Button title="Start a workout" icon="barbell-outline" size="sm" variant="tonal" onPress={() => router.push('/training')} style={{ alignSelf: 'flex-start' }} />
+      <StartXpBar start={start} />
+      <StarterHeading start={start} />
+      <StarterChips start={start} />
+      {!start.starters.length && (
+        <Button title="Progression settings" icon="settings-outline" size="sm" variant="tonal" onPress={() => router.push('/settings/progression')} style={{ alignSelf: 'flex-start' }} />
+      )}
     </Stack>
   );
 }
