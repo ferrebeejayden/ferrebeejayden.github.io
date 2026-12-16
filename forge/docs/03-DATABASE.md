@@ -174,12 +174,14 @@ been through v12 and ignores all of it.
 New columns:
 
 - `profile.current_activity_json`: current training, kept apart from planned training.
+- No new column for reminders: `preferences.notifications_json` gains two keys, `readiness_checkin` (`{ enabled, time }`) and `backup` (`{ enabled, everyWeeks, weekday, time }`), both off by default. Older versions keep and ignore them.
+- No new column for mobility either: stretching, yoga and mobility sessions are `cardio_sessions` rows with those activities, kept out of cardio lists, totals, calories and endurance progression. An Apple Health export import writes `source = 'apple_health'` rows whose `source_id` starts with `ahx:` (sleep uses the iPhone sync's `sleep:<day>` ids).
 - `preferences`:
   - `nutrition_json`: mode, display and a bounded auto-adjust that is off unless turned on;
-  - `water_containers_json`;
-  - `health_visible_json`;
-  - `time_format`;
-  - `measurement_kinds_json`;
+  - `water_containers_json`: the water quick-add buttons, `[{ id, name, ml }]` (up to 8; NULL means the default glass and bottle);
+  - `health_visible_json`: what the Health tab shows, `{ order: [...], hidden: [...], readinessHoldsProgression }` (independent of Home; `readinessHoldsProgression` is off unless the user turns it on);
+  - `time_format`: `'12h'`, `'24h'`, or NULL to follow the device;
+  - `measurement_kinds_json`: the user's own measurements, `[{ id, name, unit, unitLabel, sided, archived }]`; readings are `body_measurements` rows with `kind = 'custom:<id>'`, and removing a kind archives it and keeps its readings;
   - `meal_planner_json`.
 - `nutrition_targets`:
   - `weekday`;

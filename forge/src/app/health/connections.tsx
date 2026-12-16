@@ -32,14 +32,13 @@ import { space } from '@/ui/tokens';
 
 const REQUIREMENTS = {
   ios: [
-    'A development or App Store build of Forge with the HealthKit capability (Expo Go can’t access Health).',
-    'A physical iPhone — the Simulator has limited Health data.',
-    'Permission for each data type, granted in the Health sheet. iOS doesn’t tell apps which read types you declined; missing data just won’t appear.',
+    'The Forge app installed on an iPhone. The web app, even added to the Home Screen, can’t read Apple Health.',
+    'Permission for each type of data, given in the Health sheet. iOS doesn’t tell apps which types you declined; that data just won’t appear.',
   ],
   android: [
-    'A development or Play build of Forge with the Health Connect permissions declared (Expo Go can’t access it).',
-    'The Health Connect app — built into Android 14 and later, or installed from Google Play on Android 9–13.',
-    'Permission for each data type, granted in Health Connect.',
+    'The Forge app installed on an Android phone. The web app can’t read Health Connect.',
+    'The Health Connect app: built into Android 14 and later, or from Google Play on Android 9–13.',
+    'Permission for each type of data, given in Health Connect.',
   ],
 } as const;
 
@@ -66,28 +65,40 @@ export default function ConnectionsScreen() {
           <Row gap={space.md}>
             <IconTile icon="phone-portrait-outline" color={c.textMuted} size={40} iconSize={20} />
             <Text variant="h3" style={{ flex: 1 }}>
-              {Platform.OS === 'web' ? 'Not available in the web app' : 'Not available on this device'}
+              {Platform.OS === 'web' ? 'No live sync in the web app' : 'Not available on this device'}
             </Text>
           </Row>
           <Text variant="small" tone="muted">
             {Platform.OS === 'web'
-              ? 'Browsers can’t read Apple Health or Health Connect. Syncing needs the native Forge app for iPhone or Android (a development or store build — not Expo Go).'
-              : 'Apple Health and Health Connect need the native Forge app on a supported phone (a development or store build — not Expo Go).'}
+              ? 'Browsers can’t read Apple Health or Health Connect, so nothing syncs here automatically. Live sync is in the Forge app for iPhone and Android.'
+              : 'Apple Health and Health Connect need the Forge app on a supported phone.'}
           </Text>
           <Text variant="small" tone="muted">
-            Everything else works here without them: enter values by hand, or import a CSV file exported from a scale, tracker or spreadsheet.
+            {Platform.OS === 'web'
+              ? 'You can still bring data in from a file: the export from the Health app on iPhone, or a CSV from a scale, tracker or spreadsheet. A file import is a one-time copy; import a newer file to add more.'
+              : 'You can still enter values by hand, or import a CSV file from a scale, tracker or spreadsheet.'}
           </Text>
           <Row gap={space.sm} wrap>
-            <Button title="Import a file" icon="document-outline" style={{ flexGrow: 1 }} onPress={() => router.push('/health/import')} />
+            <Button title={Platform.OS === 'web' ? 'Import a file' : 'Import a CSV file'} icon="document-outline" style={{ flexGrow: 1 }} onPress={() => router.push('/health/import')} />
           </Row>
         </Card>
       )}
 
-      <InfoSection title="Add data without a connection" hint="Every entry is labelled Manual or File import, and can be edited or deleted.">
+      <InfoSection title="Add data without a connection" hint="Imported entries are labelled with their source. Everything can be edited or deleted.">
         <Group>
           {MANUAL_LINKS.map((l) => (
             <TileRow key={l.title} title={l.title} subtitle={l.sub} icon={l.icon} color={colors[l.metric]} onPress={() => router.push(l.href)} />
           ))}
+          {Platform.OS === 'web' && (
+            <TileRow
+              title="Import an Apple Health export"
+              subtitle="Steps, resting heart rate, weigh-ins, sleep and workouts from the Health app’s export file"
+              subtitleLines={3}
+              icon="heart-outline"
+              color={colors.import}
+              onPress={() => router.push('/health/import')}
+            />
+          )}
           <TileRow
             title="Import a CSV file"
             subtitle="Weight, body fat, measurements, steps, energy, heart rate, HRV, sleep"
@@ -99,7 +110,7 @@ export default function ConnectionsScreen() {
         </Group>
       </InfoSection>
 
-      <Section title="Requirements">
+      <Section title="Live sync needs">
         <Columns max={2}>
           {(['ios', 'android'] as const).map((os) => (
             <Card key={os} style={{ gap: space.sm, flex: 1 }}>
@@ -123,7 +134,7 @@ export default function ConnectionsScreen() {
         <Group>
           <ListRow title="Source priority" subtitle="Choose which source wins when two record the same day" icon="swap-vertical-outline" onPress={() => router.push('/health/activity')} />
         </Group>
-        <Note>Re-syncing never duplicates entries, and anything you delete in Forge stays deleted. Entries you made in Forge aren’t imported back as duplicates.</Note>
+        <Note>Syncing or importing again never duplicates entries, and anything you delete in Forge stays deleted. Entries you made in Forge aren’t imported back as duplicates.</Note>
       </Section>
 
       <Note icon="lock-closed-outline">Health data is stored in Forge’s database on this device. It only leaves the device if you turn on account sync, and it is never sold or shared. Tracking works offline.</Note>

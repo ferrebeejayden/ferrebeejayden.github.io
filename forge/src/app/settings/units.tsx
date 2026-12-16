@@ -1,4 +1,7 @@
+import { CLOCK_FORMAT_LABELS, deviceClockFormat, formatHm } from '@/core/timeFormat';
+import { setTimeFormat } from '@/db/repos/health';
 import { updatePreferences } from '@/db/repos/settings';
+import { useHealthPrefs } from '@/features/health/healthPrefs';
 import { toneColor } from '@/features/profile/settingsGroups';
 import { InfoSection } from '@/features/settings/ui';
 import { useTheme } from '@/ui/theme';
@@ -11,6 +14,7 @@ export default function Units() {
   const { c } = useTheme();
   const tone = toneColor(c, 'info');
   const p = usePrefs();
+  const clock = useHealthPrefs().timeFormat;
   return (
     <Screen back title="Units" subtitle="Switching only changes how your history is shown">
       <InfoSection icon="barbell-outline" iconColor={tone} title="Weight">
@@ -55,6 +59,20 @@ export default function Units() {
           value={p.unit_fluid}
           onChange={(v) => updatePreferences({ unit_fluid: v })}
         />
+      </InfoSection>
+      <InfoSection icon="time-outline" iconColor={tone} title="Time format">
+        <Segmented
+          options={[
+            { value: 'device', label: `${CLOCK_FORMAT_LABELS.device} (${formatHm(23 * 60 + 30, deviceClockFormat())})` },
+            { value: '12h', label: CLOCK_FORMAT_LABELS['12h'] },
+            { value: '24h', label: CLOCK_FORMAT_LABELS['24h'] },
+          ]}
+          value={clock ?? 'device'}
+          onChange={(v) => setTimeFormat(v === 'device' ? null : v)}
+        />
+        <Text variant="caption" tone="faint">
+          How times show across Forge, like {formatHm(23 * 60 + 30, '12h')} or {formatHm(23 * 60 + 30, '24h')}. You can type either.
+        </Text>
       </InfoSection>
       <InfoSection icon="calendar-outline" iconColor={tone} title="Week starts on">
         <Segmented

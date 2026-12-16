@@ -252,7 +252,7 @@ function loadSessions(today: DayKey): ProgressionSession[] {
 /** Cardio, with overlapping duplicates from lower-priority sources removed (as listCardio does; per day). */
 function loadCardio(today: DayKey, priority: string[]): ProgressionCardio[] {
   const rows = db().all<{ id: string; date: string; started_at: number; duration_sec: number; activity: string; source: string }>(
-    `SELECT id, date, started_at, duration_sec, activity, source FROM cardio_sessions WHERE ${ALIVE} AND date <= ? ORDER BY date, started_at`,
+    `SELECT id, date, started_at, duration_sec, activity, source FROM cardio_sessions WHERE ${ALIVE} AND activity NOT IN ('mobility','stretching','yoga') AND date <= ? ORDER BY date, started_at`,
     [today],
   );
   const out: ProgressionCardio[] = [];

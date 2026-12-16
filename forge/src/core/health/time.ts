@@ -1,4 +1,5 @@
 /** Clock-time parsing/formatting for manual entry ("23:30", "11:30 pm", "7", "0730"). */
+import { formatHm, type ClockFormat } from '../timeFormat';
 
 /** Parses a clock time to minutes after midnight, or null if it isn't one. */
 export function parseClock(text: string): number | null {
@@ -17,16 +18,30 @@ export function parseClock(text: string): number | null {
   return h * 60 + min;
 }
 
-/** "11:30 PM" from minutes after midnight (wraps outside 0–1439). */
-export function formatClockMin(min: number): string {
-  const m = ((Math.round(min) % 1440) + 1440) % 1440;
-  const h24 = Math.floor(m / 60);
-  const h = h24 % 12 || 12;
-  return `${h}:${String(m % 60).padStart(2, '0')} ${h24 >= 12 ? 'PM' : 'AM'}`;
+/**
+ * "11:30 PM" or "23:30" from minutes after midnight (wraps outside 0–1439), following the
+ * user's 12/24-hour setting (core/timeFormat) unless `fmt` is given.
+ */
+export function formatClockMin(min: number, fmt?: ClockFormat): string {
+  return formatHm(min, fmt);
 }
 
 /** "HH:MM" (24 h) from minutes after midnight. */
 export function toHm(min: number): string {
   const m = ((Math.round(min) % 1440) + 1440) % 1440;
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+const STRICT_HM = /^([01]?\d|2[0-3]):([0-5]\d)$/;
+
+/**
+ * Any clock time a person might type ("23:30", "11:30 pm", "7", "0730", "7.05") as a stored
+ * 24-hour "HH:MM", or null when it isn't a time.
+ */
+export function readHm(text: string): string | null {
+  const t = text.trim().replace('.', ':');
+  const m = STRICT_HM.exec(t.length === 4 && !t.includes(':') ? `${t.slice(0, 2)}:${t.slice(2)}` : t);
+  if (m) return `${m[1].padStart(2, '0')}:${m[2]}`;
+  const min = parseClock(text);
+  return min == null ? null : toHm(min);
 }

@@ -1,31 +1,37 @@
 import { useEffect, useState } from 'react';
 
+import { readHm } from '@/core/health/time';
+import { clockPlaceholder, formatHmText } from '@/core/timeFormat';
 import { TextField } from '@/ui/inputs';
 
-const HM = /^([01]?\d|2[0-3]):([0-5]\d)$/;
+/** Strict-or-lenient time text as stored "HH:MM" (kept for existing callers; see core/health/time readHm). */
+export const normalizeHm = readHm;
 
-export function normalizeHm(text: string): string | null {
-  const t = text.trim().replace('.', ':');
-  const m = HM.exec(t.length === 4 && !t.includes(':') ? `${t.slice(0, 2)}:${t.slice(2)}` : t);
-  return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null;
-}
-
-/** 24-hour HH:MM text input that only commits valid times. */
+/**
+ * Time text input. The value is stored as 24-hour "HH:MM"; it is shown in the user's 12/24-hour
+ * format (Settings › Units) and accepts either style when typed. Only valid times are committed.
+ */
 export function TimeInput({ label, value, onChange, hint }: { label: string; value: string; onChange: (hm: string) => void; hint?: string }) {
-  const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
-  const valid = normalizeHm(text);
+  const shown = formatHmText(value);
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
+  const valid = readHm(text);
   return (
     <TextField
       label={label}
       value={text}
       onChangeText={setText}
-      onBlur={() => (valid ? onChange(valid) : setText(value))}
+      onBlur={() => {
+        if (valid) {
+          onChange(valid);
+          setText(formatHmText(valid));
+        } else setText(shown);
+      }}
       keyboardType="numbers-and-punctuation"
-      placeholder="HH:MM"
-      maxLength={5}
+      placeholder={clockPlaceholder()}
+      maxLength={8}
       hint={hint}
-      error={text && !valid ? 'Use 24-hour HH:MM' : undefined}
+      error={text && !valid ? 'Use a time like 23:30 or 7:15 pm' : undefined}
       containerStyle={{ flex: 1 }}
     />
   );

@@ -46,6 +46,15 @@ export interface WeightSummary {
   points: TrendPoint[];
 }
 
+/**
+ * Weigh-ins needed before a trend weight is shown. With fewer, a "trend" is little more than the
+ * readings themselves, so screens show the latest weigh-in instead (HH-20).
+ */
+export const MIN_TREND_WEIGH_INS = 5;
+
+/** The trend weight to show, or null until there are enough weigh-ins for one to mean anything. */
+export const shownTrend = (trendKg: number | null, weighIns: number) => (weighIns >= MIN_TREND_WEIGH_INS ? trendKg : null);
+
 export function weightSummary(weighIns: WeighIn[], today: DayKey, rateDays = 14): WeightSummary {
   const past = weighIns.filter((w) => w.date <= today);
   if (!past.length) return { latestKg: null, latestDate: null, trendKg: null, avg7Kg: null, prevAvg7Kg: null, rateKgPerWeek: null, points: [] };
@@ -54,7 +63,7 @@ export function weightSummary(weighIns: WeighIn[], today: DayKey, rateDays = 14)
   return {
     latestKg: last.kg,
     latestDate: last.date,
-    trendKg: points.length ? points[points.length - 1].trend : null,
+    trendKg: shownTrend(points.length ? points[points.length - 1].trend : null, new Set(past.map((w) => w.date)).size),
     avg7Kg: windowAverage(past, today),
     prevAvg7Kg: windowAverage(past, addDays(today, -7)),
     rateKgPerWeek: weeklyRate(points, rateDays),

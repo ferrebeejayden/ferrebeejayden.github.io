@@ -1,37 +1,60 @@
 /**
- * App-level reminders (workouts, water, weigh-in, meals, bedtime, steps, weekly check-in,
- * progress photos).
+ * App-level reminders (workouts, water, weigh-in, meals, bedtime, steps, readiness check-in,
+ * weekly check-in, progress photos, backups), scheduled as local notifications in the iPhone
+ * and Android apps. The web app can't schedule them (see core/health/reminders for what each
+ * platform really does); there, `dueNow` lists what is due when Forge is opened.
  * Habit and supplement reminders live in features/health/reminders.ts.
  *
  * Rules: quiet hours suppress everything except the rest timer; workout reminders are only
  * scheduled on days with a planned workout (never on planned rest days).
  */
-import { addDays, hmToMinutes, startOfDayMs, today } from '@/core/dates';
+import { backupReminderDays, buildIcs, intervalTimes, minutesToHm, parseExtraReminders, recurringReminders, type ExtraReminders, type RecurringReminder } from '@/core/health/reminders';
+import { addDays, dayKey, hmToMinutes, startOfDayMs, today } from '@/core/dates';
+import { lastBackupAt } from '@/features/app/notices';
 import { photoDates } from '@/db/repos/body';
 import { listScheduled } from '@/db/repos/programs';
 import { normalizePhotoSchedule, reminderDays, VIEW_LABELS, type PhotoSchedule } from '@/features/body/photoSchedule';
-import { getPreferences, getProfile, type Preferences } from '@/db/repos/settings';
+import { getPreferences, getProfile, updatePreferences, type NotificationPrefs, type Preferences } from '@/db/repos/settings';
+import { saveAndShare } from '@/services/files';
 import { cancelByPrefix, hasPermission, inQuietHours, scheduleAt, scheduleDaily, scheduleWeekly } from '@/services/notifications';
 
-const PREFIXES = ['wk:', 'water:', 'weigh:', 'meal:', 'bed:', 'steps:', 'checkin:', 'photos:'];
+const PREFIXES = ['wk:', 'water:', 'weigh:', 'meal:', 'bed:', 'steps:', 'checkin:', 'ready:', 'backup:', 'photos:'];
 
-const minutesToHm = (m: number) => {
-  const v = ((Math.round(m) % 1440) + 1440) % 1440;
-  return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
-};
-
-/** Times for interval reminders between start and end (inclusive of start). */
-export function intervalTimes(start: string, end: string, everyMin: number): string[] {
-  const s = hmToMinutes(start);
-  let e = hmToMinutes(end);
-  if (e <= s) e += 1440;
-  const out: string[] = [];
-  for (let m = s; m <= e && out.length < 24; m += Math.max(30, everyMin)) out.push(minutesToHm(m));
-  return out;
-}
+export { intervalTimes } from '@/core/health/reminders';
 
 export function bedtimeReminder(bedtime: string | null, minutesBefore: number): string | null {
   return bedtime ? minutesToHm(hmToMinutes(bedtime) - minutesBefore) : null;
+}
+
+/** The readiness check-in and backup reminders (stored inside notifications_json). */
+export function getExtraReminders(): ExtraReminders {
+  return parseExtraReminders(getPreferences().notifications);
+}
+
+/** Saves one of the extra reminders; every other notification setting is kept as it is. */
+export function setExtraReminder<K extends keyof ExtraReminders>(k: K, patch: Partial<ExtraReminders[K]>): void {
+  const n = getPreferences().notifications;
+  const cur = parseExtraReminders(n);
+  const next: NotificationPrefs & Partial<ExtraReminders> = { ...n, [k]: { ...cur[k], ...patch } };
+  updatePreferences({ notifications: next });
+}
+
+/** The recurring reminders that are on, as calendar events would show them. */
+export function calendarReminders(): RecurringReminder[] {
+  const prefs = getPreferences();
+  return recurringReminders(prefs.notifications, parseExtraReminders(prefs.notifications), {
+    today: today(),
+    quiet: { start: prefs.quiet_start, end: prefs.quiet_end },
+    bedtime: getProfile().sleep_bedtime,
+    stepGoal: prefs.step_goal,
+  });
+}
+
+/** Saves the recurring reminders as an .ics file for a calendar app. Null when none are on. */
+export async function exportRemindersCalendar(): Promise<'shared' | 'downloaded' | 'saved' | null> {
+  const items = calendarReminders();
+  if (!items.length) return null;
+  return saveAndShare('forge-reminders.ics', buildIcs(items, Date.now()), 'text/calendar');
 }
 
 let running: Promise<void> | null = null;
@@ -62,6 +85,19 @@ async function run(): Promise<void> {
   if (n.weekly_checkin.enabled && !blocked(n.weekly_checkin.time)) await scheduleWeekly('checkin:weekly', n.weekly_checkin.weekday, n.weekly_checkin.time, 'Weekly check-in', 'Review your week and nutrition targets.');
   const photos = normalizePhotoSchedule(n.progress_photos);
   if (photos.enabled && !blocked(photos.time)) await schedulePhotos(photos);
+  const extra = parseExtraReminders(n);
+  if (extra.readiness_checkin.enabled) await scheduleDaily('ready:daily', extra.readiness_checkin.time, 'Readiness check-in', 'How did you sleep, and how do you feel? About 20 seconds.', quiet);
+  if (extra.backup.enabled && !blocked(extra.backup.time)) await scheduleBackups(extra.backup);
+}
+
+async function scheduleBackups(b: ExtraReminders['backup']): Promise<void> {
+  const t = today();
+  const mins = hmToMinutes(b.time);
+  const from = Date.now() >= startOfDayMs(t) + mins * 60000 ? addDays(t, 1) : t;
+  const last = lastBackupAt();
+  for (const d of backupReminderDays(b, last == null ? null : dayKey(new Date(last)), from)) {
+    await scheduleAt(`backup:${d}`, startOfDayMs(d) + mins * 60000, 'Back up Forge', 'Export a backup: Profile, Data. Your data lives on this device.');
+  }
 }
 
 /** The next three photo days (one-shot reminders; re-planned whenever settings or photos change). */

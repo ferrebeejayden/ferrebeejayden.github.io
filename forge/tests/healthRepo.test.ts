@@ -207,7 +207,13 @@ describe('recovery & dashboard summaries', () => {
     upsertActivityDay(d, 'apple_health', { resting_hr: 58 });
     const s = todaySummary(d);
     expect(s).toMatchObject({ steps: 6543, waterMl: 500, weightKg: 81, restingHr: 58 });
-    expect(s.trendKg).toBeCloseTo(81, 6);
+    // Phase 12 (HH-20) changed this requirement: 1.5 showed "Trend 81 kg (est.)" from this one
+    // reading. A trend from a single weigh-in is just the reading, so it now stays hidden until
+    // there are MIN_TREND_WEIGH_INS (5) weigh-ins and screens show the latest weigh-in instead.
+    expect(s.trendKg).toBeNull();
+    for (let k = 1; k <= 4; k++) logMeasurement({ kind: 'weight', value: 81, at: Date.now() - k * 86400000 });
+    // Five days at 81 kg: the smoothed weight is 81 kg, whatever the smoothing factor.
+    expect(todaySummary(d).trendKg).toBeCloseTo(81, 6);
     expect(s.sleepMin).toBeNull();
   });
 });

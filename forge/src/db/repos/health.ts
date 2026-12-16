@@ -4,9 +4,10 @@
  */
 import { today, type DayKey } from '@/core/dates';
 import type { ReadinessAdvice, ReadinessConfidence } from '@/core/health/readiness';
+import { shownTrend } from '@/core/health/weight';
 import type { MuscleId } from '@/core/types';
 
-import { latestMeasurement, weightTrendThrough } from './body';
+import { dailyWeighIns, latestMeasurement, weightTrendThrough } from './body';
 import { getPreferences } from './settings';
 import { latestMetric, effectiveMetric } from './health/activity';
 import { listWater, waterTotal } from './health/hydration';
@@ -14,11 +15,14 @@ import { readinessFor } from './health/recovery';
 import { sleepForDate } from './health/sleep';
 
 export * from './health/activity';
+export * from './health/appleImport';
 export * from './health/fileImport';
 export * from './health/cardio';
 export * from './health/habits';
 export * from './health/hydration';
 export * from './health/imports';
+export * from './health/measurements';
+export * from './health/prefs';
 export * from './health/recovery';
 export * from './health/sleep';
 export * from './health/supplements';
@@ -48,7 +52,7 @@ export interface TodaySummary {
   waterMl: number;
   /** Latest weigh-in on or before the day. */
   weightKg: number | null;
-  /** EWMA trend weight on the day (estimate). */
+  /** EWMA trend weight on the day (estimate); null until there are a few weigh-ins (MIN_TREND_WEIGH_INS). */
   trendKg: number | null;
   /** Effective resting HR for the day, or the day before when today's isn't in yet. */
   restingHr: number | null;
@@ -73,7 +77,7 @@ export function todaySummary(date: DayKey = today()): TodaySummary {
     sleepMin: night?.durationMin ?? null,
     waterMl: waterTotal(date),
     weightKg: weight?.value ?? null,
-    trendKg: trend.length ? trend[trend.length - 1].trend : null,
+    trendKg: trend.length ? shownTrend(trend[trend.length - 1].trend, dailyWeighIns(undefined, date, pr).length) : null,
     restingHr: rhr?.value ?? null,
     stepsSource: steps?.source ?? null,
     sleepSources: night?.sources ?? [],

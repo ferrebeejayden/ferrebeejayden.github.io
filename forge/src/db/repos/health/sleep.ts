@@ -2,9 +2,10 @@
  * Sleep records (manual, assistant, file and device imports). A record is filed under the date
  * you woke up. Naps (is_nap = 1) are kept separate from the night's sleep.
  */
-import { atMinutes, MAX_NAP_MIN, sleepDateFor, sleepDurationMin, type SleepNight } from '@/core/health/sleep';
-import { dedupeIntervals } from '@/core/health/dedupe';
-import type { DayKey } from '@/core/dates';
+import { atMinutes, combineNight, MAX_NAP_MIN, mergedPeriod, periodsOverlap, sleepDateFor, sleepDurationMin, type SleepNight } from '@/core/health/sleep';
+import { dedupeIntervals, overlapMinutes } from '@/core/health/dedupe';
+import { isDeviceSource, isUserSource } from '@/core/health/source';
+import { dayKey, type DayKey } from '@/core/dates';
 
 import { db } from '../../driver';
 import { ALIVE, insert, remove, update } from '../../helpers';
@@ -108,16 +109,28 @@ export const sleepInterval = (r: Pick<SleepRecord, 'id' | 'source' | 'date' | 'b
   return { id: r.id, source: r.source, start, end };
 };
 
+/**
+ * Two overlapping entries that the user typed in are both kept (neither disappears; the time they
+ * share is counted once). Between other sources the higher-priority one wins.
+ */
+const keepTogether = (a: { source: string }, b: { source: string }) => isUserSource(a.source) && isUserSource(b.source);
+
+/** Ids of the records that count, from all records in a range. */
+function countedIds(rows: SleepRecord[], priority: string[]): Set<string> {
+  return new Set(dedupeIntervals(rows.map(sleepInterval), priority, 0.5, keepTogether).map((x) => x.id));
+}
+
 /** Records with overlapping duplicates from lower-priority sources removed. */
 export function effectiveSleep(from: DayKey, to: DayKey, priority = getPreferences().health_priority): SleepRecord[] {
   const rows = listSleep(from, to);
-  const keep = new Set(dedupeIntervals(rows.map(sleepInterval), priority).map((x) => x.id));
+  const keep = countedIds(rows, priority);
   return rows.filter((r) => keep.has(r.id));
 }
 
 /**
- * One entry per wake date: total main-sleep minutes (naps excluded and reported separately);
- * bed/wake/quality from the longest record that day. A date with only naps has durationMin 0.
+ * One entry per wake date: main-sleep minutes (naps excluded and reported separately; periods
+ * that overlap count their shared time once), bedtime from the earliest period and wake time from
+ * the latest, quality from the longest. A date with only naps has durationMin 0.
  */
 export function sleepNights(from: DayKey, to: DayKey, priority?: string[]): SleepNight[] {
   const byDate = new Map<DayKey, SleepRecord[]>();
@@ -126,19 +139,88 @@ export function sleepNights(from: DayKey, to: DayKey, priority?: string[]): Slee
     .map(([date, all]) => {
       const rs = all.filter((r) => r.is_nap !== 1);
       const naps = all.filter((r) => r.is_nap === 1);
-      const main = rs.length ? rs.reduce((a, b) => (b.duration_min > a.duration_min ? b : a)) : null;
+      const night = combineNight(rs.map((r) => ({ bedAt: r.bed_at, wakeAt: r.wake_at, durationMin: r.duration_min, quality: r.quality })));
       return {
         date,
-        bedAt: main?.bed_at ?? null,
-        wakeAt: main?.wake_at ?? null,
-        durationMin: rs.reduce((a, r) => a + r.duration_min, 0),
-        quality: main?.quality ?? rs.find((r) => r.quality != null)?.quality ?? null,
+        bedAt: night.bedAt,
+        wakeAt: night.wakeAt,
+        durationMin: night.durationMin,
+        quality: night.quality,
         napMin: naps.reduce((a, r) => a + r.duration_min, 0),
         naps: naps.length,
         sources: [...new Set(rs.map((r) => r.source))],
       };
     })
     .sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+
+/** How a record in the History list relates to the others. */
+export interface SleepRecordStatus {
+  /** Counted in totals and averages. */
+  counted: boolean;
+  /** Other records it overlaps (by at least a minute), with the shared minutes and whether they count. */
+  overlaps: { record: SleepRecord; minutes: number; counted: boolean }[];
+  /** When not counted: the higher-priority record that is used instead. */
+  replacedBy: SleepRecord | null;
+}
+
+/**
+ * Every record in [from, to] (newest first, nothing hidden) with whether it counts and what it
+ * overlaps, so the History list can show an entry that a higher-priority source replaced.
+ */
+export function sleepHistory(from: DayKey, to: DayKey, priority = getPreferences().health_priority): { record: SleepRecord; status: SleepRecordStatus }[] {
+  const rows = listSleep(from, to);
+  const keep = countedIds(rows, priority);
+  const iv = new Map(rows.map((r) => [r.id, sleepInterval(r)]));
+  return rows.map((r) => {
+    const a = iv.get(r.id)!;
+    const overlaps = rows
+      .filter((o) => o.id !== r.id && periodsOverlap(a, iv.get(o.id)!))
+      .map((o) => ({ record: o, minutes: overlapMinutes(a, iv.get(o.id)!), counted: keep.has(o.id) }))
+      .sort((x, y) => y.minutes - x.minutes);
+    const counted = keep.has(r.id);
+    return { record: r, status: { counted, overlaps, replacedBy: counted ? null : (overlaps.find((o) => keep.has(o.record.id))?.record ?? null) } };
+  });
+}
+
+/**
+ * Records that a new or edited period (bed → wake) would overlap, excluding `excludeId` (the
+ * record being edited). Looks a day either side of the wake date, so a night that crosses
+ * midnight is compared with its neighbours.
+ */
+export function overlappingSleep(bedAt: number, wakeAt: number, excludeId?: string | null): SleepRecord[] {
+  const d = sleepDateFor(wakeAt);
+  const rows = listSleep(dayKey(bedAt - 86400000), dayKey(wakeAt + 86400000)).filter((r) => r.id !== excludeId);
+  return rows.filter((r) => periodsOverlap({ start: bedAt, end: wakeAt }, sleepInterval(r)) && (r.date === d || r.bed_at != null));
+}
+
+/** Whether `r` can absorb another period in a merge: typed-in records with times. */
+export const canMergeInto = (r: SleepRecord) => !isDeviceSource(r.source) && r.source !== 'file' && r.bed_at != null && r.wake_at != null;
+
+/**
+ * Merges a period into an existing record: the record then runs from the earlier bedtime to the
+ * later wake time. Its own rating and notes win; the period's fill in what it lacks. With
+ * `removeId` (the record being edited), that record is deleted afterwards. Throws when the merge
+ * isn't possible or the result fails validation (for example longer than 20 hours).
+ */
+export function mergeSleep(intoId: string, period: Pick<SleepInput, 'bedAt' | 'wakeAt' | 'quality' | 'notes'>, removeId?: string | null): void {
+  const target = getSleep(intoId);
+  if (!target || !canMergeInto(target)) throw new Error('That entry can’t be merged.');
+  const m = mergedPeriod({ start: target.bed_at!, end: target.wake_at! }, { start: period.bedAt, end: period.wakeAt });
+  if (!m) throw new Error('These periods don’t overlap, so there is nothing to merge.');
+  const err = validateSleep({ bedAt: m.start, wakeAt: m.end, isNap: target.is_nap === 1 && sleepDurationMin(m.start, m.end) < MAX_NAP_MIN });
+  if (err) throw new Error(err);
+  const notes = [target.notes, period.notes?.trim() && period.notes.trim() !== target.notes ? period.notes.trim() : null].filter(Boolean).join(' · ') || null;
+  db().tx(() => {
+    updateSleep(intoId, {
+      bedAt: m.start,
+      wakeAt: m.end,
+      quality: target.quality ?? period.quality ?? null,
+      notes,
+      isNap: target.is_nap === 1 && sleepDurationMin(m.start, m.end) < MAX_NAP_MIN,
+    });
+    if (removeId && removeId !== intoId) deleteSleep(removeId);
+  });
 }
 
 /** The night ending on `date` (null when no main sleep was logged; naps alone don't count). */

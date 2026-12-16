@@ -24,6 +24,10 @@ export const CARDIO_LABELS: Record<string, string> = {
   hiit: 'HIIT',
   sports: 'Sports',
   other: 'Other',
+  // Kept apart from cardio (core/health/mobility); named here so any list can show them.
+  mobility: 'Mobility',
+  stretching: 'Stretching',
+  yoga: 'Yoga',
 };
 
 /** Activities where distance + pace are meaningful. */

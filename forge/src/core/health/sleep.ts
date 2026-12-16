@@ -52,6 +52,56 @@ export interface SleepNight {
   sources?: string[];
 }
 
+/** One stored sleep period, as the night maths needs it. */
+export interface SleepPeriod {
+  bedAt: number | null;
+  wakeAt: number | null;
+  /** Minutes asleep as stored (bed → wake for manual entries; asleep minutes from devices). */
+  durationMin: number;
+  quality?: number | null;
+  isNap?: boolean;
+}
+
+/**
+ * The main sleep of one wake date from its counted (non-nap) periods: several periods add up
+ * (a night split by time awake, 22:00–01:30 and 02:30–06:30), but time two periods share is
+ * counted once. Bedtime is the earliest bedtime and wake time the latest, so a split night still
+ * starts when you went to bed. Quality comes from the longest period that has one.
+ */
+export function combineNight(periods: readonly SleepPeriod[]): { bedAt: number | null; wakeAt: number | null; durationMin: number; quality: number | null } {
+  const main = periods.filter((p) => !p.isNap);
+  if (!main.length) return { bedAt: null, wakeAt: null, durationMin: 0, quality: null };
+  const spans = main.filter((p) => p.bedAt != null && p.wakeAt != null && p.wakeAt > p.bedAt).map((p) => ({ start: p.bedAt!, end: p.wakeAt! }));
+  const spanSum = spans.reduce((a, x) => a + Math.round((x.end - x.start) / MIN), 0);
+  // Minutes covered by more than one period (0 when they don't overlap, the usual case).
+  const shared = Math.max(0, spanSum - unionMinutes(spans));
+  const sum = main.reduce((a, p) => a + p.durationMin, 0);
+  const longest = Math.max(...main.map((p) => p.durationMin));
+  const beds = main.map((p) => p.bedAt).filter((x): x is number => x != null);
+  const wakes = main.map((p) => p.wakeAt).filter((x): x is number => x != null);
+  const byLength = [...main].sort((a, b) => b.durationMin - a.durationMin);
+  return {
+    bedAt: beds.length ? Math.min(...beds) : null,
+    wakeAt: wakes.length ? Math.max(...wakes) : null,
+    durationMin: Math.max(longest, sum - shared),
+    quality: byLength.find((p) => p.quality != null)?.quality ?? null,
+  };
+}
+
+/** True when two periods share at least a minute. */
+export function periodsOverlap(a: { start: number; end: number }, b: { start: number; end: number }): boolean {
+  return Math.min(a.end, b.end) - Math.max(a.start, b.start) >= MIN;
+}
+
+/**
+ * The period a merge of `a` and `b` produces: from the earlier start to the later end. Null when
+ * they don't overlap or touch (merging separate periods would invent time asleep).
+ */
+export function mergedPeriod(a: { start: number; end: number }, b: { start: number; end: number }): { start: number; end: number } | null {
+  if (Math.min(a.end, b.end) < Math.max(a.start, b.start)) return null;
+  return { start: Math.min(a.start, b.start), end: Math.max(a.end, b.end) };
+}
+
 /** Longest a nap can be before it is treated as main sleep. */
 export const MAX_NAP_MIN = 4 * 60;
 

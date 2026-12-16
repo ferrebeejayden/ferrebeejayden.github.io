@@ -147,7 +147,7 @@ function SupplementForm({ onClose, s }: { onClose: () => void; s: Supplement | n
       <View style={{ marginHorizontal: -space.lg }}>
         <SwitchRow
           label="Reminders"
-          hint={!REMINDERS_SUPPORTED ? 'Fires in the iPhone or Android app only' : times.length ? 'A notification at each time' : 'Add a time to get reminders'}
+          hint={!REMINDERS_SUPPORTED ? 'Saved. Only the iPhone and Android apps can send them.' : times.length ? 'A notification at each time' : 'Add a time to get reminders'}
           value={reminders && times.length > 0}
           onChange={setReminders}
           icon="notifications-outline"

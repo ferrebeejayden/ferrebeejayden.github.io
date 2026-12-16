@@ -3,7 +3,7 @@
  *  - manual          entered by the user in Forge
  *  - assistant       logged through the AI assistant (after the user confirmed a card)
  *  - file            imported from a CSV file
- *  - apple_health    read from Apple Health (native iOS build only)
+ *  - apple_health    read from Apple Health (the iPhone app's sync, or an Apple Health export file)
  *  - health_connect  read from Health Connect (native Android build only)
  */
 export type KnownSource = 'manual' | 'assistant' | 'file' | 'apple_health' | 'health_connect';
@@ -11,6 +11,8 @@ export type KnownSource = 'manual' | 'assistant' | 'file' | 'apple_health' | 'he
 /** Sources that come from a phone's health store. Their raw values are read-only in Forge. */
 export const DEVICE_SOURCES: readonly string[] = ['apple_health', 'health_connect'];
 export const isDeviceSource = (s: string | null | undefined) => !!s && DEVICE_SOURCES.includes(s);
+/** Sources the user typed in (directly or by confirming an assistant card). */
+export const isUserSource = (s: string | null | undefined) => s === 'manual' || s === 'assistant';
 
 /** Every source that can appear in the priority list, in the default order. */
 export const PRIORITY_SOURCES: readonly string[] = ['manual', 'apple_health', 'health_connect', 'file'];

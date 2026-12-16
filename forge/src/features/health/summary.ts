@@ -62,7 +62,10 @@ export const compactNumber = (n: number) => (n >= 1000 ? `${Number((n / 1000).to
 
 /** "Apple Health · goal 10k": the source first so it survives truncation. */
 export function withSourceText(sources: (string | null | undefined)[], rest: string): string {
-  const s = sourcesSummary(sources.filter((x): x is string => !!x));
+  const known = sources.filter((x): x is string => !!x);
+  // Values you entered yourself aren't labelled; a source is named once anything was imported.
+  if (known.every((x) => x === 'manual')) return rest;
+  const s = sourcesSummary(known);
   return s.length ? `${s.join(' + ')} · ${rest}` : rest;
 }
 

@@ -17,7 +17,7 @@ import { emptyDraft, newSet, type DraftExercise, type DraftSet, type PreviousSna
 import { latestWeightKg } from '@/db/repos/body';
 import { getEffectiveExercise } from '@/db/repos/exercises';
 import { getEquipment, getEquipmentSettings, machineSettings, type Equipment } from '@/db/repos/gyms';
-import { todayReadiness } from '@/db/repos/health';
+import { readinessHoldsProgression, todayReadiness } from '@/db/repos/health';
 import { exerciseHistory, previousPerformance, type PreviousPerformance } from '@/db/repos/sessions';
 import { getActiveGoal, getPreferences, type Preferences } from '@/db/repos/settings';
 import { getTemplate, type TemplateExercise } from '@/db/repos/templates';
@@ -323,8 +323,12 @@ export function readinessToday(): number | null {
   }
 }
 
-/** Context for the current moment (active gym, preferences, today's readiness). */
+/**
+ * Context for the current moment (active gym, preferences, today's readiness). Readiness only
+ * reaches progression when the user turned on "Let readiness hold progression" (Recovery);
+ * otherwise it stays a suggestion on screen and never changes the numbers.
+ */
 export function currentBuildContext(extra: Partial<BuildContext> = {}): BuildContext {
   const prefs = getPreferences();
-  return { gymId: prefs.active_gym_id, prefs, ...extra, readiness: extra.readiness != null ? extra.readiness : readinessToday() };
+  return { gymId: prefs.active_gym_id, prefs, ...extra, readiness: extra.readiness != null ? extra.readiness : readinessHoldsProgression() ? readinessToday() : null };
 }

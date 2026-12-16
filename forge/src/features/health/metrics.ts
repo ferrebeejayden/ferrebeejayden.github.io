@@ -11,7 +11,7 @@ import { contrastRatio, mixColor } from '@/ui/color';
 import type { IconName } from '@/ui/primitives';
 import type { Palette } from '@/ui/tokens';
 
-export const HEALTH_METRICS = ['steps', 'sleep', 'water', 'weight', 'heart', 'recovery', 'cardio', 'habits', 'supplements', 'body', 'measurements', 'bodyFat', 'photos', 'connections', 'import'] as const;
+export const HEALTH_METRICS = ['steps', 'sleep', 'water', 'weight', 'heart', 'recovery', 'cardio', 'mobility', 'habits', 'supplements', 'body', 'measurements', 'bodyFat', 'photos', 'connections', 'import'] as const;
 export type HealthMetric = (typeof HEALTH_METRICS)[number];
 
 export interface HealthMetricMeta {
@@ -27,6 +27,7 @@ export const HEALTH_METRIC_META: Record<HealthMetric, HealthMetricMeta> = {
   heart: { label: 'Resting heart rate', icon: 'heart-outline' },
   recovery: { label: 'Recovery', icon: 'pulse-outline' },
   cardio: { label: 'Cardio', icon: 'bicycle-outline' },
+  mobility: { label: 'Mobility', icon: 'leaf-outline' },
   habits: { label: 'Habits', icon: 'checkmark-done-outline' },
   supplements: { label: 'Supplements', icon: 'medkit-outline' },
   body: { label: 'Body', icon: 'body-outline' },
@@ -57,6 +58,8 @@ function baseColor(c: Palette, m: HealthMetric): string {
       return c.muscle.Legs;
     case 'cardio':
       return c.category.cardio;
+    case 'mobility':
+      return c.category.mobility;
     case 'habits':
       return c.accent;
     case 'supplements':

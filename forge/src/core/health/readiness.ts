@@ -171,3 +171,18 @@ export const CONFIDENCE_TEXT: Record<ReadinessConfidence, string> = {
   medium: 'Medium confidence',
   high: 'High confidence — most inputs available',
 };
+
+/** Below this score, progression holds when the user opted in (core/training/progression). */
+export const READINESS_HOLD_BELOW = 40;
+
+/**
+ * What a readiness score does to today's workout, in words. By default readiness is only a
+ * suggestion and never changes the numbers; with "Let readiness hold progression" on (Recovery),
+ * a score under 40 keeps suggested weights and reps at last time's. Null when there is nothing
+ * to say (no score, or a score that changes nothing).
+ */
+export function readinessWorkoutText(score: number | null, holds: boolean): string | null {
+  if (score == null) return null;
+  if (holds) return score < READINESS_HOLD_BELOW ? 'Today’s suggested weights and reps stay at last time’s, because you turned this on in Recovery.' : null;
+  return score < 45 ? 'Your workout numbers won’t change for this. It’s up to you to hold or go lighter.' : null;
+}

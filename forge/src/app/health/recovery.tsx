@@ -6,18 +6,19 @@ import { addDays, formatMinutes, today, type DayKey } from '@/core/dates';
 import { GAP_TEXT, type ReadinessComponentKey } from '@/core/health/readiness';
 import { sourcesSummary } from '@/core/health/source';
 import { MUSCLE_LABELS, MUSCLES, type MuscleId } from '@/core/types';
-import { deleteCheckin, getCheckin, listCheckins, saveCheckin, type RecoveryCheckin } from '@/db/repos/health';
+import { deleteCheckin, getCheckin, listCheckins, saveCheckin, setReadinessHoldsProgression, type RecoveryCheckin } from '@/db/repos/health';
 import { useMuscleColors } from '@/features/exercises/useMuscleColors';
 import { useMetricColors } from '@/features/health/dashboard';
 import { longDate } from '@/features/health/format';
 import { ReadinessCard, readinessBand, useReadiness } from '@/features/health/ReadinessCard';
 import { HeartSheet } from '@/features/health/HeartSheet';
+import { useHealthPrefs } from '@/features/health/healthPrefs';
 import { DayStepper, Note, RatingRow, SourceBadge } from '@/features/health/ui';
 import { DetailSplit, InfoSection, PanelCard } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { haptic } from '@/services/haptics';
 import { HBars } from '@/ui/charts';
-import { confirm, TextField, toast } from '@/ui/inputs';
+import { confirm, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { IconTile } from '@/ui/components';
 import { Group, ListRow, Screen } from '@/ui/layout';
 import { MuscleMap } from '@/ui/MuscleMap';
@@ -86,6 +87,7 @@ export default function RecoveryScreen() {
                 )}
               </Group>
             </InfoSection>
+            <ReadinessSetting />
             <Note icon="medkit-outline">
               Readiness is an estimate to help plan training, not a medical assessment. If you feel unwell, have chest pain, or symptoms that persist, rest and talk to a health professional.
             </Note>
@@ -93,6 +95,31 @@ export default function RecoveryScreen() {
         }
       />
     </Screen>
+  );
+}
+
+/** The opt-in that lets a low readiness hold progression (off by default: a suggestion only). */
+function ReadinessSetting() {
+  const holds = useHealthPrefs().display.readinessHoldsProgression;
+  return (
+    <InfoSection title="Workouts">
+      <Card padded={false}>
+        <SwitchRow
+          icon="barbell-outline"
+          label="Let readiness hold progression"
+          hint={
+            holds
+              ? 'On: when readiness is under 40, suggested weights and reps stay at last time’s instead of going up. You can still change any set.'
+              : 'Off: readiness is only a suggestion. Your workout numbers never change because of it.'
+          }
+          value={holds}
+          onChange={(v) => {
+            setReadinessHoldsProgression(v);
+            toast(v ? 'Low readiness will hold progression' : 'Readiness is a suggestion only');
+          }}
+        />
+      </Card>
+    </InfoSection>
   );
 }
 
@@ -213,7 +240,7 @@ function Breakdown({ date }: { date: DayKey }) {
           title="Last night’s sleep"
           subtitle={s.sleepMin == null ? 'Not logged' : `${s.sleepNights7} of the last 7 nights logged`}
           value={s.sleepMin == null ? undefined : formatMinutes(s.sleepMin)}
-          right={sleepSrc.length ? <SourceBadge source={sleepSrc[0]} /> : undefined}
+          right={sleepSrc.length ? <SourceBadge hideManual source={sleepSrc[0]} /> : undefined}
           onPress={() => router.push('/health/sleep')}
           accessibilityLabel={`Last night’s sleep, ${s.sleepMin == null ? 'not logged' : `${formatMinutes(s.sleepMin)}, source ${sourcesSummary(sleepSrc).join(' and ')}`}`}
         />
@@ -221,7 +248,7 @@ function Breakdown({ date }: { date: DayKey }) {
           title="Resting HR"
           subtitle={s.restingHr == null ? 'Not logged — optional' : baselineSub(s.restingHrBaseline, s.restingHrDays, 'bpm', s.restingHrDate)}
           value={s.restingHr == null ? 'Add' : `${Math.round(s.restingHr)} bpm`}
-          right={s.restingHrSource ? <SourceBadge source={s.restingHrSource} /> : undefined}
+          right={s.restingHrSource ? <SourceBadge hideManual source={s.restingHrSource} /> : undefined}
           onPress={() => setHeart(true)}
           accessibilityLabel={`Resting heart rate, ${s.restingHr == null ? 'not logged, add' : `${Math.round(s.restingHr)} bpm, source ${sourcesSummary([s.restingHrSource]).join('')}`}`}
         />
@@ -229,7 +256,7 @@ function Breakdown({ date }: { date: DayKey }) {
           title="HRV"
           subtitle={s.hrvMs == null ? 'Not logged — optional' : baselineSub(s.hrvBaseline, s.hrvDays, 'ms', s.hrvDate)}
           value={s.hrvMs == null ? 'Add' : `${Math.round(s.hrvMs)} ms`}
-          right={s.hrvSource ? <SourceBadge source={s.hrvSource} /> : undefined}
+          right={s.hrvSource ? <SourceBadge hideManual source={s.hrvSource} /> : undefined}
           onPress={() => setHeart(true)}
           accessibilityLabel={`HRV, ${s.hrvMs == null ? 'not logged, add' : `${Math.round(s.hrvMs)} milliseconds, source ${sourcesSummary([s.hrvSource]).join('')}`}`}
         />
