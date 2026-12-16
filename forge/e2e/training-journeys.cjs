@@ -1112,28 +1112,29 @@ RUN[13] = async (j) => {
   j.ok(/Lower A \| Planned · Training plan/.test(tueCards) && (await sh.getByRole('button', { name: 'Start', exact: true }).count()) === 1, 'Tuesday’s sheet offers Lower A with Start', tueCards.slice(0, 120));
 };
 
-/** 14. A missed workout from two weeks' history: the card, the 14-day window across midnight, skip + undo, do it today; it persists. */
+/** 14. A missed workout (this week's Upper B, done the week before): the card, the 14-day window across midnight, skip + undo, do it today; it persists. */
 RUN[14] = async (j) => {
   const SUN = '2026-12-13';
   const MON = '2026-12-14';
   const { ctx, page } = await j.open({ time: at(SUN, '23:00') });
   const meta = await seed(page, server, {
     now: at(SUN, '23:00'),
+    missedThisWeek: true,
     extend: (b) => {
       // A one-off workout planned exactly 14 days before Sunday (still in the window), never done.
       const tpl = b.tables.workout_templates.find((t) => t.name === 'Lower B');
       b.tables.scheduled_workouts.push({ id: 'j14-oneoff', date: '2026-11-29', kind: 'workout', template_id: tpl.id, program_id: null, program_day_id: null, program_week: null, is_deload: 0, status: 'planned', session_id: null, created_at: T0 - 30 * DAY, updated_at: T0 - 30 * DAY, deleted_at: null });
     },
   });
-  j.ok(meta.missedDate === '2026-12-03', 'Seed: Upper B on Thu, Dec 3 was planned and not done; a one-off Lower B on Sun, Nov 29', meta.missedDate);
+  j.ok(meta.missedDate === '2026-12-10', 'Seed: Upper B on Thu, Dec 10 was planned and not done (last week’s Upper B was done); a one-off Lower B on Sun, Nov 29', meta.missedDate);
   await open(page, 'training');
   await text(page, 'Missed workout');
-  const line = await text(page, /^Planned Thu, Dec 3 · /);
-  j.ok(line === 'Planned Thu, Dec 3 · Upper / Lower — 4 day · 1 more missed', 'Sunday 23:00: the card shows Upper B (Thu, Dec 3) and one more missed', line);
+  const line = await text(page, /^Planned 3 days ago · /);
+  j.ok(line === 'Planned 3 days ago · Upper / Lower — 4 day · 1 more missed', 'Sunday 23:00: the card shows Upper B (Thu, Dec 10, 3 days ago) and one more missed', line);
   await j.shot(page, 'missed-card');
   // Past midnight the Nov 29 workout falls out of the 14-day window (the app's day rolls over on its own).
   await ctx.clock.fastForward('01:30:00');
-  await page.waitForFunction(() => /Planned Thu, Dec 3 · Upper \/ Lower — 4 day\n/.test(document.body.innerText + '\n') && !/1 more missed/.test(document.body.innerText), null, { timeout: 15_000 });
+  await page.waitForFunction(() => /Planned 4 days ago · Upper \/ Lower — 4 day\n/.test(document.body.innerText + '\n') && !/1 more missed/.test(document.body.innerText), null, { timeout: 15_000 });
   j.ok(true, 'At 00:30 Monday the card updates without a reload: only Upper B is missed (Nov 29 is now 15 days back)');
   const choices = await page.getByRole('button', { name: /^(Do it today|Skip it, continue with the next|Shift my plan): / }).evaluateAll((els) => els.filter((e) => e.offsetParent).map((e) => e.getAttribute('aria-label')));
   j.ok(choices.length === 3 && /^Shift my plan: Upper B today, every later workout \d+ days later$/.test(choices[2]), 'Choices: do it today, skip and continue, shift the plan', choices.join(' / '));
@@ -1144,18 +1145,18 @@ RUN[14] = async (j) => {
   await vis(page.getByRole('button', { name: 'Undo', exact: true })).click();
   await text(page, 'Missed workout');
   j.ok(true, 'Undo brings the missed workout back');
-  const dec3Before = await dayLabel(page, '2026-12-03');
-  j.ok(dec3Before === 'Thursday, Dec 3, Missed', 'Calendar: Thu, Dec 3 shows as missed', dec3Before);
+  const missedBefore = await dayLabel(page, '2026-12-10');
+  j.ok(missedBefore === 'Thursday, Dec 10, Missed', 'Calendar: Thu, Dec 10 shows as missed', missedBefore);
   await vis(page.getByRole('button', { name: /^Do it today: Upper B moves to today$/ })).click();
   await toast(page, 'Upper B moved to today');
   await vis(page.getByText('Missed workout', { exact: true })).waitFor({ state: 'hidden' });
   const today = await dayLabel(page, MON);
   j.ok(/^Monday, Dec 14, .*2 workouts, today$/.test(today), 'Do it today: today now holds two workouts', today);
-  const dec3After = await dayLabel(page, '2026-12-03');
-  j.ok(dec3After === 'Thursday, Dec 3', 'Thu, Dec 3 no longer shows a missed workout', dec3After);
+  const missedAfter = await dayLabel(page, '2026-12-10');
+  j.ok(missedAfter === 'Thursday, Dec 10', 'Thu, Dec 10 no longer shows a missed workout', missedAfter);
   let sh = await openDay(page, MON, MON);
   let cards = await dayCards(sh);
-  j.ok(/Upper B \| Planned · Training plan · Moved from Thu, Dec 3/.test(cards) && /Upper A \| Planned · Training plan/.test(cards), 'Day sheet: Upper A and Upper B (moved from Thu, Dec 3), both planned', cards.slice(0, 200));
+  j.ok(/Upper B \| Planned · Training plan · Moved from Thu, Dec 10/.test(cards) && /Upper A \| Planned · Training plan/.test(cards), 'Day sheet: Upper A and Upper B (moved from Thu, Dec 10), both planned', cards.slice(0, 200));
   await j.shot(page, 'moved-today', { key: true });
   await closeSheet(sh);
   await reload(page);
@@ -1163,13 +1164,13 @@ RUN[14] = async (j) => {
   j.ok(!(await shows(vis(page.getByText('Missed workout', { exact: true })), 2500)), 'After a reload: no missed-workout card');
   sh = await openDay(page, MON, MON);
   cards = await dayCards(sh);
-  j.ok(/Moved from Thu, Dec 3/.test(cards), 'After a reload: the move is kept', cards.slice(0, 200));
+  j.ok(/Moved from Thu, Dec 10/.test(cards), 'After a reload: the move is kept', cards.slice(0, 200));
 
   // The other way: "Shift my plan" (a fresh browser, same data). The whole plan moves, so the
   // calendar shows today as planned, not rescheduled, and the day sheet says it was shifted.
   await j.close();
   const fresh = await j.open({ time: at(MON, '09:30') });
-  const meta2 = await seed(fresh.page, server, { now: at(SUN, '23:00') });
+  const meta2 = await seed(fresh.page, server, { now: at(SUN, '23:00'), missedThisWeek: true });
   const from = shortDay(meta2.missedDate);
   await open(fresh.page, 'training');
   await text(fresh.page, 'Missed workout');
@@ -2198,7 +2199,7 @@ RUN[23] = async (j) => {
   const rs = sheetOf(p2, 'Restore backup?');
   await rs.waitFor();
   await rs.getByRole('button', { name: 'Restore', exact: true }).click();
-  await toast(p2, /^Restored \d+ items/);
+  await toast(p2, /^Restored [\d,]+ items/);
   await p2.waitForURL((u) => !/onboarding/.test(u.pathname), { timeout: 20_000 });
   await open(p2, 'programs');
   const plans = await p2.getByRole('button', { name: /^Open / }).evaluateAll((els) => els.filter((e) => !e.closest('[inert]')).map((e) => e.getAttribute('aria-label').split(',')[0]));
