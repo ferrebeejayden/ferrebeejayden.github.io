@@ -4,13 +4,13 @@
  * Settings › Units › Week starts on. It also keeps a rolling plan's calendar filled
  * (useRollingPlan), and `useWeekProgress` gives the "2 of 4 this week" line for the today card.
  */
+import { useMemo } from 'react';
+
 import { addDays, startOfWeek } from '@/core/dates';
-import { calendarRange } from '@/db/repos/programs';
-import { useLive } from '@/hooks/useLive';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
 
-import { CALENDAR_TABLES, CalendarCard } from './CalendarCard';
+import { CalendarCard, useCalendarRange } from './CalendarCard';
 import { useRollingPlan } from './useRollingPlan';
 import { weekProgress, weekProgressText } from './weekProgress';
 
@@ -26,6 +26,7 @@ export function useWeekProgress(): string | null {
   const profile = useProfile();
   const t = useToday();
   const from = startOfWeek(t, prefs.week_start);
-  const p = useLive(() => weekProgress(calendarRange(from, addDays(from, 6))), [from], CALENDAR_TABLES);
+  const days = useCalendarRange(from, addDays(from, 6));
+  const p = useMemo(() => weekProgress(days), [days]);
   return weekProgressText(p, profile.training_days.length);
 }
