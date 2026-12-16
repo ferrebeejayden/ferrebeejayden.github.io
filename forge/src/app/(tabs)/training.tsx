@@ -12,10 +12,12 @@
  * and the month at the side.
  */
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { listTemplates } from '@/db/repos/templates';
 import { ActionBar, HubHeader, type BarAction } from '@/features/settings/ui';
+import { CalendarCard } from '@/features/training/CalendarCard';
 import { MissedWorkoutCard } from '@/features/training/MissedWorkoutCard';
 import { BUILD_PLAN_HREF } from '@/features/training/PlanCard';
 import { RecentWorkouts } from '@/features/training/RecentWorkouts';
@@ -24,6 +26,8 @@ import { TodayWorkoutCard } from '@/features/training/TodayWorkoutCard';
 import { TrainingLinks } from '@/features/training/TrainingLinks';
 import { useWeekProgress, WeekSection } from '@/features/training/WeekSection';
 import { WeekSchedule } from '@/features/training/WeekSchedule';
+import { useRollingPlan } from '@/features/training/useRollingPlan';
+import { useToday } from '@/hooks/useToday';
 import { TutorialAnchor, tutorialAnchor } from '@/features/tutorial/anchors';
 import { startEmptyFlow } from '@/features/workout/start';
 import { useLive } from '@/hooks/useLive';
@@ -44,6 +48,9 @@ export default function Training() {
   const progress = useWeekProgress();
   const phone = bp === 'phone';
   const desktop = bp === 'desktop';
+  const [month, setMonth] = useState(false);
+  // The week strip may not be on screen (phones with a plan), so roll the plan here as well.
+  useRollingPlan(useToday());
 
   const actions: BarAction[] = [
     { key: 'free', label: 'Freestyle workout', icon: 'flash-outline', color: c.accent, onPress: startEmptyFlow, accessibilityHint: 'Start now and add exercises as you go' },
@@ -60,6 +67,14 @@ export default function Training() {
   const week = <WeekSection collapsible={phone} templates={templates} />;
   const missed = <MissedWorkoutCard />;
   const schedule = <WeekSchedule templates={templates} />;
+  // Phones: one week, not two. With something planned, the week by name (Month shows the
+  // calendar under it); with nothing planned, the week strip that opens the month.
+  const phoneWeek = (
+    <>
+      <WeekSchedule templates={templates} fallback={week} calendarOpen={month} onCalendar={() => setMonth(!month)} />
+      {month && <CalendarCard collapsible={false} templates={templates} />}
+    </>
+  );
 
   return (
     <Screen tabBar width="wide">
@@ -87,10 +102,9 @@ export default function Training() {
         />
       ) : phone ? (
         <>
-          {week}
           {today}
           {missed}
-          {schedule}
+          {phoneWeek}
           {bar}
           <StrengthProgress />
           <RecentWorkouts />

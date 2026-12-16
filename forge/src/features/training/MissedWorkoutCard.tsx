@@ -7,7 +7,7 @@
  *
  * Self-contained, so any screen can place it: the Training tab shows it above the week.
  */
-import { View, type StyleProp, type ViewStyle } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
 
 import type { DayKey } from '@/core/dates';
 import { dismissedMissed, dismissMissed, MISSED_DISMISSED_TABLE, missedWorkouts } from '@/db/repos/programs';
@@ -15,12 +15,13 @@ import { useLive } from '@/hooks/useLive';
 import { useToday } from '@/hooks/useToday';
 import { IconTile } from '@/ui/components';
 import { toast } from '@/ui/inputs';
-import { ListRow } from '@/ui/layout';
-import { Card, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { Button, Card, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
-import { latestMissed, missedChoices, missedName, missedWhen } from './missed';
+import { latestMissed, missedChoices, missedName, missedWhen, type MissedChoiceKey } from './missed';
+
+const SHORT: Record<MissedChoiceKey, string> = { today: 'Do it today', skip: 'Skip it', shift: 'Shift plan' };
 
 const TABLES = ['scheduled_workouts', 'programs', 'workout_sessions', 'workout_templates', MISSED_DISMISSED_TABLE];
 
@@ -37,7 +38,7 @@ export function MissedWorkoutCard({ style, today }: { style?: StyleProp<ViewStyl
   const when = [missedWhen(row, t), row.program_name].filter(Boolean).join(' · ');
   return (
     <Card padded={false} style={[{ overflow: 'hidden' }, style]}>
-      <Row gap={space.md} align="flex-start" style={{ padding: space.lg, paddingBottom: space.sm }}>
+      <Row gap={space.md} align="flex-start" style={{ padding: space.lg, paddingBottom: space.md }}>
         <IconTile icon="calendar-clear-outline" color={c.warning} size={36} />
         <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
           <Text variant="overline" tone="muted">
@@ -61,23 +62,24 @@ export function MissedWorkoutCard({ style, today }: { style?: StyleProp<ViewStyl
           }}
         />
       </Row>
-      {missedChoices(row, t).map((choice) => (
-        <View key={choice.key} style={{ borderTopWidth: 1, borderTopColor: c.border }}>
-          <ListRow
-            dense
-            subtitleLines={2}
+      {/* The choices as three buttons (short names; the full choice is in the label and the toast). */}
+      <Row gap={space.sm} wrap style={{ paddingHorizontal: space.lg, paddingBottom: space.md }}>
+        {missedChoices(row, t).map((choice) => (
+          <Button
+            key={choice.key}
+            title={SHORT[choice.key]}
             icon={choice.icon}
-            iconColor={choice.key === 'today' ? c.accent : c.textMuted}
-            title={choice.title}
-            subtitle={choice.detail}
+            size="sm"
+            variant={choice.key === 'today' ? 'tonal' : 'secondary'}
             accessibilityLabel={`${choice.title}: ${choice.detail}`}
             onPress={() => {
               const undo = choice.run();
               toast(choice.done, { label: 'Undo', onPress: undo });
             }}
+            style={{ flexGrow: 1 }}
           />
-        </View>
-      ))}
+        ))}
+      </Row>
     </Card>
   );
 }

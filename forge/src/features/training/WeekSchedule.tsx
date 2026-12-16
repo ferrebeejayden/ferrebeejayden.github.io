@@ -5,7 +5,7 @@
  * a day opens the same day sheet as the calendar (start, move, skip, swap). Shown only when the
  * week has something planned.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { addDays, formatDay, startOfWeek, WEEKDAY_SHORT, weekday, type DayKey } from '@/core/dates';
@@ -13,6 +13,7 @@ import { calendarRange, type CalendarDay } from '@/db/repos/programs';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useToday } from '@/hooks/useToday';
+import { TextAction } from '@/ui/layout';
 import { Card, Icon, Row, Stack, Text, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
@@ -56,7 +57,19 @@ export function weekRows(days: readonly CalendarDay[], today: DayKey): WeekRow[]
 
 const STATE_TEXT: Record<WeekRow['state'], string | null> = { done: 'Done', today: 'Today', planned: null, missed: 'Missed', moved: 'Moved', skipped: 'Skipped', rest: null, extra: 'Extra' };
 
-export function WeekSchedule({ templates }: { templates: { id: string; name: string }[] }) {
+export function WeekSchedule({
+  templates,
+  fallback = null,
+  calendarOpen,
+  onCalendar,
+}: {
+  templates: { id: string; name: string }[];
+  /** Shown instead when nothing is planned this week (the Training tab's week strip). */
+  fallback?: ReactNode;
+  calendarOpen?: boolean;
+  /** Adds a Calendar toggle to the header (the month is shown by the screen). */
+  onCalendar?: () => void;
+}) {
   const { c } = useTheme();
   const prefs = usePrefs();
   const t = useToday();
@@ -64,7 +77,7 @@ export function WeekSchedule({ templates }: { templates: { id: string; name: str
   const days = useLive(() => calendarRange(from, addDays(from, 6)), [from], CALENDAR_TABLES);
   const [open, setOpen] = useState<DayKey | null>(null);
   const planned = days.some((d) => d.scheduled.some((s) => s.kind === 'workout'));
-  if (!planned) return null;
+  if (!planned) return <>{fallback}</>;
   const rows = weekRows(days, t);
   const p = weekProgress(days);
   const icon = (r: WeekRow): { name: IconName; color: string } =>
@@ -82,12 +95,15 @@ export function WeekSchedule({ templates }: { templates: { id: string; name: str
   return (
     <Card padded={false} style={{ paddingVertical: space.md }}>
       <Row justify="space-between" style={{ paddingHorizontal: space.lg, paddingBottom: space.xs }}>
-        <Text variant="bodyStrong" accessibilityRole="header">
-          This week
-        </Text>
-        <Text variant="small" tone="muted" accessibilityLabel={`${p.done} of ${p.planned} planned workouts done this week`}>
-          {p.done} of {p.planned} done
-        </Text>
+        <Row gap={space.sm} style={{ flexShrink: 1 }}>
+          <Text variant="bodyStrong" accessibilityRole="header">
+            This week
+          </Text>
+          <Text variant="small" tone="muted" accessibilityLabel={`${p.done} of ${p.planned} planned workouts done this week`}>
+            {p.done} of {p.planned} done
+          </Text>
+        </Row>
+        {onCalendar && <TextAction label={calendarOpen ? 'Hide month' : 'Month'} onPress={onCalendar} accessibilityLabel={calendarOpen ? 'Hide the month calendar' : 'Show the month calendar'} />}
       </Row>
       <View>
         {rows.map((r) => {
