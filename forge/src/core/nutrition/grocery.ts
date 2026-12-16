@@ -305,3 +305,31 @@ export function groceryText(lines: readonly TextLine[], opts: { title: string; c
   }
   return out.join('\n');
 }
+
+// ───────────────────────── Shopping names ─────────────────────────
+
+/** Leading USDA words that name a group rather than the food ("Fish, salmon" → "Salmon"). */
+const GROUP_FIRST = /^(fish|cereals|nuts|seeds|crustaceans|mollusks|beverages|spices|candies|snacks)$/i;
+/** Groups read better after the food ("Oil, olive" → "Olive oil", "Beans, black" → "Black beans"). */
+const GROUP_AFTER = /^(oil|beans|peppers|squash|lettuce|cabbage|sauce|syrups?)$/i;
+/** Parts of a USDA name that don't help in a shop. */
+const NOISE =
+  /^(raw|fresh|dry|uncooked|unprepared|cooked|meat only|broilers? or fryers|mature seeds|regular and quick|not fortified|without salt|with salt|without added salt|with added salt|no salt added|all types|separable lean only|commercially prepared|enriched|unenriched|salad or cooking|with added vitamin a and vitamin d|with added vitamin d|fluid|shelf stable|ripe|red|year round average|includes .*|flesh and skin)$/i;
+
+/** "Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw" → { title: "Chicken", detail: "breast, skinless, boneless" }. */
+export function shoppingName(name: string): { title: string; detail: string } {
+  const parts = name.split(',').map((s) => s.trim()).filter(Boolean);
+  if (parts.length <= 1) return { title: name.trim(), detail: '' };
+  let title = parts[0];
+  let rest = parts.slice(1);
+  if (GROUP_FIRST.test(parts[0])) {
+    title = parts[1];
+    rest = parts.slice(2);
+  } else if (GROUP_AFTER.test(parts[0])) {
+    title = `${parts[1]} ${parts[0].toLowerCase()}`;
+    rest = parts.slice(2);
+  }
+  title = title.charAt(0).toUpperCase() + title.slice(1);
+  const detail = rest.filter((p) => !NOISE.test(p)).slice(0, 3).join(', ');
+  return { title, detail };
+}
