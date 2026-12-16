@@ -588,7 +588,7 @@ async function todayCard(page) {
   const card = page
     .locator('div')
     .filter({ has: page.getByText(/^Today · /i) })
-    .filter({ has: page.getByText(/^(Start workout|Rest day|Workout complete|No workout planned|Nothing planned today|Resume workout)$/) })
+    .filter({ has: page.getByText(/^(Start workout|Rest day|Workout complete|No workout planned|Start with a training plan|Nothing planned today|Resume workout)$/) })
     .filter({ visible: true })
     .and(page.locator(':not([inert] *)'))
     .last();

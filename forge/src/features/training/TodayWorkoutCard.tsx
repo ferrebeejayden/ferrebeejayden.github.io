@@ -10,6 +10,7 @@ import { getTemplate, listTemplates, statsForTemplate, type TemplateExercise } f
 import { ChooseWorkoutSheet } from '@/features/home/ChooseWorkoutSheet';
 import { upcomingDayLabel } from '@/features/home/dates';
 import { CALENDAR_TABLES } from '@/features/training/CalendarCard';
+import { BUILD_PLAN_HREF } from '@/features/training/PlanCard';
 import { DaySheet } from '@/features/training/DaySheet';
 import { StartPlanSheet } from '@/features/training/planManage';
 import { moreTodayText, TODAY_TABLES } from '@/features/training/today';
@@ -66,7 +67,8 @@ function shortSets(e: Pick<TemplateExercise, 'sets' | 'repMin' | 'repMax'>): str
  * progress, today's completed workout, the planned workout (muscles, sets, time; Start,
  * Preview, Change), a cardio or recovery day (a recovery day with a light session can start
  * it), a rest day (with an optional freestyle workout), or, when nothing is planned, a
- * freestyle workout, a saved workout or the training plans. On a day with two sessions it says
+ * freestyle workout, a saved workout or the training plans (on the Training tab with no plan
+ * and no saved workouts: build a plan first, premade second, and no weekly count yet). On a day with two sessions it says
  * which one this is and what is left; Home's compact tile reads the same model (today.ts).
  *
  * `compact` shows one line with the main action; `detail` adds the exercise list beside the
@@ -107,6 +109,7 @@ export function TodayWorkoutCard({
   const program = useLive(activeProgram, [], TABLES);
   const sessionsToday = plans.sessions;
   const last = useLive(() => listSessions({ limit: 1 })[0] ?? null, [], TABLES);
+  const hasSaved = useLive(() => listTemplates().length > 0, [], ['workout_templates']);
   const next = useLive(() => listScheduled(addDays(t, 1), addDays(t, 7)).find((s) => s.kind === 'workout' && s.status === 'planned') ?? null, [t], TABLES);
   const draft = useWorkout((s) => s.draft);
   const resolved = plans.kind;
@@ -504,6 +507,12 @@ export function TodayWorkoutCard({
   }
 
   // ───────────── Nothing planned ─────────────
+  // The Training tab with no plan and no saved workouts: a plan is the way in (premade second).
+  // "Choose a saved workout" would open an empty list, and "0 of 4 this week" counts against a
+  // goal nothing has been planned for yet, so the week's count waits for a plan or a workout.
+  const noPlanYet = hideShortcuts && !waiting && !program && !hasSaved;
+  const fresh = noPlanYet && !last;
+  const showProgress = training && !!progress && (!!program || !!last);
   return (
     <Card style={style}>
       <Stack gap={space.md}>
@@ -529,11 +538,18 @@ export function TodayWorkoutCard({
               {nextText ? `${nextText.replace(/^Next: /, 'Next workout: ')}. Train today if you like.` : `${program.name} has nothing planned this week. Train today if you like.`}
             </Text>
           </Stack>
+        ) : fresh ? (
+          <Stack gap={2}>
+            <Text variant="h2">Start with a training plan</Text>
+            <Text variant="small" tone="muted">
+              Pick your days, equipment and goal. Forge puts a workout on each training day and moves your weights on as you get stronger.
+            </Text>
+          </Stack>
         ) : (
           <Stack gap={2}>
             <Text variant="h2">No workout planned</Text>
             <Text variant="small" tone="muted">
-              {hideShortcuts ? 'Start a freestyle or saved workout, or follow a training plan.' : 'Start something now, or follow a training plan to fill your week.'}
+              {hideShortcuts ? (noPlanYet ? 'Repeat your last workout, or let a training plan fill your week.' : 'Start a freestyle or saved workout, or follow a training plan.') : 'Start something now, or follow a training plan to fill your week.'}
             </Text>
           </Stack>
         )}
@@ -554,7 +570,14 @@ export function TodayWorkoutCard({
             accessibilityLabel={`Repeat last workout, ${last.name}, ${relativeDay(last.date, t)}`}
           />
         )}
-        {hideShortcuts && <Button title="Choose a saved workout" icon="albums-outline" variant={last || waiting ? 'secondary' : 'primary'} onPress={() => setSheet('choose')} />}
+        {noPlanYet ? (
+          <>
+            <Button title="Build a training plan" icon="git-network-outline" variant={last ? 'secondary' : 'primary'} onPress={() => router.push(BUILD_PLAN_HREF)} accessibilityHint="Your days, equipment and goal; about a minute" />
+            {fresh && <Button title="Browse premade plans" icon="map-outline" variant="secondary" onPress={() => router.push('/plans')} accessibilityHint="Ready-made plans to follow or change" />}
+          </>
+        ) : (
+          hideShortcuts && <Button title="Choose a saved workout" icon="albums-outline" variant={last || waiting ? 'secondary' : 'primary'} onPress={() => setSheet('choose')} />
+        )}
         {!hideShortcuts && (
           <Row gap={space.sm} align="stretch">
             <QuickAction icon="flash-outline" label="Freestyle workout" a11y="Start a freestyle workout" color={c.accent} onPress={startEmptyFlow} />
@@ -562,9 +585,9 @@ export function TodayWorkoutCard({
             <QuickAction icon="map-outline" label="Training plans" a11y="Explore training plans" color={c.category.mobility} onPress={() => router.push('/plans')} />
           </Row>
         )}
-        {(last || (training && progress)) && (
+        {(last || showProgress) && (
           <Text variant="caption" tone="muted">
-            {[last ? `Last workout: ${last.name} · ${relativeDay(last.date, t)}` : null, training ? progress : null].filter(Boolean).join(' · ')}
+            {[last ? `Last workout: ${last.name} · ${relativeDay(last.date, t)}` : null, showProgress ? progress : null].filter(Boolean).join(' · ')}
           </Text>
         )}
       </Stack>
