@@ -115,6 +115,21 @@ describe('health import', () => {
     expect(count('cardio_sessions')).toBe(0);
   });
 
+  it('a weigh-in already brought in from an Apple Health export file is not synced again (HH-16)', async () => {
+    // The export file has no HealthKit ids, so the file import's row ("ahx:…") can only be matched
+    // as the same weigh-in: 3 minutes apart, 0.02 kg apart.
+    logMeasurement({ kind: 'weight', value: 80.4, at: NOW - 3600000, source: 'apple_health', sourceId: 'ahx:weight:1:8040' });
+    const p = fake({
+      weights: [
+        { id: 'hk-uuid', at: NOW - 3600000 + 180000, value: 80.42 },
+        { id: 'other', at: NOW - 86400000, value: 80.9 },
+      ],
+    });
+    const r = await syncProvider(p, { nowMs: NOW, days: 7 });
+    expect(r.counts.weight).toMatchObject({ inserted: 1, skipped: 1 });
+    expect(listMeasurements('weight')).toHaveLength(2);
+  });
+
   it('estimates calories for imported workouts without energy', async () => {
     const p = fake({ workouts: [{ id: 'walk', activity: 'walking', start: NOW - 7200000, end: NOW - 3600000 }] });
     await syncProvider(p, { nowMs: NOW, days: 7 });

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE HealthData [
+<!-- Synthetic test file in the layout of an Apple Health export. It's not from a device. -->
+<!ELEMENT HealthData (ExportDate,Me,(Record|Correlation|Workout|ActivitySummary)*)>
+<!ATTLIST HealthData
+  locale CDATA #REQUIRED
+>
+<!ELEMENT Record ((MetadataEntry|HeartRateVariabilityMetadataList)*)>
+<!ATTLIST Record
+  type          CDATA #REQUIRED
+  unit          CDATA #IMPLIED
+  value         CDATA #IMPLIED
+  sourceName    CDATA #REQUIRED
+  startDate     CDATA #REQUIRED
+  endDate       CDATA #REQUIRED
+>
+<!ELEMENT Workout ((MetadataEntry|WorkoutEvent|WorkoutRoute|WorkoutStatistics|WorkoutActivity)*)>
+]>
+<HealthData locale="en_GB">
+ <ExportDate value="2026-12-15 20:00:00 +0000"/>
+ <Me HKCharacteristicTypeIdentifierDateOfBirth="" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexNotSet"/>
+ <!-- A commented-out record must be ignored: <Record type="HKQuantityTypeIdentifierStepCount" sourceName="X" unit="count" startDate="2026-12-14 09:00:00 +0000" endDate="2026-12-14 09:30:00 +0000" value="99999"/> -->
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Test&#8217;s iPhone" sourceVersion="17.0" unit="count" creationDate="2026-12-14 10:00:00 +0000" startDate="2026-12-14 09:00:00 +0000" endDate="2026-12-14 09:30:00 +0000" value="3000"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Test&#8217;s iPhone" unit="count" startDate="2026-12-14 17:00:00 +0000" endDate="2026-12-14 17:30:00 +0000" value="2500"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Test’s Watch" unit="count" startDate="2026-12-14 09:00:00 +0000" endDate="2026-12-14 09:30:00 +0000" value="4000">
+  <MetadataEntry key="HKMetadataKeyWasUserEntered" value="0"/>
+ </Record>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Test’s Watch" unit="count" startDate="2026-12-14 17:00:00 +0000" endDate="2026-12-14 17:30:00 +0000" value="2200"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Test’s Watch" unit="count" startDate="2026-12-15 23:30:00 +0100" endDate="2026-12-15 23:45:00 +0100" value="8000"/>
+ <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="Scale &gt; App" unit="count/min" startDate="2026-12-14 09:00:00 +0000" endDate="2026-12-14 09:00:00 +0000" value="72">
+  <MetadataEntry key="forge_id" value="not-a-workout"/>
+  <MetadataEntry key="HKMetadataKeyHeartRateMotionContext" value="1"/>
+ </Record>
+ <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="Watch" unit="count/min" startDate="2026-12-14 09:05:00 +0000" endDate="2026-12-14 09:05:00 +0000" value="75"/>
+ <Record type="HKQuantityTypeIdentifierRestingHeartRate" sourceName="Watch" unit="count/min" startDate="2026-12-14 00:00:00 +0000" endDate="2026-12-14 23:59:00 +0000" value="52"/>
+ <Record type="HKQuantityTypeIdentifierRestingHeartRate" sourceName="Watch" unit="count/min" startDate="2026-12-14 12:00:00 +0000" endDate="2026-12-14 23:59:00 +0000" value="54"/>
+ <Record type="HKQuantityTypeIdentifierRestingHeartRate" sourceName="Watch" unit="count/min" startDate="2026-12-15 00:00:00 +0000" endDate="2026-12-15 23:59:00 +0000" value="51"/>
+ <Record type="HKQuantityTypeIdentifierRestingHeartRate" sourceName="Watch" unit="count/min" startDate="2026-12-13 00:00:00 +0000" endDate="2026-12-13 23:59:00 +0000" value="300"/>
+ <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Scale" unit="kg" startDate="2026-12-14 07:00:00 +0000" endDate="2026-12-14 07:00:00 +0000" value="80.4"/>
+ <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Health" unit="lb" startDate="2026-12-14 07:05:00 +0000" endDate="2026-12-14 07:05:00 +0000" value="177.25"/>
+ <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Health" unit="st" startDate="2026-12-15 07:00:00 +0000" endDate="2026-12-15 07:00:00 +0000" value="12.6"/>
+ <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Forge" unit="kg" startDate="2026-12-15 19:00:00 +0000" endDate="2026-12-15 19:00:00 +0000" value="81">
+  <MetadataEntry key="forge_id" value="abc123"/>
+ </Record>
+ <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Health" unit="kg" startDate="2026-12-15 08:00:00 +0000" endDate="2026-12-15 08:00:00 +0000" value="5"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="iPhone" startDate="2026-12-14 22:30:00 +0000" endDate="2026-12-15 06:30:00 +0000" value="HKCategoryValueSleepAnalysisInBed"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch" startDate="2026-12-14 23:00:00 +0000" endDate="2026-12-15 01:00:00 +0000" value="HKCategoryValueSleepAnalysisAsleepCore"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch" startDate="2026-12-15 01:00:00 +0000" endDate="2026-12-15 02:00:00 +0000" value="HKCategoryValueSleepAnalysisAsleepDeep"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch" startDate="2026-12-15 02:00:00 +0000" endDate="2026-12-15 03:00:00 +0000" value="HKCategoryValueSleepAnalysisAsleepREM"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch" startDate="2026-12-15 03:00:00 +0000" endDate="2026-12-15 03:15:00 +0000" value="HKCategoryValueSleepAnalysisAwake"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch" startDate="2026-12-15 03:15:00 +0000" endDate="2026-12-15 06:15:00 +0000" value="HKCategoryValueSleepAnalysisAsleepCore"/>
+ <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="Watch" startDate="2026-12-15 13:00:00 +0000" endDate="2026-12-15 13:40:00 +0000" value="HKCategoryValueSleepAnalysisAsleepUnspecified"/>
+ <Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="30" durationUnit="min" totalDistance="5.2" totalDistanceUnit="km" totalEnergyBurned="320" totalEnergyBurnedUnit="kcal" sourceName="Watch" startDate="2026-12-14 18:00:00 +0000" endDate="2026-12-14 18:32:00 +0000">
+  <MetadataEntry key="HKIndoorWorkout" value="0"/>
+  <WorkoutEvent type="HKWorkoutEventTypePause" date="2026-12-14 18:10:00 +0000"/>
+  <WorkoutStatistics type="HKQuantityTypeIdentifierHeartRate" startDate="2026-12-14 18:00:00 +0000" endDate="2026-12-14 18:32:00 +0000" average="150.4" minimum="98" maximum="171" unit="count/min"/>
+ </Workout>
+ <Workout workoutActivityType="HKWorkoutActivityTypeCycling" sourceName="Watch" startDate="2026-12-15 08:00:00 +0000" endDate="2026-12-15 08:45:00 +0000">
+  <MetadataEntry key="HKTimeZone" value="Europe/London"/>
+  <WorkoutStatistics type="HKQuantityTypeIdentifierDistanceCycling" startDate="2026-12-15 08:00:00 +0000" endDate="2026-12-15 08:45:00 +0000" sum="12.5" unit="mi"/>
+  <WorkoutStatistics type="HKQuantityTypeIdentifierActiveEnergyBurned" startDate="2026-12-15 08:00:00 +0000" endDate="2026-12-15 08:45:00 +0000" sum="1255.2" unit="kJ"/>
+  <WorkoutActivity uuid="A1" startDate="2026-12-15 08:00:00 +0000" endDate="2026-12-15 08:45:00 +0000" duration="45" durationUnit="min">
+   <WorkoutStatistics type="HKQuantityTypeIdentifierDistanceCycling" startDate="2026-12-15 08:00:00 +0000" endDate="2026-12-15 08:45:00 +0000" sum="12.5" unit="mi"/>
+  </WorkoutActivity>
+  <WorkoutRoute sourceName="Watch" startDate="2026-12-15 08:00:00 +0000" endDate="2026-12-15 08:45:00 +0000">
+   <MetadataEntry key="HKMetadataKeySyncVersion" value="2"/>
+   <FileReference path="/workout-routes/route_2026-12-15_8.45am.gpx"/>
+  </WorkoutRoute>
+ </Workout>
+ <Workout workoutActivityType="HKWorkoutActivityTypeSwimming" duration="0.5" durationUnit="hr" sourceName="Watch" startDate="2026-12-15 12:00:00 +0000" endDate="2026-12-15 12:35:00 +0000">
+  <WorkoutActivity uuid="A2" startDate="2026-12-15 12:00:00 +0000" endDate="2026-12-15 12:35:00 +0000">
+   <WorkoutStatistics type="HKQuantityTypeIdentifierDistanceSwimming" startDate="2026-12-15 12:00:00 +0000" endDate="2026-12-15 12:35:00 +0000" sum="1000" unit="m"/>
+  </WorkoutActivity>
+ </Workout>
+ <Workout workoutActivityType="HKWorkoutActivityTypeYoga" duration="20" durationUnit="min" totalEnergyBurned="80" totalEnergyBurnedUnit="kcal" sourceName="Watch" startDate="2026-12-15 19:00:00 +0000" endDate="2026-12-15 19:20:00 +0000"/>
+ <Workout workoutActivityType="HKWorkoutActivityTypeTraditionalStrengthTraining" duration="50" durationUnit="min" sourceName="Watch" startDate="2026-12-13 17:00:00 +0000" endDate="2026-12-13 17:50:00 +0000"/>
+ <Workout workoutActivityType="HKWorkoutActivityTypeWalking" duration="25" durationUnit="min" sourceName="Forge" startDate="2026-12-13 12:00:00 +0000" endDate="2026-12-13 12:25:00 +0000">
+  <MetadataEntry key="forge_id" value="w-1"/>
+ </Workout>
+ <Workout workoutActivityType="HKWorkoutActivityTypeClimbing" duration="60" durationUnit="min" sourceName="Watch" startDate="2026-12-12 10:00:00 +0000" endDate="2026-12-12 11:00:00 +0000"/>
+</HealthData>

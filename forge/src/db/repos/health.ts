@@ -15,6 +15,7 @@ import { readinessFor } from './health/recovery';
 import { sleepForDate } from './health/sleep';
 
 export * from './health/activity';
+export * from './health/appleImport';
 export * from './health/fileImport';
 export * from './health/cardio';
 export * from './health/habits';

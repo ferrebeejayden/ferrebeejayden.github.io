@@ -3,7 +3,7 @@
  *  - manual          entered by the user in Forge
  *  - assistant       logged through the AI assistant (after the user confirmed a card)
  *  - file            imported from a CSV file
- *  - apple_health    read from Apple Health (native iOS build only)
+ *  - apple_health    read from Apple Health (the iPhone app's sync, or an Apple Health export file)
  *  - health_connect  read from Health Connect (native Android build only)
  */
 export type KnownSource = 'manual' | 'assistant' | 'file' | 'apple_health' | 'health_connect';

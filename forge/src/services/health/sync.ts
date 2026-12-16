@@ -72,11 +72,15 @@ function tally(c: SyncCounts, o: ImportOutcome | UpsertOutcome | 'skipped') {
 
 /**
  * A weigh-in / body-fat reading that matches one entered in Forge (by hand, with the assistant or
- * from a file) within 10 minutes is an echo of it, not a new reading.
+ * from a file, including an Apple Health export file, whose ids start with "ahx:") within 10
+ * minutes is an echo of it, not a new reading.
  */
 function echoesManual(kind: 'weight' | 'body_fat', at: number, value: number): boolean {
   const tol = kind === 'weight' ? 0.05 : 0.2;
-  return !!db().get(`SELECT 1 FROM body_measurements WHERE ${ALIVE} AND source IN ('manual', 'assistant', 'file') AND kind = ? AND ABS(measured_at - ?) <= 600000 AND ABS(value - ?) <= ? LIMIT 1`, [kind, at, value, tol]);
+  return !!db().get(
+    `SELECT 1 FROM body_measurements WHERE ${ALIVE} AND (source IN ('manual', 'assistant', 'file') OR (source = 'apple_health' AND source_id LIKE 'ahx:%')) AND kind = ? AND ABS(measured_at - ?) <= 600000 AND ABS(value - ?) <= ? LIMIT 1`,
+    [kind, at, value, tol],
+  );
 }
 
 function alreadyImported(source: string, sourceId: string): boolean {
