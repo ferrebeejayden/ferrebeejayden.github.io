@@ -6,6 +6,7 @@ import { toCsv } from '@/core/data/csv';
 import type { ImportedWorkout } from '@/core/data/importers';
 import { dayKey } from '@/core/dates';
 import type { MuscleId } from '@/core/types';
+import { customKindKey, isCustomKindKey } from '@/core/health/prefs';
 import { fromKg, type WeightUnit } from '@/core/units';
 import { emptyDraft, newSet, type DraftExercise } from '@/core/workout';
 import { forgetSeen } from '@/features/progression/seen';
@@ -19,6 +20,7 @@ import { isUntouched13Dashboard, isUntouched14Dashboard, legacyPrefsPatch } from
 import { LATEST_VERSION, SYNCED_TABLES, type SyncedTable } from '../migrations';
 
 import { checkRow, tableColumns } from './backupRules';
+import { getHealthPrefs } from './health/prefs';
 import { exerciseIndex, invalidateExerciseIndex, saveCustomExercise, searchExercises } from './exercises';
 import { saveWorkout } from './sessions';
 import { DEFAULT_DASHBOARD, ensureSingletons } from './settings';
@@ -779,20 +781,26 @@ export function nutritionCsv(): string {
 }
 
 export function bodyCsv(unit: WeightUnit): string {
-  const rows = db().all<Row>(`SELECT measured_at, kind, value, source, notes FROM body_measurements WHERE ${ALIVE} ORDER BY measured_at`);
+  const rows = db().all<Row>(`SELECT measured_at, kind, value, side, source, notes FROM body_measurements WHERE ${ALIVE} ORDER BY measured_at`);
+  // The user's own measurements are stored as `custom:<id>`: export their name and their unit.
+  const custom = new Map(getHealthPrefs().measurementKinds.map((k) => [customKindKey(k.id), k]));
   return toCsv(
-    ['Date', 'Time', 'Measurement', 'Value', 'Unit', 'Source', 'Notes'],
+    ['Date', 'Time', 'Measurement', 'Value', 'Unit', 'Side', 'Source', 'Notes'],
     rows.map((r) => {
       const at = Number(r.measured_at);
       const d = new Date(at);
-      const weight = r.kind === 'weight' || r.kind === 'lean_mass';
-      const pct = r.kind === 'body_fat';
+      const kind = String(r.kind);
+      const own = custom.get(kind);
+      const weight = kind === 'weight' || kind === 'lean_mass';
+      const pct = kind === 'body_fat';
+      const unitText = own ? (own.unit === 'length' ? 'cm' : own.unit === 'percent' ? '%' : (own.unitLabel ?? '')) : weight ? unit : pct ? '%' : 'cm';
       return [
         dayKey(at),
         `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
-        r.kind,
+        own ? own.name : isCustomKindKey(kind) ? 'Custom measurement' : kind,
         weight ? fromKg(Number(r.value), unit) : r.value,
-        weight ? unit : pct ? '%' : 'cm',
+        unitText,
+        r.side === 'left' || r.side === 'right' ? r.side : '',
         r.source,
         r.notes,
       ];

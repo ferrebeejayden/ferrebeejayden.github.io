@@ -6,7 +6,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { customChangeText, customFromStored, customToStored, customTrend, customUnitSuffix, customValueText } from '@/core/health/customMeasurements';
+import { parseCsv } from '@/core/data/csv';
 import { db } from '@/db/driver';
+import { bodyCsv } from '@/db/repos/backup';
 import { listMeasurements } from '@/db/repos/body';
 import {
   addMeasurementKind,
@@ -124,6 +126,21 @@ describe('custom measurements in the database', () => {
     const plain = addMeasurementKind({ name: 'Neck (tensed)', unit: 'length' });
     logCustomReading(plain, { value: 40, side: 'left' });
     expect(listCustomReadings(plain.id)[0].side).toBe('both');
+  });
+
+  it('exports custom readings with their name, unit and side, not the stored id', () => {
+    const arm = addMeasurementKind({ name: 'Upper arm', unit: 'length', sided: true });
+    const fold = addMeasurementKind({ name: 'Skinfold', unit: 'number', unitLabel: 'mm' });
+    const at = Date.parse('2026-11-03T08:00:00');
+    logCustomReading(arm, { value: 35, side: 'left', at });
+    logCustomReading(fold, { value: 12, at: at + 60_000 });
+    const [head, ...rows] = parseCsv(bodyCsv('kg'));
+    expect(head).toEqual(['Date', 'Time', 'Measurement', 'Value', 'Unit', 'Side', 'Source', 'Notes']);
+    expect(rows.map((r) => r.slice(2, 6))).toEqual([
+      ['Upper arm', '35', 'cm', 'left'],
+      ['Skinfold', '12', 'mm', ''],
+    ]);
+    expect(rows.flat().join(' ')).not.toMatch(/custom:/);
   });
 
   it('edits and deletes a reading', () => {
