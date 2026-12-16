@@ -795,6 +795,27 @@ async function weeklySets(page) {
       .map(([m, sec]) => [m[1], { sets: Number(m[2]), priority: !!m[3], secondary: sec ? Number(sec[1]) : 0 }]),
   );
 }
+/** The breakdown's major areas, always listed (1.6). Smaller ones (traps, forearms, abs) only show when trained directly or chosen. */
+const MAJOR_AREAS = ['Chest', 'Lats', 'Upper back', 'Front delts', 'Side delts', 'Rear delts', 'Biceps', 'Triceps', 'Quads', 'Hamstrings', 'Glutes', 'Calves'];
+/**
+ * Weekly coverage by the 1.6 contribution model (docs/training-volume.md): a direct set counts in
+ * full, a set where the muscle only helps counts half (the label's "plus about" number is already
+ * halved). `short`: major areas whose estimated total is under the floor (4 sets a week for
+ * beginners, 6 otherwise, x0.7 on low volume, rounded); a missing row counts as 0. `noDirect`: the
+ * `direct` areas with no direct sets. `major` and `minor` describe the rows for the report.
+ */
+function coverage(sets, { level = 'Intermediate', lowVolume = false, direct = [] } = {}) {
+  const floor = Math.round((level === 'Beginner' ? 4 : 6) * (lowVolume ? 0.7 : 1));
+  const total = (m) => (sets[m] ? sets[m].sets + sets[m].secondary : 0);
+  const show = (m) => (sets[m] ? `${m} ${sets[m].sets}${sets[m].secondary ? `+${sets[m].secondary}` : ''}` : `${m} missing`);
+  return {
+    floor,
+    short: MAJOR_AREAS.filter((m) => total(m) < floor),
+    noDirect: direct.filter((m) => !(sets[m] && sets[m].sets > 0)),
+    major: MAJOR_AREAS.map(show).join(', '),
+    minor: Object.keys(sets).filter((m) => !MAJOR_AREAS.includes(m)).map(show).join(', ') || 'none listed',
+  };
+}
 const fact = (page, name) => vis(page.locator(`[aria-label^="${name}: "]`)).getAttribute('aria-label');
 /** "Save as draft" on the review step; returns the new plan's id (the app opens its plan screen). */
 async function saveBuiltPlan(page) {
@@ -1715,7 +1736,14 @@ RUN[5] = async (j) => {
   const names = [...new Set(training.map((c) => c.title))];
   j.ok(names.every((n) => sessions.some((s) => s.name === n)) && slots.length === sessions.length, 'Every training day has its workout in the plan', `${names.join(', ')} · slots ${slots.map((s) => s.name).join(', ')}`);
   const sets = await weeklySets(page);
-  j.ok(Object.values(sets).every((v) => v.sets >= 4), 'Weekly sets per muscle: every listed muscle gets real work', Object.entries(sets).map(([k, v]) => `${k} ${v.sets}`).join(', '));
+  // Revised in 1.6 (TR-12). This asked for 4 direct sets for every listed row, so a press counted
+  // as nothing for the triceps and rows nothing for the rear delts; it would push isolation work
+  // a coach would not add, and it never checked the areas that were not listed. Now: every major
+  // area reaches 6 sets a week counting half for each set where it helps, and side delts, biceps
+  // and triceps have a direct exercise. The smaller areas are reported, not judged.
+  const cov = coverage(sets, { level: 'Intermediate', direct: ['Side delts', 'Biceps', 'Triceps'] });
+  j.ok(!cov.short.length && !cov.noDirect.length, `Weekly sets: every major muscle gets at least ${cov.floor} a week (direct + half where it helps), side delts and arms directly`, `${cov.major}${cov.short.length ? ` · short: ${cov.short.join(', ')}` : ''}${cov.noDirect.length ? ` · no direct: ${cov.noDirect.join(', ')}` : ''}`);
+  j.note(`Smaller muscles: ${cov.minor}`);
   j.note(`Suggested split: ${sug.name}`);
   await j.shot(page, 'review', { key: true });
   const id = await saveBuiltPlan(page);
@@ -1819,9 +1847,16 @@ RUN[8] = async (j) => {
   await builderNext(page, 'Choose workouts');
   await builderNext(page, 'Review plan');
   const prio = await weeklySets(page);
-  j.ok(AREAS.every((m) => prio[m] && prio[m].sets > base[m].sets), 'With the priority: more weekly sets for side delts, biceps and triceps', AREAS.map((m) => `${m} ${base[m].sets} → ${prio[m].sets}`).join(', '));
-  j.ok(AREAS.every((m) => prio[m].priority), 'The weekly sets list marks them as priority');
-  const others = Object.keys(base).filter((m) => !AREAS.includes(m) && prio[m]);
+  j.ok(AREAS.every((m) => prio[m] && prio[m].sets > base[m].sets), 'With the priority: more direct weekly sets for side delts, biceps and triceps', AREAS.map((m) => `${m} ${base[m].sets} → ${prio[m].sets}`).join(', '));
+  // Tightened in 1.6 (TR-1): all five chosen areas, not three, must come out ahead on the estimated
+  // total (direct + half where they help), and the two with extra emphasis by at least 2 sets.
+  const CHOSEN = ['Side delts', 'Rear delts', 'Front delts', 'Biceps', 'Triceps'];
+  const total = (v) => v.sets + v.secondary;
+  const moved = CHOSEN.map((m) => `${m} ${base[m] ? total(base[m]) : '-'} → ${prio[m] ? total(prio[m]) : '-'}`).join(', ');
+  j.ok(CHOSEN.every((m) => base[m] && prio[m] && total(prio[m]) > total(base[m])), 'Every chosen area gets a higher estimated weekly total', moved);
+  j.ok(['Biceps', 'Triceps'].every((m) => total(prio[m]) - total(base[m]) >= 2), 'Extra emphasis: biceps and triceps gain at least 2 sets a week');
+  j.ok(CHOSEN.every((m) => prio[m].priority), 'The weekly sets list marks all five as priority');
+  const others = Object.keys(base).filter((m) => !CHOSEN.includes(m) && prio[m]);
   j.note(`Other muscles: ${others.map((m) => `${m} ${base[m].sets} → ${prio[m].sets}`).join(', ')}`);
   await j.shot(page, 'review', { key: true });
   await saveBuiltPlan(page);
@@ -2411,7 +2446,7 @@ if (SUITE === 'usability')
     savePremade, startPlan, dayLabel, openDay, dayCards, closeSheet, todayCard, strengthRows, strengthRanks,
     put, uuid, addGym, addTemplate, addSession, epley, freshProfile, templateExercises, startSaved, discardWorkout, historyCount,
     builderStep, builderNext, builderBack, builderStart, builderAnswers, splitCards, slotRows, chooseVersion,
-    reviewSessions, exName, stripCells, weeklySets, fact, saveBuiltPlan, savedWorkout, equipOf,
+    reviewSessions, exName, stripCells, weeklySets, coverage, fact, saveBuiltPlan, savedWorkout, equipOf,
   });
 
 async function main() {

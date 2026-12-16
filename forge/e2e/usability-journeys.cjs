@@ -503,8 +503,13 @@ module.exports = function register(RUN, names, PENDING, h) {
     await focusToReview(page);
     const cards = await checkGenerated(j, page, { level: 'Intermediate', minutes: 60, maxSessionSets: 20, maxWeekSets: 100, maxChest: 3 });
     const sets = await h.weeklySets(page);
-    const low = Object.entries(sets).filter(([, v]) => v.sets < 4).map(([k, v]) => `${k} ${v.sets}`);
-    j.ok(Object.keys(sets).length >= 6 && low.length === 0, 'Every muscle listed gets at least 4 direct sets a week', Object.entries(sets).map(([k, v]) => `${k} ${v.sets}`).join(', '));
+    // Revised in 1.6 (TR-12): "4 direct sets for every listed muscle" scored a press as nothing for
+    // the triceps and a row as nothing for the rear delts, and asked for isolation work a coach
+    // would not add. Now every major area reaches 6 sets a week (direct + half where it helps) and
+    // side delts, biceps and triceps have a direct exercise; smaller areas are reported only.
+    const cov = h.coverage(sets, { level: 'Intermediate', direct: ['Side delts', 'Biceps', 'Triceps'] });
+    j.ok(!cov.short.length && !cov.noDirect.length, `Every major muscle gets at least ${cov.floor} sets a week (direct + half where it helps), side delts and arms directly`, `${cov.major}${cov.short.length ? ` · short: ${cov.short.join(', ')}` : ''}${cov.noDirect.length ? ` · no direct: ${cov.noDirect.join(', ')}` : ''}`);
+    j.note(`Smaller muscles: ${cov.minor}`);
     j.note(`Week: ${weekTotal(cards)} working sets; ${brief(cards)}`);
     await j.shot(page, 'review', { key: true });
   };
