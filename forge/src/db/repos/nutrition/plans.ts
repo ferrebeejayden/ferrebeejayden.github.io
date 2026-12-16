@@ -655,6 +655,19 @@ export function groceryCost(items: GroceryItem[], currency: string | null = null
   return { ...totals, items: items.length, budget: plan?.budget ?? null, planId: plan?.id ?? null, covered: items.filter((i) => i.covered).length };
 }
 
+/** Plans (other than `planId`) that still have generated lines on the grocery list, with their names. */
+export function otherGroceryPlans(planId: string | null): { id: string; name: string }[] {
+  return db().all<{ id: string; name: string }>(
+    `SELECT DISTINCT p.id, p.name FROM grocery_items g JOIN meal_plans p ON p.id = g.plan_id WHERE g.deleted_at IS NULL AND g.food_id IS NOT NULL AND g.plan_id IS NOT NULL AND g.plan_id != ? ORDER BY p.name COLLATE NOCASE`,
+    [planId ?? ''],
+  );
+}
+
+/** Removes lines generated from plans other than `planId` (items added by hand stay). */
+export function clearOtherGeneratedGrocery(planId: string): void {
+  removeWhere('grocery_items', 'plan_id IS NOT NULL AND plan_id != ? AND food_id IS NOT NULL', [planId]);
+}
+
 export function clearCheckedGrocery(): number {
   const n = db().get<{ n: number }>(`SELECT COUNT(*) AS n FROM grocery_items WHERE ${ALIVE} AND checked = 1`)?.n ?? 0;
   removeWhere('grocery_items', 'checked = 1', []);

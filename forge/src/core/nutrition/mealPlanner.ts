@@ -486,8 +486,19 @@ export function replaceMeal(plan: GeneratedPlan, input: PlannerInput, day: numbe
   if (!alts.length) return plan;
   const cur = plan.meals.find((m) => m.day === day && m.slot === slot);
   const i = cur ? alts.findIndex((o) => o.key === cur.key) : -1;
-  const next = alts[(i + 1) % alts.length];
-  if (cur && next.key === cur.key) return plan;
+  return chooseMeal(plan, input, day, slot, alts[(i + 1) % alts.length].key);
+}
+
+/**
+ * Puts a specific option at (day, slot), portioned to its slot. Its leftovers follow it; a
+ * replaced leftover becomes a freshly cooked meal. The rest of the day is left as it was.
+ * Unknown or excluded options leave the plan unchanged.
+ */
+export function chooseMeal(plan: GeneratedPlan, input: PlannerInput, day: number, slot: number, key: string): GeneratedPlan {
+  const next = alternatives(plan, input, day, slot).find((o) => o.key === key);
+  if (!next) return plan;
+  const cur = plan.meals.find((m) => m.day === day && m.slot === slot);
+  if (cur && cur.key === key && cur.leftoverOf == null) return plan;
   const target = input.targets[day] ?? null;
   const share = slotShares(input.slots)[slot] ?? 0;
   const servings = portionFor(next, target && target.kcal > 0 ? target.kcal * share : null);

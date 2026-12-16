@@ -1,12 +1,18 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 
+import { formatMoney, PROTEIN_LABELS } from '@/core/nutrition/plannerPrefs';
 import { formatKcal } from '@/core/nutrition/servings';
 import { createPlan, listPlans, MAX_PLAN_DAYS } from '@/db/repos/nutrition';
+import { listPantry } from '@/db/repos/nutrition/pantry';
+import { getPlannerPrefs, hasPlannerPrefs } from '@/db/repos/nutrition/planner';
+import { listLatestPrices } from '@/db/repos/nutrition/prices';
 import { nutritionNav } from '@/features/nutrition/nav';
 import { useLive } from '@/hooks/useLive';
+import { HeroCard, IconTile } from '@/ui/components';
 import { Segmented, Sheet, Stepper, SwitchRow, TextField } from '@/ui/inputs';
-import { EmptyState, Group, ListRow, Screen, Section } from '@/ui/layout';
-import { Button, IconButton, Stack, Text } from '@/ui/primitives';
+import { Group, ListRow, Screen, Section } from '@/ui/layout';
+import { Button, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
 const PRESETS = [
@@ -15,8 +21,22 @@ const PRESETS = [
   { value: '14', label: '2 weeks' },
 ] as const;
 
+/** "3 meals + 1 snack · for 2 · €80 a week · chicken, fish". */
+function prefsSummary(): string {
+  const p = getPlannerPrefs();
+  const bits = [`${p.mealsPerDay} meal${p.mealsPerDay === 1 ? '' : 's'}${p.snacks ? ` + ${p.snacks} snack${p.snacks === 1 ? '' : 's'}` : ''} a day`];
+  if (p.people > 1) bits.push(`for ${p.people}`);
+  if (p.budget) bits.push(`${formatMoney(p.budget.amount, p.currency)} a ${p.budget.per}`);
+  if (p.maxMinutes) bits.push(`≤ ${p.maxMinutes} min`);
+  if (p.leftovers) bits.push('leftovers');
+  if (p.proteins.length) bits.push(p.proteins.map((x) => PROTEIN_LABELS[x].toLowerCase()).join(', '));
+  return bits.join(' · ');
+}
+
 export default function PlansScreen() {
   const plans = useLive(listPlans, [], ['meal_plans', 'meal_plan_items', 'recipes', 'foods']);
+  const summary = useLive(() => (hasPlannerPrefs() ? prefsSummary() : null), [], ['preferences']);
+  const kitchen = useLive(() => ({ pantry: listPantry().length, prices: listLatestPrices().length }), [], ['pantry_items', 'food_prices']);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [days, setDays] = useState(7);
@@ -31,47 +51,72 @@ export default function PlansScreen() {
     nutritionNav.plan(id);
   };
 
+  // First time: a few optional preferences, then the plan. After that, straight to the plan.
+  const planMy = (d: 1 | 7) => {
+    if (!hasPlannerPrefs()) router.push({ pathname: '/nutrition/plan/preferences', params: { next: 'generate' } });
+    else router.push({ pathname: '/nutrition/plan/generate', params: { days: String(d) } });
+  };
+
   const row = (p: (typeof plans)[number]) => (
     <ListRow
       key={p.id}
-      icon={p.isTemplate ? 'albums-outline' : 'calendar-outline'}
+      icon={p.isTemplate ? 'albums-outline' : p.generated ? 'sparkles-outline' : 'calendar-outline'}
       title={p.name}
-      subtitle={`${p.days} day${p.days === 1 ? '' : 's'} · ${p.itemCount ? `${p.itemCount} item${p.itemCount === 1 ? '' : 's'} · avg ${formatKcal(p.avgKcal)} kcal/day` : 'Empty'}`}
+      subtitle={`${p.days} day${p.days === 1 ? '' : 's'}${p.people > 1 ? ` · for ${p.people}` : ''} · ${p.itemCount ? `avg ${formatKcal(p.avgKcal)} kcal a day` : 'Empty'}`}
       onPress={() => nutritionNav.plan(p.id)}
     />
   );
 
   return (
-    <Screen
-      back
-      title="Meal plans"
-      right={
-        <>
-          <IconButton name="cart-outline" label="Grocery list" onPress={() => nutritionNav.grocery()} />
-          <IconButton name="add" label="New meal plan" onPress={() => setCreating(true)} />
-        </>
-      }
-    >
-      {plans.length === 0 ? (
-        <EmptyState icon="calendar-outline" title="Plan your meals ahead" message="Lay out foods and recipes for each day, log a planned day in one tap, and build a grocery list from it." action="Create a plan" onAction={() => setCreating(true)} />
-      ) : (
-        <>
-          {templates.length > 0 && (
-            <Section title="Templates">
-              <Group>{templates.map(row)}</Group>
-            </Section>
-          )}
-          {others.length > 0 && (
-            <Section title={templates.length ? 'Plans' : undefined}>
-              <Group>{others.map(row)}</Group>
-            </Section>
-          )}
-        </>
+    <Screen back title="Meal plans" right={<IconButton name="add" label="New empty plan" onPress={() => setCreating(true)} />}>
+      <HeroCard>
+        <Row gap={space.md} align="flex-start">
+          <IconTile icon="sparkles" size={44} iconSize={22} />
+          <Stack gap={2} style={{ flex: 1 }}>
+            <Text variant="h2">Plan my week</Text>
+            <Text variant="small" tone="muted">
+              Meals from your own recipes, sized to your targets. Swap anything, then get a shopping list with what it costs.
+            </Text>
+          </Stack>
+        </Row>
+        <Row gap={space.sm}>
+          <Button title="Plan my week" icon="sparkles" style={{ flex: 1 }} onPress={() => planMy(7)} />
+          <Button title="Plan a day" variant="secondary" style={{ flex: 1 }} onPress={() => planMy(1)} />
+        </Row>
+        {summary ? (
+          <Row gap={space.sm}>
+            <Text variant="caption" tone="muted" style={{ flex: 1 }} numberOfLines={2}>
+              {summary}
+            </Text>
+            <Button title="Preferences" size="sm" variant="ghost" icon="options-outline" onPress={() => router.push('/nutrition/plan/preferences')} />
+          </Row>
+        ) : (
+          <Text variant="caption" tone="faint">
+            Optional and separate from logging: nothing is logged until you log a planned day.
+          </Text>
+        )}
+      </HeroCard>
+
+      {templates.length > 0 && (
+        <Section title="Templates">
+          <Group>{templates.map(row)}</Group>
+        </Section>
       )}
-      <Group>
-        <ListRow icon="restaurant-outline" title="Recipes" onPress={nutritionNav.recipes} />
-        <ListRow icon="cart-outline" title="Grocery list" onPress={() => nutritionNav.grocery()} />
-      </Group>
+      {others.length > 0 && (
+        <Section title="Your plans">
+          <Group>{others.map(row)}</Group>
+        </Section>
+      )}
+
+      <Section title="Kitchen">
+        <Group>
+          <ListRow icon="cart-outline" title="Shopping list" onPress={() => nutritionNav.grocery()} />
+          <ListRow icon="file-tray-stacked-outline" title="Pantry" subtitle={kitchen.pantry ? `${kitchen.pantry} item${kitchen.pantry === 1 ? '' : 's'} at home` : 'What you already have at home'} onPress={() => router.push('/nutrition/pantry')} />
+          <ListRow icon="pricetags-outline" title="Prices" subtitle={kitchen.prices ? `${kitchen.prices} remembered` : 'Prices you enter, for costs'} onPress={() => router.push('/nutrition/prices')} />
+          <ListRow icon="restaurant-outline" title="Recipes" onPress={nutritionNav.recipes} />
+        </Group>
+      </Section>
+      <Button title="New empty plan" variant="ghost" icon="add" onPress={() => setCreating(true)} />
 
       <Sheet visible={creating} onClose={() => setCreating(false)} title="New meal plan" footer={<Button title="Create plan" full onPress={create} />}>
         <Stack gap={space.md}>
