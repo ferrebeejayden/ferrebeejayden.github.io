@@ -56,9 +56,7 @@ function GoalForm({ onClose }: { onClose: () => void }) {
       <Text variant="caption" tone="faint">
         Between {formatFluid(WATER_GOAL_RANGE[0], u)} and {formatFluid(WATER_GOAL_RANGE[1], u)}.
       </Text>
-      <Note>
-        There’s no single right amount. Needs vary with body size, activity, heat and what you eat, and food provides water too. Choose a target that suits you. Forge doesn’t reward drinking more than it.
-      </Note>
+      <Note>There’s no single right amount. Needs vary with body size, activity, heat and what you eat, and food provides water too. Choose a target that suits you. Forge doesn’t reward drinking more than it.</Note>
       <Note icon="time-outline">A new goal applies from today. Earlier days keep the goal they had.</Note>
     </Sheet>
   );
@@ -73,7 +71,14 @@ export function WaterSettingsList({ onGoal, onContainer }: { onGoal: () => void;
   return (
     <View style={{ gap: space.sm }}>
       <Group>
-        <ListRow title="Daily goal" subtitle="Your own target · changes apply from today" value={formatFluid(p.water_goal_ml, u)} icon="flag-outline" onPress={onGoal} accessibilityLabel={`Daily water goal, ${formatFluid(p.water_goal_ml, u)}. Change`} />
+        <ListRow
+          title="Daily goal"
+          subtitle="Your own target · changes apply from today"
+          value={formatFluid(p.water_goal_ml, u)}
+          icon="flag-outline"
+          onPress={onGoal}
+          accessibilityLabel={`Daily water goal, ${formatFluid(p.water_goal_ml, u)}. Change`}
+        />
       </Group>
       <Group>
         {list.map((c) => (

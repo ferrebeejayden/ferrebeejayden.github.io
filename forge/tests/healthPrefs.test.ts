@@ -34,14 +34,7 @@ import {
 import { setDb, db } from '@/db/driver';
 import { migrate } from '@/db/migrations';
 import { goalOn } from '@/db/repos/goalHistory';
-import {
-  getHealthPrefs,
-  readinessHoldsProgression,
-  setHealthDisplay,
-  setMeasurementKinds,
-  setReadinessHoldsProgression,
-  setWaterContainers,
-} from '@/db/repos/health';
+import { getHealthPrefs, readinessHoldsProgression, setHealthDisplay, setMeasurementKinds, setReadinessHoldsProgression, setWaterContainers } from '@/db/repos/health';
 import { ensureSingletons, getPreferences, updatePreferences } from '@/db/repos/settings';
 import { createSqlJsDb } from '@/db/sqljs';
 

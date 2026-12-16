@@ -144,7 +144,11 @@ function SleepForm({ onClose, record, initialDate, initialNap }: { onClose: () =
         </Row>
       )}
       <TextField label="Notes" value={notes} onChangeText={setNotes} placeholder="Caffeine late, noisy room, …" multiline />
-      <Note>{isNap ? 'Naps are shown separately and are not added to the night’s total.' : 'Time in bed runs from bedtime to wake time (clock changes are handled), so it includes time awake. Several periods in one night add up.'}</Note>
+      <Note>
+        {isNap
+          ? 'Naps are shown separately and are not added to the night’s total.'
+          : 'Time in bed runs from bedtime to wake time (clock changes are handled), so it includes time awake. Several periods in one night add up.'}
+      </Note>
     </Sheet>
   );
 }
@@ -161,11 +165,13 @@ function OverlapWarning({ overlaps, canMerge }: { overlaps: SleepRecord[]; canMe
           <Text variant="smallStrong">Overlaps {overlaps.length === 1 ? 'another entry' : `${overlaps.length} entries`}</Text>
           {overlaps.map((o) => (
             <Text key={o.id} variant="small" tone="muted">
-              {o.is_nap === 1 ? 'Nap' : 'Night'} · {o.bed_at != null && o.wake_at != null ? `${formatClock(o.bed_at)} – ${formatClock(o.wake_at)}` : `${formatMinutes(o.duration_min)} on ${formatDay(o.date)}`} · {sourceLabel(o.source)}
+              {o.is_nap === 1 ? 'Nap' : 'Night'} · {o.bed_at != null && o.wake_at != null ? `${formatClock(o.bed_at)} – ${formatClock(o.wake_at)}` : `${formatMinutes(o.duration_min)} on ${formatDay(o.date)}`} ·{' '}
+              {sourceLabel(o.source)}
             </Text>
           ))}
           <Text variant="caption" tone="muted">
-            {canMerge ? 'Merge makes one entry from the earlier start to the later end. ' : ''}Keep both saves this as well: time they share is counted once{device ? ', and where a device recorded the same night, your source priority decides which one counts' : ''}.
+            {canMerge ? 'Merge makes one entry from the earlier start to the later end. ' : ''}Keep both saves this as well: time they share is counted once
+            {device ? ', and where a device recorded the same night, your source priority decides which one counts' : ''}.
           </Text>
         </View>
       </Row>

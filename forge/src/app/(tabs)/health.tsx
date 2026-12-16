@@ -122,38 +122,38 @@ export default function HealthTab() {
           <EmptyState compact icon="options-outline" title="Nothing shown here" message="You've hidden every Today item. Their screens are under More health." action="Customise" onAction={() => setEditOpen(true)} />
         </Card>
       ) : (
-      <Card padded={false} style={{ overflow: 'hidden' }}>
-        {readinessAt === 0 && <ReadinessRow />}
-        {tiles.map((tile, i) => {
-          const weightTrend = tile.key === 'weight' && !tile.empty && change;
-          return (
-            <MetricRowWithDivider key={tile.key} divider={i > 0 || readinessAt === 0} after={readinessAt === i + 1 ? <ReadinessRow /> : null}>
-              <MetricRow
-                metric={tile.key}
-                label={tile.label}
-                value={tile.value}
-                unit={tile.unit}
-                progress={tile.progress}
-                caption={weightTrend && s.trendKg != null ? `${change} in 30 days · trend ${displayWeight(s.trendKg, u, 1)} ${u}` : tile.caption}
-                emptyText={tile.key === 'weight' ? 'Log weight' : 'Not logged'}
-                accessibilityLabel={weightTrend ? `${tile.accessibilityLabel}, ${change} in 30 days` : tile.accessibilityLabel}
-                onPress={() => openTile(tile.key, tile.empty)}
-                right={
-                  tile.key === 'water' && quick ? (
-                    <Button
-                      title={`+ ${containerSize(quick.ml, prefs.unit_fluid)}`}
-                      size="sm"
-                      variant="tonal"
-                      accessibilityLabel={`Add ${quick.name.toLowerCase()}, ${containerSize(quick.ml, prefs.unit_fluid)} of water`}
-                      onPress={() => addWater({ amountMl: quick.ml, date: t }, prefs.unit_fluid)}
-                    />
-                  ) : undefined
-                }
-              />
-            </MetricRowWithDivider>
-          );
-        })}
-      </Card>
+        <Card padded={false} style={{ overflow: 'hidden' }}>
+          {readinessAt === 0 && <ReadinessRow />}
+          {tiles.map((tile, i) => {
+            const weightTrend = tile.key === 'weight' && !tile.empty && change;
+            return (
+              <MetricRowWithDivider key={tile.key} divider={i > 0 || readinessAt === 0} after={readinessAt === i + 1 ? <ReadinessRow /> : null}>
+                <MetricRow
+                  metric={tile.key}
+                  label={tile.label}
+                  value={tile.value}
+                  unit={tile.unit}
+                  progress={tile.progress}
+                  caption={weightTrend && s.trendKg != null ? `${change} in 30 days · trend ${displayWeight(s.trendKg, u, 1)} ${u}` : tile.caption}
+                  emptyText={tile.key === 'weight' ? 'Log weight' : 'Not logged'}
+                  accessibilityLabel={weightTrend ? `${tile.accessibilityLabel}, ${change} in 30 days` : tile.accessibilityLabel}
+                  onPress={() => openTile(tile.key, tile.empty)}
+                  right={
+                    tile.key === 'water' && quick ? (
+                      <Button
+                        title={`+ ${containerSize(quick.ml, prefs.unit_fluid)}`}
+                        size="sm"
+                        variant="tonal"
+                        accessibilityLabel={`Add ${quick.name.toLowerCase()}, ${containerSize(quick.ml, prefs.unit_fluid)} of water`}
+                        onPress={() => addWater({ amountMl: quick.ml, date: t }, prefs.unit_fluid)}
+                      />
+                    ) : undefined
+                  }
+                />
+              </MetricRowWithDivider>
+            );
+          })}
+        </Card>
       )}
     </InfoSection>
   );
@@ -194,7 +194,15 @@ export default function HealthTab() {
     <InfoSection key="more" title="More health" style={{ marginTop: 0 }}>
       <Group>
         {[...hiddenLinks, ...MORE].map((l) => (
-          <TileRow key={l.href as string} dense icon={HEALTH_METRIC_META[l.metric].icon} color={colors[l.metric]} title={l.title ?? HEALTH_METRIC_META[l.metric].label} subtitle={l.subtitle} onPress={() => router.push(l.href)} />
+          <TileRow
+            key={l.href as string}
+            dense
+            icon={HEALTH_METRIC_META[l.metric].icon}
+            color={colors[l.metric]}
+            title={l.title ?? HEALTH_METRIC_META[l.metric].label}
+            subtitle={l.subtitle}
+            onPress={() => router.push(l.href)}
+          />
         ))}
       </Group>
       <Text variant="caption" tone="faint" center style={{ paddingTop: 4 }}>

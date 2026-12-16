@@ -4,14 +4,7 @@
  * clock. Read and written here rather than through `Preferences` so the parsing stays with the
  * health code (core/health/prefs). Every write touches only its own column.
  */
-import {
-  parseContainers,
-  parseHealthDisplay,
-  parseMeasurementKinds,
-  type CustomMeasurementKind,
-  type HealthDisplay,
-  type WaterContainer,
-} from '@/core/health/prefs';
+import { parseContainers, parseHealthDisplay, parseMeasurementKinds, type CustomMeasurementKind, type HealthDisplay, type WaterContainer } from '@/core/health/prefs';
 import { parseClockFormatPref, setClockFormatSource, type ClockFormatPref } from '@/core/timeFormat';
 
 import { tableVersion } from '../../bus';

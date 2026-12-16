@@ -33,15 +33,7 @@ export function HealthDisplaySheet({ visible, onClose }: { visible: boolean; onC
       </Text>
       <Group>
         {d.order.map((item, i) => (
-          <ItemRow
-            key={item}
-            item={item}
-            shown={isShown(d, item)}
-            first={i === 0}
-            last={i === d.order.length - 1}
-            onToggle={(v) => save(setShown(d, item, v))}
-            onMove={(dir) => save(moveItem(d, item, dir))}
-          />
+          <ItemRow key={item} item={item} shown={isShown(d, item)} first={i === 0} last={i === d.order.length - 1} onToggle={(v) => save(setShown(d, item, v))} onMove={(dir) => save(moveItem(d, item, dir))} />
         ))}
       </Group>
       {shownCount === 0 && (
