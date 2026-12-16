@@ -83,6 +83,9 @@ export interface PlannerOption {
   batchable: boolean;
   minServings?: number;
   maxServings?: number;
+  /** What one serving is made of, for saving: a recipe, or foods in grams. */
+  recipeId?: string;
+  items?: { foodId: string; grams: number }[];
 }
 
 export type PlannerPrefsInput = Partial<Pick<MealPlannerPrefs, 'maxMinutes' | 'excludeWords' | 'dislikes' | 'proteins' | 'leftovers' | 'batchPrepDays' | 'skill'>>;
