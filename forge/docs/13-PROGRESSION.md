@@ -445,6 +445,10 @@ so the next summary doesn't announce them as if that workout earned them. Tested
 - **Exercise screen.** The mastery card shows the rank, level, XP to the next level, days
   trained, working sets, days with a record and the rank ladder.
 
-With nothing logged, all of these say "Log a workout to start your level" and show no
-numbers. With all four switches off, the status window and the progression widgets are
+With nothing logged (from 1.6), the status window, the progression screen and the Profile
+hero show the real start, "Level 1 · 0 / 50 XP", and what earns XP: a workout (40+ XP), the
+step goal (5), the sleep goal (8), a habit (5) and a check-in (4), each a link to where it is
+logged. These are the rules' own numbers, never a sample. With "Level and XP" off there is no
+level or XP: the window says what starts the attributes or the exercise ranks. With all four
+switches off, the status window and the progression widgets are
 hidden, and Edit Home says why.

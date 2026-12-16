@@ -257,10 +257,10 @@ export function StartingStatus() {
       <Row gap={space.md}>
         <LevelBadge level={1} size="lg" accessibilityLabel="Level 1" />
         <Stack gap={6} style={{ flex: 1, minWidth: 0 }}>
-          <Text variant="h3">Level 1 · 0 XP</Text>
+          <Text variant="h3">Level 1 · 0 / {next} XP</Text>
           <XpBar value={0} max={next} level={1} label={`${next} XP to level 2`} />
           <Text variant="caption" tone="muted">
-            A training day earns {XP.trainingDay.xp} XP, plus XP for its working sets.
+            A workout earns {XP.trainingDay.xp}+ XP. Step and sleep goals, habits and check-ins earn XP too.
           </Text>
         </Stack>
       </Row>

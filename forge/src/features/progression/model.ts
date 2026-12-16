@@ -4,15 +4,16 @@
  * Pure (no React, no database), unit tested in tests/progressionScreens.test.ts.
  *
  * Rules:
- *   - Only numbers from the state. With nothing logged there is no level to show: the status
- *     model is `empty` and screens say "Log a workout to start your level", never a sample.
+ *   - Only numbers from the state or the rules. With nothing logged the status model is `empty`
+ *     and screens show the real starting point, "Level 1 · 0 / 50 XP", with what earns the first
+ *     XP (startStatus), never a sample.
  *   - Every switch wins: levels off leaves out the level and XP, attributes off the attributes,
  *     mastery off the ranks.
  *   - Ranks describe practice in Forge, not strength standards (docs/13-PROGRESSION.md §6).
  */
 import { addDays, startOfWeek, type DayKey } from '@/core/dates';
 import type { ProgressionPrefs } from '@/core/progression/prefs';
-import { ATTRIBUTES, attributeForCategory, levelForXp, nextRank, RANK_FROM_LEVEL, RANKS, XP_SOURCE_LABELS, XP_SOURCES, xpForLevel, type Attribute, type Rank, type XpSource } from '@/core/progression/rules';
+import { ATTRIBUTES, attributeForCategory, levelForXp, nextRank, RANK_FROM_LEVEL, RANKS, XP, XP_SOURCE_LABELS, XP_SOURCES, xpForLevel, type Attribute, type Rank, type XpSource } from '@/core/progression/rules';
 import type { AttributeState, MasteryState, ProgressionState, XpEvent } from '@/core/progression/types';
 
 /** Short attribute names where space is tight (the status window's attribute row). */
@@ -27,11 +28,88 @@ export const ATTRIBUTE_SHORT: Record<Attribute, string> = {
 /** Three-letter attribute codes for stat strips (STR, END, CON, MOB, REC); the full name goes in the label. */
 export const ATTRIBUTE_ABBR: Record<Attribute, string> = { strength: 'STR', endurance: 'END', consistency: 'CON', mobility: 'MOB', recovery: 'REC' };
 
-/** What the status window says before anything earns XP (no level, no numbers). */
-export const EMPTY_STATUS = {
-  title: 'Log a workout to start your level',
-  message: 'Your level, attributes and exercise ranks are worked out from what you log. Nothing is shown until there is something real to show.',
-} as const;
+/** A way to earn the first XP: what to log and the XP the rules give for it. */
+export interface XpStarter {
+  key: 'workout' | 'steps' | 'sleep' | 'habit' | 'checkin';
+  label: string;
+  /** One line on what counts, from the rules (no XP in it: it shows with levels off too). */
+  detail: string;
+  /** Added after the detail with levels on. */
+  xpNote?: string;
+  xp: number;
+  /** The XP is a floor (a workout also earns XP per working set, records and so on). */
+  orMore: boolean;
+}
+
+const hm = (min: number) => `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
+
+/** What earns XP, as shown before anything has (the rules' own numbers, audit HH-9). */
+export const XP_STARTERS: readonly XpStarter[] = [
+  { key: 'workout', label: 'Workout', detail: `A day with ${XP.trainingDay.minSets}+ working sets or ${XP.trainingDay.minCardioMin}+ min of cardio.`, xpNote: 'Plus XP per set.', xp: XP.trainingDay.xp, orMore: true },
+  { key: 'steps', label: 'Step goal', detail: `A day at your step goal (at least ${XP.steps.minSteps.toLocaleString('en-GB')} steps).`, xp: XP.steps.xp, orMore: false },
+  { key: 'sleep', label: 'Sleep goal', detail: `A night within ${XP.sleep.graceMin} min of your sleep goal (counted as at least ${hm(XP.sleep.minGoalMin)}).`, xp: XP.sleep.xp, orMore: false },
+  { key: 'habit', label: 'Habit', detail: 'Each habit you tick off on a day it is planned.', xpNote: `Up to ${XP.habit.maxPerDay} XP a day.`, xp: XP.habit.xp, orMore: false },
+  { key: 'checkin', label: 'Check-in', detail: 'A recovery check-in, once a day.', xp: XP.checkin.xp, orMore: false },
+];
+
+/** The starter's line: what counts, and with levels on any XP limit. */
+export const starterDetail = (s: XpStarter, showXp: boolean): string => (showXp && s.xpNote ? `${s.detail} ${s.xpNote}` : s.detail);
+
+/** "40+ XP" (or more) / "5 XP", as the daily quests write it. */
+export const starterXpText = (s: XpStarter): string => `${s.xp}${s.orMore ? '+' : ''} XP`;
+
+/** The starting point the status window and level screen show before anything earns XP. */
+export interface StartStatus {
+  title: string;
+  message: string;
+  /** Level 1 at 0 XP and the XP level 2 takes (null with levels off). */
+  level: { level: number; xp: number; next: number } | null;
+  /** What to log first (just a workout when only exercise ranks are on). */
+  starters: readonly XpStarter[];
+  /** XP amounts are shown with levels on only. */
+  showXp: boolean;
+}
+
+/**
+ * Before anything earns XP: with levels on, the real start (Level 1, 0 of 50 XP) and what earns
+ * XP; with levels off, what starts the attributes or the exercise ranks, with no XP or level;
+ * with all three off (achievements only), where to switch them on.
+ */
+export function startStatus(prefs: Pick<ProgressionPrefs, 'levels' | 'attributes' | 'mastery'>): StartStatus {
+  const next = xpForLevel(2, 'overall');
+  if (prefs.levels)
+    return {
+      title: `Level 1 · 0 / ${next} XP`,
+      message: 'Everything you log earns XP toward level 2: workouts, step and sleep goals, habits and check-ins.',
+      level: { level: 1, xp: 0, next },
+      starters: XP_STARTERS,
+      showXp: true,
+    };
+  if (prefs.attributes)
+    return {
+      title: 'Your attributes start as you log',
+      message: 'Strength, endurance, consistency, mobility and recovery grow from workouts, step and sleep goals, habits and check-ins.',
+      level: null,
+      starters: XP_STARTERS,
+      showXp: false,
+    };
+  if (prefs.mastery)
+    return {
+      title: 'Exercise ranks start with your first workout',
+      message: 'Every exercise you train gets a rank from E to S, from how often you practise it.',
+      level: null,
+      starters: XP_STARTERS.filter((x) => x.key === 'workout'),
+      showXp: false,
+    };
+  // Only achievements on: nothing for the status window to show.
+  return {
+    title: 'Level, attributes and ranks are off',
+    message: 'Switch any of them on in Settings → Progression to see them here. Nothing was deleted.',
+    level: null,
+    starters: [],
+    showXp: false,
+  };
+}
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
 
@@ -157,7 +235,7 @@ export interface StatusAttribute {
 }
 
 export interface StatusModel {
-  /** Nothing has earned XP yet: show EMPTY_STATUS and no numbers. */
+  /** Nothing to show from the logs yet: show the start (startStatus) instead. */
   empty: boolean;
   /** Overall level and progress (null with levels off or nothing logged). */
   level: { level: number; xp: number; into: number; span: number; progress: number; xpToGo: number } | null;
@@ -201,8 +279,8 @@ export function statusModel(state: ProgressionState | null | undefined, prefs: P
 }
 
 /** What a screen reader reads for the status window. */
-export function statusLabel(m: StatusModel, name?: string | null): string {
-  if (m.empty) return `${name ? `${name}. ` : ''}${EMPTY_STATUS.title}. Opens your progression.`;
+export function statusLabel(m: StatusModel, name?: string | null, prefs?: Pick<ProgressionPrefs, 'levels' | 'attributes' | 'mastery'>): string {
+  if (m.empty) return `${name ? `${name}. ` : ''}${startStatus(prefs ?? { levels: true, attributes: true, mastery: true }).title}. Opens your progression.`;
   const parts = [name || null, m.level ? `Level ${m.level.level}, ${m.level.into.toLocaleString('en-GB')} of ${m.level.span.toLocaleString('en-GB')} XP to the next level` : null];
   if (m.rank) parts.push(`highest exercise rank ${m.rank.rank}, ${plural(m.rank.count, 'exercise')}`);
   if (m.attributes.length) parts.push(m.attributes.map((a) => `${a.label} ${a.level}`).join(', '));

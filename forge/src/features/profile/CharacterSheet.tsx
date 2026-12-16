@@ -13,7 +13,7 @@ import { ATTRIBUTES } from '@/core/progression/rules';
 import type { ProgressionState } from '@/core/progression/types';
 import { listAchievements } from '@/db/repos/achievements';
 import { useEarnedAchievements, useUpcomingAchievements } from '@/features/progression/AchievementBits';
-import { achievementAllowed, hasProgress, rankSummary } from '@/features/progression/model';
+import { achievementAllowed, hasProgress, rankSummary, startStatus } from '@/features/progression/model';
 import { ACHIEVEMENTS_PATH, ATTRIBUTE_GAIN_NOTE, ATTRIBUTE_ICONS, attributeColor, attributeGain, attributeRoute, LEVEL_ROUTE } from '@/features/progression/ui';
 import { resolvedAvatar } from '@/features/profile/AvatarEditor';
 import { useLive } from '@/hooks/useLive';
@@ -35,10 +35,12 @@ export function CharacterHero({ state, facts }: { state: ProgressionState | null
   const profile = useProfile();
   const name = profile.display_name || 'Athlete';
   const live = hasProgress(state);
-  const o = live && p.levels ? state.overall : null;
   const rank = live && p.mastery ? rankSummary(state.mastery) : null;
   const streak = live && p.levels && state.streak.weeks > 0 ? state.streak.weeks : 0;
-  const xpToGo = o ? Math.max(0, o.nextXp - o.xp) : 0;
+  // The level from the logs, or (levels on, nothing earned yet) the real start: Level 1 at 0 XP.
+  const start = !live && p.levels ? startStatus(p).level : null;
+  const o = live && p.levels ? { level: state.overall.level, into: state.overall.xp - state.overall.levelXp, span: state.overall.nextXp - state.overall.levelXp, toNext: state.overall.toNext } : start ? { level: start.level, into: start.xp, span: start.next, toNext: 0 } : null;
+  const xpToGo = o ? Math.max(0, o.span - o.into) : 0;
   const avatar = <Avatar avatar={resolvedAvatar(profile.avatar)} name={profile.display_name} size={o ? RING - 26 : 96} />;
   return (
     <SystemPanel tone={o ? 'accent' : 'default'} style={{ alignItems: 'stretch' }}>
@@ -51,7 +53,7 @@ export function CharacterHero({ state, facts }: { state: ProgressionState | null
           {...insetFocus}
         >
           {o ? (
-            <ProgressRing progress={o.toNext} size={RING} stroke={5} ticks={48} accessibilityLabel={`Level ${o.level}`} valueText={`${(o.xp - o.levelXp).toLocaleString('en-GB')} of ${(o.nextXp - o.levelXp).toLocaleString('en-GB')} XP`}>
+            <ProgressRing progress={o.toNext} size={RING} stroke={5} ticks={48} accessibilityLabel={`Level ${o.level}`} valueText={`${o.into.toLocaleString('en-GB')} of ${o.span.toLocaleString('en-GB')} XP`}>
               {avatar}
             </ProgressRing>
           ) : (
@@ -101,7 +103,7 @@ export function CharacterHero({ state, facts }: { state: ProgressionState | null
           </Row>
         )}
       </Stack>
-      {o && <XpBar value={o.xp - o.levelXp} max={o.nextXp - o.levelXp} level={o.level} label={`${xpToGo.toLocaleString('en-GB')} XP to level ${o.level + 1}`} showValue />}
+      {o && <XpBar value={o.into} max={o.span} level={o.level} label={`${xpToGo.toLocaleString('en-GB')} XP to level ${o.level + 1}`} showValue />}
       <Row gap={space.sm}>
         <Button title="Customize" icon="color-palette-outline" variant="secondary" onPress={() => router.push('/settings/avatar')} style={{ flex: 1 }} accessibilityHint="Avatar, photo or initials" />
         {o ? (
