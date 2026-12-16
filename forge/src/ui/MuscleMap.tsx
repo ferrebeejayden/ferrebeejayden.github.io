@@ -33,7 +33,7 @@ import {
   type MuscleMapSide,
   type MusclePath,
 } from './muscleMapPaths';
-import { svgLabel } from './svgA11y';
+import { svgLabel, svgPress } from './svgA11y';
 
 export type MuscleMapView = MuscleMapSide | 'both';
 
@@ -191,7 +191,7 @@ const Silhouette = memo(function Silhouette({ paths, fill, stroke }: { paths: st
 
 const MuscleGroup = memo(function MuscleGroup({ muscle, paths, fill, onPress }: { muscle: MuscleId; paths: string[]; fill: string; onPress?: (m: MuscleId) => void }) {
   return (
-    <G fill={fill} onPress={onPress ? () => onPress(muscle) : undefined}>
+    <G fill={fill} {...svgPress(onPress ? () => onPress(muscle) : undefined)}>
       <PathList paths={paths} />
     </G>
   );
@@ -240,7 +240,7 @@ const Figure = memo(function Figure({
         ))}
       </G>
       {sel && (
-        <G fill={fills[sel.muscle]} stroke={selectionColor} strokeWidth={STYLE.muscleStrokeWidth * 3} strokeLinejoin="round" onPress={onPressMuscle ? () => onPressMuscle(sel.muscle) : undefined}>
+        <G fill={fills[sel.muscle]} stroke={selectionColor} strokeWidth={STYLE.muscleStrokeWidth * 3} strokeLinejoin="round" {...svgPress(onPressMuscle ? () => onPressMuscle(sel.muscle) : undefined)}>
           <PathList paths={sel.paths} />
         </G>
       )}
