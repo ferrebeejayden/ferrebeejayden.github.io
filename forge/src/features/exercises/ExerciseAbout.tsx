@@ -11,7 +11,7 @@ import { Pressable, useWindowDimensions, View } from 'react-native';
 
 import { dayKey, formatDay } from '@/core/dates';
 import { likeForLikeNote, TIER_LABELS, type Substitute } from '@/core/training/substitutes';
-import { EQUIPMENT_LABELS, LOAD_TYPE_LABELS, MUSCLE_LABELS, type LoadType, type MuscleId } from '@/core/types';
+import { EQUIPMENT_LABELS, MUSCLE_LABELS, type LoadType, type MuscleId } from '@/core/types';
 import type { WeightUnit } from '@/core/units';
 import { guidanceFor } from '@/data/exercises/guidance';
 import type { Exercise, ExercisePrefs } from '@/db/repos/exercises';
@@ -22,7 +22,7 @@ import { GROUP_OF } from '@/features/summary/muscles';
 import { useLive } from '@/hooks/useLive';
 import { compactSets } from '@/features/summary/setsText';
 import { mixColor } from '@/ui/color';
-import { HeroCard, InfoButton } from '@/ui/components';
+import { InfoButton } from '@/ui/components';
 import { TextField } from '@/ui/inputs';
 import { Group, ListRow, Section } from '@/ui/layout';
 import { MuscleMap } from '@/ui/MuscleMap';
@@ -56,32 +56,29 @@ export function exerciseFills(primary: readonly MuscleId[], secondary: readonly 
   return out;
 }
 
+/**
+ * The facts under the exercise's name, as one row of badges (1.6: the large hero card with a
+ * pictogram went; the demonstration is the picture, first in About). A custom exercise's own
+ * photo still shows beside them.
+ */
 export function ExerciseHero({ ex }: { ex: Ex }) {
-  const { c } = useTheme();
-  const loadType = ex.prefs?.load_type ?? ex.loadType;
   const reps = `${ex.prefs?.rep_min ?? ex.repMin}–${ex.prefs?.rep_max ?? ex.repMax} reps`;
+  const badges = (
+    <Row gap={space.xs} wrap style={{ flex: 1, minWidth: 0 }}>
+      <Badge label={PATTERN_LABELS[ex.pattern]} tone="muted" />
+      <Badge label={ex.mechanic === 'compound' ? 'Compound' : 'Isolation'} tone="muted" />
+      <Badge label={ex.level.charAt(0).toUpperCase() + ex.level.slice(1)} tone="muted" />
+      <Badge label={reps} tone="muted" />
+      {ex.unilateral && <Badge label="One side at a time" tone="muted" />}
+      {!ex.isBuiltin && <Badge label="Custom" tone="accent" />}
+    </Row>
+  );
+  if (!ex.mediaUri) return badges;
   return (
-    <HeroCard>
-      <Row gap={space.md} align="flex-start">
-        <ExerciseThumb pattern={ex.pattern} primary={ex.primary} mediaUri={ex.mediaUri} size={ex.mediaUri ? 96 : 72} />
-        <Stack gap={6} style={{ flex: 1, minWidth: 0 }}>
-          <Row gap={6}>
-            <EquipmentGlyph equipment={ex.equipment} size={18} color={c.text} />
-            <Text variant="smallStrong">{EQUIPMENT_LABELS[ex.equipment]}</Text>
-          </Row>
-          <Text variant="small" tone="muted">
-            {PATTERN_LABELS[ex.pattern]} · {LOAD_TYPE_LABELS[loadType]}
-          </Text>
-          <Row gap={space.xs} wrap>
-            <Badge label={ex.mechanic === 'compound' ? 'Compound' : 'Isolation'} tone="muted" />
-            <Badge label={ex.level.charAt(0).toUpperCase() + ex.level.slice(1)} tone="muted" />
-            <Badge label={reps} tone="muted" />
-            {ex.unilateral && <Badge label="One side at a time" tone="muted" />}
-            {!ex.isBuiltin && <Badge label="Custom" tone="accent" />}
-          </Row>
-        </Stack>
-      </Row>
-    </HeroCard>
+    <Row gap={space.md} align="flex-start">
+      <ExerciseThumb pattern={ex.pattern} primary={ex.primary} mediaUri={ex.mediaUri} size={64} />
+      {badges}
+    </Row>
   );
 }
 

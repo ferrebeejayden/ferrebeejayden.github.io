@@ -24,8 +24,8 @@ import { listGyms, listSettingsForExercise, machineVideosForExercise } from '@/d
 import { bestRecords, exerciseHistory, previousPerformance } from '@/db/repos/sessions';
 import { ExerciseCharts } from '@/features/analytics/ExerciseCharts';
 import { AboutTab, ExerciseHero, type AltRow } from '@/features/exercises/ExerciseAbout';
+import { MasteryStrip } from '@/features/exercises/MasteryStrip';
 import { exerciseShareText } from '@/features/exercises/share';
-import { MasteryCard } from '@/features/progression/MasteryCard';
 import { prValueText } from '@/features/workout/format';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -152,8 +152,10 @@ export default function ExerciseDetail() {
           </Row>
         </Card>
       )}
+      {/* Facts and mastery stay one row each, so the last session and the demonstration (first in
+          About) are on the first screen; mastery's full card opens from its row. */}
       <ExerciseHero ex={ex} />
-      <MasteryCard exerciseId={id} name={ex.name} />
+      <MasteryStrip exerciseId={id} name={ex.name} />
       <Segmented
         options={[
           { value: 'about', label: 'About' },
