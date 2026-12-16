@@ -434,6 +434,7 @@ export function reviewReasons(saved: Pick<TargetRow, 'kcal' | 'tdee_estimate'>, 
   if (before != null && Math.abs(before - plan.maintenance) >= 30)
     out.push(`Maintenance is now about ${k10(plan.maintenance)} kcal (likely ${k10(plan.range.low)}–${k10(plan.range.high)}); it was ${k10(before)} when you saved these.`);
   if (plan.method === 'forge') out.push('Forge now counts the training you do today, not your plan.');
+  out.push('Nothing changes unless you choose to update.');
   return out;
 }
 

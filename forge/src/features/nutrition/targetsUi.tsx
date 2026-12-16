@@ -111,7 +111,7 @@ export function ReviewTargetsCard({ review, onAccepted }: { review: TargetsRevie
           <InfoButton topic="targets_review" size={16} />
         </Row>
         <Text variant="small" tone="muted">
-          Forge’s calculation now suggests different numbers. Your targets stay as they are until you choose.
+          Forge’s calculation now suggests different numbers.
         </Text>
         {review.reasons.map((r) => (
           <Text key={r} variant="caption" tone="muted">
