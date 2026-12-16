@@ -396,7 +396,7 @@ function parsePhotos(raw: unknown): BackupPhoto[] | undefined {
     out.push({
       id: p.id,
       date: p.date,
-      pose: typeof p.pose === 'string' && ['front', 'side', 'back'].includes(p.pose) ? p.pose : 'front',
+      pose: typeof p.pose === 'string' && ['front', 'side', 'back', 'other'].includes(p.pose) ? p.pose : 'front',
       weight_kg: typeof p.weight_kg === 'number' && Number.isFinite(p.weight_kg) && p.weight_kg > 0 && p.weight_kg <= 700 ? p.weight_kg : null,
       notes: typeof p.notes === 'string' ? p.notes.slice(0, 2000) : null,
       created_at: finite(p.created_at, 0),

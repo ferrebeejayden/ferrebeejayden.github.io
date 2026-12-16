@@ -64,6 +64,11 @@ export function RestoreBackupDetails({ backup, name }: { backup: Backup; name: s
         </Text>
       ) : null}
       <Problems preview={preview} />
+      {preview.photos > 0 && (
+        <Text variant="small" tone="muted">
+          This file also has {countOf(preview.photos, 'progress photo')}. To add them, restore it again from Profile → Export & import.
+        </Text>
+      )}
       <Text variant="caption" tone="faint">
         Items you changed on this device after the backup was made are kept.
       </Text>

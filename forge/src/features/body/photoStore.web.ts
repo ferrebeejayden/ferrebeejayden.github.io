@@ -17,7 +17,7 @@ import { blobIdOf, blobUriFor, DELETED_URI, inlinePhotoCount, isBlobUri, migrate
 export type PickOutcome = { ok: true; id: string } | { ok: false; reason: 'canceled' | 'denied' | 'error'; message?: string };
 
 export const PHOTO_PRIVACY_TEXT =
-  'They’re kept in this browser’s storage for Forge — not your photo library — and are never uploaded, synced or included in backups. Clearing this site’s data in the browser removes them. Deleting a photo here removes the image.';
+  'They’re kept in this browser’s storage for Forge — not your photo library — and are never uploaded or synced. They’re only in a backup if you include them. Clearing this site’s data in the browser removes them. Deleting a photo here removes the image.';
 
 export const PICK_MESSAGES: Record<'denied' | 'error', string> = {
   denied: 'The browser blocked access to photos or the camera.',

@@ -1,11 +1,14 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { parseWorkoutCsv, type ImportResult } from '@/core/data/importers';
 import { dayKey, formatClock, formatDay, today } from '@/core/dates';
 import { countOf, type WeightUnit } from '@/core/units';
 import { wipeLocalCopies } from '@/db/open';
+import { listPhotos } from '@/db/repos/body';
 import { bodyCsv, deleteAllData, exportBackup, nutritionCsv, parseBackup, planImport, RESTORE_CATEGORIES, runImport, workoutsCsv, type Backup, type ImportPlan, type RestoreCategory, type RestoreMode } from '@/db/repos/backup';
+import { backupPhotos, estimatePhotos, photoZip, restorePhotos, type PhotoEstimate } from '@/features/body/photoBackup';
+import { photoIO } from '@/features/body/photoIO';
 import { deleteAllPhotoFiles, removeProgressPhoto } from '@/features/body/photoStore';
 import { lastBackupAt, recordBackup } from '@/features/app/notices';
 import { restoreResult, undoMessage } from '@/features/settings/restoreBackup';
@@ -17,10 +20,11 @@ import { InfoSection } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { pickTextFile, saveAndShare } from '@/services/files';
+import { formatBytes } from '@/services/pwaEnv';
 import { useAssistant } from '@/state/assistant';
 import { useWorkout } from '@/state/workout';
 import { ErrorBoundary } from '@/ui/ErrorBoundary';
-import { confirm, Segmented, Sheet, TextField, toast } from '@/ui/inputs';
+import { confirm, Segmented, Sheet, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { Group, ListRow, Screen } from '@/ui/layout';
 import { Button, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -67,7 +71,50 @@ export default function DataSettings() {
     }
   };
 
-  const share = async (name: string, content: string, mime: string): Promise<boolean> => {
+  const photoCount = useLive(() => listPhotos().length, [], ['progress_photos']);
+  const [includePhotos, setIncludePhotos] = useState(false);
+  const [estimate, setEstimate] = useState<PhotoEstimate | null>(null);
+  useEffect(() => {
+    if (!includePhotos) return setEstimate(null);
+    let live = true;
+    void estimatePhotos(photoIO, JSON.stringify(exportBackup()).length).then((e) => live && setEstimate(e));
+    return () => {
+      live = false;
+    };
+  }, [includePhotos, photoCount]);
+
+  const exportFull = async () => {
+    const b = exportBackup();
+    if (!includePhotos) {
+      if (await share(`forge-backup-${stamp}.json`, JSON.stringify(b), 'application/json')) recordBackup(b.exported_at);
+      return;
+    }
+    if (estimate?.tooLarge) return toast('Too large with photos. Export photos separately instead.');
+    setBusy(true);
+    try {
+      const { photos, missing } = await backupPhotos(photoIO);
+      if (await share(`forge-backup-with-photos-${stamp}.json`, JSON.stringify({ ...b, photos }), 'application/json')) {
+        recordBackup(b.exported_at);
+        if (missing) toast(`${countOf(missing, 'photo')} couldn’t be found and ${missing === 1 ? 'was' : 'were'} left out`);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const exportPhotos = async () => {
+    setBusy(true);
+    try {
+      const r = await photoZip(photoIO);
+      if (await share(`forge-photos-${stamp}.zip`, r.zip, 'application/zip')) {
+        if (r.missing.length) toast(`${countOf(r.count, 'photo')} exported · ${r.missing.length} couldn’t be found`);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const share = async (name: string, content: string | Uint8Array, mime: string): Promise<boolean> => {
     try {
       const r = await saveAndShare(name, content, mime);
       if (r !== 'shared') toast(r === 'downloaded' ? `Downloaded ${name}` : `Saved ${name}`);
@@ -80,7 +127,8 @@ export default function DataSettings() {
 
   const pick = async (kind: 'backup' | 'workouts') => {
     try {
-      const f = await pickTextFile(kind === 'backup' ? ['application/json', '*/*'] : undefined);
+      // Backups with photos can be large; the parser refuses anything over its own limit.
+      const f = await pickTextFile(kind === 'backup' ? ['application/json', '*/*'] : undefined, kind === 'backup' ? 160 : 50);
       if (!f) return;
       if (kind === 'backup') {
         const b = parseBackup(f.text);
@@ -102,7 +150,13 @@ export default function DataSettings() {
   };
 
   const restore = async (b: Backup, name: string) => {
-    const opts: SafeRestoreOptions = { mode, categories, file: name, store: snapshotStore };
+    const opts: SafeRestoreOptions = {
+      mode,
+      categories,
+      file: name,
+      store: snapshotStore,
+      restorePhotos: b.photos?.length ? async (bk) => (await restorePhotos(bk.photos ?? [], photoIO)).added : undefined,
+    };
     let out = await restoreWithUndo(b, opts);
     if (!out.ok && mode === 'merge' && out.reason !== 'save-failed') {
       const anyway = await confirm({
@@ -149,13 +203,30 @@ export default function DataSettings() {
           <ListRow
             icon="archive-outline"
             title="Full backup (JSON)"
-            subtitle="Everything except photos. Restore it here or on another device."
+            subtitle={includePhotos ? 'Everything, with your progress photos. Restore it here or on another device.' : 'Everything except photos. Restore it here or on another device.'}
             subtitleLines={3}
-            onPress={async () => {
-              const b = exportBackup();
-              if (await share(`forge-backup-${stamp}.json`, JSON.stringify(b), 'application/json')) recordBackup(b.exported_at);
-            }}
+            onPress={() => void exportFull()}
           />
+          {photoCount > 0 && (
+            <SwitchRow
+              icon="images-outline"
+              label="Include progress photos"
+              value={includePhotos}
+              onChange={setIncludePhotos}
+              hint={
+                !includePhotos
+                  ? 'Off: photos stay only on this device.'
+                  : !estimate
+                    ? 'Working out the size…'
+                    : estimate.tooLarge
+                      ? 'Too large to restore with every photo. Use Export photos instead.'
+                      : `${countOf(estimate.count, 'photo')}, about ${formatBytes(Math.ceil(estimate.bytes / 3) * 4)} more.${estimate.missing ? ` ${estimate.missing} can’t be found.` : ''} Anyone with the file can see them.`
+              }
+            />
+          )}
+          {photoCount > 0 && (
+            <ListRow icon="images-outline" title="Progress photos (ZIP)" subtitle="The images, with a list of dates, poses and weights. Never synced or shared." subtitleLines={3} onPress={() => void exportPhotos()} />
+          )}
           <ListRow
             icon="barbell-outline"
             title="Workouts (CSV)"
