@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, View } from 'react-native';
 
 import { checkableAllergies, checkableDiets, foodFindings } from '@/core/nutrition/diet';
-import { cleanBarcode, isValidGtin, type ParsedProduct } from '@/core/nutrition/foodApis';
+import { cleanBarcode, isValidGtin, restrictedBarcode, type ParsedProduct, type RestrictedBarcode } from '@/core/nutrition/foodApis';
 import { NUTRIENT_LABELS } from '@/core/nutrition/servings';
 import { findFoodByBarcode, saveFood } from '@/db/repos/nutrition';
 import { DietFindings, Notice } from '@/features/nutrition/components';
@@ -23,7 +23,23 @@ import { radius, space } from '@/ui/tokens';
 const BARCODE_TYPES: BarcodeType[] = ['ean13', 'ean8', 'upc_a', 'upc_e'];
 const isWeb = Platform.OS === 'web';
 
-type Phase = { kind: 'scan' } | { kind: 'looking'; code: string } | { kind: 'review'; product: ParsedProduct } | { kind: 'not_found'; code: string } | { kind: 'failed'; code: string; message: string };
+type Phase =
+  | { kind: 'scan' }
+  | { kind: 'looking'; code: string }
+  | { kind: 'review'; product: ParsedProduct }
+  | { kind: 'not_found'; code: string }
+  | { kind: 'restricted'; code: string; why: RestrictedBarcode }
+  | { kind: 'failed'; code: string; message: string };
+
+/** Codes no product database has (GS1 restricted ranges, audit NU-22): say what they are instead. */
+const RESTRICTED_TEXT: Record<RestrictedBarcode, { title: string; body: string }> = {
+  in_store: {
+    title: 'A shop’s own label',
+    body: 'Barcodes starting with 2 (or 02) are printed by the shop, usually for weighed or loose food, and often carry the price or weight. No product database has them. Search for the food, or enter it from the label.',
+  },
+  coupon: { title: 'A coupon or voucher', body: 'This barcode is for a coupon, not a food. Scan the product’s own barcode instead.' },
+  internal: { title: 'A shop’s internal code', body: 'This short code is for a shop’s own use, so no product database has it. Search for the food, or enter it from the label.' },
+};
 
 export default function ScanScreen() {
   const { c } = useTheme();
@@ -71,6 +87,11 @@ export default function ScanScreen() {
     const local = findFoodByBarcode(code);
     if (local) {
       nutritionNav.replaceFood(local.id, ctx);
+      return;
+    }
+    const why = restrictedBarcode(code);
+    if (why) {
+      setPhase({ kind: 'restricted', code, why });
       return;
     }
     setPhase({ kind: 'looking', code });
@@ -163,6 +184,22 @@ export default function ScanScreen() {
           </Text>
           <Button title="Enter from label" icon="create-outline" onPress={() => createManually(phase.code)} />
           <Button title="Scan again" variant="secondary" onPress={rescan} />
+        </Stack>
+      </Card>
+    );
+  } else if (phase.kind === 'restricted') {
+    const t = RESTRICTED_TEXT[phase.why];
+    body = (
+      <Card>
+        <Stack gap={space.md}>
+          <Icon name="pricetag-outline" size={28} color={c.accent} />
+          <Text variant="h3">{t.title}</Text>
+          <Text variant="small" tone="muted">
+            {`${phase.code}: ${t.body}`}
+          </Text>
+          {phase.why !== 'coupon' && <Button title="Search foods" icon="search" onPress={() => router.replace({ pathname: '/nutrition/search', params: Object.fromEntries(Object.entries(ctx).filter(([, v]) => v != null)) as Record<string, string> })} />}
+          {phase.why !== 'coupon' && <Button title="Enter from label" variant="secondary" icon="create-outline" onPress={() => createManually('')} />}
+          <Button title="Scan again" variant={phase.why === 'coupon' ? 'primary' : 'ghost'} onPress={rescan} />
         </Stack>
       </Card>
     );

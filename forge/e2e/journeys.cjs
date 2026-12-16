@@ -700,10 +700,11 @@ async function logMeal(page, meal, foods, quick = null) {
     await page.locator('[aria-label="Unit g"][aria-pressed="true"]').waitFor();
     // The amount field shows the converted quantity one render after the unit chip (NumberField syncs
     // its text in an effect). Typing before that lands mid-update and appends ("32" + "40" = "3240"),
-    // so wait until the field agrees with the "N g = …" line, and check what was entered.
+    // so wait until the field agrees with the nutrient panel's "For N g" caption, and check what was
+    // entered. (Phase 12 W4: the "N g = N g" line is no longer shown for grams, audit NU-20.)
     await page.waitForFunction(() => {
       const i = document.querySelector('input[aria-label="Amount"]');
-      const m = /(?:^|\n)([\d.]+) g = /.exec(document.body.innerText);
+      const m = /(?:^|\n)For ([\d.]+) g(?:\n|$)/.exec(document.body.innerText);
       return !!i && !!m && i.value === m[1];
     });
     const amount = page.getByLabel('Amount', { exact: true });

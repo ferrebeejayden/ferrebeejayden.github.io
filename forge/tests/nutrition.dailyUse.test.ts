@@ -44,6 +44,8 @@ import {
 } from '@/db/repos/nutrition';
 import { ensureSingletons } from '@/db/repos/settings';
 import { createSqlJsDb } from '@/db/sqljs';
+import { blankFoodValues, evaluateFoodForm, valuesFromFood } from '@/features/nutrition/foodFormValues';
+import { isLiquidFood, unitOptions } from '@/core/nutrition/servings';
 
 const n = (p: Partial<Nutrients>): Nutrients => ({ ...EMPTY_NUTRIENTS, ...p });
 const REFS: ReferenceFood[] = [
@@ -194,9 +196,12 @@ describe('recipes (NU-18, NU-16)', () => {
     expect(getRecipe(id)!.favorite).toBe(false);
     setRecipeCategory(id, 'snack');
     expect(getRecipe(id)!.category).toBe('snack');
-    // Saving without a category keeps the one set.
+    // Saving without a category keeps the one set; the editor's star is saved with the recipe.
     saveRecipe({ id, name: 'Banana oat bake', servings: 4, ingredients: getRecipe(id)!.ingredients });
     expect(getRecipe(id)!.category).toBe('snack');
+    saveRecipe({ id, name: 'Banana oat bake', servings: 4, favorite: true, ingredients: getRecipe(id)!.ingredients });
+    expect(getRecipe(id)!.favorite).toBe(true);
+    expect(getFood(recipeFoodId(id)!)!.favorite).toBe(true);
   });
 
   it('deleting a recipe can be undone with its ingredients and food', () => {
@@ -215,5 +220,26 @@ describe('fiber visibility (NU-19)', () => {
     expect(getNutritionPrefs().showFiber).toBe(true);
     updateNutritionPrefs({ showFiber: false });
     expect(getNutritionPrefs().showFiber).toBe(false);
+  });
+});
+
+describe('custom foods in ml (NU-23)', () => {
+  it('stores an ml serving at 1 g per ml, offers ml, and edits back in ml', () => {
+    const v = blankFoodValues({ name: 'Iced coffee', servingLabel: '1 bottle', servingGrams: 250, servingUnit: 'ml' });
+    v.nutrients.kcal = 120;
+    const r = evaluateFoodForm(v);
+    expect(r.input!.servings).toEqual([{ label: '1 bottle (250 ml)', grams: 250, default: true }]);
+    const id = saveFood({ ...r.input!, source: 'custom' });
+    const f = getFood(id)!;
+    expect(isLiquidFood(f)).toBe(true);
+    expect(unitOptions(f.servings, { liquid: true }).map((o) => o.unit)).toContain('ml');
+    const back = valuesFromFood(f);
+    expect(back).toMatchObject({ servingLabel: '1 bottle', servingGrams: 250, servingUnit: 'ml' });
+  });
+
+  it('grams stay grams', () => {
+    const v = blankFoodValues({ name: 'Bar', servingLabel: '1 bar', servingGrams: 50 });
+    v.nutrients.kcal = 200;
+    expect(evaluateFoodForm(v).input!.servings).toEqual([{ label: '1 bar', grams: 50, default: true }]);
   });
 });
