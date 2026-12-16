@@ -4,13 +4,14 @@
  * Same geometry as scripts/pwa-icons.cjs. The tile is dark in every look, like the icon itself.
  */
 import Svg, { Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { svgLabel } from './svgA11y';
 
 const F_PATH = 'M392 232H720L680 342H472V452H640L604 552H472V792H352V272Z';
 const SHARDS = 'M676 452H718L682 552H640Z M746 452H772L736 552H710Z';
 
 export function Logo({ size = 72, label = 'Forge' }: { size?: number; label?: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 1024 1024" accessibilityRole="image" accessibilityLabel={label}>
+    <Svg width={size} height={size} viewBox="0 0 1024 1024" {...svgLabel(label)}>
       <Defs>
         <RadialGradient id="forge-logo-bg" cx="50%" cy="36%" r="78%">
           <Stop offset="0" stopColor="#1C1F25" />
