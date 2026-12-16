@@ -44,20 +44,22 @@ export function newerNote(n: { rows: number; tables: SyncedTable[] }): string | 
   return `${n.rows === 1 ? '1 item on this device is' : `${n.rows.toLocaleString()} items on this device are`} newer than the backup and will be kept, not replaced: ${list}.`;
 }
 
-/** One line per category in the restore preview. */
+/** One line per category in the restore preview: changes first, then skips, then what is already up to date. */
 export function categoryLine(p: CategoryPreview, mode: RestoreMode): string {
+  const n = (x: number) => x.toLocaleString();
+  const damaged = p.invalid ? `${n(p.invalid)} damaged, skipped` : '';
   if (mode === 'replace') {
     const restores = p.add + p.update + p.keep;
     if (!p.remove && !restores) return 'Nothing here or in the file';
-    return `Removes ${p.remove.toLocaleString()} · restores ${restores.toLocaleString()}${p.invalid ? ` · ${p.invalid.toLocaleString()} damaged, skipped` : ''}`;
+    return [p.remove ? `${n(p.remove)} removed` : '', restores ? `${n(restores)} restored` : p.remove ? 'none in the file' : '', damaged].filter(Boolean).join(' · ');
   }
   const parts = [
-    p.add && `${p.add.toLocaleString()} new`,
-    p.update && `${p.update.toLocaleString()} updated`,
-    p.keep && `${p.keep.toLocaleString()} kept (same or newer here)`,
-    p.duplicates && `${p.duplicates.toLocaleString()} already here, skipped`,
-    p.invalid && `${p.invalid.toLocaleString()} damaged, skipped`,
-    p.remove && `${p.remove.toLocaleString()} deleted (deleted in the file)`,
+    p.add ? `${n(p.add)} new` : '',
+    p.update ? `${n(p.update)} updated` : '',
+    p.remove ? `${n(p.remove)} removed (deleted in the backup)` : '',
+    p.duplicates ? `${n(p.duplicates)} ${p.duplicates === 1 ? 'duplicate' : 'duplicates'} skipped` : '',
+    damaged,
+    p.keep ? `${n(p.keep)} already up to date` : '',
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : 'Nothing in this file';
 }

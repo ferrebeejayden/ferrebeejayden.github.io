@@ -8,7 +8,8 @@ import { dayKey, formatDay } from '@/core/dates';
 import { countOf } from '@/core/units';
 import { backupSummary, CATEGORY_LABELS, previewRestore, RESTORE_CATEGORIES, type Backup, type RestoreCategory, type RestoreMode, type RestorePreview } from '@/db/repos/backup';
 import { OptionList, Segmented } from '@/ui/inputs';
-import { Card, Stack, Text } from '@/ui/primitives';
+import { Card, Icon, Row, Stack, Text } from '@/ui/primitives';
+import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
 import { categoryLine, newerNote } from './restoreBackup';
@@ -95,6 +96,7 @@ export function RestoreChoices({
   syncOn: boolean;
 }) {
   // All categories are previewed so unticked ones still show what they hold.
+  const { c } = useTheme();
   const preview = useMemo(() => previewRestore(backup, { mode }), [backup, mode]);
   const newer = mode === 'merge' ? newerNote(preview.newer) : null;
   return (
@@ -110,8 +112,8 @@ export function RestoreChoices({
       />
       <Text variant="small" tone="muted">
         {mode === 'merge'
-          ? 'Adds what’s new and updates older items. When an item changed in both places, the newer version wins. Nothing else on this device is removed.'
-          : 'Removes your data on this device, then restores the file. A copy of what’s here now is kept first, so you can undo.'}
+          ? 'Adds what’s new and updates older items. If an item changed in both places, the newer version wins. Nothing else here is removed.'
+          : 'Clears your data on this device, then restores the file exactly as it is.'}
       </Text>
       {mode === 'merge' ? (
         <Stack gap={space.xs}>
@@ -136,7 +138,7 @@ export function RestoreChoices({
         </Card>
       )}
       {newer ? (
-        <Text variant="small" tone="warning">
+        <Text variant="small" tone="muted">
           {newer}
         </Text>
       ) : null}
@@ -151,9 +153,15 @@ export function RestoreChoices({
           Backup & sync is on. Items in your cloud copy that aren’t in this file can come back at the next sync.
         </Text>
       )}
-      <Text variant="caption" tone="faint">
-        A restore never changes this device’s assistant or sync settings, and never removes progress photos or assistant chats.
-      </Text>
+      <Row align="flex-start" gap={space.sm} accessible accessibilityLabel="You can undo this afterwards. A copy of what’s here now is saved first. Progress photos and assistant chats are never removed, and this device’s sync and assistant settings stay as they are.">
+        <Icon name="shield-checkmark-outline" size={18} color={c.success} />
+        <Stack gap={2} style={{ flex: 1 }}>
+          <Text variant="smallStrong">You can undo this afterwards</Text>
+          <Text variant="caption" tone="muted">
+            A copy of what’s here now is saved first. Progress photos and assistant chats are never removed, and this device’s sync and assistant settings stay as they are.
+          </Text>
+        </Stack>
+      </Row>
     </Stack>
   );
 }
