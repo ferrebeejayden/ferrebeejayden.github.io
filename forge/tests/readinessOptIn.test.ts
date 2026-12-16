@@ -17,7 +17,7 @@ import { buildDraftExercise, currentBuildContext } from '@/features/workout/buil
 import { freshDb } from './helpers/db';
 import { logSession } from './helpers/training';
 
-const lift = EXERCISES.find((e) => e.loadType === 'external' && e.metric === 'weight_reps' && e.equipment === 'dumbbell') ?? EXERCISES.find((e) => e.metric === 'weight_reps')!;
+const lift = EXERCISES.find((e) => e.id === 'bench-press-barbell') ?? EXERCISES.find((e) => e.metric === 'weight_reps' && e.loadType === 'total')!;
 
 /** A poor night and a rough check-in today, so the readiness estimate is low. */
 function roughDay() {
