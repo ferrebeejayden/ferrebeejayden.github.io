@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { formatDay } from '@/core/dates';
 import { shoppingName } from '@/core/nutrition/grocery';
 import { formatMoney } from '@/core/nutrition/plannerPrefs';
-import { packLabel } from '@/core/nutrition/purchase';
+import { perPackLabel } from '@/core/nutrition/purchase';
 import { getFood } from '@/db/repos/nutrition';
 import { repriceGrocery } from '@/db/repos/nutrition/plans';
 import { getPlannerPrefs } from '@/db/repos/nutrition/planner';
@@ -79,7 +79,7 @@ export default function PricesScreen() {
                 <ListRow
                   key={p.id}
                   title={n.title}
-                  subtitle={[p.pack ? `per ${packLabel(p.pack)}` : 'per line', p.store, formatDay(p.recordedOn)].filter(Boolean).join(' · ')}
+                  subtitle={[p.pack ? perPackLabel(p.pack) : 'per line', p.store, formatDay(p.recordedOn)].filter(Boolean).join(' · ')}
                   subtitleLines={1}
                   value={formatMoney(p.price, p.currency)}
                   onPress={() => setEditing({ foodId: p.foodId, name: p.name, existing: p })}

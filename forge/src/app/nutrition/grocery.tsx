@@ -50,13 +50,21 @@ function buyText(i: GroceryItem): string {
   return i.label || '';
 }
 
+/** "need 720 g, 500 g at home": the list amount is already net of the pantry. */
+function pantryNote(i: GroceryItem): string | null {
+  if (!i.pantryQty || i.covered) return null;
+  if (i.pack && i.packs && i.quantity) return `need ${formatGrams(i.quantity + i.pantryQty)}, ${formatGrams(i.pantryQty)} at home`;
+  return `after ${formatGrams(i.pantryQty)} at home`;
+}
+
 function notes(i: GroceryItem): string[] {
   const out: string[] = [];
-  if (i.pack && i.packs && i.quantity) out.push(`need ${formatGrams(i.quantity)}`);
-  if (i.pantryQty && !i.covered) out.push(`${formatGrams(i.pantryQty)} from your pantry`);
+  const pantry = pantryNote(i);
+  if (pantry) out.push(pantry);
+  else if (i.pack && i.packs && i.quantity) out.push(`need ${formatGrams(i.quantity)}`);
   if (i.covered && i.pantryQty) out.push(`${formatGrams(i.pantryQty)} needed`);
   if (i.cooked.length) out.push(`raw, for ${i.cooked.map((c) => `${formatGrams(c.grams)} cooked`).join(' + ')} (approx.)`);
-  if (i.cookedOnly) out.push('cooked weight: no raw match');
+  if (i.cookedOnly) out.push('cooked weight, no raw food to match');
   if (i.pantryUnconverted.length) out.push(`pantry has ${i.pantryUnconverted.join(', ')} (not converted)`);
   return out;
 }
@@ -65,7 +73,7 @@ function CheckRow({ item, mode, currency, onPrice, onRemove }: { item: GroceryIt
   const { c } = useTheme();
   const n = shoppingName(item.name);
   const amount = buyText(item);
-  const extra = mode === 'list' ? notes(item) : item.pantryQty && !item.covered ? [`${formatGrams(item.pantryQty)} from your pantry`] : [];
+  const extra = mode === 'list' ? notes(item) : [pantryNote(item)].filter((x): x is string => !!x);
   const big = mode === 'shop';
   const done = item.checked;
   const cost = item.estCost != null ? formatMoney(item.estCost, item.currency ?? currency) : null;

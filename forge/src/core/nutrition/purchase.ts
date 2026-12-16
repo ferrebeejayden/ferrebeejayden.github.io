@@ -223,3 +223,9 @@ const trim = (n: number) => String(Math.round(n * 100) / 100);
 export function packLabel(p: PackSize): string {
   return `${trim(p.qty)} ${p.unit}`;
 }
+
+/** How a price reads on a price list: "each", "per pack of 6", "per kg", "per 500 g". */
+export function perPackLabel(p: PackSize): string {
+  if (p.unit === 'pcs') return p.qty === 1 ? 'each' : `per pack of ${trim(p.qty)}`;
+  return p.qty === 1 ? `per ${p.unit}` : `per ${packLabel(p)}`;
+}

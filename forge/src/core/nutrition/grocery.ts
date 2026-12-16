@@ -8,8 +8,8 @@
  */
 import type { FoodCategory } from '../types';
 import { formatMoney } from './plannerPrefs';
-import { packLabel, packsNeeded, type PackSize, type RawMatch } from './purchase';
-import { describeGrams, formatGrams, type Serving } from './servings';
+import { packLabel, packsNeeded, pieceServing, type PackSize, type RawMatch } from './purchase';
+import { formatGrams, type Serving } from './servings';
 
 export interface GroceryLine {
   foodId: string;
@@ -112,20 +112,30 @@ export function aggregateGrocery(lines: readonly GroceryLine[]): GroceryAggregat
     .sort((a, b) => GROCERY_SECTIONS.indexOf(a.section) - GROCERY_SECTIONS.indexOf(b.section) || a.name.localeCompare(b.name));
 }
 
-/** "450 g" or "≈ 3 medium · 354 g" when the food has a household serving. */
+const SIZE_WORD = /^(extra large|extra small|small|medium|large|jumbo)\b/i;
+
+/** The shopping word for a piece serving: "1 medium whole (2-3/5" dia)" -> "medium", "1 slice" -> "slices". */
+export function pieceWord(label: string, count: number): string {
+  const rest = label.trim().replace(/^1\s+/, '').replace(/\s*\(.*$/, '').replace(/,.*$/, '').trim();
+  const size = rest.match(SIZE_WORD);
+  if (size) return size[1].toLowerCase();
+  const word = rest.split(/\s+/)[0] || rest;
+  if (count === 1 || !/^[a-z]+$/i.test(word)) return word;
+  return /(s|x|ch|sh)$/i.test(word) ? `${word}es` : `${word}s`;
+}
+
+/** "450 g" or "≈ 3 medium · 354 g" when the food is bought by the piece (never "≈ 3 cup"). */
 export function groceryQuantityLabel(grams: number, servings: readonly Serving[] = []): string {
-  const s = servings.find((x) => x.grams > 0 && !/^1?\s*(g|gram|oz)\b/i.test(x.label));
+  const s = pieceServing(servings);
   if (s) {
     const n = grams / s.grams;
     if (n >= 0.75 && n <= 60) {
       const count = Math.ceil(n * 2 - 0.05) / 2;
-      const d = describeGrams(count * s.grams, [s]);
-      if (d.unit !== 'g') return `≈ ${d.label.replace(/ \(.+\)$/, '')} · ${formatGrams(grams)}`;
+      return `≈ ${count} ${pieceWord(s.label, count)} · ${formatGrams(grams)}`;
     }
   }
   return formatGrams(grams);
 }
-
 
 // ───────────────────────── Purchase amounts (1.6) ─────────────────────────
 

@@ -9,10 +9,10 @@ import initSqlJs, { type SqlJsStatic } from 'sql.js';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { BASIC_MEALS } from '@/core/nutrition/basicMeals';
-import { costTotals, groceryText, lineCost, pantryCover, shoppingName } from '@/core/nutrition/grocery';
+import { costTotals, groceryQuantityLabel, groceryText, lineCost, pantryCover, shoppingName } from '@/core/nutrition/grocery';
 import { mealDistribution, proteinSkew } from '@/core/nutrition/mealDistribution';
 import { formatMoney } from '@/core/nutrition/plannerPrefs';
-import { packsNeeded, RAW_PAIRS, rawIndex, toGrams } from '@/core/nutrition/purchase';
+import { packsNeeded, perPackLabel, RAW_PAIRS, rawIndex, toGrams } from '@/core/nutrition/purchase';
 import { EMPTY_NUTRIENTS, type Nutrients, type ReferenceFood } from '@/core/types';
 import { setDb } from '@/db/driver';
 import { migrate } from '@/db/migrations';
@@ -128,6 +128,23 @@ describe('units and packages', () => {
     expect(shoppingName('Oil, olive, salad or cooking')).toEqual({ title: 'Olive oil', detail: '' });
     expect(shoppingName('Bananas, raw')).toEqual({ title: 'Bananas', detail: '' });
     expect(shoppingName('Paper towels')).toEqual({ title: 'Paper towels', detail: '' });
+  });
+
+  it('reads prices per pack the way a shelf label does', () => {
+    expect(perPackLabel({ qty: 1, unit: 'pcs' })).toBe('each');
+    expect(perPackLabel({ qty: 6, unit: 'pcs' })).toBe('per pack of 6');
+    expect(perPackLabel({ qty: 1, unit: 'kg' })).toBe('per kg');
+    expect(perPackLabel({ qty: 500, unit: 'g' })).toBe('per 500 g');
+  });
+
+  it('counts pieces on the list but never cups', () => {
+    // 400 / 118 = 3.39 -> rounded up to the next half: 3.5 medium.
+    expect(groceryQuantityLabel(400, [{ label: '1 medium', grams: 118 }])).toBe('≈ 3.5 medium · 400 g');
+    expect(groceryQuantityLabel(400, [{ label: '1 cup', grams: 148 }])).toBe('400 g');
+    expect(groceryQuantityLabel(400, [{ label: '1 cup', grams: 148 }, { label: '1 large', grams: 136 }])).toBe('≈ 3 large · 400 g');
+    // 448 / 32 = 14 slices; 1300 / 123 = 10.57 -> 11 medium (the size word stays singular).
+    expect(groceryQuantityLabel(448, [{ label: '1 slice', grams: 32 }])).toBe('≈ 14 slices · 448 g');
+    expect(groceryQuantityLabel(1300, [{ label: '1 medium whole (2-3/5" dia)', grams: 123 }])).toBe('≈ 11 medium · 1.3 kg');
   });
 });
 
