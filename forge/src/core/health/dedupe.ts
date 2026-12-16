@@ -43,13 +43,22 @@ export function overlapFraction(a: IntervalSample, b: IntervalSample): number {
   return shorter > 0 ? o / shorter : 0;
 }
 
-export function dedupeIntervals<T extends IntervalSample>(samples: T[], priority: HealthSource[], threshold = 0.5): T[] {
+/**
+ * `keepTogether(kept, sample)` lets two overlapping samples both stay (sleep keeps overlapping
+ * entries the user typed in, so neither disappears; see db/repos/health/sleep).
+ */
+export function dedupeIntervals<T extends IntervalSample>(samples: T[], priority: HealthSource[], threshold = 0.5, keepTogether?: (kept: T, sample: T) => boolean): T[] {
   const rank = (s: HealthSource) => sourceRank(s, priority);
   const sorted = [...samples].sort((a, b) => rank(a.source) - rank(b.source) || a.start - b.start);
   const kept: T[] = [];
   for (const s of sorted) {
-    if (kept.some((k) => overlapFraction(k, s) >= threshold)) continue;
+    if (kept.some((k) => overlapFraction(k, s) >= threshold && !keepTogether?.(k, s))) continue;
     kept.push(s);
   }
   return kept.sort((a, b) => a.start - b.start);
+}
+
+/** Minutes two intervals share (0 when they don't touch). */
+export function overlapMinutes(a: { start: number; end: number }, b: { start: number; end: number }): number {
+  return Math.max(0, Math.round((Math.min(a.end, b.end) - Math.max(a.start, b.start)) / 60000));
 }

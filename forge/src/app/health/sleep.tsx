@@ -3,9 +3,9 @@ import { View } from 'react-native';
 
 import { addDays, formatClock, formatDay, formatMinutes, range, today, weekday, WEEKDAY_LETTER } from '@/core/dates';
 import { consistencyLabel, sleepStats } from '@/core/health/sleep';
-import { sourceDescription } from '@/core/health/source';
+import { sourceDescription, sourceLabel } from '@/core/health/source';
 import { formatClockMin } from '@/core/health/time';
-import { effectiveSleep, sleepNights, type SleepRecord } from '@/db/repos/health';
+import { effectiveSleep, sleepHistory, sleepNights, type SleepRecord, type SleepRecordStatus } from '@/db/repos/health';
 import { updatePreferences } from '@/db/repos/settings';
 import { MetricHero, useMetricColors } from '@/features/health/dashboard';
 import { formatSleep, longDate, shortDate } from '@/features/health/format';
@@ -17,7 +17,7 @@ import { usePrefs } from '@/hooks/usePrefs';
 import { BarChart, HBars, Ring } from '@/ui/charts';
 import { Segmented, Stepper } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
-import { Card, IconButton, Row, Text } from '@/ui/primitives';
+import { Badge, Card, IconButton, Row, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
 const TABLES = ['sleep_records', 'preferences'];
@@ -33,7 +33,8 @@ export default function SleepScreen() {
   const data = useLive(
     () => {
       const n30 = sleepNights(addDays(t, -29), t);
-      return { n30, records: effectiveSleep(addDays(t, -59), t) };
+      // Stages and averages use the counted records; History lists every record (nothing hidden).
+      return { n30, records: effectiveSleep(addDays(t, -59), t), history: sleepHistory(addDays(t, -59), t) };
     },
     [t],
     TABLES,
@@ -97,7 +98,7 @@ export default function SleepScreen() {
         />
       </MetricHero>
 
-      <PanelCard title="Time asleep" icon="bar-chart-outline" iconColor={color} hint={`Last ${days} days · line = goal ${formatMinutes(goal)} · ${s.nights} night${s.nights === 1 ? '' : 's'} logged`}>
+      <PanelCard title="Sleep per night" icon="bar-chart-outline" iconColor={color} hint={`Last ${days} days · line = goal ${formatMinutes(goal)} · ${s.nights} night${s.nights === 1 ? '' : 's'} logged`}>
         <BarChart bars={bars.map((b) => ({ ...b, color }))} goal={goal / 60} formatValue={(v) => formatMinutes(Math.round(v * 60))} height={150} />
         {!nights.length && (
           <Text variant="small" tone="muted" center>
@@ -160,9 +161,9 @@ export default function SleepScreen() {
   const side = (
     <>
       <InfoSection title="History" action="Log sleep" onAction={() => setSheet({ record: null })}>
-        {data.records.length ? (
+        {data.history.length ? (
           <Group>
-            {data.records.map((r) => (
+            {data.history.map(({ record: r, status }) => (
               <ListRow
                 key={r.id}
                 title={formatDay(r.date)}
@@ -172,14 +173,20 @@ export default function SleepScreen() {
                     r.bed_at && r.wake_at ? `${formatClock(r.bed_at)} – ${formatClock(r.wake_at)}` : 'Duration only',
                     r.quality ? `Quality ${r.quality}/5` : null,
                     r.awakenings ? `Woke ${r.awakenings}×` : null,
+                    overlapText(status),
                   ]
                     .filter(Boolean)
                     .join(' · ') || undefined
                 }
                 value={formatMinutes(r.duration_min)}
-                right={<SourceBadge source={r.source} />}
+                right={
+                  <Row gap={4}>
+                    {!status.counted && <Badge label="Not counted" tone="warning" />}
+                    <SourceBadge source={r.source} />
+                  </Row>
+                }
                 onPress={() => setSheet({ record: r })}
-                accessibilityLabel={`${r.is_nap === 1 ? 'Nap' : 'Night'} ending ${longDate(r.date)}, ${formatMinutes(r.duration_min)}, ${sourceDescription(r.source)}. Edit`}
+                accessibilityLabel={`${r.is_nap === 1 ? 'Nap' : 'Night'} ending ${longDate(r.date)}, ${formatMinutes(r.duration_min)}, ${sourceDescription(r.source)}${overlapText(status) ? `, ${overlapText(status)}` : ''}. Edit`}
               />
             ))}
           </Group>
@@ -189,7 +196,7 @@ export default function SleepScreen() {
               compact
               icon="moon-outline"
               title="No sleep logged"
-              message="Log last night's bedtime and wake time. You can also import a CSV file, or sync Apple Health / Health Connect in the iPhone or Android app."
+              message="Log last night's bedtime and wake time, or import a file (a CSV or an Apple Health export)."
               action="Log sleep"
               onAction={() => setSheet({ record: null })}
             />
@@ -201,7 +208,7 @@ export default function SleepScreen() {
   );
 
   return (
-    <Screen title="Sleep" subtitle="Time asleep, schedule and consistency" back width="default" right={<IconButton name="add" label="Log sleep" onPress={() => setSheet({ record: null })} />}>
+    <Screen title="Sleep" subtitle="Nights, naps, schedule and consistency" back width="default" right={<IconButton name="add" label="Log sleep" onPress={() => setSheet({ record: null })} />}>
       <Segmented
         options={[
           { value: 7, label: '7 days' },
@@ -220,4 +227,14 @@ function vsGoal(avg: number, goal: number): string {
   const d = Math.round(avg - goal);
   if (Math.abs(d) < 5) return 'On goal';
   return `${formatMinutes(Math.abs(d))} ${d > 0 ? 'over' : 'under'} goal`;
+}
+
+/** Why a History entry is or isn't counted, in words (never colour alone). */
+function overlapText(status: SleepRecordStatus): string | null {
+  if (!status.counted && status.replacedBy) return `${sourceLabel(status.replacedBy.source)} entry used instead`;
+  if (!status.counted) return 'Overlaps another entry';
+  const o = status.overlaps.find((x) => x.counted);
+  if (o) return `Overlaps ${o.record.bed_at && o.record.wake_at ? `${formatClock(o.record.bed_at)} – ${formatClock(o.record.wake_at)}` : 'another entry'} (${formatMinutes(o.minutes)} shared, counted once)`;
+  const replaced = status.overlaps[0];
+  return replaced ? `Used instead of the ${sourceLabel(replaced.record.source)} entry` : null;
 }
