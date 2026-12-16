@@ -4,7 +4,8 @@ import { summarizeSets, type SetLike } from '@/core/training/load';
 import type { PrHit, PrKind, PrSet } from '@/core/training/prs';
 import type { SessionSets } from '@/core/training/progression';
 import type { LoadType, SetType, Side, TrackingMetric } from '@/core/types';
-import { hasSides, newSet, sideSummary, type DraftExercise, type PreviousMatch, type WorkoutDraft } from '@/core/workout';
+import { isClearlyImpossible, type Measure } from '@/core/validation';
+import { hasSides, newSet, sideSummary, type DraftExercise, type DraftSet, type PreviousMatch, type WorkoutDraft } from '@/core/workout';
 
 import { batch, emit } from '../bus';
 import { db } from '../driver';
@@ -208,7 +209,54 @@ export interface SaveResult {
  * completed sets, PRs and latest per-gym equipment settings. Incomplete sets are dropped
  * unless `keepIncomplete`.
  */
-export function saveWorkout(draft: WorkoutDraft, opts: { endedAt?: number; keepIncomplete?: boolean; source?: string } = {}): SaveResult {
+/** Draft set fields and what each one is (core/validation), for the save-time range check. */
+const SET_MEASURES: [keyof DraftSet, Measure][] = [
+  ['weightKg', 'setWeightKg'],
+  ['leftWeightKg', 'setWeightKg'],
+  ['rightWeightKg', 'setWeightKg'],
+  ['targetWeightKg', 'setWeightKg'],
+  ['reps', 'reps'],
+  ['leftReps', 'reps'],
+  ['rightReps', 'reps'],
+  ['targetReps', 'reps'],
+  ['rpe', 'rpe'],
+  ['rir', 'rir'],
+  ['durationSec', 'setDurationSec'],
+  ['distanceM', 'distanceM'],
+  ['restSec', 'restSec'],
+];
+
+/**
+ * The draft with clearly impossible numbers (NaN, infinite, negative, beyond any human) cleared
+ * to "not recorded", as a restore does (AW-4). A whole workout is never refused for one bad
+ * number: the rest of it is saved.
+ */
+export function withoutImpossibleNumbers(draft: WorkoutDraft): WorkoutDraft {
+  const bad = (m: Measure, v: unknown) => v != null && isClearlyImpossible(m, v);
+  let changed = false;
+  const exercises = draft.exercises.map((ex) => {
+    let exChanged = false;
+    const sets = ex.sets.map((s) => {
+      let out = s;
+      for (const [k, m] of SET_MEASURES) {
+        if (bad(m, out[k])) {
+          out = { ...out, [k]: null };
+          exChanged = true;
+        }
+      }
+      return out;
+    });
+    if (!exChanged) return ex;
+    changed = true;
+    return { ...ex, sets };
+  });
+  const bwBad = bad('bodyWeightKg', draft.bodyweightKg);
+  if (!changed && !bwBad) return draft;
+  return { ...draft, exercises, ...(bwBad ? { bodyweightKg: null } : null) };
+}
+
+export function saveWorkout(input: WorkoutDraft, opts: { endedAt?: number; keepIncomplete?: boolean; source?: string } = {}): SaveResult {
+  const draft = withoutImpossibleNumbers(input);
   const endedAt = opts.endedAt ?? now();
   const t = now();
   const result: SaveResult = { sessionId: draft.id, prs: [], volumeKg: 0, sets: 0 };

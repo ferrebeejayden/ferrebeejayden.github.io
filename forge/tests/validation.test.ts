@@ -99,3 +99,21 @@ describe('repositories refuse clearly impossible numbers', () => {
     expect(impossibleWrite('kv', { value: NaN })).toBeNull();
   });
 });
+
+describe('saving a workout with an impossible number', () => {
+  it('clears only that number to "not recorded" and keeps the rest', async () => {
+    const { withoutImpossibleNumbers } = await import('@/db/repos/sessions');
+    const { emptyDraft, newSet } = await import('@/core/workout');
+    const d = emptyDraft('Push');
+    const good = { ...newSet(), weightKg: 100, reps: 5, completed: true };
+    const typo = { ...newSet(), weightKg: Number.POSITIVE_INFINITY, reps: 8, rpe: 42, completed: true };
+    const draft = { ...d, bodyweightKg: -3, exercises: [{ ...(d.exercises[0] ?? ({} as never)), sets: [good, typo] }] } as typeof d;
+    const out = withoutImpossibleNumbers(draft);
+    expect(out.exercises[0].sets[0]).toEqual(good);
+    expect(out.exercises[0].sets[1]).toMatchObject({ weightKg: null, reps: 8, rpe: null });
+    expect(out.bodyweightKg).toBeNull();
+    // Nothing to fix: the same object comes back.
+    const clean = { ...d, exercises: [] };
+    expect(withoutImpossibleNumbers(clean)).toBe(clean);
+  });
+});
