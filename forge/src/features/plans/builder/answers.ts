@@ -36,6 +36,11 @@ export interface BuilderAnswers {
    * not there. Starts from the active gym's profile. Missing (older answers): the gym's kinds.
    */
   missing?: EquipmentKey[];
+  /**
+   * 1.6 (TR-5): a pull-up bar at home. Home places assume there is none until the user ticks it
+   * (it used to be ticked by default, so plans prescribed pull-ups the user couldn't do).
+   */
+  homeBar?: boolean;
   focus: Partial<Record<FocusArea, FocusLevel>>;
   lagging: FocusArea[];
   /** Exercise IDs never to put in the plan (hidden exercises are added when the plan is built). */
@@ -252,7 +257,7 @@ export function prefillAnswers(p: ProfileFacts, opts: { goal?: FitnessGoal | nul
   mark('repRange', repRange ? 'prefs' : null);
 
   return {
-    answers: { days, mode, weekdays, restDays, minutes, goal, level, place, style, ...(missing ? { missing } : null), focus, lagging, avoid, volumeStyle, extras, workingSets, repRange, prescription, split: null },
+    answers: { days, mode, weekdays, restDays, minutes, goal, level, place, style, ...(missing ? { missing } : null), ...(saved.homeBar === true ? { homeBar: true } : null), focus, lagging, avoid, volumeStyle, extras, workingSets, repRange, prescription, split: null },
     from,
   };
 }
@@ -269,13 +274,27 @@ export interface InputEnv {
   unavailable?: readonly EquipmentType[];
 }
 
+/** Places where a pull-up bar is not assumed. */
+export const HOME_PLACES: readonly PlanEquipment[] = ['home_dumbbell', 'minimal', 'bodyweight'];
+
+/**
+ * What isn't there for the plan: the answers' specific equipment, plus the pull-up bar at a home
+ * place until the user ticks it. Undefined when nothing was said (older answers at a gym).
+ */
+export function missingFor(a: Pick<BuilderAnswers, 'place' | 'missing' | 'homeBar'>): EquipmentKey[] | undefined {
+  if (!HOME_PLACES.includes(a.place)) return a.missing;
+  const rest = (a.missing ?? []).filter((k) => k !== 'pullup_bar');
+  return a.homeBar ? rest : [...rest, 'pullup_bar' as EquipmentKey];
+}
+
 /**
  * Equipment for the plan: the profile's kit when it describes this place, minus what isn't there
  * (the answers' specific equipment, or for older answers the active gym's missing kinds).
  */
-export function availableFor(a: Pick<BuilderAnswers, 'place' | 'missing'>, env: Pick<InputEnv, 'access' | 'unavailable'>): Set<EquipmentType> | null {
+export function availableFor(a: Pick<BuilderAnswers, 'place' | 'missing'> & Partial<Pick<BuilderAnswers, 'homeBar'>>, env: Pick<InputEnv, 'access' | 'unavailable'>): Set<EquipmentType> | null {
   const own = a.place === placeFromAccess(env.access) ? availableFromAccess(env.access) : null;
-  const missing: EquipmentType[] = (a.missing ? splitKeys(a.missing).kinds : (env.unavailable ?? [])).filter((e) => e !== 'bodyweight');
+  const said = missingFor(a);
+  const missing: EquipmentType[] = (said ? splitKeys(said).kinds : (env.unavailable ?? [])).filter((e) => e !== 'bodyweight');
   if (!missing.length) return own;
   const base = own ?? new Set<EquipmentType>(ALL_EQUIPMENT);
   return new Set([...base].filter((e) => !missing.includes(e)));
@@ -292,7 +311,7 @@ export function toGeneratorInput(a: BuilderAnswers, env: InputEnv): GeneratorInp
     equipment: a.place,
     style: a.place === 'gym' ? a.style : null,
     available: availableFor(a, env),
-    ...(a.missing && itemExclusions(a.missing).size ? { unavailableExercises: itemExclusions(a.missing) } : null),
+    ...(missingFor(a) && itemExclusions(missingFor(a)).size ? { unavailableExercises: itemExclusions(missingFor(a)) } : null),
     focus: cleanFocus(a.focus),
     lagging: lagging.length ? lagging : null,
     avoid: new Set([...(env.hidden ?? []), ...a.avoid]),
@@ -354,6 +373,8 @@ export function savedPrefs(prev: TrainingPrefs | null | undefined, a: BuilderAns
     ...(a.mode === 'calendar' && a.days < 7 ? { weekdays: [...a.weekdays].sort((x, y) => x - y) } : null),
     ...(a.missing ? { missing: cleanKeys(a.missing) } : null),
   };
+  if (a.homeBar) p.planBuilder.homeBar = true;
+  else delete p.planBuilder.homeBar;
   return p;
 }
 

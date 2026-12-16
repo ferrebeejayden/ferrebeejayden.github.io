@@ -507,6 +507,14 @@ const FOCUS_DAY_SLOTS: Record<FocusArea, readonly SlotId[]> = {
 const DEFAULT_FOCUS_UPPER: readonly FocusArea[] = ['upper_chest', 'side_delts', 'biceps', 'triceps'];
 const DEFAULT_FOCUS_LOWER: readonly FocusArea[] = ['glutes', 'hamstrings', 'calves', 'abs'];
 
+/**
+ * Slots that a related slot fills when nothing in the user's equipment can do the movement
+ * (1.6, TR-6): without a pull-up bar, band or pulldown, a pullover or another row trains the lats.
+ */
+const STAND_INS: Partial<Record<SlotId, readonly SlotId[]>> = {
+  vertical_pull: ['lat_isolation', 'horizontal_row'],
+};
+
 /** Other slots that can stand in when every exercise for a slot is avoided. */
 const SLOT_ALTERNATES: Partial<Record<SlotId, readonly SlotId[]>> = {
   chest_press: ['upper_chest_press', 'dip'],
@@ -1237,6 +1245,8 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
   const usedBySlot = new Map<string, Set<string>>();
   const avoidedHits = new Set<string>();
   const avoidNotes: AvoidNote[] = [];
+  /** Slots nothing in the user's equipment can fill, and what stood in (1.6, TR-6). */
+  const standInNotes: AvoidNote[] = [];
   const steppedDown = new Set<string>();
   /** Hard bodyweight lifts a beginner's choices left out (named in the reasons when one would have been used). */
   const heldBack = new Set<string>();
@@ -1373,10 +1383,25 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
         }
       avoidNotes.push({ session: sessionName(w), slot: bs.slot, replacement: id });
     }
+    let role = bs.role;
+    if (!id && !bs.optional && STAND_INS[slot] && !slotCandidates(slot, c, lookup).length) {
+      // 1.6 (TR-6): nothing in the user's equipment does this movement (no pull-up bar, band or
+      // pulldown for a vertical pull). A related slot stands in, and the reasons say so.
+      for (const alt of STAND_INS[slot]!) {
+        id = choose(alt, w.used, c, { variety, fits });
+        if (id) {
+          slot = alt;
+          // A pullover is isolation work: it never takes a main lift's heavy rep range.
+          if (role === 'main' && !getSlot(alt)?.compound) role = 'secondary';
+          break;
+        }
+      }
+      standInNotes.push({ session: sessionName(w), slot: bs.slot, replacement: id });
+    }
     if (!id) return null;
     w.used.add(id);
     remember(slot, id);
-    const item = makeItem(slot, bs.role, !!bs.optional, level, id);
+    const item = makeItem(slot, role, !!bs.optional, level, id);
     w.items.push(item);
     return item;
   };
@@ -1969,7 +1994,8 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
   //     whose muscles stay at or above their floors; casual plans may also take a main lift from
   //     three sets to two. Time decides later: cover work is kept through the usual trims, until
   //     rests have been shortened.
-  const coverAreas: FocusArea[] = ['side_delts', 'rear_delts', 'biceps', 'triceps'];
+  // Rear delts come last: every row and pull already trains them as a helper.
+  const coverAreas: FocusArea[] = ['side_delts', 'biceps', 'triceps', 'rear_delts'];
   const casual = i.goal === 'general' || i.sessionMinutes <= 45 || hardPerWeek <= 2;
   if (casual) coverAreas.push('calves', 'abs');
   /** Frees `sets` working sets (and an exercise place when the session is full), or changes nothing. */
@@ -2000,7 +2026,13 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
     return true;
   };
   for (const a of coverAreas) {
-    if (hard.some((w) => w.items.some((x) => trainsArea(x, a)))) continue;
+    const direct = hard.flatMap((w) => w.items.filter((x) => trainsArea(x, a)).map((x) => ({ w, x })));
+    if (direct.length) {
+      // Already trained directly: one of those exercises is kept like cover work, so trimming for
+      // time can't leave the area without any direct exercise.
+      if (!direct.some((d) => d.x.cover)) direct.sort((p, q) => total(p.w) - total(q.w))[0]!.x.cover = true;
+      continue;
+    }
     const slot = ADD_SLOT[a];
     const hosts = hard.filter((w) => HOSTS[a].native.includes(w.spec.kind) || w.focusAreas?.includes(a)).sort((p, q) => total(p) - total(q));
     for (const w of hosts) {
@@ -2484,6 +2516,22 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
         : `Every ${label} you could do here is on your avoid list, so ${n.session} leaves it out.`,
     );
   }
+
+  // Movements the equipment can't do (1.6, TR-6).
+  const standIns = new Map<string, string[]>();
+  const leftOut = new Set<string>();
+  for (const n of standInNotes) {
+    const label = getSlot(n.slot)?.label.toLowerCase() ?? n.slot;
+    if (!n.replacement) leftOut.add(label);
+    else {
+      const name = lookup(n.replacement)?.name ?? n.replacement;
+      const list = standIns.get(label) ?? [];
+      if (!list.includes(name)) list.push(name);
+      standIns.set(label, list);
+    }
+  }
+  for (const [label, names] of standIns) draft.reasons.push(`No pull-up bar or pulldown here, so ${listJoin(names)} ${names.length === 1 ? 'stands' : 'stand'} in for the ${label}.`);
+  for (const label of leftOut) if (!standIns.has(label)) draft.reasons.push(`No pull-up bar or pulldown here, and nothing else fits, so no session has a ${label}.`);
 
   // Volume style, effort and the user's own preferences.
   if (style === 'lvhe')

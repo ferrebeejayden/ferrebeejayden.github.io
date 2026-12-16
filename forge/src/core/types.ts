@@ -425,6 +425,8 @@ export interface TrainingPrefs {
     weekdays?: number[];
     /** 1.5.1: equipment kinds and specific items (leg press, pec deck…) the user said they don't have. */
     missing?: string[];
+    /** 1.6: a pull-up bar at home, ticked by the user (home places assume none until then). */
+    homeBar?: boolean;
   };
 }
 

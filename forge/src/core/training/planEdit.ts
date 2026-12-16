@@ -6,6 +6,7 @@
  * never changed, so premade data passed in stays as it was.
  */
 import type { ExerciseLookup, PlanDraft, PlanExercise, PlanSession } from './planTypes';
+import { defaultProgression, progressionAfterSwap } from './planProgression';
 import { getSlot, slotForExercise } from './slots';
 
 const mapSession = (d: PlanDraft, key: string, fn: (s: PlanSession) => PlanSession): PlanDraft => ({ ...d, sessions: d.sessions.map((s) => (s.key === key ? fn(s) : s)) });
@@ -23,9 +24,16 @@ export function updateExercise(d: PlanDraft, key: string, index: number, patch: 
 }
 
 /** Replaces an exercise, keeping its slot and prescription. Refuses a duplicate in the session. */
-export function swapExercise(d: PlanDraft, key: string, index: number, exerciseId: string): PlanDraft {
+/**
+ * Swaps the exercise in a place. The prescription stays; with a lookup, a progression method that
+ * no longer fits the new lift (weight steps on a machine or a body-weight move) falls back to the
+ * new lift's default (1.6, TR-10).
+ */
+export function swapExercise(d: PlanDraft, key: string, index: number, exerciseId: string, lookup?: ExerciseLookup): PlanDraft {
   const s = d.sessions.find((x) => x.key === key);
   if (!s || s.exercises.some((e, i) => i !== index && e.exerciseId === exerciseId)) return d;
+  const old = s.exercises[index];
+  if (lookup && old && old.progression != null) return updateExercise(d, key, index, { exerciseId, progression: progressionAfterSwap(old, lookup(exerciseId)) });
   return updateExercise(d, key, index, { exerciseId });
 }
 
@@ -144,6 +152,7 @@ export function newPlanExercise(exerciseId: string, lookup: ExerciseLookup): Pla
     durationSec: timed ? (cardio ? 900 : 45) : null,
     warmups: 0,
     notes: null,
+    progression: cardio ? null : defaultProgression(info, { goal: 'hypertrophy', level: 'intermediate', role: slot?.compound ? 'secondary' : 'accessory' }),
   };
 }
 

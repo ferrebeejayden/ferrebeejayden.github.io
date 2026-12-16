@@ -246,7 +246,7 @@ export default function PremadeSessionScreen() {
         group={sessionGroup(session, lookup)}
         edits={{
           rename: (n) => apply((d) => renameSession(d, session.key, n)),
-          swap: (i, x) => apply((d) => swapExercise(d, session.key, i, x)),
+          swap: (i, x) => apply((d) => swapExercise(d, session.key, i, x, lookup)),
           sets: (i, n) => apply((d) => setSets(d, session.key, i, n)),
           move: (i, dir) => apply((d) => moveExercise(d, session.key, i, dir)),
           remove: (i) => apply((d) => removeExercise(d, session.key, i)),
@@ -354,7 +354,7 @@ export default function PremadeSessionScreen() {
                     subtitle={why.get(x) ?? EQUIPMENT_LABELS[info.equipment]}
                     chevron={false}
                     onPress={() => {
-                      apply((d) => swapExercise(d, session.key, swapping, x));
+                      apply((d) => swapExercise(d, session.key, swapping, x, lookup));
                       setSwapping(null);
                     }}
                     accessibilityLabel={`Swap for ${info.name}, ${EQUIPMENT_LABELS[info.equipment]}${why.get(x) ? `. ${why.get(x)}` : ''}`}
