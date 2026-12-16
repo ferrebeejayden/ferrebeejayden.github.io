@@ -31,6 +31,7 @@ export const PLANS_EXPLANATIONS = {
     title: 'Weekly sets per muscle',
     body: [
       'Direct sets are sets of exercises that train the muscle as a main mover. "From other lifts" estimates the help it gets elsewhere: half a set for each set where it is a real helper (triceps in a bench press). Gripping, bracing and holding still count nothing, and so do warm-ups, cardio, mobility and stretching. The estimated total adds the two.',
+      'Smaller muscles (forearms, traps, lower back, abs and obliques) get a row when you choose them or the plan trains them directly. Otherwise one line says how much they get from other lifts.',
       'Around 10–20 sets per muscle a week suits most people building muscle. Beginners grow well on less.',
       'For a rotation, the count is averaged over seven days.',
     ],
