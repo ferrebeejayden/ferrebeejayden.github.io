@@ -60,7 +60,7 @@ const HIDDEN_LINKS: Partial<Record<HealthTodayItem, { metric: HealthMetric; titl
 /** Health screens not already opened from a Today row (steps, sleep, water, weight). */
 const MORE: { metric: HealthMetric; title?: string; subtitle: string; href: Href }[] = [
   { metric: 'cardio', subtitle: 'Runs, rides, walks and more', href: '/health/cardio' },
-  { metric: 'mobility', subtitle: 'Stretching, yoga and mobility sessions', href: '/health/mobility' },
+  { metric: 'mobility', subtitle: 'Stretching, yoga and mobility', href: '/health/mobility' },
   { metric: 'recovery', title: 'Recovery check-in', subtitle: 'Soreness, stress, energy, heart rate', href: '/health/recovery' },
   { metric: 'body', title: 'Body & measurements', subtitle: 'Weight trend, body fat, tape', href: '/body' },
   { metric: 'photos', subtitle: 'Private photos to compare', href: '/body/photos' },

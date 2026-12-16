@@ -174,10 +174,9 @@ export default function HealthImportScreen() {
 
       <View style={{ gap: space.sm }}>
         <Note>
-          Values from a CSV file are labelled “File import”, and values from an Apple Health export “Apple Health”, everywhere they appear. Importing the same file again doesn’t create duplicates, readings already in
-          Forge are skipped, and anything you delete stays deleted.
+          Imported values are labelled “File import” or “Apple Health”. Importing again never duplicates, and anything you delete stays deleted. When a day has a manual and an imported value, the source priority on Steps
+          &amp; activity decides (manual first by default).
         </Note>
-        <Note>When a day has both a manual value and an imported one, the source priority on Steps &amp; activity decides which is used. Manual entries win by default.</Note>
         <Note icon="lock-closed-outline">The file is read on this device only; nothing is uploaded.</Note>
       </View>
     </Screen>

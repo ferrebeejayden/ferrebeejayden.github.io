@@ -13,7 +13,7 @@ import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { BarChart } from '@/ui/charts';
 import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
-import { Button, Card, IconButton } from '@/ui/primitives';
+import { Card, IconButton } from '@/ui/primitives';
 
 const TABLES = ['cardio_sessions', 'preferences'];
 const WEEKS = 8;
@@ -26,6 +26,7 @@ export default function MobilityScreen() {
   const wk = startOfWeek(t, prefs.week_start);
   const sessions = useLive(() => listMobility({ from: addDays(t, -365), to: t, limit: 300 }), [t], TABLES);
   const [sheet, setSheet] = useState<{ entry: CardioSession | null } | null>(null);
+  const [all, setAll] = useState(false);
   const weeks = mobilityWeeks(sessions, t, prefs.week_start, WEEKS);
   const week = weeks[weeks.length - 1];
   const month = sessions.filter((s) => s.date > addDays(t, -30));
@@ -47,7 +48,6 @@ export default function MobilityScreen() {
             { label: 'Sessions, 30 days', value: String(month.length) },
           ]}
         />
-        <Button title="Log a session" icon="add" onPress={log} style={{ alignSelf: 'flex-start' }} />
       </MetricHero>
       <PanelCard title="Minutes per week" icon="bar-chart-outline" iconColor={color} hint={`Last ${WEEKS} weeks, from ${formatDay(weeks[0].from)}`}>
         <BarChart bars={weeks.map((w) => ({ label: w.from === wk ? 'Now' : shortDate(w.from).split(' ')[1], value: w.minutes, color }))} formatValue={(v) => `${v}m`} />
@@ -60,7 +60,7 @@ export default function MobilityScreen() {
       <InfoSection title="History">
         {sessions.length ? (
           <Group>
-            {sessions.map((s) => (
+            {(all ? sessions : sessions.slice(0, 10)).map((s) => (
               <ListRow
                 key={s.id}
                 title={label(s.activity)}
@@ -71,6 +71,7 @@ export default function MobilityScreen() {
                 accessibilityLabel={`${label(s.activity)}, ${formatMinutes(s.duration_sec / 60)}, ${formatDay(s.date)}, ${sourceDescription(s.source)}. Edit`}
               />
             ))}
+            {!all && sessions.length > 10 && <ListRow title={`Show all ${sessions.length}`} icon="chevron-down" chevron={false} onPress={() => setAll(true)} />}
           </Group>
         ) : (
           <Card padded={false}>

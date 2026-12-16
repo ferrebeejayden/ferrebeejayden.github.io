@@ -21,6 +21,8 @@ import { Badge, Card, IconButton, Row, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
 const TABLES = ['sleep_records', 'preferences'];
+/** History rows shown before "Show all" (two weeks of nights). */
+const HISTORY_SHOWN = 14;
 
 export default function SleepScreen() {
   const color = useMetricColors().sleep;
@@ -28,6 +30,7 @@ export default function SleepScreen() {
   const t = today();
   const [days, setDays] = useState<7 | 30>(7);
   const [sheet, setSheet] = useState<{ record: SleepRecord | null; nap?: boolean } | null>(null);
+  const [allHistory, setAllHistory] = useState(false);
   const goal = prefs.sleep_goal_min;
 
   const data = useLive(
@@ -152,7 +155,7 @@ export default function SleepScreen() {
       <InfoSection title="History" action="Log sleep" onAction={() => setSheet({ record: null })}>
         {data.history.length ? (
           <Group>
-            {data.history.map(({ record: r, status }) => (
+            {(allHistory ? data.history : data.history.slice(0, HISTORY_SHOWN)).map(({ record: r, status }) => (
               <ListRow
                 key={r.id}
                 title={formatDay(r.date)}
@@ -178,6 +181,7 @@ export default function SleepScreen() {
                 accessibilityLabel={`${r.is_nap === 1 ? 'Nap' : 'Night'} ending ${longDate(r.date)}, ${formatMinutes(r.duration_min)}, ${sourceDescription(r.source)}${overlapText(status) ? `, ${overlapText(status)}` : ''}. Edit`}
               />
             ))}
+            {!allHistory && data.history.length > HISTORY_SHOWN && <ListRow title={`Show all ${data.history.length}`} subtitle="Last 60 days" icon="chevron-down" onPress={() => setAllHistory(true)} chevron={false} />}
           </Group>
         ) : (
           <Card padded={false}>

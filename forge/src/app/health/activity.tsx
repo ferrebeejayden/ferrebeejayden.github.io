@@ -20,7 +20,7 @@ import { usePrefs } from '@/hooks/usePrefs';
 import { BarChart, Ring } from '@/ui/charts';
 import { NumberField, Segmented, Stepper, toast } from '@/ui/inputs';
 import { Group, ListRow, Screen } from '@/ui/layout';
-import { Badge, Button, IconButton, Row, Text } from '@/ui/primitives';
+import { Badge, Button, Card, IconButton, Row, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
 const TABLES = ['activity_days', 'preferences', 'body_measurements', 'goal_history'];
@@ -54,6 +54,7 @@ export default function ActivityScreen() {
   const [kcalEntry, setKcalEntry] = useState<number | null>(manual?.active_kcal ?? null);
   // The manual form is folded away until asked for.
   const [entryOpen, setEntryOpen] = useState(false);
+  const [priorityOpen, setPriorityOpen] = useState(false);
   useEffect(() => setEntry(manual?.steps ?? null), [date, manual?.steps]);
   useEffect(() => setKcalEntry(manual?.active_kcal ?? null), [date, manual?.active_kcal]);
   const walkKcal = energy ? null : walkingKcalFromSteps(picked?.value, weightKg);
@@ -157,15 +158,14 @@ export default function ActivityScreen() {
             { label: 'Days at goal', value: `${period.daysAtGoal}/${period.daysWithData}` },
           ]}
         />
-        <Text variant="caption" tone="faint">
-          Days without a count are left out, not counted as zero. Days at goal use the goal you had on each day.
-        </Text>
         <SourceNote hideManual sources={series.map((s) => s.source)} />
-        <Row justify="space-between" style={{ paddingTop: space.xs }}>
+      </PanelCard>
+      <Card>
+        <Row justify="space-between">
           <Text variant="bodyStrong">Step goal</Text>
           <Stepper value={goal} onChange={(v) => updatePreferences({ step_goal: v })} step={500} min={1000} max={50000} format={(v) => v.toLocaleString()} label="Step goal" />
         </Row>
-      </PanelCard>
+      </Card>
       {!entryOpen ? (
         <Group>
           <ListRow
@@ -233,51 +233,56 @@ export default function ActivityScreen() {
         />
       </PanelCard>
 
-      <InfoSection title="Sources for this day">
-        <Group>
-          {rows.length ? (
-            rows.map((r) => (
-              <ListRow
-                key={r.id}
-                title={sourceLabel(r.source)}
-                subtitle={
-                  [
-                    r.steps != null ? `${formatSteps(r.steps)} steps` : null,
-                    r.active_kcal != null ? `${Math.round(r.active_kcal)} kcal (est.)` : null,
-                    r.resting_hr ? `resting HR ${Math.round(r.resting_hr)}` : null,
-                    r.hrv_ms ? `HRV ${Math.round(r.hrv_ms)} ms` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ') || 'No steps'
-                }
-                right={picked?.source === r.source ? <Badge label="Used for steps" /> : undefined}
-              />
-            ))
-          ) : (
-            <ListRow title="No activity data" subtitle="Enter steps or import a file. Live sync needs the iPhone or Android app." icon="link-outline" onPress={() => router.push('/health/connections')} />
-          )}
-        </Group>
-      </InfoSection>
+      {/* One source you typed in yourself needs no breakdown. */}
+      {(rows.length !== 1 || rows[0].source !== 'manual') && (
+        <InfoSection title="Sources for this day">
+          <Group>
+            {rows.length ? (
+              rows.map((r) => (
+                <ListRow
+                  key={r.id}
+                  title={sourceLabel(r.source)}
+                  subtitle={
+                    [
+                      r.steps != null ? `${formatSteps(r.steps)} steps` : null,
+                      r.active_kcal != null ? `${Math.round(r.active_kcal)} kcal (est.)` : null,
+                      r.resting_hr ? `resting HR ${Math.round(r.resting_hr)}` : null,
+                      r.hrv_ms ? `HRV ${Math.round(r.hrv_ms)} ms` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || 'No steps'
+                  }
+                  right={picked?.source === r.source ? <Badge label="Used for steps" /> : undefined}
+                />
+              ))
+            ) : (
+              <ListRow title="No activity data" subtitle="Enter steps or import a file. Live sync needs the iPhone or Android app." icon="link-outline" onPress={() => router.push('/health/connections')} />
+            )}
+          </Group>
+        </InfoSection>
+      )}
 
-      <InfoSection title="Source priority" hint="When sources disagree, the first one with data wins. Applies to steps, sleep, heart rate and cardio.">
+      <InfoSection title="Source priority" hint={priorityOpen ? 'When sources disagree, the first one with data wins. Applies to steps, sleep, heart rate and cardio.' : undefined}>
         <Group>
-          {pr.map((s, i) => (
-            <ListRow
-              key={s}
-              title={`${i + 1}. ${sourceLabel(s)}`}
-              right={
-                <Row gap={0}>
-                  <IconButton name="arrow-up" label={`Move ${sourceLabel(s)} up`} disabled={i === 0} onPress={() => move(i, -1)} />
-                  <IconButton name="arrow-down" label={`Move ${sourceLabel(s)} down`} disabled={i === pr.length - 1} onPress={() => move(i, 1)} />
-                </Row>
-              }
-            />
-          ))}
+          {!priorityOpen && <ListRow title={`${sourceLabel(pr[0])} first`} subtitle="Which source wins when two record the same day" onPress={() => setPriorityOpen(true)} />}
+          {priorityOpen &&
+            pr.map((s, i) => (
+              <ListRow
+                key={s}
+                title={`${i + 1}. ${sourceLabel(s)}`}
+                right={
+                  <Row gap={0}>
+                    <IconButton name="arrow-up" label={`Move ${sourceLabel(s)} up`} disabled={i === 0} onPress={() => move(i, -1)} />
+                    <IconButton name="arrow-down" label={`Move ${sourceLabel(s)} down`} disabled={i === pr.length - 1} onPress={() => move(i, 1)} />
+                  </Row>
+                }
+              />
+            ))}
         </Group>
       </InfoSection>
       <Note>
-        Steps are your whole day's count. Walks and runs you log under Cardio are separate sessions, and Forge never adds the two together. Step counts and active calories from phones and watches are estimates, and so
-        are the walking time and energy Forge works out from steps.
+        Steps are your whole day's count. Walks and runs you log under Cardio are separate sessions, and Forge never adds the two together. Days without a count are left out of averages, not counted as zero, and days at
+        goal use the goal you had then. Step counts and active calories from phones and watches are estimates, and so are the walking time and energy Forge works out from steps.
       </Note>
     </>
   );

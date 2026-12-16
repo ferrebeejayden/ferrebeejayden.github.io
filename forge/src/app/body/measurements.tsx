@@ -112,7 +112,7 @@ export default function MeasurementsScreen() {
   const side = custom ? (
     <>
       {customRows.length > 0 && (
-        <InfoSection title="History" hint="Tap a reading to edit or delete it.">
+        <InfoSection title="History">
           <Group>
             {customRows.map((r) => (
               <ListRow
@@ -132,7 +132,7 @@ export default function MeasurementsScreen() {
   ) : (
     <>
       {rows.length > 0 && (
-        <InfoSection title="History" hint="Tap a reading to edit or delete it.">
+        <InfoSection title="History">
           <Group>
             {rows.map((r) => (
               <ListRow
