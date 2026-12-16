@@ -10,6 +10,7 @@ import { EQUIPMENT_LABELS, MUSCLE_LABELS } from '@/core/types';
 import { emphasisLabel, getPremadeSession, isRecoverySession, premadeKindOf, swapCandidates, versionLabel, versionsOf } from '@/data/premade';
 import { hiddenExerciseIds, substitutesFor } from '@/db/repos/exercises';
 import { copiesOfSession, saveSessionCopy } from '@/db/repos/premade';
+import { FavoriteButton } from '@/features/plans/FavoriteButton';
 import { CopyExistsSheet } from '@/features/plans/CopyExistsSheet';
 import { sessionEquipment, sessionGroup, sessionMuscles } from '@/features/plans/format';
 import { usePlanLookup, useUserEquipment } from '@/features/plans/hooks';
@@ -299,6 +300,7 @@ export default function PremadeSessionScreen() {
       back
       title={session.name}
       subtitle={premade.description}
+      right={<FavoriteButton kind="premade_session" id={premade.id} name={premade.name} />}
       overline={`${SESSION_KIND_LABELS[kind]} · ${versionLabel(premade)}`}
       width="default"
       footer={

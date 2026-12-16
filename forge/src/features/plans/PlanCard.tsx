@@ -7,7 +7,7 @@ import { IconTile, MetaRow } from '@/ui/components';
 import { ListRow } from '@/ui/layout';
 import { mixColor } from '@/ui/color';
 import type { IconName } from '@/ui/primitives';
-import { Badge, Row, Stack, Text } from '@/ui/primitives';
+import { Badge, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
@@ -132,7 +132,19 @@ export function planMetaLabel(plan: PremadePlan): string {
 }
 
 /** Compact library row for a premade training plan. */
-export function PlanRow({ plan, saved, onPress }: { plan: PremadePlan; saved?: boolean; onPress: () => void }) {
+/** A favourite's star and the "Saved" badge (a copy in My plans or My workouts), at the end of a library row. */
+function RowMarks({ favorite, saved }: { favorite?: boolean; saved?: boolean }) {
+  const { c } = useTheme();
+  if (!favorite && !saved) return null;
+  return (
+    <Row gap={6}>
+      {favorite && <Icon name="star" size={16} color={c.gold} />}
+      {saved && <Badge label="Saved" tone="success" />}
+    </Row>
+  );
+}
+
+export function PlanRow({ plan, saved, favorite, onPress }: { plan: PremadePlan; saved?: boolean; favorite?: boolean; onPress: () => void }) {
   const { c } = useTheme();
   const color = categoryColor(c, plan.category);
   const icon: IconName = plan.equipment === 'gym' ? SPLIT_ICONS[plan.split] : EQUIPMENT_ICONS[plan.equipment];
@@ -143,15 +155,15 @@ export function PlanRow({ plan, saved, onPress }: { plan: PremadePlan; saved?: b
       subtitleLines={3}
       icon={icon}
       iconColor={color}
-      right={saved ? <Badge label="Saved" tone="success" /> : undefined}
+      right={<RowMarks favorite={favorite} saved={saved} />}
       onPress={onPress}
-      accessibilityLabel={`${plan.name}. ${planMetaLabel(plan)}${saved ? '. Saved' : ''}. ${plan.description}`}
+      accessibilityLabel={`${plan.name}. ${planMetaLabel(plan)}${favorite ? '. Favourite' : ''}${saved ? '. Saved' : ''}. ${plan.description}`}
     />
   );
 }
 
 /** Compact library row for a premade workout: name, emphasis, time, size and level. */
-export function SessionRow({ session, meta, saved, onPress }: { session: PremadeSession; meta: SessionMeta; saved?: boolean; onPress: () => void }) {
+export function SessionRow({ session, meta, saved, favorite, onPress }: { session: PremadeSession; meta: SessionMeta; saved?: boolean; favorite?: boolean; onPress: () => void }) {
   const { c } = useTheme();
   const what = emphasisLabel(session) ?? session.focus;
   const info = sessionMetaLabel(meta, session.level);
@@ -162,9 +174,9 @@ export function SessionRow({ session, meta, saved, onPress }: { session: Premade
       subtitleLines={3}
       icon={KIND_ICONS[premadeKindOf(session)]}
       iconColor={categoryColor(c, session.category)}
-      right={saved ? <Badge label="Saved" tone="success" /> : undefined}
+      right={<RowMarks favorite={favorite} saved={saved} />}
       onPress={onPress}
-      accessibilityLabel={`${session.name}. ${what}. ${info}${saved ? '. Saved' : ''}`}
+      accessibilityLabel={`${session.name}. ${what}. ${info}${favorite ? '. Favourite' : ''}${saved ? '. Saved' : ''}`}
     />
   );
 }

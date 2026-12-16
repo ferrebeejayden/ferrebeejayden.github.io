@@ -7,6 +7,7 @@ import { EQUIPMENT_PLAN_LABELS, GOAL_LABELS, SPLIT_LABELS, type PlanDraft } from
 import { getPremadePlan, PREMADE_SESSION_MAP } from '@/data/premade';
 import { programsFromSource } from '@/db/repos/programs';
 import { savePlanCopy } from '@/db/repos/premade';
+import { FavoriteButton } from '@/features/plans/FavoriteButton';
 import { CopyExistsSheet } from '@/features/plans/CopyExistsSheet';
 import { usePlanLookup, useUserEquipment } from '@/features/plans/hooks';
 import { PlanPreview } from '@/features/plans/PlanPreview';
@@ -149,6 +150,7 @@ export default function PlanDetail() {
       overline={SPLIT_LABELS[plan.split]}
       title={plan.name}
       subtitle={plan.description}
+      right={<FavoriteButton kind="premade_plan" id={plan.id} name={plan.name} />}
       width="wide"
       footer={
         <Row gap={space.sm}>
