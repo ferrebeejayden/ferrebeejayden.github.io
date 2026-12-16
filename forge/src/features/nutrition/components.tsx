@@ -5,6 +5,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { addDays, formatDay, relativeDay, today, type DayKey } from '@/core/dates';
 import { hasAllergyFinding, type DietFinding } from '@/core/nutrition/diet';
 import type { ExplainSection } from '@/core/nutrition/explain';
+import { splitFoodName } from '@/core/nutrition/foodName';
 import type { FoodPortion } from '@/core/nutrition/portion';
 import { defaultPortion, formatKcal, formatMacro, gramsFor, macroEnergySplit, quantityLabel, scaleNutrients } from '@/core/nutrition/servings';
 import type { Nutrients } from '@/core/types';
@@ -238,6 +239,21 @@ function quickMacroLine(n: Pick<Nutrients, 'protein' | 'carbs' | 'fat'>): string
   return parts.length ? parts.join(' · ') : 'Calories only';
 }
 
+/** A food name with its identifying head emphasised and the rest muted; truncation cuts the detail first. */
+export function FoodName({ name, lines }: { name: string; lines: number }) {
+  const { head, detail } = splitFoodName(name);
+  return (
+    <Text variant="body" weight="600" numberOfLines={lines} style={{ flexShrink: 1 }}>
+      {head}
+      {detail ? (
+        <Text variant="body" tone="muted">
+          {`, ${detail}`}
+        </Text>
+      ) : null}
+    </Text>
+  );
+}
+
 export function EntryRow({ entry, onPress, onLongPress }: { entry: FoodEntry; onPress?: () => void; onLongPress?: () => void }) {
   const { c } = useTheme();
   const quick = !entry.foodId;
@@ -256,9 +272,7 @@ export function EntryRow({ entry, onPress, onLongPress }: { entry: FoodEntry; on
       <View style={{ flex: 1, gap: 2 }}>
         <Row gap={6}>
           {quick && <Icon name="flash" size={13} color={c.warning} />}
-          <Text variant="body" numberOfLines={1} style={{ flexShrink: 1 }}>
-            {entry.name}
-          </Text>
+          <FoodName name={entry.name} lines={1} />
         </Row>
         <Text variant="caption" tone="muted" numberOfLines={2} tabular>
           {detail}
@@ -396,10 +410,8 @@ export function FoodRow({
         })}
       >
         <View style={{ flex: 1, gap: 2 }}>
-          {/* Three lines: reference names put what tells them apart last ("…, meat only, cooked, roasted"). */}
-          <Text variant="body" numberOfLines={3}>
-            {food.name}
-          </Text>
+          {/* What the food is first and strong, then the rest quieter ("Chicken, breast, meat only, cooked, roasted"). */}
+          <FoodName name={food.name} lines={3} />
           <Row gap={5} align="flex-start">
             {p.kind === 'last' && <Icon name="time-outline" size={12} color={c.accent} style={{ marginTop: 2 }} />}
             <Text variant="caption" tone="muted" numberOfLines={2} tabular style={{ flexShrink: 1 }}>
