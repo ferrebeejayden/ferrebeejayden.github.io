@@ -95,3 +95,10 @@ describe('due now (database)', () => {
     expect(calendarReminders().map((r) => r.key)).toEqual(['weekly-checkin', 'backup']);
   });
 });
+
+describe('Health’s Due now', () => {
+  it('lists only health reminders; workouts, meals, the weekly check-in and backups show where they belong', async () => {
+    const { HEALTH_DUE_KEYS } = await import('@/features/health/due');
+    expect([...HEALTH_DUE_KEYS].sort()).toEqual(['bedtime', 'photos', 'readiness_checkin', 'steps', 'water', 'weigh_in']);
+  });
+});
