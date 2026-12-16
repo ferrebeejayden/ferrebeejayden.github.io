@@ -39,6 +39,8 @@ const V11_LAYOUT: WidgetConfig[] = [
 
 const NEW_IN_12: WidgetId[] = ['goal_progress', 'plan_progress', 'supplements', 'yesterday', 'steps', 'water', 'sleep', 'body_weight'];
 const NEW_IN_13: WidgetId[] = ['cardio', 'friends'];
+/** 1.6: daily quests (third in the default order). */
+const NEW_IN_16: WidgetId[] = ['quests'];
 /** 1.4: the status window (first in the default order) and the progression widgets (after Friends). */
 const NEW_IN_14: WidgetId[] = [
   'status',
@@ -62,7 +64,7 @@ describe('dashboard layout merge (upgrades)', () => {
     const merged = mergeDashboard(V11_LAYOUT);
     expect(merged.slice(0, V11_LAYOUT.length)).toEqual(V11_LAYOUT);
     const appended = merged.slice(V11_LAYOUT.length);
-    expect(ids(appended)).toEqual(ids(DEFAULT_DASHBOARD).filter((id) => NEW_IN_12.includes(id) || NEW_IN_13.includes(id) || NEW_IN_14.includes(id)));
+    expect(ids(appended)).toEqual(ids(DEFAULT_DASHBOARD).filter((id) => NEW_IN_12.includes(id) || NEW_IN_13.includes(id) || NEW_IN_14.includes(id) || NEW_IN_16.includes(id)));
     // The status window keeps its default place (first of the appended ones); the 1.4 progression
     // widgets come last, after the 1.3 ones.
     const after13 = NEW_IN_14.slice(1);
@@ -169,9 +171,9 @@ describe('editing the layout', () => {
 
   it('knows the default layout', () => {
     expect(isDefaultLayout(restoreDefaults())).toBe(true);
-    expect(isDefaultLayout(moveWidget(restoreDefaults(), 'sleep', -1))).toBe(false);
-    expect(isDefaultLayout(setSize(restoreDefaults(), 'steps', 'full'))).toBe(false);
-    expect(isDefaultLayout(setVisible(restoreDefaults(), 'nutrition', true))).toBe(false);
+    expect(isDefaultLayout(moveWidget(restoreDefaults(), 'nutrition', -1))).toBe(false);
+    expect(isDefaultLayout(setSize(restoreDefaults(), 'body_weight', 'full'))).toBe(false);
+    expect(isDefaultLayout(setVisible(restoreDefaults(), 'steps', true))).toBe(false);
     // restoreDefaults returns a copy, not the shared constant.
     const r = restoreDefaults();
     r[0].visible = false;

@@ -90,7 +90,9 @@ export type WidgetId =
   | 'next_milestone'
   | 'xp_progress'
   | 'muscle_progress'
-  | 'challenges';
+  | 'challenges'
+  // Added in 1.6: second on the 1.6 default Home (and on untouched 1.4/1.5 Homes, migration v12).
+  | 'quests';
 
 /**
  * Stored size, shown as Compact / Expanded: on phones a compact widget is a half-width tile
@@ -106,24 +108,26 @@ export interface WidgetConfig {
 }
 
 /**
- * Home for new users and "Restore defaults" (1.4): the personal status window, then a short
- * overview of steps, sleep, water and weight; every other widget is available in the editor
- * but hidden. Widgets a saved layout doesn't know yet are appended hidden (see mergeDashboard),
- * so an upgraded Home doesn't suddenly fill up. Migration v9 moved untouched pre-1.3 Homes to
- * the 1.3 default and migration v10 moves untouched 1.3 Homes to this one (`V10_DEFAULT_HOME`,
- * which lists the same widgets in the same order; the 1.4 widgets after Friends are only here).
+ * Home for new users and "Restore defaults" (1.6): the player card (status window), today's
+ * workout, daily quests, calories and macros, then weight and the training week as two tiles.
+ * Every other widget is available in the editor but hidden. Widgets a saved layout doesn't know
+ * yet are appended hidden (see mergeDashboard), so an arranged Home never fills up on its own.
+ * Migration v9 moved untouched pre-1.3 Homes to the 1.3 default, v10 untouched 1.3 Homes to the
+ * 1.4 default (`V10_DEFAULT_HOME`) and v12 untouched 1.4/1.5 Homes to this one
+ * (`V12_DEFAULT_HOME`, which lists the same widgets in the same order).
  */
 export const DEFAULT_DASHBOARD: WidgetConfig[] = [
   { id: 'status', visible: true, size: 'full' },
-  { id: 'steps', visible: true, size: 'compact' },
-  { id: 'sleep', visible: true, size: 'compact' },
-  { id: 'water', visible: true, size: 'compact' },
+  { id: 'today_workout', visible: true, size: 'full' },
+  { id: 'quests', visible: true, size: 'full' },
+  { id: 'nutrition', visible: true, size: 'full' },
   { id: 'body_weight', visible: true, size: 'compact' },
-  { id: 'today_workout', visible: false, size: 'full' },
-  { id: 'nutrition', visible: false, size: 'full' },
+  { id: 'consistency', visible: true, size: 'compact' },
+  { id: 'steps', visible: false, size: 'compact' },
+  { id: 'sleep', visible: false, size: 'compact' },
+  { id: 'water', visible: false, size: 'compact' },
   { id: 'quick_stats', visible: false, size: 'full' },
   { id: 'readiness', visible: false, size: 'compact' },
-  { id: 'consistency', visible: false, size: 'compact' },
   { id: 'weight_trend', visible: false, size: 'full' },
   { id: 'goal_progress', visible: false, size: 'compact' },
   { id: 'upcoming', visible: false, size: 'full' },
@@ -188,6 +192,7 @@ export const WIDGET_LABELS: Record<WidgetId, string> = {
   xp_progress: 'XP this week',
   muscle_progress: 'Muscle activity',
   challenges: 'Weekly challenges',
+  quests: 'Daily quests',
 };
 
 const isWidgetId = (id: unknown): id is WidgetId => typeof id === 'string' && DEFAULT_DASHBOARD.some((d) => d.id === id);

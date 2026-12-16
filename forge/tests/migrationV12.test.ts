@@ -4,14 +4,15 @@
  * - each current goal is seeded as the goal for every earlier day (updated_at 0);
  * - changing a goal applies from today on, and past days keep the goal they had;
  * - a goal changed on a fresh install (no seed) keeps the old value for earlier days;
- * - the new tables are part of backups and sync, and a 1.5 backup restores without them.
+ * - the new tables are part of backups and sync, and a 1.5 backup restores without them;
+ * - an untouched 1.4/1.5 Home moves to the 1.6 default; an arranged Home is kept exactly.
  */
 import initSqlJs from 'sql.js';
 import { describe, expect, it } from 'vitest';
 
 import { addDays, today } from '@/core/dates';
 import { setDb } from '@/db/driver';
-import { GOAL_HISTORY_START, LATEST_VERSION, MIGRATIONS, migrate, SYNCED_TABLES } from '@/db/migrations';
+import { GOAL_HISTORY_START, LATEST_VERSION, MIGRATIONS, migrate, SYNCED_TABLES, V10_DEFAULT_HOME, V12_DEFAULT_HOME } from '@/db/migrations';
 import { applyRows, PORTABLE_TABLES } from '@/db/repos/backup';
 import { goalAt, goalOn, goalTimeline, recordGoalChange } from '@/db/repos/goalHistory';
 import { ensureSingletons, getPreferences, updatePreferences } from '@/db/repos/settings';
@@ -145,5 +146,45 @@ describe('migration v12', () => {
     expect(r.written).toBe(2);
     // A 1.5 backup has none of these tables: nothing to write, nothing fails.
     expect(applyRows({ goals: [] }).written).toBe(0);
+  });
+});
+
+describe('migration v12: Home', () => {
+  type W = { id: string; visible: boolean; size: 'compact' | 'full' };
+  // What 1.5 saved for an untouched Home: the 1.4 default, written out with every 1.4 widget.
+  const V15_HOME: W[] = [
+    ...(JSON.parse(V10_DEFAULT_HOME) as W[]),
+    ...['avatar', 'attr_strength', 'attr_endurance', 'attr_consistency', 'attr_mobility', 'attr_recovery'].map((id) => ({ id, visible: false, size: 'compact' as const })),
+    ...['exercise_ranks', 'achievements'].map((id) => ({ id, visible: false, size: 'full' as const })),
+  ];
+  const visible = (l: W[]) => l.filter((w) => w.visible).map((w) => w.id);
+
+  async function homeAfter(home: W[]) {
+    const db = await dbAt(11);
+    db.run(`INSERT INTO preferences (id, created_at, updated_at, dashboard_json) VALUES ('me', 500, 1000, ?)`, [JSON.stringify(home)]);
+    migrate(db);
+    return db.get<{ dashboard_json: string }>("SELECT dashboard_json FROM preferences WHERE id = 'me'")!.dashboard_json;
+  }
+
+  it('moves an untouched 1.4/1.5 Home to the 1.6 default, whatever order the hidden widgets are in', async () => {
+    expect(visible(JSON.parse(V12_DEFAULT_HOME))).toEqual(['status', 'today_workout', 'quests', 'nutrition', 'body_weight', 'consistency']);
+    expect(await homeAfter(V15_HOME)).toBe(V12_DEFAULT_HOME);
+    const hiddenShuffled = [...V15_HOME.filter((w) => w.visible), ...V15_HOME.filter((w) => !w.visible).reverse()];
+    expect(await homeAfter(hiddenShuffled)).toBe(V12_DEFAULT_HOME);
+  });
+
+  it('also moves the untouched Home that Forge itself gave today’s workout when a plan was activated', async () => {
+    const withToday = V15_HOME.map((w) => (w.id === 'today_workout' ? { ...w, visible: true } : w));
+    const ordered = [withToday[0], withToday.find((w) => w.id === 'today_workout')!, ...withToday.filter((w, i) => i > 0 && w.id !== 'today_workout')];
+    expect(visible(ordered)).toEqual(['status', 'today_workout', 'steps', 'sleep', 'water', 'body_weight']);
+    expect(await homeAfter(ordered)).toBe(V12_DEFAULT_HOME);
+  });
+
+  it('keeps an arranged Home exactly: moved, resized, added or removed widgets', async () => {
+    const moved = [V15_HOME[1], V15_HOME[0], ...V15_HOME.slice(2)];
+    const resized = V15_HOME.map((w) => (w.id === 'steps' ? { ...w, size: 'full' as const } : w));
+    const added = V15_HOME.map((w) => (w.id === 'habits' ? { ...w, visible: true } : w));
+    const removed = V15_HOME.map((w) => (w.id === 'water' ? { ...w, visible: false } : w));
+    for (const home of [moved, resized, added, removed]) expect(await homeAfter(home)).toBe(JSON.stringify(home));
   });
 });

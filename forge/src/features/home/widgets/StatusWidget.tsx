@@ -15,16 +15,17 @@ import { router } from 'expo-router';
 import { useContext } from 'react';
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { ATTRIBUTES } from '@/core/progression/rules';
 import { getPreferences, updatePreferences } from '@/db/repos/settings';
 import { useEarnedAchievements, useUpcomingAchievements, NextMilestoneList, RecentAchievementsList } from '@/features/progression/AchievementBits';
-import { EMPTY_STATUS, rankHolders, statusLabel, statusModel, type StatusAttribute, type StatusModel } from '@/features/progression/model';
+import { ATTRIBUTE_SHORT, EMPTY_STATUS, rankHolders, statusLabel, statusModel, type StatusAttribute, type StatusModel } from '@/features/progression/model';
 import { ATTRIBUTE_GAIN_NOTE, ATTRIBUTE_ICONS, attributeColor, attributeGain, attributeRoute, LEVEL_ROUTE } from '@/features/progression/ui';
 import { useProgression, useProgressionPending } from '@/features/progression/useProgression';
 import { resolvedAvatar } from '@/features/profile/AvatarEditor';
 import { tutorialAnchor } from '@/features/tutorial/anchors';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { Avatar } from '@/ui/Avatar';
-import { readableOn } from '@/ui/color';
+import { readableOn, withAlpha } from '@/ui/color';
 import { AttributeMeter, LevelBadge, RankBadge, SystemPanel, XpBar } from '@/ui/progression';
 import { Button, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -75,7 +76,7 @@ export function StatusWidget({ style }: { style?: StyleProp<ViewStyle> }) {
       style={({ pressed }) => [{ flex: 1 }, style, pressed && { opacity: 0.9 }]}
       {...insetFocus}
     >
-      <SystemPanel title="Status" right={pending || model.empty ? undefined : toggle} style={{ flex: 1 }}>
+      <SystemPanel title="Status" tone="accent" right={pending || model.empty ? undefined : toggle} style={{ flex: 1 }}>
         {pending ? <PendingStatus avatar={avatar} name={name} /> : model.empty ? <EmptyStatus avatar={avatar} name={name} /> : <StatusBody model={model} expanded={expanded} avatar={avatar} name={name} />}
       </SystemPanel>
     </Pressable>
@@ -83,28 +84,54 @@ export function StatusWidget({ style }: { style?: StyleProp<ViewStyle> }) {
 }
 
 function Identity({ avatar, name, model }: { avatar: ReturnType<typeof resolvedAvatar>; name: string | null; model: StatusModel }) {
+  const { c } = useTheme();
   const streak = model.streak;
-  const sub = streak
-    ? streak.onBreak
-      ? 'On a recovery break'
-      : streak.weeks > 0
-        ? `${streak.weeks}-week streak · ${streak.thisWeek} of ${streak.target} days this week`
-        : `${streak.thisWeek} of ${streak.target} training days this week`
-    : null;
   return (
     <Row gap={space.md}>
-      {avatar && <Avatar avatar={avatar} name={name} size={52} label="" hideWhenNone />}
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+      {avatar && <Avatar avatar={avatar} name={name} size={56} label="" hideWhenNone />}
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
         <Text variant="h2" numberOfLines={1}>
           {name ?? 'Your status'}
         </Text>
-        {sub ? (
-          <Text variant="caption" tone="muted" numberOfLines={2}>
-            {sub}
-          </Text>
+        {streak ? (
+          <Row gap={space.sm} style={{ flexWrap: 'wrap' }}>
+            {streak.onBreak ? (
+              <Text variant="caption" tone="muted">
+                On a recovery break
+              </Text>
+            ) : (
+              <>
+                {streak.weeks > 0 && (
+                  <Row gap={3}>
+                    <Icon name="flame" size={14} color={c.warning} />
+                    <Text variant="caption" weight="700" tabular>
+                      {streak.weeks}-week streak
+                    </Text>
+                  </Row>
+                )}
+                <WeekDots done={streak.thisWeek} target={streak.target} />
+              </>
+            )}
+          </Row>
         ) : null}
       </View>
-      {model.level && <LevelBadge level={model.level.level} size="md" />}
+      {model.level && <LevelBadge level={model.level.level} size="lg" />}
+    </Row>
+  );
+}
+
+/** "2 of 4 this week" as dots, one per training day of the weekly target. */
+function WeekDots({ done, target }: { done: number; target: number }) {
+  const { c } = useTheme();
+  const n = Math.max(1, Math.min(7, target));
+  return (
+    <Row gap={4} accessible accessibilityLabel={`${done} of ${target} training days this week`}>
+      {Array.from({ length: n }, (_, i) => (
+        <View key={i} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: i < done ? c.accent : 'transparent', borderWidth: 1.5, borderColor: i < done ? c.accent : c.borderStrong }} />
+      ))}
+      <Text variant="caption" tone="muted" tabular style={{ marginLeft: 2 }}>
+        {done}/{target} this week
+      </Text>
     </Row>
   );
 }
@@ -124,30 +151,41 @@ function RankLine({ model }: { model: StatusModel }) {
   );
 }
 
-/** Up to three attributes in a row of equal cells: the short name, then the icon and level. */
+const ATTR_ABBR: Record<StatusAttribute['key'], string> = { strength: 'STR', endurance: 'END', consistency: 'CON', mobility: 'MOB', recovery: 'REC' };
+
+/**
+ * The stat strip: every attribute in a fixed order (so they never swap places), each with its
+ * icon, level and progress to the next level. An attribute with nothing counted yet shows a dash,
+ * never a number.
+ */
 function AttributeRow({ attributes }: { attributes: readonly StatusAttribute[] }) {
   const { c, ui } = useTheme();
   if (!attributes.length) return null;
   return (
-    <Row gap={space.sm} align="stretch">
-      {attributes.slice(0, 3).map((a) => (
-        <View
-          key={a.key}
-          style={{ flex: 1, minWidth: 0, paddingVertical: 6, paddingHorizontal: 8, borderRadius: ui.controlRadius, borderWidth: 1, borderColor: c.border, gap: 2 }}
-          accessible
-          accessibilityLabel={`${a.label} level ${a.level}`}
-        >
-          <Text variant="caption" tone="muted" numberOfLines={1}>
-            {a.short}
-          </Text>
-          <Row gap={6}>
-            <Icon name={ATTRIBUTE_ICONS[a.key]} size={14} color={readableOn(attributeColor(c, a.key), c.surface)} />
-            <Text variant="metric" tabular style={{ fontSize: 18, lineHeight: 22 }}>
-              {a.level}
+    <Row gap={6} align="stretch">
+      {ATTRIBUTES.map((key) => {
+        const a = attributes.find((x) => x.key === key);
+        const color = attributeColor(c, key);
+        return (
+          <View
+            key={key}
+            style={{ flex: 1, minWidth: 0, alignItems: 'center', paddingTop: 8, paddingBottom: 7, gap: 2, borderRadius: ui.controlRadius, backgroundColor: withAlpha(color, a ? 0.1 : 0.04) }}
+            accessible
+            accessibilityLabel={a ? `${a.label} level ${a.level}` : `${ATTRIBUTE_SHORT[key]}: nothing counted yet`}
+          >
+            <Icon name={ATTRIBUTE_ICONS[key]} size={15} color={a ? readableOn(color, c.surface) : c.textFaint} />
+            <Text variant="metric" tabular style={{ fontSize: 20, lineHeight: 24 }} tone={a ? undefined : 'faint'}>
+              {a ? a.level : '–'}
             </Text>
-          </Row>
-        </View>
-      ))}
+            <Text variant="overline" tone="muted" style={{ fontSize: 9.5, lineHeight: 12, letterSpacing: 0.8 }}>
+              {ATTR_ABBR[key]}
+            </Text>
+            <View style={{ width: '62%', height: 3, borderRadius: 2, backgroundColor: withAlpha(c.text, 0.08), overflow: 'hidden', marginTop: 3 }}>
+              {a && <View style={{ width: `${Math.round(Math.max(0.04, a.progress) * 100)}%`, height: 3, backgroundColor: color }} />}
+            </View>
+          </View>
+        );
+      })}
     </Row>
   );
 }
@@ -159,7 +197,12 @@ function StatusBody({ model, expanded, avatar, name }: { model: StatusModel; exp
     <Stack gap={space.md}>
       <Identity avatar={avatar} name={name} model={model} />
       {model.level && (
-        <XpBar value={model.level.into} max={model.level.span} level={model.level.level} segments={10} label={`To level ${model.level.level + 1}`} showValue accessibilityLabel="Experience to the next level" />
+        <Stack gap={6}>
+          <XpBar value={model.level.into} max={model.level.span} level={model.level.level} size="md" label={`Level ${model.level.level + 1}`} showValue accessibilityLabel="Experience to the next level" />
+          <Text variant="caption" tone="muted" tabular>
+            {model.level.xpToGo.toLocaleString('en-GB')} XP to level {model.level.level + 1} · {model.level.xp.toLocaleString('en-GB')} XP in total
+          </Text>
+        </Stack>
       )}
       <RankLine model={model} />
       {expanded ? (

@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_PROGRESSION_PREFS, parseProgressionPrefs } from '@/core/progression/prefs';
 import { setDb } from '@/db/driver';
 import { isUntouched13Dashboard } from '@/db/legacy';
-import { LATEST_VERSION, MIGRATIONS, migrate, SYNCED_TABLES, V10_DEFAULT_HOME } from '@/db/migrations';
+import { LATEST_VERSION, MIGRATIONS, migrate, SYNCED_TABLES, V12_DEFAULT_HOME } from '@/db/migrations';
 import { applyRows, PORTABLE_TABLES } from '@/db/repos/backup';
 import { DEFAULT_DASHBOARD, ensureSingletons, getPreferences, updatePreferences } from '@/db/repos/settings';
 import { createSqlJsDb } from '@/db/sqljs';
@@ -76,10 +76,11 @@ describe('migration v10', () => {
     expect(getPreferences().progression).toEqual(DEFAULT_PROGRESSION_PREFS);
   });
 
-  it('moves an untouched 1.3 Home (either form 1.3 saved) to the 1.4 default', async () => {
+  // v10 moves it to the 1.4 default; v12 then moves that (still untouched) to the 1.6 default.
+  it('moves an untouched 1.3 Home (either form 1.3 saved) on to the current default', async () => {
     for (const home of [V13_HOME, JSON.stringify(JSON.parse(V13_HOME).slice(0, 20)), '[]']) {
       const db = await v9Db({ dashboard_json: home });
-      expect(db.get<{ dashboard_json: string }>('SELECT dashboard_json FROM preferences')?.dashboard_json).toBe(V10_DEFAULT_HOME);
+      expect(db.get<{ dashboard_json: string }>('SELECT dashboard_json FROM preferences')?.dashboard_json).toBe(V12_DEFAULT_HOME);
     }
   });
 

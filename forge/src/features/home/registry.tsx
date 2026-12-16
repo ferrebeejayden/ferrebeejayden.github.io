@@ -14,6 +14,7 @@ import { BodyWeightWidget, HabitsWidget, QuickStatsWidget, ReadinessWidget, Slee
 import { NutritionWidget } from './widgets/NutritionWidget';
 import { AchievementsWidget, AttributeWidget, AvatarWidget, ChallengesWidget, ExerciseRanksWidget, MuscleProgressWidget, NextMilestoneWidget, XpProgressWidget } from './widgets/ProgressionWidgets';
 import { AssistantWidget, CoachWidget, GoalProgressWidget, WeekSummaryWidget, WeightTrendWidget, YesterdayWidget } from './widgets/ProgressWidgets';
+import { QuestsWidget } from './widgets/QuestsWidget';
 import { FriendsWidget } from './widgets/SocialWidget';
 import { StatusWidget } from './widgets/StatusWidget';
 import { CardioWidget, PlanProgressWidget, PrsWidget, TodayWorkoutTile, UpcomingWidget, WeekWidget } from './widgets/TrainingWidgets';
@@ -123,6 +124,8 @@ export function renderWidget(w: Pick<WidgetConfig, 'id' | 'size'>, ctx: WidgetCo
       return <MuscleProgressWidget {...p} />;
     case 'challenges':
       return <ChallengesWidget {...p} />;
+    case 'quests':
+      return <QuestsWidget date={date} style={style} />;
     default:
       return null;
   }

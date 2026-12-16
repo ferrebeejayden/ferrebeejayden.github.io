@@ -161,6 +161,13 @@ export const WIDGET_META: Record<WidgetId, WidgetMeta> = {
     sizes: { compact: 'A shortcut to the assistant' },
     requires: 'assistant',
   }),
+  quests: m('quests', {
+    description: 'Today’s goals in one list: training or rest, steps, sleep, habits, protein and water, with the XP each earns',
+    icon: 'list-circle-outline',
+    tint: 'gold',
+    group: 'progress',
+    sizes: { full: 'Each goal with its progress and XP' },
+  }),
   // ───────── Progression (1.4; each follows its switch in Settings → Progression) ─────────
   status: m('status', {
     description: 'Your level, XP to the next level, top exercise rank and attributes',

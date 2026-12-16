@@ -33,16 +33,18 @@ const ids = (l: readonly { id: WidgetId }[]) => l.map((w) => w.id);
 const item = (id: WidgetId, span: number): GridItem => ({ id, span });
 
 describe('default Home', () => {
-  it('shows the status window across the top, then steps, sleep, water and weight as four compact tiles (a 2 × 2 grid on phones)', () => {
+  // 1.6: the player card, today's workout, daily quests and nutrition across the width, then
+  // weight and the training week side by side.
+  it('shows the player card, today’s workout, daily quests and nutrition, then weight and the week as two tiles', () => {
     const vis = visibleWidgets(DEFAULT_DASHBOARD);
-    expect(ids(vis)).toEqual(['status', 'steps', 'sleep', 'water', 'body_weight']);
-    expect(effectiveSize(vis[0])).toBe('full');
-    expect(vis.slice(1).every((w) => effectiveSize(w) === 'compact')).toBe(true);
+    expect(ids(vis)).toEqual(['status', 'today_workout', 'quests', 'nutrition', 'body_weight', 'consistency']);
+    expect(vis.slice(0, 4).every((w) => effectiveSize(w) === 'full')).toBe(true);
+    expect(vis.slice(4).every((w) => effectiveSize(w) === 'compact')).toBe(true);
     const rows = packRows(
       vis.map((w) => ({ id: w.id, span: spanOf(w) })),
       gridColumns(358),
     );
-    expect(rows.map((r) => r.map((x) => x.id))).toEqual([['status'], ['steps', 'sleep'], ['water', 'body_weight']]);
+    expect(rows.map((r) => r.map((x) => x.id))).toEqual([['status'], ['today_workout'], ['quests'], ['nutrition'], ['body_weight', 'consistency']]);
   });
 });
 
@@ -171,13 +173,13 @@ describe('layouts and sizes', () => {
   });
 
   it('adds a widget at the end of Home, at a size it supports', () => {
-    const l = addWidget(restoreDefaults(), 'today_workout', 'compact');
-    expect(ids(visibleWidgets(l)).at(-1)).toBe('today_workout');
-    expect(l.find((w) => w.id === 'today_workout')?.size).toBe('compact');
+    const l = addWidget(restoreDefaults(), 'steps', 'full');
+    expect(ids(visibleWidgets(l)).at(-1)).toBe('steps');
+    expect(l.find((w) => w.id === 'steps')?.size).toBe('full');
     // An unsupported size is ignored.
     expect(addWidget(restoreDefaults(), 'quick_stats', 'compact').find((w) => w.id === 'quick_stats')?.size).toBe('full');
-    const removed = removeWidget(l, 'today_workout');
-    expect(ids(visibleWidgets(removed))).toEqual(['status', 'steps', 'sleep', 'water', 'body_weight']);
+    const removed = removeWidget(l, 'steps');
+    expect(ids(visibleWidgets(removed))).toEqual(['status', 'today_workout', 'quests', 'nutrition', 'body_weight', 'consistency']);
   });
 
   it('every widget has metadata with at least one size and a description for each', () => {
@@ -203,7 +205,7 @@ describe('widget catalogue', () => {
         .filter((e) => e.onHome)
         .map((e) => e.meta.id)
         .sort(),
-    ).toEqual(['body_weight', 'sleep', 'status', 'steps', 'water']);
+    ).toEqual(['body_weight', 'consistency', 'nutrition', 'quests', 'status', 'today_workout']);
   });
 
   it('hides Friends unless friends are set up, and the assistant unless it is available', () => {

@@ -1,5 +1,5 @@
 import type { Db } from './driver';
-import { isUntouched13Dashboard, legacyPrefsPatch } from './legacy';
+import { isUntouched13Dashboard, isUntouched14Dashboard, legacyPrefsPatch } from './legacy';
 
 /**
  * Ordered, append-only schema migrations. `PRAGMA user_version` stores the applied version.
@@ -1071,6 +1071,52 @@ export const V10_DEFAULT_HOME = JSON.stringify(
   ].map(([id, visible, size]) => ({ id, visible, size })),
 );
 
+/**
+ * The 1.6 default Home (frozen here; later versions change DEFAULT_DASHBOARD, not this): the
+ * player card, today's workout, daily quests, calories and macros, then weight and the training
+ * week. Migration v12 moves untouched 1.4/1.5 Homes to it.
+ */
+export const V12_DEFAULT_HOME = JSON.stringify(
+  [
+    ['status', true, 'full'],
+    ['today_workout', true, 'full'],
+    ['quests', true, 'full'],
+    ['nutrition', true, 'full'],
+    ['body_weight', true, 'compact'],
+    ['consistency', true, 'compact'],
+    ['steps', false, 'compact'],
+    ['sleep', false, 'compact'],
+    ['water', false, 'compact'],
+    ['quick_stats', false, 'full'],
+    ['readiness', false, 'compact'],
+    ['weight_trend', false, 'full'],
+    ['goal_progress', false, 'compact'],
+    ['upcoming', false, 'full'],
+    ['habits', false, 'full'],
+    ['prs', false, 'compact'],
+    ['week_summary', false, 'compact'],
+    ['coach', false, 'full'],
+    ['plan_progress', false, 'full'],
+    ['supplements', false, 'full'],
+    ['yesterday', false, 'compact'],
+    ['insight', false, 'full'],
+    ['cardio', false, 'compact'],
+    ['friends', false, 'full'],
+    ['avatar', false, 'compact'],
+    ['attr_strength', false, 'compact'],
+    ['attr_endurance', false, 'compact'],
+    ['attr_consistency', false, 'compact'],
+    ['attr_mobility', false, 'compact'],
+    ['attr_recovery', false, 'compact'],
+    ['exercise_ranks', false, 'full'],
+    ['achievements', false, 'full'],
+    ['next_milestone', false, 'compact'],
+    ['xp_progress', false, 'full'],
+    ['muscle_progress', false, 'full'],
+    ['challenges', false, 'full'],
+  ].map(([id, visible, size]) => ({ id, visible, size })),
+);
+
 export const MIGRATIONS: Migration[] = [
   {
     version: 1,
@@ -1202,6 +1248,9 @@ CREATE INDEX IF NOT EXISTS idx_sessions_template ON workout_sessions(template_id
               prefs[metric],
               GOAL_HISTORY_START,
             ]);
+      // Untouched 1.4/1.5 Homes move to the 1.6 default; arranged Homes stay exactly as they are.
+      for (const r of db.all<{ id: string; dashboard_json: string | null }>('SELECT id, dashboard_json FROM preferences'))
+        if (isUntouched14Dashboard(r.dashboard_json)) db.run('UPDATE preferences SET dashboard_json = ? WHERE id = ?', [V12_DEFAULT_HOME, r.id]);
     },
   },
 ];

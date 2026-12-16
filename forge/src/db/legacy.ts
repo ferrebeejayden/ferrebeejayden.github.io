@@ -163,3 +163,27 @@ export function legacyPrefsPatch(row: { theme?: unknown; accent?: unknown; appea
   if (newDashboard && isUntouchedLegacyDashboard(row.dashboard_json)) out.dashboard_json = newDashboard;
   return out;
 }
+
+/** The visible widgets of the 1.4/1.5 default Home, in order. */
+const V1_4_VISIBLE: Entry[] = [
+  ['status', true, 'full'],
+  ['steps', true, 'compact'],
+  ['sleep', true, 'compact'],
+  ['water', true, 'compact'],
+  ['body_weight', true, 'compact'],
+];
+/** The same with "Today's workout" second: what activating a plan adds to an untouched Home (withTodayWorkout). */
+const V1_4_WITH_TODAY: Entry[] = [V1_4_VISIBLE[0], ['today_workout', true, 'full'], ...V1_4_VISIBLE.slice(1)];
+const UNTOUCHED_14_VISIBLE = new Set([V1_4_VISIBLE, V1_4_WITH_TODAY].map(key));
+
+/**
+ * True when a saved Home is the 1.4/1.5 default the user never arranged: exactly the default's
+ * visible widgets in its order and sizes (or that with "Today's workout" second, which Forge
+ * adds itself when a plan is activated), everything else hidden. The order of hidden widgets
+ * never matters. Those Homes move to the 1.6 default (migration v12); arranged Homes are kept.
+ */
+export function isUntouched14Dashboard(raw: unknown): boolean {
+  const list = entries(raw);
+  if (!list || !list.length) return false;
+  return UNTOUCHED_14_VISIBLE.has(key(list.filter(([, visible]) => visible)));
+}

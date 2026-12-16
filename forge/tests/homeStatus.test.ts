@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_PROGRESSION_PREFS } from '@/core/progression/prefs';
-import { V10_DEFAULT_HOME } from '@/db/migrations';
+import { V10_DEFAULT_HOME, V12_DEFAULT_HOME } from '@/db/migrations';
 import { DEFAULT_DASHBOARD, mergeDashboard, WIDGET_LABELS, type WidgetConfig, type WidgetId } from '@/db/repos/settings';
 import { addWidget, addWidgetFirst, applyLayout, isDefaultLayout, removeWidget, reorderShown, restoreDefaults, visibleWidgets } from '@/features/home/layout';
 import {
@@ -53,20 +53,25 @@ const ARRANGED_13: WidgetConfig[] = (() => {
   return [{ ...workout, visible: true }, ...l.filter((w) => w.id !== 'today_workout')];
 })();
 
-describe('the default Home (1.4)', () => {
-  it('starts with the status window across the top, then steps, sleep, water and weight', () => {
+describe('the default Home (1.6)', () => {
+  const HOME_16 = ['status', 'today_workout', 'quests', 'nutrition', 'body_weight', 'consistency'];
+  it('starts with the status window (player card) across the top, then today’s workout, daily quests, nutrition, weight and the week', () => {
     expect(DEFAULT_DASHBOARD[0]).toEqual({ id: 'status', visible: true, size: 'full' });
-    expect(ids(visibleWidgets(DEFAULT_DASHBOARD))).toEqual(['status', 'steps', 'sleep', 'water', 'body_weight']);
-    expect(ids(visibleWidgets(restoreDefaults()))).toEqual(['status', 'steps', 'sleep', 'water', 'body_weight']);
+    expect(ids(visibleWidgets(DEFAULT_DASHBOARD))).toEqual(HOME_16);
+    expect(ids(visibleWidgets(restoreDefaults()))).toEqual(HOME_16);
   });
 
-  it('agrees with the copy migration v10 gives untouched 1.3 Homes', () => {
-    const frozen = JSON.parse(V10_DEFAULT_HOME) as WidgetConfig[];
-    // The same widgets, order, visibility and sizes; the 1.4 progression widgets after Friends are only in the live default.
-    expect(DEFAULT_DASHBOARD.slice(0, frozen.length)).toEqual(frozen);
+  it('agrees with the copy migration v12 gives untouched 1.4 and 1.5 Homes', () => {
+    const frozen = JSON.parse(V12_DEFAULT_HOME) as WidgetConfig[];
+    expect(frozen).toEqual(DEFAULT_DASHBOARD);
     expect(mergeDashboard(frozen)).toEqual(DEFAULT_DASHBOARD);
-    expect(ids(visibleWidgets(mergeDashboard(frozen)))).toEqual(ids(frozen.filter((w) => w.visible)));
     expect(isDefaultLayout(mergeDashboard(frozen))).toBe(true);
+  });
+
+  it('no longer treats the 1.4 default as the default (it is an older layout, moved by migration v12)', () => {
+    const v14 = mergeDashboard(JSON.parse(V10_DEFAULT_HOME));
+    expect(ids(visibleWidgets(v14))).toEqual(['status', 'steps', 'sleep', 'water', 'body_weight']);
+    expect(isDefaultLayout(v14)).toBe(false);
   });
 
   it('every 1.4 widget is in the default list, hidden except the status window, with a label and Progression metadata', () => {
@@ -152,7 +157,8 @@ describe('progression switches', () => {
 
   it('with all four parts off, the status window and every progression widget are hidden, on Home and in the catalogue', () => {
     for (const id of PROGRESSION_WIDGET_IDS) expect(widgetAvailable(id, OFF), id).toBe(false);
-    expect(ids(homeWidgets(DEFAULT_DASHBOARD, OFF))).toEqual(['steps', 'sleep', 'water', 'body_weight']);
+    // Daily quests stay (as "Today's goals", without XP): they are goals first, not a progression widget.
+    expect(ids(homeWidgets(DEFAULT_DASHBOARD, OFF))).toEqual(['today_workout', 'quests', 'nutrition', 'body_weight', 'consistency']);
     expect(ids(hiddenBySwitches(DEFAULT_DASHBOARD, OFF))).toEqual(['status']);
     const groups = catalogGroups(DEFAULT_DASHBOARD, { friends: true, assistant: true }, OFF);
     expect(groups.map((g) => g.group)).not.toContain('progression');
@@ -186,12 +192,12 @@ describe('progression switches', () => {
     const home = addWidget(DEFAULT_DASHBOARD, 'xp_progress');
     const p = { ...ON, levels: false };
     const shown = ids(homeWidgets(home, p));
-    expect(shown).toEqual(['status', 'steps', 'sleep', 'water', 'body_weight']);
+    expect(shown).toEqual(['status', 'today_workout', 'quests', 'nutrition', 'body_weight', 'consistency']);
     // Move Weight (index 4 of what is shown) to the top.
     const moved = reorderShown(home, shown, 4, 0);
-    expect(ids(visibleWidgets(moved))).toEqual(['body_weight', 'status', 'steps', 'sleep', 'water', 'xp_progress']);
+    expect(ids(visibleWidgets(moved))).toEqual(['body_weight', 'status', 'today_workout', 'quests', 'nutrition', 'consistency', 'xp_progress']);
     // With nothing switched off it behaves like the plain reorder.
-    expect(ids(visibleWidgets(reorderShown(DEFAULT_DASHBOARD, ids(visibleWidgets(DEFAULT_DASHBOARD)), 0, 2)))).toEqual(['steps', 'sleep', 'status', 'water', 'body_weight']);
+    expect(ids(visibleWidgets(reorderShown(DEFAULT_DASHBOARD, ids(visibleWidgets(DEFAULT_DASHBOARD)), 0, 2)))).toEqual(['today_workout', 'quests', 'status', 'nutrition', 'body_weight', 'consistency']);
     expect(reorderShown(home, shown, 9, 0)).toEqual(home);
   });
 });

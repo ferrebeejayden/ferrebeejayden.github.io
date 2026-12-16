@@ -159,12 +159,12 @@ describe('new installs', () => {
     await freshDb();
   });
 
-  it('start on Graphite with the theme accent, the default appearance and the short Home (status window first)', () => {
+  it('start on Graphite with the theme accent, the default appearance and the 1.6 Home (status window first)', () => {
     const p = getPreferences();
     expect(p.theme).toBe('graphite');
     expect(p.accent).toBe('theme');
     expect(p.appearance).toEqual(DEFAULT_APPEARANCE);
-    expect(p.dashboard.filter((w) => w.visible).map((w) => w.id)).toEqual(['status', 'steps', 'sleep', 'water', 'body_weight']);
+    expect(p.dashboard.filter((w) => w.visible).map((w) => w.id)).toEqual(['status', 'today_workout', 'quests', 'nutrition', 'body_weight', 'consistency']);
     const pr = getProfile();
     expect(pr.tdee_method).toBeNull();
     expect(pr.avatar).toBeNull();
@@ -269,13 +269,13 @@ describe('upgrading from 1.2 (migration v9)', () => {
     expect(resolvePalette({ pref: 'system', accent: p.accent, appearance: p.appearance, systemScheme: 'dark' }).id).toBe('original');
   });
 
-  it('moves an untouched default Home to the current default (v9 to the 1.3 one, then v10 to 1.4) and keeps a customised one', async () => {
+  it('moves an untouched default Home to the current default (v9 to the 1.3 one, v10 to 1.4, v12 to 1.6) and keeps a customised one', async () => {
     await v8Db({ theme: 'dark', accent: 'lime', dashboard_json: V12_DEFAULT });
     expect(
       getPreferences()
         .dashboard.filter((w) => w.visible)
         .map((w) => w.id),
-    ).toEqual(['status', 'steps', 'sleep', 'water', 'body_weight']);
+    ).toEqual(['status', 'today_workout', 'quests', 'nutrition', 'body_weight', 'consistency']);
     const custom = JSON.parse(V12_DEFAULT);
     custom[0].visible = false;
     await v8Db({ theme: 'dark', accent: 'lime', dashboard_json: JSON.stringify(custom) });

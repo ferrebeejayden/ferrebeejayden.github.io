@@ -118,13 +118,16 @@ describe('activating from the builder', () => {
     expect(inactivePlan()).toBeNull();
   });
 
-  it('adds today’s workout to a default Home, and leaves a customised Home alone', () => {
+  // 1.6: the default Home already shows today's workout (second, under the status window), so
+  // activating a plan changes no Home at all; a Home the user arranged is never changed either.
+  it('leaves Home alone: the default Home already shows today’s workout, and a customised Home keeps its layout', () => {
     const d = reportedDraft();
-    expect(visibleWidgets(getPreferences().dashboard).some((w) => w.id === 'today_workout')).toBe(false);
-    const r = saveBuilderPlan(d, exerciseLookup(), { weekStart: 0, activate: draftStart(d, WED, 0) });
-    expect(r.homeAdded).toBe(true);
     const vis = visibleWidgets(getPreferences().dashboard).map((w) => w.id);
-    expect(vis.indexOf('today_workout')).toBe(vis[0] === 'status' ? 1 : 0);
+    expect(vis.indexOf('today_workout')).toBe(1);
+    const before0 = JSON.stringify(getPreferences().dashboard);
+    const r = saveBuilderPlan(d, exerciseLookup(), { weekStart: 0, activate: draftStart(d, WED, 0) });
+    expect(r.homeAdded).toBe(false);
+    expect(JSON.stringify(getPreferences().dashboard)).toBe(before0);
 
     // A Home the user arranged keeps its layout.
     const custom = DEFAULT_DASHBOARD.map((w) => ({ ...w })).reverse();
@@ -135,12 +138,11 @@ describe('activating from the builder', () => {
     expect(JSON.stringify(getPreferences().dashboard)).toBe(before);
   });
 
-  it('withTodayWorkout only changes the default layout', () => {
-    const added = withTodayWorkout(DEFAULT_DASHBOARD)!;
-    expect(added).not.toBeNull();
-    expect(visibleWidgets(added).some((w) => w.id === 'today_workout')).toBe(true);
-    expect(withTodayWorkout(added)).toBeNull();
+  it('withTodayWorkout never changes a Home that already shows it or that the user arranged', () => {
+    expect(visibleWidgets(DEFAULT_DASHBOARD).some((w) => w.id === 'today_workout')).toBe(true);
+    expect(withTodayWorkout(DEFAULT_DASHBOARD)).toBeNull();
     expect(withTodayWorkout([...DEFAULT_DASHBOARD].reverse())).toBeNull();
+    expect(withTodayWorkout(DEFAULT_DASHBOARD.map((w) => (w.id === 'today_workout' ? { ...w, visible: false } : w)))).toBeNull();
   });
 });
 
