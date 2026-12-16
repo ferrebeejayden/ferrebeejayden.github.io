@@ -40,6 +40,9 @@ export function WorkoutPreviewSheet({
   const t = useLive(() => (templateId ? getTemplate(templateId) : null), [templateId], TABLES);
   const stats = t ? statsForTemplate(t) : null;
   const [switching, setSwitching] = useState(false);
+  // The switch sheet loads every version's exercises: mounted on first use only, so a closed
+  // preview (Home, Training, My workouts each keep one) costs nothing (it was ~85 ms at 4× CPU).
+  const [switchUsed, setSwitchUsed] = useState(false);
   const switchable = useLive(() => (programId && templateId ? canSwitchVersion(programId, templateId) : false), [programId, templateId], [...TABLES, 'program_days']);
   return (
     <>
@@ -111,11 +114,13 @@ export function WorkoutPreviewSheet({
                 </Text>
               )}
             </View>
-            {switchable && <ListRow icon="swap-horizontal-outline" title="Switch version" subtitle="Another version of this workout for the coming days of your plan" onPress={() => setSwitching(true)} />}
+            {switchable && (
+              <ListRow icon="swap-horizontal-outline" title="Switch version" subtitle="Another version of this workout for the coming days of your plan" onPress={() => (setSwitchUsed(true), setSwitching(true))} />
+            )}
           </>
         )}
       </Sheet>
-      {programId && (
+      {programId && switchUsed && (
         <SwitchVersionSheet
           programId={programId}
           templateId={switching ? templateId : null}
