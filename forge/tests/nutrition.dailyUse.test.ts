@@ -46,6 +46,7 @@ import {
   updateQuickAdd,
   updateSavedMealItem,
 } from '@/db/repos/nutrition';
+import { exportBackup, restoreBackup } from '@/db/repos/backup';
 import { ensureSingletons } from '@/db/repos/settings';
 import { createSqlJsDb } from '@/db/sqljs';
 import { blankFoodValues, evaluateFoodForm, valuesFromFood } from '@/features/nutrition/foodFormValues';
@@ -275,5 +276,25 @@ describe('undo restores diary edits exactly (NU-16)', () => {
     updateQuickAdd(id, { name: 'Big latte', kcal: 260, protein: 13, meal: 'breakfast' });
     updateQuickAdd(id, { name: e.name, kcal: e.nutrients.kcal, protein: e.nutrients.protein, carbs: e.nutrients.carbs, fat: e.nutrients.fat, fiber: e.nutrients.fiber, isEstimate: e.isEstimate, meal: e.meal });
     expect(getEntry(id)).toMatchObject({ name: 'Latte', meal: 'snack', nutrients: { kcal: 180, protein: 9 } });
+  });
+});
+
+describe('backup and restore keep the new daily-use data', () => {
+  it('recipe category and star, saved meal star and the fiber setting survive a restore', () => {
+    const rid = saveRecipe({ name: 'Oat bake', servings: 2, category: 'breakfast', favorite: true, ingredients: [{ foodId: OATS, quantity: 100, unit: 'g' }] });
+    const a = logFood({ foodId: EGG, date: D, meal: 'breakfast', quantity: 2, unit: '1 large' });
+    const mid = createSavedMeal('Eggs', entriesFor(D).filter((e) => e.id === a)).id;
+    setSavedMealFavorite(mid, true);
+    updateNutritionPrefs({ showFiber: false });
+    const backup = JSON.parse(JSON.stringify(exportBackup()));
+    const d = createSqlJsDb(SQL);
+    migrate(d);
+    setDb(d);
+    ensureSingletons();
+    restoreBackup(backup, { mode: 'replace' });
+    expect(getRecipe(rid)).toMatchObject({ category: 'breakfast', favorite: true });
+    expect(getSavedMeal(mid)!.favorite).toBe(true);
+    expect(getNutritionPrefs().showFiber).toBe(false);
+    expect(lastPortions([EGG]).get(EGG)).toMatchObject({ quantity: 2, unit: '1 large' });
   });
 });
