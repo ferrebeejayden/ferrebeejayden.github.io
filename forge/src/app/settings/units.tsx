@@ -27,7 +27,7 @@ export default function Units() {
           onChange={(v) => updatePreferences({ unit_weight: v, plates: [], bar_weight_kg: v === 'kg' ? 20 : 20.411656 })}
         />
         <Text variant="caption" tone="faint">
-          Changing this resets the bar to {p.unit_weight === 'kg' ? '45 lb' : '20 kg'} and your plate set to the standard plates for that unit.
+          {p.unit_weight === 'kg' ? 'Switching to pounds sets the bar to 45 lb and your plates to standard pound plates.' : 'Switching to kilograms sets the bar to 20 kg and your plates to standard kilogram plates.'}
         </Text>
       </InfoSection>
       <InfoSection icon="navigate-outline" iconColor={tone} title="Distance">
