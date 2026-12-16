@@ -20,6 +20,7 @@ import { WeightSheet } from '@/features/body/WeightSheet';
 import { MetricRow, useMetricColors } from '@/features/health/dashboard';
 import { formatDelta } from '@/features/health/format';
 import { HabitRow, HabitSheet } from '@/features/health/HabitParts';
+import { DueNowSection } from '@/features/health/DueNow';
 import { HealthDisplaySheet } from '@/features/health/HealthDisplaySheet';
 import { useHealthPrefs, useWaterContainers } from '@/features/health/healthPrefs';
 import { HEALTH_METRIC_META, type HealthMetric } from '@/features/health/metrics';
@@ -227,6 +228,7 @@ export default function HealthTab() {
       <ResponsiveSplit
         main={
           <>
+            <DueNowSection />
             {todayCard}
             {habitsBlock}
             {suppsBlock}

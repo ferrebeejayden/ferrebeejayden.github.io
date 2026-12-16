@@ -167,7 +167,7 @@ function HabitForm({ onClose, habit }: { onClose: () => void; habit: Habit | nul
       {target > 1 && <TextField label="Unit (optional)" value={unit} onChangeText={setUnit} placeholder="e.g. glasses, pages, minutes" />}
       <WeekdayField value={days} onChange={setDays} />
       <View style={{ marginHorizontal: -space.lg }}>
-        <SwitchRow label="Reminder" hint={REMINDERS_SUPPORTED ? undefined : 'Fires in the iPhone or Android app only'} value={remind} onChange={setRemind} icon="notifications-outline" />
+        <SwitchRow label="Reminder" hint={REMINDERS_SUPPORTED ? undefined : 'Saved. Only the iPhone and Android apps can send it.'} value={remind} onChange={setRemind} icon="notifications-outline" />
       </View>
       {remind && <ClockField label="Reminder time" minutes={time} onChange={setTime} />}
       {habit && (

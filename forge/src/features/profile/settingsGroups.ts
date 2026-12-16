@@ -74,7 +74,7 @@ export function profileGroups(s: ProfileState): SettingsGroupDef[] {
       key: 'data',
       title: 'Data & privacy',
       rows: [
-        { key: 'connections', title: 'Health connections', subtitle: 'Apple Health and Health Connect', icon: 'heart-outline', tone: 'heart', href: '/health/connections' },
+        { key: 'connections', title: 'Health connections', subtitle: 'File imports; live sync in the phone apps', icon: 'heart-outline', tone: 'heart', href: '/health/connections' },
         { key: 'ai', title: 'AI assistant', subtitle: 'Optional and off by default', value: s.aiOn ? 'On' : 'Off', icon: 'sparkles-outline', tone: 'info', href: '/settings/ai' },
         { key: 'sync', title: 'Backup & sync', subtitle: 'Keep a copy in your account', value: s.syncOn ? 'On' : 'Off', icon: 'cloud-outline', tone: 'info', href: '/settings/sync' },
         { key: 'data', title: 'Export & import', subtitle: 'Backups and spreadsheets', icon: 'download-outline', tone: 'success', href: '/settings/data' },

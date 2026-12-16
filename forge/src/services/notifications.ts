@@ -171,6 +171,8 @@ const ROUTES: [string, string][] = [
   ['bed:', '/health/sleep'],
   ['steps:', '/health/activity'],
   ['checkin:', '/nutrition/checkin'],
+  ['ready:', '/health/recovery'],
+  ['backup:', '/settings/data'],
   ['habit:', '/health/habits'],
   ['supp:', '/health/supplements'],
   ['photos:', '/body/photos'],

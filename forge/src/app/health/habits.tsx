@@ -127,7 +127,7 @@ export default function HabitsScreen() {
                 </Group>
               </InfoSection>
             )}
-            <Note>Reminders are local notifications on this device and respect your quiet hours.</Note>
+            <Note>In the iPhone and Android apps, reminders are notifications on the phone and respect your quiet hours. The web app can’t send them; today’s habits are on the Health tab.</Note>
           </>
         }
       />

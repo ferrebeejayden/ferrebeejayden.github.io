@@ -3,8 +3,8 @@
  * which day, the reminder time and the views to take. Used on the photos screen and in
  * Settings › Notifications. Saving is the caller's (setPhotoSchedule).
  *
- * Reminders are local notifications on iOS and Android. The web app can't send them while it's
- * closed: there the schedule only drives the "due" card on the photos screen.
+ * Reminders are local notifications on iOS and Android. The web app can't send them at all:
+ * there the schedule only drives the "due" card on the photos screen (and Health's Due now).
  */
 import { Platform, View } from 'react-native';
 
@@ -25,7 +25,7 @@ const ordinal = (n: number) => {
   return `${n}${r10 === 1 && r100 !== 11 ? 'st' : r10 === 2 && r100 !== 12 ? 'nd' : r10 === 3 && r100 !== 13 ? 'rd' : 'th'}`;
 };
 
-export const WEB_REMINDER_NOTE = 'The web app can’t send reminders while it’s closed. The photos screen shows when your next photos are due, and the iOS and Android apps remind you.';
+export const WEB_REMINDER_NOTE = 'The web app can’t send reminders. The photos screen shows when your next photos are due, and the iPhone and Android apps remind you.';
 
 /** The reminder switch plus the editor, saving as you go (photos screen). */
 export function PhotoScheduleSettings({ last }: { last: DayKey | null }) {
