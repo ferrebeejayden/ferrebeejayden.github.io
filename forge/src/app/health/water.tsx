@@ -77,6 +77,8 @@ export default function WaterScreen() {
                 <View style={{ gap: space.md }}>
                   <NumberField
                     label="Amount"
+                    plausible="waterMl"
+                    toBase={(v) => toMl(v, u)}
                     value={amount}
                     onChangeValue={setAmount}
                     decimals={u === 'ml' ? 0 : 1}

@@ -129,7 +129,7 @@ function CardioForm({ existing }: { existing: CardioSession | null }) {
           </View>
           <ClockField label="Start time" minutes={start} onChange={setStart} />
           <Row gap={space.sm} align="flex-start">
-            <NumberField containerStyle={{ flex: 1 }} label="Duration" value={minutes} onChangeValue={setMinutes} decimals={1} suffix="min" keyboardType="decimal-pad" />
+            <NumberField containerStyle={{ flex: 1 }} label="Duration" value={minutes} onChangeValue={setMinutes} decimals={1} plausible="workoutDurationSec" toBase={(v) => v * 60} suffix="min" keyboardType="decimal-pad" />
             {showDist && <NumberField containerStyle={{ flex: 1 }} label="Distance" value={dist} onChangeValue={setDist} decimals={2} suffix={u} keyboardType="decimal-pad" placeholder="Optional" />}
           </Row>
           {showIncline && (
@@ -141,8 +141,8 @@ function CardioForm({ existing }: { existing: CardioSession | null }) {
             </Text>
           )}
           <Row gap={space.sm} align="flex-start">
-            <NumberField containerStyle={{ flex: 1 }} label="Avg heart rate" value={avgHr} onChangeValue={setAvgHr} decimals={0} suffix="bpm" keyboardType="number-pad" inputMode="numeric" placeholder="Optional" />
-            <NumberField containerStyle={{ flex: 1 }} label="Max heart rate" value={maxHr} onChangeValue={setMaxHr} decimals={0} suffix="bpm" keyboardType="number-pad" inputMode="numeric" placeholder="Optional" />
+            <NumberField containerStyle={{ flex: 1 }} label="Avg heart rate" plausible="heartRateBpm" value={avgHr} onChangeValue={setAvgHr} decimals={0} suffix="bpm" keyboardType="number-pad" inputMode="numeric" placeholder="Optional" />
+            <NumberField containerStyle={{ flex: 1 }} label="Max heart rate" plausible="heartRateBpm" value={maxHr} onChangeValue={setMaxHr} decimals={0} suffix="bpm" keyboardType="number-pad" inputMode="numeric" placeholder="Optional" />
           </Row>
         </>
       )}
@@ -159,6 +159,7 @@ function CardioForm({ existing }: { existing: CardioSession | null }) {
         <Card style={{ gap: space.sm }}>
           <NumberField
             label="Calories (optional)"
+            plausible="activityKcal"
             value={kcal}
             onChangeValue={setKcal}
             decimals={0}

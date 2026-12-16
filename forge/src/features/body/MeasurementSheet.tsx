@@ -5,6 +5,7 @@ import { today, type DayKey } from '@/core/dates';
 import { atMinutes, minutesOfDay } from '@/core/health/sleep';
 import { isDeviceSource } from '@/core/health/source';
 import { fromCm, parseDecimal, toCm, trimNumber, type LengthUnit } from '@/core/units';
+import { plausibilityNote } from '@/core/validation';
 import { CIRCUMFERENCE_KINDS, deleteMeasurement, latestByKind, logMeasurement, MEASUREMENT_LABELS, SIDED_KINDS, updateMeasurement, validateMeasurement, type Measurement, type MeasurementKind } from '@/db/repos/body';
 import { DayStepper, Note, SourceBadge } from '@/features/health/ui';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -19,6 +20,12 @@ export const sideLabel = (s: Side) => (s === 'left' ? 'Left' : s === 'right' ? '
 export const lengthText = (cm: number, u: LengthUnit) => `${trimNumber(fromCm(cm, u), 1)} ${u}`;
 
 /** Tape-measure entry: a whole session (all sites) or a single reading when `entry` is passed. */
+/** A gentle note under a tape measurement that looks unusual (typed in the user's unit). */
+function circNote(text: string | undefined, u: LengthUnit): string | null {
+  const n = parseDecimal(text ?? '');
+  return n == null ? null : plausibilityNote('circumferenceCm', toCm(n, u));
+}
+
 export function MeasurementSheet({ visible, onClose, entry, date, only }: { visible: boolean; onClose: () => void; entry?: Measurement | null; date?: DayKey; only?: MeasurementKind }) {
   if (!visible) return null;
   return entry ? <EditOne entry={entry} onClose={onClose} /> : <Session onClose={onClose} initialDate={date ?? today()} only={only} />;
@@ -82,6 +89,7 @@ function Session({ onClose, initialDate, only }: { onClose: () => void; initialD
                     suffix={u}
                     placeholder={last != null ? trimNumber(fromCm(last, u), 1) : ''}
                     error={errors[key]}
+                    warning={circNote(values[key], u)}
                   />
                 );
               })}
@@ -95,6 +103,7 @@ function Session({ onClose, initialDate, only }: { onClose: () => void; initialD
               suffix={u}
               placeholder={latest.get(fieldKey(k, 'both')) != null ? trimNumber(fromCm(latest.get(fieldKey(k, 'both'))!, u), 1) : ''}
               error={errors[fieldKey(k, 'both')]}
+              warning={circNote(values[fieldKey(k, 'both')], u)}
             />
           )}
         </View>
@@ -150,7 +159,7 @@ function EditOne({ entry, onClose }: { entry: Measurement; onClose: () => void }
             </Text>
             <DayStepper date={date} onChange={setDate} />
           </View>
-          <TextField label={MEASUREMENT_LABELS[entry.kind]} value={text} onChangeText={setText} keyboardType="decimal-pad" suffix={u} error={error} />
+          <TextField label={MEASUREMENT_LABELS[entry.kind]} value={text} onChangeText={setText} keyboardType="decimal-pad" suffix={u} error={error} warning={circNote(text, u)} />
           {sided && (
             <Segmented
               options={[

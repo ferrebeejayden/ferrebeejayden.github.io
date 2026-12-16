@@ -53,6 +53,7 @@ function HeartForm({ onClose, date }: { onClose: () => void; date: DayKey }) {
       </Text>
       <NumberField
         label="Resting heart rate"
+        plausible="heartRateBpm"
         value={rhr}
         onChangeValue={(v) => {
           setRhr(v);

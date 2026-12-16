@@ -14,6 +14,7 @@ import { radius, space } from '@/ui/tokens';
 
 import type { GameId } from './catalogue';
 import { swipeDir, type Dir } from './input';
+import { svgHidden } from '@/ui/svgA11y';
 
 /** Web: keep the browser from scrolling or zooming while a finger plays on the board. */
 export const noTouchScroll = Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' } as unknown as ViewStyle) : null;
@@ -171,7 +172,7 @@ export function GameGlyph({ id, size = 28, color }: { id: GameId; size?: number;
   const { c } = useTheme();
   const k = color ?? c.accent;
   return (
-    <Svg width={size} height={size} viewBox="0 0 28 28" accessibilityElementsHidden importantForAccessibility="no">
+    <Svg width={size} height={size} viewBox="0 0 28 28" {...svgHidden}>
       {id === 'snake' && (
         <>
           <Path d="M5 22 H14 V14 H22 V6" stroke={k} strokeWidth={4.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />

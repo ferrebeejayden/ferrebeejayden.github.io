@@ -273,6 +273,22 @@ describe('editing an active plan from the editor', () => {
     expect(latestMissed([], new Set())).toBeNull();
     pauseProgram(id);
   });
+
+  it('a missed workout the plan has already come back round to is not offered', () => {
+    setToday('2026-11-30');
+    const id = plan();
+    startProgram(id, '2026-11-30');
+    setToday(WED);
+    // Nothing logged since Mon Nov 30. Last week's Push, Pull and Legs have all come round again
+    // (Legs is today), so only this week's Mon Push and Tue Pull are still worth catching up.
+    expect(missedWorkouts(WED).map((m) => [m.date, missedName(m)])).toEqual([
+      [TUE, 'Pull'],
+      [MON, 'Push'],
+    ]);
+    // The day before, Legs from Wed Dec 2 hadn't come round yet.
+    expect(missedWorkouts(TUE).map((m) => missedName(m))).toContain('Legs');
+    pauseProgram(id);
+  });
 });
 
 describe('My training plans', () => {

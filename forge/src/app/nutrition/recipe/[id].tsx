@@ -6,7 +6,8 @@ import { checkableAllergies, checkableDiets, dishFindings, GROUP_LABELS, groupsF
 import { recipeNutrition } from '@/core/nutrition/recipe';
 import { formatGrams, formatKcal, isLiquidFood, quantityLabel, scaleNutrients, type Serving } from '@/core/nutrition/servings';
 import type { Nutrients } from '@/core/types';
-import { deleteRecipe, duplicateRecipe, getFood, getRecipe, recipeFoodId, saveRecipe } from '@/db/repos/nutrition';
+import { deleteRecipe, duplicateRecipe, getFood, getRecipe, RECIPE_CATEGORIES, recipeFoodId, restoreRecipe, saveRecipe } from '@/db/repos/nutrition';
+import { recipeIcon } from '@/features/nutrition/RecipeList';
 import { AmountSheet } from '@/features/nutrition/AmountSheet';
 import { DietFindings, KeyValue, macroLine, Notice, NutrientPanel } from '@/features/nutrition/components';
 import { nutritionNav, param } from '@/features/nutrition/nav';
@@ -42,6 +43,8 @@ export default function RecipeEditorScreen() {
   const isNew = !original;
 
   const [name, setName] = useState(original?.name ?? '');
+  const [category, setCategory] = useState<string | null>(original?.category ?? null);
+  const [favorite, setFavorite] = useState(original?.favorite ?? false);
   const [servings, setServings] = useState<number | null>(original?.servings ?? 4);
   const [cooked, setCooked] = useState<number | null>(original?.cookedWeightG ?? null);
   const [prepMin, setPrepMin] = useState<number | null>(original?.prepMin ?? null);
@@ -117,6 +120,8 @@ export default function RecipeEditorScreen() {
       const id = saveRecipe({
         id: original?.id,
         name,
+        category,
+        favorite,
         servings: servings ?? 1,
         cookedWeightG: cooked,
         prepMin,
@@ -146,10 +151,10 @@ export default function RecipeEditorScreen() {
     if (!original) return;
     setMenu(false);
     if (!(await confirm({ title: `Delete ${original.name}?`, message: 'It disappears from search. Days you already logged keep their values.', confirm: 'Delete', destructive: true }))) return;
-    deleteRecipe(original.id);
+    const d = deleteRecipe(original.id);
     setDirty(false);
     disablePrevention();
-    toast('Recipe deleted');
+    toast(`${original.name} deleted`, { label: 'Undo', onPress: () => restoreRecipe(d) });
     router.back();
   };
 
@@ -178,6 +183,18 @@ export default function RecipeEditorScreen() {
         <NumberField label="Prep" value={prepMin} onChangeValue={touch(setPrepMin)} decimals={0} suffix="min" containerStyle={{ flex: 1 }} />
         <NumberField label="Cook" value={cookMin} onChangeValue={touch(setCookMin)} decimals={0} suffix="min" containerStyle={{ flex: 1 }} />
       </Row>
+
+      <Stack gap={space.xs}>
+        <Text variant="smallStrong" tone="muted">
+          Category
+        </Text>
+        <Row gap={space.sm} wrap>
+          {RECIPE_CATEGORIES.map((x) => (
+            <Chip key={x.value} icon={recipeIcon(x.value)} label={x.label} selected={category === x.value} onPress={() => touch(setCategory)(category === x.value ? null : x.value)} />
+          ))}
+          <Chip icon={favorite ? 'star' : 'star-outline'} label="Favorite" selected={favorite} onPress={() => touch(setFavorite)(!favorite)} />
+        </Row>
+      </Stack>
 
       <Section title="Ingredients" action={ings.length ? 'Add' : undefined} onAction={addIngredient} hint={ings.length ? 'Tap an ingredient to change the amount.' : undefined}>
         {ings.length === 0 ? (

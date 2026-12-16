@@ -353,7 +353,8 @@ export const SLOTS = {
     group: 'Legs',
     primary: ['calves'],
     patterns: ['calf_raise'],
-    recommended: ['standing-calf-raise-selectorized', 'leg-press-calf-raise-45-degree', 'seated-calf-raise-plate-loaded', 'standing-calf-raise-smith', 'standing-calf-raise-dumbbell-single-leg', 'seated-calf-raise-selectorized', 'standing-calf-raise-bodyweight'],
+    // 1.6 (TR-8): with body weight only, the single-leg raise comes first (two legs is too easy to grow on).
+    recommended: ['standing-calf-raise-selectorized', 'leg-press-calf-raise-45-degree', 'seated-calf-raise-plate-loaded', 'standing-calf-raise-smith', 'standing-calf-raise-dumbbell-single-leg', 'seated-calf-raise-selectorized', 'standing-calf-raise-single-leg', 'standing-calf-raise-bodyweight'],
     sets: 3,
     repMin: 10,
     repMax: 15,

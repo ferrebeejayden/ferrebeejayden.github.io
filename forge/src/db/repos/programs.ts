@@ -841,7 +841,9 @@ export interface MissedWorkout extends ScheduledWorkout {
 /**
  * Planned workouts whose day has passed without a workout, newest first. Rest, cardio and
  * active recovery days are never missed; a day with a logged workout counts as done; workouts
- * of a paused, archived or finished plan aren't offered.
+ * of a paused, archived or finished plan aren't offered. A workout the plan has already come
+ * back round to (the same workout planned again later, up to and including `on`) isn't offered
+ * either: catching up on last week's Upper B on the day of this week's would only repeat it.
  */
 export function missedWorkouts(on: DayKey = today(), lookback = MISSED_LOOKBACK_DAYS): MissedWorkout[] {
   return db().all<MissedWorkout>(
@@ -852,8 +854,12 @@ export function missedWorkouts(on: DayKey = today(), lookback = MISSED_LOOKBACK_
      WHERE s.kind = 'workout' AND s.status = 'planned' AND s.date < ? AND s.date >= ? AND s.${ALIVE}
        AND (s.program_id IS NULL OR (p.status = 'active' AND p.archived_at IS NULL AND p.${ALIVE}))
        AND NOT EXISTS (SELECT 1 FROM workout_sessions w WHERE w.date = s.date AND w.${ALIVE})
+       AND (s.template_id IS NULL OR NOT EXISTS (
+         SELECT 1 FROM scheduled_workouts n
+         WHERE n.template_id = s.template_id AND n.kind = 'workout' AND n.date > s.date AND n.date <= ? AND n.${ALIVE}
+           AND n.program_id IS s.program_id))
      ORDER BY s.date DESC, s.created_at DESC`,
-    [on, addDays(on, -lookback)],
+    [on, addDays(on, -lookback), on],
   );
 }
 

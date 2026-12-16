@@ -159,7 +159,7 @@ function at(key, h, m = 0) {
 }
 
 /**
- * @param {{ weeks?: number, sessions?: number, now?: number, seed?: number, empty?: boolean, preferences?: object }} [opts]
+ * @param {{ weeks?: number, sessions?: number, now?: number, seed?: number, empty?: boolean, preferences?: object, missedThisWeek?: boolean }} [opts]
  *   `empty`: only what onboarding leaves behind (profile, preferences, goal, targets), for
  *   checking every screen's empty state. `preferences`: fields that replace the seeded
  *   preferences (e.g. `{ theme: 'hud', appearance_json: '…' }` to audit a look).
@@ -306,7 +306,9 @@ function makeBackup(opts = {}) {
   // ── Workouts ──
   const best = {}; // exercise -> best top weight (for weight PRs)
   const progress = {}; // exercise -> current working weight
-  const missedDate = addDays(programStart, 7 * Math.max(0, weeks - 2) + 3); // a Thursday two weeks ago
+  // Last week's Thursday by default; `missedThisWeek` misses this week's instead (still in the
+  // past from Friday on), so the missed-workout card has one the plan hasn't come back round to.
+  const missedDate = opts.missedThisWeek ? addDays(weekStart, 3) : addDays(programStart, 7 * Math.max(0, weeks - 2) + 3);
   let sessionCount = 0;
   let lastSessionId = null;
   function logSession(date, tplKey, scheduledId, deload) {

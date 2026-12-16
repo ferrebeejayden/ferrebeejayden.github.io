@@ -39,6 +39,8 @@ export interface ProfileState {
   themeLabel: string;
   aiOn: boolean;
   syncOn: boolean;
+  /** The optional Friends server is set up in this build (Friends works only then). */
+  friendsServer?: boolean;
   /** Running as the web app (install & offline instead of app & storage). */
   web: boolean;
   version: string;
@@ -54,7 +56,7 @@ export function profileGroups(s: ProfileState): SettingsGroupDef[] {
     { key: 'goals', title: 'Goals', subtitle: 'Your details and targets', value: s.goalLabel ?? undefined, icon: 'flag-outline', tone: 'accent', href: '/settings/goals' },
     { key: 'avatar', title: 'Profile picture', subtitle: 'Custom avatar, photo or initials', icon: 'person-circle-outline', tone: 'info', href: '/settings/avatar' },
     ...(prefs ? [{ key: 'training-prefs', title: 'Training preferences', subtitle: 'Days, split and equipment', icon: 'options-outline' as IconName, tone: 'strength' as RowTone, href: TRAINING_PREFS_ROUTE }] : []),
-    { key: 'friends', title: 'Friends', subtitle: 'Share workouts and challenges', icon: 'people-outline', tone: 'mobility', href: '/social' },
+    { key: 'friends', title: 'Friends', subtitle: s.friendsServer === false ? 'Share workouts by code or file' : 'Share workouts and challenges', icon: 'people-outline', tone: 'mobility', href: '/social' },
   ];
   return [
     { key: 'you', title: 'You', rows: you },
@@ -74,7 +76,7 @@ export function profileGroups(s: ProfileState): SettingsGroupDef[] {
       key: 'data',
       title: 'Data & privacy',
       rows: [
-        { key: 'connections', title: 'Health connections', subtitle: 'File imports; live sync in the phone apps', icon: 'heart-outline', tone: 'heart', href: '/health/connections' },
+        { key: 'connections', title: 'Health connections', subtitle: 'Import Apple Health and CSV files', icon: 'heart-outline', tone: 'heart', href: '/health/connections' },
         { key: 'ai', title: 'AI assistant', subtitle: 'Optional and off by default', value: s.aiOn ? 'On' : 'Off', icon: 'sparkles-outline', tone: 'info', href: '/settings/ai' },
         { key: 'sync', title: 'Backup & sync', subtitle: 'Keep a copy in your account', value: s.syncOn ? 'On' : 'Off', icon: 'cloud-outline', tone: 'info', href: '/settings/sync' },
         { key: 'data', title: 'Export & import', subtitle: 'Backups and spreadsheets', icon: 'download-outline', tone: 'success', href: '/settings/data' },

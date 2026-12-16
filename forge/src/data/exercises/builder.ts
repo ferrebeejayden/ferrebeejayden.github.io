@@ -9,6 +9,7 @@
  */
 import type { Difficulty, EquipmentType, ExerciseCategory, ExerciseDef, LoadType, Mechanic, MovementPattern, MuscleId, TrackingMetric } from '@/core/types';
 import { LEGACY_NAMES } from './legacyNames';
+import { gradeMuscles } from './muscleRoles';
 import { POPULAR_EXERCISE_IDS } from './popular';
 
 const POPULAR_RANK = new Map(POPULAR_EXERCISE_IDS.map((id, i) => [id, i]));
@@ -390,12 +391,15 @@ export function buildLibrary(families: readonly FamilySpec[]): BuildResult {
       for (const alias of generated) if (!explicitKeys.has(normalizeName(alias))) generatedAliases.add(`${id}\u0000${normalizeName(alias)}`);
       const aliases = uniqueStrings([...explicit, ...generated]).filter((alias) => normalizeName(alias) !== normalizeName(name));
 
+      // 1.6: muscles graded into main movers, assisting muscles and stabilisers (muscleRoles.ts).
+      const graded = gradeMuscles({ id, pattern: variant.pattern ?? spec.pattern, category, primary: variant.primary ?? spec.primary, secondary: variant.secondary ?? spec.secondary });
       const def: ExerciseDef = {
         id,
         name,
         aliases,
-        primary: [...(variant.primary ?? spec.primary)],
-        secondary: [...(variant.secondary ?? spec.secondary)],
+        primary: graded.primary,
+        secondary: graded.secondary,
+        ...(graded.stabilisers.length ? { stabilisers: graded.stabilisers } : null),
         equipment: variant.equipment,
         category,
         pattern: variant.pattern ?? spec.pattern,

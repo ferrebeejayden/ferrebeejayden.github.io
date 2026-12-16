@@ -95,6 +95,9 @@ Every user-owned table has `id TEXT PRIMARY KEY` (UUID v4), `created_at`, `updat
 | `training/previous` | Aligning previous sets to current sets by type and position |
 | `training/rest` | Rule-based rest recommendations |
 | `training/stats` | Streaks, consistency, frequency, days since a muscle was trained, plateaus |
+| `training/contribution` | How much a set counts per muscle: direct 1, secondary ½, stabiliser and warm-up 0 (one model for every volume figure; see `docs/training-volume.md`) |
+| `training/planGenerator` | Generated plans: split, exercises, sets and order within a time and set budget; coverage minimums and priority muscles checked against the same plan without them; plain reasons for every trade-off |
+| `training/planResolve` | Plan figures and exercise choice: weekly sets per area (direct, from other lifts, estimated total), session minutes, the exercises that fit the equipment |
 | `nutrition/energy` | BMR (Mifflin-St Jeor, Katch-McArdle), NEAT factors, step and exercise energy |
 | `nutrition/targets` | Goal calories with safety limits, macros, training- and rest-day split |
 | `nutrition/adaptive` | Trend weight (EWMA), energy-balance TDEE, confidence, weekly check-in |

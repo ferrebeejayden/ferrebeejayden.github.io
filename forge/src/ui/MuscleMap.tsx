@@ -33,6 +33,7 @@ import {
   type MuscleMapSide,
   type MusclePath,
 } from './muscleMapPaths';
+import { svgLabel, svgPress } from './svgA11y';
 
 export type MuscleMapView = MuscleMapSide | 'both';
 
@@ -118,10 +119,6 @@ const labelFont = Platform.OS === 'web' ? 'system-ui, -apple-system, "Segoe UI",
  * An image role and label for the figure. On the web react-native-svg hands its props straight to
  * the <svg> element, where `accessible` is not an attribute (React warns), so use ARIA there.
  */
-function svgA11y(label: string): Record<string, unknown> {
-  return Platform.OS === 'web' ? { role: 'img', 'aria-label': label } : { accessible: true, accessibilityRole: 'image', accessibilityLabel: label };
-}
-
 /** Fill colour for every muscle (pure; exported for reuse in legends and tests). */
 export function resolveMuscleFills(opts: {
   intensities?: Partial<Record<MuscleId, number>>;
@@ -194,7 +191,7 @@ const Silhouette = memo(function Silhouette({ paths, fill, stroke }: { paths: st
 
 const MuscleGroup = memo(function MuscleGroup({ muscle, paths, fill, onPress }: { muscle: MuscleId; paths: string[]; fill: string; onPress?: (m: MuscleId) => void }) {
   return (
-    <G fill={fill} onPress={onPress ? () => onPress(muscle) : undefined}>
+    <G fill={fill} {...svgPress(onPress ? () => onPress(muscle) : undefined)}>
       <PathList paths={paths} />
     </G>
   );
@@ -243,7 +240,7 @@ const Figure = memo(function Figure({
         ))}
       </G>
       {sel && (
-        <G fill={fills[sel.muscle]} stroke={selectionColor} strokeWidth={STYLE.muscleStrokeWidth * 3} strokeLinejoin="round" onPress={onPressMuscle ? () => onPressMuscle(sel.muscle) : undefined}>
+        <G fill={fills[sel.muscle]} stroke={selectionColor} strokeWidth={STYLE.muscleStrokeWidth * 3} strokeLinejoin="round" {...svgPress(onPressMuscle ? () => onPressMuscle(sel.muscle) : undefined)}>
           <PathList paths={sel.paths} />
         </G>
       )}
@@ -275,7 +272,7 @@ export function MuscleMap({ intensities, primary, secondary, fills: explicitFill
   const a11yLabel = useMemo(() => accessibilityLabel ?? describe(intensities, primary, secondary, explicitFills), [accessibilityLabel, intensities, primary, secondary, explicitFills]);
 
   return (
-    <Svg width={w} height={h} viewBox={`0 0 ${vbW} ${vbH}`} style={style} {...svgA11y(a11yLabel)}>
+    <Svg width={w} height={h} viewBox={`0 0 ${vbW} ${vbH}`} style={style} {...svgLabel(a11yLabel)}>
       {sides.map((side, i) => (
         <Figure
           key={side}

@@ -5,6 +5,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { addDays, formatDay, relativeDay, today, type DayKey } from '@/core/dates';
 import { hasAllergyFinding, type DietFinding } from '@/core/nutrition/diet';
 import type { ExplainSection } from '@/core/nutrition/explain';
+import type { FoodPortion } from '@/core/nutrition/portion';
 import { defaultPortion, formatKcal, formatMacro, gramsFor, macroEnergySplit, quantityLabel, scaleNutrients } from '@/core/nutrition/servings';
 import type { Nutrients } from '@/core/types';
 import { FOOD_SOURCE_LABELS, type Food, type FoodEntry, type MealSlot } from '@/db/repos/nutrition';
@@ -231,25 +232,36 @@ export function QuickAction({ icon, label, onPress, color }: { icon: IconName; l
 
 // ───────────────────────── Meals & entries ─────────────────────────
 
+/** "P 25 · C 34" with only the macros a quick add actually has (audit NU-21). */
+function quickMacroLine(n: Pick<Nutrients, 'protein' | 'carbs' | 'fat'>): string {
+  const parts = (['protein', 'carbs', 'fat'] as const).filter((k) => n[k] > 0).map((k) => `${k === 'protein' ? 'P' : k === 'carbs' ? 'C' : 'F'} ${formatMacro(n[k])}`);
+  return parts.length ? parts.join(' · ') : 'Calories only';
+}
+
 export function EntryRow({ entry, onPress, onLongPress }: { entry: FoodEntry; onPress?: () => void; onLongPress?: () => void }) {
   const { c } = useTheme();
+  const quick = !entry.foodId;
   const amount = entryAmount(entry);
+  const named = !quick || entry.name !== 'Quick add';
+  const detail = quick ? `${named ? 'Quick add · ' : ''}${quickMacroLine(entry.nutrients)}` : `${amount}${entry.brand ? ` · ${entry.brand}` : ''} · ${macroLine(entry.nutrients)}`;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${entry.name}, ${amount}, ${formatKcal(entry.nutrients.kcal)} kcal${entry.isEstimate ? ', estimate' : ''}`}
+      accessibilityLabel={`${entry.name}, ${quick ? 'quick add' : amount}, ${formatKcal(entry.nutrients.kcal)} kcal${entry.isEstimate ? ', estimate' : ''}`}
       accessibilityHint="Edit the entry. Long press for more options."
       onPress={onPress}
       onLongPress={onLongPress}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56, paddingVertical: space.sm, paddingHorizontal: space.lg, backgroundColor: pressed ? c.surface2 : 'transparent' })}
     >
       <View style={{ flex: 1, gap: 2 }}>
-        <Text variant="body" numberOfLines={1}>
-          {entry.name}
-        </Text>
+        <Row gap={6}>
+          {quick && <Icon name="flash" size={13} color={c.warning} />}
+          <Text variant="body" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {entry.name}
+          </Text>
+        </Row>
         <Text variant="caption" tone="muted" numberOfLines={2} tabular>
-          {amount}
-          {entry.brand ? ` · ${entry.brand}` : ''} · {macroLine(entry.nutrients)}
+          {detail}
         </Text>
       </View>
       {entry.isEstimate && <Badge label="Est." tone="warning" />}
@@ -323,9 +335,14 @@ export function MealChips({ slots, value, onChange }: { slots: MealSlot[]; value
 
 // ───────────────────────── Foods ─────────────────────────
 
+/** Raw or cooked, for reference foods (the state matters when weighing). */
 export function SourceBadge({ food }: { food: Pick<Food, 'source' | 'state'> }) {
-  if (food.source === 'usda') return food.state ? <Badge label={food.state === 'raw' ? 'Raw' : 'Cooked'} tone="muted" /> : null;
-  return <Badge label={FOOD_SOURCE_LABELS[food.source]} tone={food.source === 'recipe' ? 'info' : 'muted'} />;
+  return food.state ? <Badge label={food.state === 'raw' ? 'Raw' : 'Cooked'} tone="muted" /> : null;
+}
+
+/** Where a food's numbers come from: USDA, Open Food Facts, your own food or recipe (NU-5). */
+export function sourceLabel(food: Pick<Food, 'source'>): string {
+  return FOOD_SOURCE_LABELS[food.source] ?? 'Food';
 }
 
 /** Default-portion summary: amount, grams and nutrients of one default portion. */
@@ -337,6 +354,7 @@ export function portionOf(food: Pick<Food, 'servings' | 'per100'>): { quantity: 
 
 export function FoodRow({
   food,
+  portion,
   onPress,
   onQuickLog,
   quickLogLabel,
@@ -344,6 +362,8 @@ export function FoodRow({
   noteTone,
 }: {
   food: Food;
+  /** What the row shows and the + logs (typed amount, last amount or default serving). */
+  portion?: FoodPortion;
   onPress: () => void;
   onQuickLog?: () => void;
   quickLogLabel?: string;
@@ -351,13 +371,16 @@ export function FoodRow({
   noteTone?: 'warning' | 'muted';
 }) {
   const { c } = useTheme();
-  const p = portionOf(food);
+  const p = portion ?? { ...portionOf(food), kind: 'default' as const };
+  const amount = quantityLabel(p.quantity, p.unit);
+  const src = sourceLabel(food);
+  const kindText = p.kind === 'last' ? 'last time' : p.kind === 'typed' ? 'as typed' : '';
   // The quick-log button is a sibling of the row's pressable (no nested buttons on web).
   return (
     <Row gap={0} style={{ minHeight: 60 }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${food.name}${food.brand ? `, ${food.brand}` : ''}. ${quantityLabel(p.quantity, p.unit)}, ${formatKcal(p.n.kcal)} kcal${note ? `. ${note}` : ''}`}
+        accessibilityLabel={`${food.name}${food.brand ? `, ${food.brand}` : ''}. ${amount}${kindText ? `, ${kindText}` : ''}, ${formatKcal(p.n.kcal)} kcal. Source: ${src}${note ? `. ${note}` : ''}`}
         onPress={onPress}
         style={({ pressed }) => ({
           flex: 1,
@@ -377,12 +400,24 @@ export function FoodRow({
           <Text variant="body" numberOfLines={3}>
             {food.name}
           </Text>
-          <Row gap={6}>
-            {food.favorite && <Icon name="star" size={12} color={c.warning} />}
+          <Row gap={5} align="flex-start">
+            {p.kind === 'last' && <Icon name="time-outline" size={12} color={c.accent} style={{ marginTop: 2 }} />}
             <Text variant="caption" tone="muted" numberOfLines={2} tabular style={{ flexShrink: 1 }}>
-              {food.brand ? `${food.brand} · ` : ''}
-              {quantityLabel(p.quantity, p.unit)} · {formatKcal(p.n.kcal)}
-              {'\u00a0'}kcal · {macroLine(p.n)}
+              <Text variant="caption" weight={p.kind === 'default' ? undefined : '700'} color={p.kind === 'default' ? undefined : c.accent}>
+                {amount}
+              </Text>
+              {` · ${formatKcal(p.n.kcal)}\u00a0kcal · ${macroLine(p.n)}`}
+            </Text>
+          </Row>
+          {/* Where the numbers come from (NU-5), with raw or cooked for reference foods. */}
+          <Row gap={5}>
+            {food.favorite && <Icon name="star" size={11} color={c.warning} />}
+            <Text variant="caption" tone="faint" numberOfLines={1} style={{ flexShrink: 1 }}>
+              <Text variant="caption" weight="700" color={food.source === 'usda' ? c.textFaint : food.source === 'off' || food.source === 'fdc' ? c.info : c.accent}>
+                {src}
+              </Text>
+              {food.state ? ` · ${food.state === 'raw' ? 'Raw' : 'Cooked'}` : ''}
+              {food.brand ? ` · ${food.brand}` : ''}
             </Text>
           </Row>
           {note ? (
@@ -391,9 +426,8 @@ export function FoodRow({
             </Text>
           ) : null}
         </View>
-        <SourceBadge food={food} />
       </Pressable>
-      {onQuickLog && <IconButton name="add-circle" size={28} color={c.accent} label={quickLogLabel ?? `Log ${quantityLabel(p.quantity, p.unit)} of ${food.name}`} onPress={onQuickLog} style={{ marginRight: space.xs }} />}
+      {onQuickLog && <IconButton name="add-circle" size={28} color={c.accent} label={quickLogLabel ?? `Log ${amount} of ${food.name}`} onPress={onQuickLog} style={{ marginRight: space.xs }} />}
     </Row>
   );
 }

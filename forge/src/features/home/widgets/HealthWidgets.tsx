@@ -16,6 +16,7 @@ import { WeightSheet } from '@/features/body/WeightSheet';
 import { HabitRow } from '@/features/health/HabitParts';
 import { ReadinessCard, readinessBand, useReadiness } from '@/features/health/ReadinessCard';
 import { SupplementRow } from '@/features/health/SupplementParts';
+import { useQuickWater } from '@/features/health/healthPrefs';
 import { withSource } from '@/features/health/ui';
 import { addWater } from '@/features/health/WaterQuickAdd';
 import { useLive } from '@/hooks/useLive';
@@ -32,8 +33,6 @@ import { lastDays, loggedDays, valuesFor } from '../history';
 import { CompactTile, TILE_ACTION_BOX, useWidgetTint, WidgetCard, WidgetEmpty } from '../WidgetCard';
 import { WeekBars } from './WeekBars';
 
-const glassMl = (u: 'ml' | 'oz') => (u === 'oz' ? 236.6 : 250);
-
 function useSummary(date: DayKey) {
   return useLive(() => todaySummary(date), [date], HEALTH_TABLES);
 }
@@ -44,7 +43,7 @@ type MetricProps = { date: DayKey; size: WidgetSize; style?: StyleProp<ViewStyle
 function AddGlass({ date }: { date: DayKey }) {
   const { c } = useTheme();
   const prefs = usePrefs();
-  const glass = glassMl(prefs.unit_fluid);
+  const glass = useQuickWater().ml;
   return <IconButton name="add-circle" color={c.info} size={26} box={TILE_ACTION_BOX} label={`Add ${formatFluid(glass, prefs.unit_fluid)} of water`} onPress={() => addWater({ amountMl: glass, beverage: 'water', date }, prefs.unit_fluid)} />;
 }
 
@@ -220,13 +219,23 @@ export function SleepWidget({ date, size, style }: MetricProps) {
 
 // ───────────────────────── Body weight ─────────────────────────
 
+/** A sparkline as wide as its tile (measured), for the compact weight tile. */
+function FitSparkline({ values, color }: { values: number[]; color: string }) {
+  const [w, setW] = useState(0);
+  return (
+    <View onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))} style={{ height: 32 }} accessible={false} importantForAccessibility="no-hide-descendants">
+      {w > 0 && <Sparkline values={values} width={w} height={32} color={color} />}
+    </View>
+  );
+}
+
 export function BodyWeightWidget({ date, size, style }: MetricProps) {
   const prefs = usePrefs();
   const color = useWidgetTint('body_weight');
   const s = useSummary(date);
   const [log, setLog] = useState(false);
   const u = prefs.unit_weight;
-  const month = useLive(() => (size === 'full' ? weighIns(addDays(date, -29), date).map((w) => w.kg) : []), [date, size], ['body_measurements']);
+  const month = useLive(() => weighIns(addDays(date, -29), date).map((w) => w.kg), [date], ['body_measurements']);
   const value = s.weightKg == null ? '—' : trimNumber(fromKg(s.weightKg, u), 1);
   const trend = s.trendKg != null ? `Trend ${trimNumber(fromKg(s.trendKg, u), 1)} ${u} (est.)` : 'Latest weigh-in';
   const open = () => router.push('/body/weight');
@@ -245,7 +254,9 @@ export function BodyWeightWidget({ date, size, style }: MetricProps) {
           onPress={open}
           accessibilityLabel={a11y}
           empty={s.weightKg == null ? { message: 'No weigh-ins yet', action: 'Add', onAction: () => setLog(true) } : undefined}
-        />
+        >
+          {month.length > 2 ? <FitSparkline values={month} color={color} /> : null}
+        </CompactTile>
         {sheet}
       </>
     );

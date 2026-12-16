@@ -14,6 +14,7 @@ import { formatFluid } from '@/core/units';
 import { HEALTH_TABLES, habitsForDay, todaySummary } from '@/db/repos/health';
 import { getCheckin, listCheckins } from '@/db/repos/health/recovery';
 import { dayTotals } from '@/db/repos/nutrition';
+import { useQuickWater } from '@/features/health/healthPrefs';
 import { addWater } from '@/features/health/WaterQuickAdd';
 import { useDayTargets } from '@/features/nutrition/hooks';
 import { useProgressionWithEvents } from '@/features/progression/useProgression';
@@ -94,7 +95,7 @@ export function QuestsWidget({ date, style }: { date: DayKey; style?: StyleProp<
   const game = prefs.progression.gameFeatures;
   const xpQuests = quests.filter((q) => !q.goalOnly);
   const goals = quests.filter((q) => q.goalOnly);
-  const glass = prefs.unit_fluid === 'oz' ? 236.6 : 250;
+  const glass = useQuickWater().ml;
 
   const open = (q: Quest) => {
     if (q.key !== 'train') return router.push(ROUTES[q.key] as never);

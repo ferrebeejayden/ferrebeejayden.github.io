@@ -795,6 +795,27 @@ async function weeklySets(page) {
       .map(([m, sec]) => [m[1], { sets: Number(m[2]), priority: !!m[3], secondary: sec ? Number(sec[1]) : 0 }]),
   );
 }
+/** The breakdown's major areas, always listed (1.6). Smaller ones (traps, forearms, abs) only show when trained directly or chosen. */
+const MAJOR_AREAS = ['Chest', 'Lats', 'Upper back', 'Front delts', 'Side delts', 'Rear delts', 'Biceps', 'Triceps', 'Quads', 'Hamstrings', 'Glutes', 'Calves'];
+/**
+ * Weekly coverage by the 1.6 contribution model (docs/training-volume.md): a direct set counts in
+ * full, a set where the muscle only helps counts half (the label's "plus about" number is already
+ * halved). `short`: major areas whose estimated total is under the floor (4 sets a week for
+ * beginners, 6 otherwise, x0.7 on low volume, rounded); a missing row counts as 0. `noDirect`: the
+ * `direct` areas with no direct sets. `major` and `minor` describe the rows for the report.
+ */
+function coverage(sets, { level = 'Intermediate', lowVolume = false, direct = [] } = {}) {
+  const floor = Math.round((level === 'Beginner' ? 4 : 6) * (lowVolume ? 0.7 : 1));
+  const total = (m) => (sets[m] ? sets[m].sets + sets[m].secondary : 0);
+  const show = (m) => (sets[m] ? `${m} ${sets[m].sets}${sets[m].secondary ? `+${sets[m].secondary}` : ''}` : `${m} missing`);
+  return {
+    floor,
+    short: MAJOR_AREAS.filter((m) => total(m) < floor),
+    noDirect: direct.filter((m) => !(sets[m] && sets[m].sets > 0)),
+    major: MAJOR_AREAS.map(show).join(', '),
+    minor: Object.keys(sets).filter((m) => !MAJOR_AREAS.includes(m)).map(show).join(', ') || 'none listed',
+  };
+}
 const fact = (page, name) => vis(page.locator(`[aria-label^="${name}: "]`)).getAttribute('aria-label');
 /** "Save as draft" on the review step; returns the new plan's id (the app opens its plan screen). */
 async function saveBuiltPlan(page) {
@@ -1091,28 +1112,29 @@ RUN[13] = async (j) => {
   j.ok(/Lower A \| Planned · Training plan/.test(tueCards) && (await sh.getByRole('button', { name: 'Start', exact: true }).count()) === 1, 'Tuesday’s sheet offers Lower A with Start', tueCards.slice(0, 120));
 };
 
-/** 14. A missed workout from two weeks' history: the card, the 14-day window across midnight, skip + undo, do it today; it persists. */
+/** 14. A missed workout (this week's Upper B, done the week before): the card, the 14-day window across midnight, skip + undo, do it today; it persists. */
 RUN[14] = async (j) => {
   const SUN = '2026-12-13';
   const MON = '2026-12-14';
   const { ctx, page } = await j.open({ time: at(SUN, '23:00') });
   const meta = await seed(page, server, {
     now: at(SUN, '23:00'),
+    missedThisWeek: true,
     extend: (b) => {
       // A one-off workout planned exactly 14 days before Sunday (still in the window), never done.
       const tpl = b.tables.workout_templates.find((t) => t.name === 'Lower B');
       b.tables.scheduled_workouts.push({ id: 'j14-oneoff', date: '2026-11-29', kind: 'workout', template_id: tpl.id, program_id: null, program_day_id: null, program_week: null, is_deload: 0, status: 'planned', session_id: null, created_at: T0 - 30 * DAY, updated_at: T0 - 30 * DAY, deleted_at: null });
     },
   });
-  j.ok(meta.missedDate === '2026-12-03', 'Seed: Upper B on Thu, Dec 3 was planned and not done; a one-off Lower B on Sun, Nov 29', meta.missedDate);
+  j.ok(meta.missedDate === '2026-12-10', 'Seed: Upper B on Thu, Dec 10 was planned and not done (last week’s Upper B was done); a one-off Lower B on Sun, Nov 29', meta.missedDate);
   await open(page, 'training');
   await text(page, 'Missed workout');
-  const line = await text(page, /^Planned Thu, Dec 3 · /);
-  j.ok(line === 'Planned Thu, Dec 3 · Upper / Lower — 4 day · 1 more missed', 'Sunday 23:00: the card shows Upper B (Thu, Dec 3) and one more missed', line);
+  const line = await text(page, /^Planned 3 days ago · /);
+  j.ok(line === 'Planned 3 days ago · Upper / Lower — 4 day · 1 more missed', 'Sunday 23:00: the card shows Upper B (Thu, Dec 10, 3 days ago) and one more missed', line);
   await j.shot(page, 'missed-card');
   // Past midnight the Nov 29 workout falls out of the 14-day window (the app's day rolls over on its own).
   await ctx.clock.fastForward('01:30:00');
-  await page.waitForFunction(() => /Planned Thu, Dec 3 · Upper \/ Lower — 4 day\n/.test(document.body.innerText + '\n') && !/1 more missed/.test(document.body.innerText), null, { timeout: 15_000 });
+  await page.waitForFunction(() => /Planned 4 days ago · Upper \/ Lower — 4 day\n/.test(document.body.innerText + '\n') && !/1 more missed/.test(document.body.innerText), null, { timeout: 15_000 });
   j.ok(true, 'At 00:30 Monday the card updates without a reload: only Upper B is missed (Nov 29 is now 15 days back)');
   const choices = await page.getByRole('button', { name: /^(Do it today|Skip it, continue with the next|Shift my plan): / }).evaluateAll((els) => els.filter((e) => e.offsetParent).map((e) => e.getAttribute('aria-label')));
   j.ok(choices.length === 3 && /^Shift my plan: Upper B today, every later workout \d+ days later$/.test(choices[2]), 'Choices: do it today, skip and continue, shift the plan', choices.join(' / '));
@@ -1123,18 +1145,18 @@ RUN[14] = async (j) => {
   await vis(page.getByRole('button', { name: 'Undo', exact: true })).click();
   await text(page, 'Missed workout');
   j.ok(true, 'Undo brings the missed workout back');
-  const dec3Before = await dayLabel(page, '2026-12-03');
-  j.ok(dec3Before === 'Thursday, Dec 3, Missed', 'Calendar: Thu, Dec 3 shows as missed', dec3Before);
+  const missedBefore = await dayLabel(page, '2026-12-10');
+  j.ok(missedBefore === 'Thursday, Dec 10, Missed', 'Calendar: Thu, Dec 10 shows as missed', missedBefore);
   await vis(page.getByRole('button', { name: /^Do it today: Upper B moves to today$/ })).click();
   await toast(page, 'Upper B moved to today');
   await vis(page.getByText('Missed workout', { exact: true })).waitFor({ state: 'hidden' });
   const today = await dayLabel(page, MON);
   j.ok(/^Monday, Dec 14, .*2 workouts, today$/.test(today), 'Do it today: today now holds two workouts', today);
-  const dec3After = await dayLabel(page, '2026-12-03');
-  j.ok(dec3After === 'Thursday, Dec 3', 'Thu, Dec 3 no longer shows a missed workout', dec3After);
+  const missedAfter = await dayLabel(page, '2026-12-10');
+  j.ok(missedAfter === 'Thursday, Dec 10', 'Thu, Dec 10 no longer shows a missed workout', missedAfter);
   let sh = await openDay(page, MON, MON);
   let cards = await dayCards(sh);
-  j.ok(/Upper B \| Planned · Training plan · Moved from Thu, Dec 3/.test(cards) && /Upper A \| Planned · Training plan/.test(cards), 'Day sheet: Upper A and Upper B (moved from Thu, Dec 3), both planned', cards.slice(0, 200));
+  j.ok(/Upper B \| Planned · Training plan · Moved from Thu, Dec 10/.test(cards) && /Upper A \| Planned · Training plan/.test(cards), 'Day sheet: Upper A and Upper B (moved from Thu, Dec 10), both planned', cards.slice(0, 200));
   await j.shot(page, 'moved-today', { key: true });
   await closeSheet(sh);
   await reload(page);
@@ -1142,13 +1164,13 @@ RUN[14] = async (j) => {
   j.ok(!(await shows(vis(page.getByText('Missed workout', { exact: true })), 2500)), 'After a reload: no missed-workout card');
   sh = await openDay(page, MON, MON);
   cards = await dayCards(sh);
-  j.ok(/Moved from Thu, Dec 3/.test(cards), 'After a reload: the move is kept', cards.slice(0, 200));
+  j.ok(/Moved from Thu, Dec 10/.test(cards), 'After a reload: the move is kept', cards.slice(0, 200));
 
   // The other way: "Shift my plan" (a fresh browser, same data). The whole plan moves, so the
   // calendar shows today as planned, not rescheduled, and the day sheet says it was shifted.
   await j.close();
   const fresh = await j.open({ time: at(MON, '09:30') });
-  const meta2 = await seed(fresh.page, server, { now: at(SUN, '23:00') });
+  const meta2 = await seed(fresh.page, server, { now: at(SUN, '23:00'), missedThisWeek: true });
   const from = shortDay(meta2.missedDate);
   await open(fresh.page, 'training');
   await text(fresh.page, 'Missed workout');
@@ -1715,7 +1737,14 @@ RUN[5] = async (j) => {
   const names = [...new Set(training.map((c) => c.title))];
   j.ok(names.every((n) => sessions.some((s) => s.name === n)) && slots.length === sessions.length, 'Every training day has its workout in the plan', `${names.join(', ')} · slots ${slots.map((s) => s.name).join(', ')}`);
   const sets = await weeklySets(page);
-  j.ok(Object.values(sets).every((v) => v.sets >= 4), 'Weekly sets per muscle: every listed muscle gets real work', Object.entries(sets).map(([k, v]) => `${k} ${v.sets}`).join(', '));
+  // Revised in 1.6 (TR-12). This asked for 4 direct sets for every listed row, so a press counted
+  // as nothing for the triceps and rows nothing for the rear delts; it would push isolation work
+  // a coach would not add, and it never checked the areas that were not listed. Now: every major
+  // area reaches 6 sets a week counting half for each set where it helps, and side delts, biceps
+  // and triceps have a direct exercise. The smaller areas are reported, not judged.
+  const cov = coverage(sets, { level: 'Intermediate', direct: ['Side delts', 'Biceps', 'Triceps'] });
+  j.ok(!cov.short.length && !cov.noDirect.length, `Weekly sets: every major muscle gets at least ${cov.floor} a week (direct + half where it helps), side delts and arms directly`, `${cov.major}${cov.short.length ? ` · short: ${cov.short.join(', ')}` : ''}${cov.noDirect.length ? ` · no direct: ${cov.noDirect.join(', ')}` : ''}`);
+  j.note(`Smaller muscles: ${cov.minor}`);
   j.note(`Suggested split: ${sug.name}`);
   await j.shot(page, 'review', { key: true });
   const id = await saveBuiltPlan(page);
@@ -1819,9 +1848,16 @@ RUN[8] = async (j) => {
   await builderNext(page, 'Choose workouts');
   await builderNext(page, 'Review plan');
   const prio = await weeklySets(page);
-  j.ok(AREAS.every((m) => prio[m] && prio[m].sets > base[m].sets), 'With the priority: more weekly sets for side delts, biceps and triceps', AREAS.map((m) => `${m} ${base[m].sets} → ${prio[m].sets}`).join(', '));
-  j.ok(AREAS.every((m) => prio[m].priority), 'The weekly sets list marks them as priority');
-  const others = Object.keys(base).filter((m) => !AREAS.includes(m) && prio[m]);
+  j.ok(AREAS.every((m) => prio[m] && prio[m].sets > base[m].sets), 'With the priority: more direct weekly sets for side delts, biceps and triceps', AREAS.map((m) => `${m} ${base[m].sets} → ${prio[m].sets}`).join(', '));
+  // Tightened in 1.6 (TR-1): all five chosen areas, not three, must come out ahead on the estimated
+  // total (direct + half where they help), and the two with extra emphasis by at least 2 sets.
+  const CHOSEN = ['Side delts', 'Rear delts', 'Front delts', 'Biceps', 'Triceps'];
+  const total = (v) => v.sets + v.secondary;
+  const moved = CHOSEN.map((m) => `${m} ${base[m] ? total(base[m]) : '-'} → ${prio[m] ? total(prio[m]) : '-'}`).join(', ');
+  j.ok(CHOSEN.every((m) => base[m] && prio[m] && total(prio[m]) > total(base[m])), 'Every chosen area gets a higher estimated weekly total', moved);
+  j.ok(['Biceps', 'Triceps'].every((m) => total(prio[m]) - total(base[m]) >= 2), 'Extra emphasis: biceps and triceps gain at least 2 sets a week');
+  j.ok(CHOSEN.every((m) => prio[m].priority), 'The weekly sets list marks all five as priority');
+  const others = Object.keys(base).filter((m) => !CHOSEN.includes(m) && prio[m]);
   j.note(`Other muscles: ${others.map((m) => `${m} ${base[m].sets} → ${prio[m].sets}`).join(', ')}`);
   await j.shot(page, 'review', { key: true });
   await saveBuiltPlan(page);
@@ -2163,7 +2199,7 @@ RUN[23] = async (j) => {
   const rs = sheetOf(p2, 'Restore backup?');
   await rs.waitFor();
   await rs.getByRole('button', { name: 'Restore', exact: true }).click();
-  await toast(p2, /^Restored \d+ items/);
+  await toast(p2, /^Restored [\d,]+ items/);
   await p2.waitForURL((u) => !/onboarding/.test(u.pathname), { timeout: 20_000 });
   await open(p2, 'programs');
   const plans = await p2.getByRole('button', { name: /^Open / }).evaluateAll((els) => els.filter((e) => !e.closest('[inert]')).map((e) => e.getAttribute('aria-label').split(',')[0]));
@@ -2411,7 +2447,7 @@ if (SUITE === 'usability')
     savePremade, startPlan, dayLabel, openDay, dayCards, closeSheet, todayCard, strengthRows, strengthRanks,
     put, uuid, addGym, addTemplate, addSession, epley, freshProfile, templateExercises, startSaved, discardWorkout, historyCount,
     builderStep, builderNext, builderBack, builderStart, builderAnswers, splitCards, slotRows, chooseVersion,
-    reviewSessions, exName, stripCells, weeklySets, fact, saveBuiltPlan, savedWorkout, equipOf,
+    reviewSessions, exName, stripCells, weeklySets, coverage, fact, saveBuiltPlan, savedWorkout, equipOf,
   });
 
 async function main() {

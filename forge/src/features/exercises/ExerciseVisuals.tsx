@@ -15,6 +15,7 @@ import { useTheme } from '@/ui/theme';
 import { radius, space, type MuscleGroupKey } from '@/ui/tokens';
 
 import { EQUIPMENT_GLYPHS, pictogramFor } from './pictograms';
+import { svgHidden } from '@/ui/svgA11y';
 
 /** Muscle group of an exercise's first primary muscle (null when it has none). */
 export function mainGroup(primary: readonly MuscleId[]): MuscleGroup | null {
@@ -69,7 +70,7 @@ export function EquipmentGlyph({ equipment, size = 16, color }: { equipment: Equ
   const { c } = useTheme();
   const paths = EQUIPMENT_GLYPHS[equipment] ?? EQUIPMENT_GLYPHS.other;
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...svgHidden}>
       {paths.map((d, i) => (
         <Path key={i} d={d} stroke={color ?? c.textMuted} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
       ))}

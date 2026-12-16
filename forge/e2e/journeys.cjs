@@ -700,10 +700,11 @@ async function logMeal(page, meal, foods, quick = null) {
     await page.locator('[aria-label="Unit g"][aria-pressed="true"]').waitFor();
     // The amount field shows the converted quantity one render after the unit chip (NumberField syncs
     // its text in an effect). Typing before that lands mid-update and appends ("32" + "40" = "3240"),
-    // so wait until the field agrees with the "N g = …" line, and check what was entered.
+    // so wait until the field agrees with the nutrient panel's "For N g" caption, and check what was
+    // entered. (Phase 12 W4: the "N g = N g" line is no longer shown for grams, audit NU-20.)
     await page.waitForFunction(() => {
       const i = document.querySelector('input[aria-label="Amount"]');
-      const m = /(?:^|\n)([\d.]+) g = /.exec(document.body.innerText);
+      const m = /(?:^|\n)For ([\d.]+) g(?:\n|$)/.exec(document.body.innerText);
       return !!i && !!m && i.value === m[1];
     });
     const amount = page.getByLabel('Amount', { exact: true });
@@ -1357,7 +1358,7 @@ J[12] = async (S, j) => {
   j.ok(/templates/.test(note), 'restoring the older backup again asks first and names what on this device is newer and will be kept', note);
   await j.shot(p2, 'restore-newer-kept', { key: true });
   await vis(btn(p2, 'Restore')).click();
-  const t = await toast(p2, /Restored \d+ items/);
+  const t = await toast(p2, /Restored [\d,]+ items/);
   j.ok(/already up to date/.test(t), 'second restore skips what is already there', t);
   await home(p2);
   const w2 = await vis(p2.getByRole('button', { name: /^Body weight \d/ })).getAttribute('aria-label');

@@ -18,7 +18,7 @@ import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { ATTRIBUTES } from '@/core/progression/rules';
 import { getPreferences, updatePreferences } from '@/db/repos/settings';
 import { useEarnedAchievements, useUpcomingAchievements, NextMilestoneList, RecentAchievementsList } from '@/features/progression/AchievementBits';
-import { ATTRIBUTE_SHORT, EMPTY_STATUS, rankHolders, statusLabel, statusModel, type StatusAttribute, type StatusModel } from '@/features/progression/model';
+import { ATTRIBUTE_ABBR, ATTRIBUTE_SHORT, EMPTY_STATUS, rankHolders, statusLabel, statusModel, type StatusAttribute, type StatusModel } from '@/features/progression/model';
 import { ATTRIBUTE_GAIN_NOTE, ATTRIBUTE_ICONS, attributeColor, attributeGain, attributeRoute, LEVEL_ROUTE } from '@/features/progression/ui';
 import { useProgression, useProgressionPending } from '@/features/progression/useProgression';
 import { resolvedAvatar } from '@/features/profile/AvatarEditor';
@@ -28,6 +28,7 @@ import { Avatar } from '@/ui/Avatar';
 import { readableOn, withAlpha } from '@/ui/color';
 import { AttributeMeter, LevelBadge, RankBadge, SystemPanel, XpBar } from '@/ui/progression';
 import { Button, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
@@ -159,7 +160,6 @@ function RankLine({ model }: { model: StatusModel }) {
   );
 }
 
-const ATTR_ABBR: Record<StatusAttribute['key'], string> = { strength: 'STR', endurance: 'END', consistency: 'CON', mobility: 'MOB', recovery: 'REC' };
 
 /**
  * The stat strip: every attribute in a fixed order (so they never swap places), each with its
@@ -186,7 +186,7 @@ function AttributeRow({ attributes }: { attributes: readonly StatusAttribute[] }
               {a ? a.level : '–'}
             </Text>
             <Text variant="overline" tone="muted" style={{ fontSize: 9.5, lineHeight: 12, letterSpacing: 0.8 }}>
-              {ATTR_ABBR[key]}
+              {ATTRIBUTE_ABBR[key]}
             </Text>
             <View style={{ width: '62%', height: 3, borderRadius: 2, backgroundColor: withAlpha(c.text, 0.08), overflow: 'hidden', marginTop: 3 }}>
               {a && <View style={{ width: `${Math.round(Math.max(0.04, a.progress) * 100)}%`, height: 3, backgroundColor: color }} />}
@@ -201,8 +201,9 @@ function AttributeRow({ attributes }: { attributes: readonly StatusAttribute[] }
 function StatusBody({ model, expanded, avatar, name }: { model: StatusModel; expanded: boolean; avatar: ReturnType<typeof resolvedAvatar>; name: string | null }) {
   const { c } = useTheme();
   const p = usePrefs().progression;
+  const { wide } = useBreakpoint();
   return (
-    <Stack gap={space.md}>
+    <Stack gap={space.md} style={{ flexGrow: 1 }}>
       <Identity avatar={avatar} name={name} model={model} />
       {model.level && (
         <XpBar
@@ -246,10 +247,26 @@ function StatusBody({ model, expanded, avatar, name }: { model: StatusModel; exp
           {p.achievements && <StatusAchievements />}
         </>
       ) : (
-        <AttributeRow attributes={model.attributes} />
+        <>
+          {/* On wide screens the card shares a row with taller ones: show the next milestone in
+              that space, and keep the attribute row on the bottom edge. */}
+          {wide && p.achievements && <NextUp />}
+          <View style={{ marginTop: 'auto' }}>
+            <AttributeRow attributes={model.attributes} />
+          </View>
+        </>
       )}
     </Stack>
   );
+}
+
+/** Compact, wide screens: the closest achievement still to earn (not a level one: the XP bar
+ *  above already shows that). */
+function NextUp() {
+  const p = usePrefs().progression;
+  const next = useUpcomingAchievements(useProgression(), p, 4).filter((u) => u.achievement.category !== 'level');
+  if (!next.length) return null;
+  return <NextMilestoneList items={next.slice(0, 1)} dense />;
 }
 
 /** Expanded only: the two latest achievements and the closest next one. */

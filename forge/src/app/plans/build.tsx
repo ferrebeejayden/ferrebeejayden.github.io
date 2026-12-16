@@ -16,7 +16,7 @@ import { getPreferences, updatePreferences } from '@/db/repos/settings';
 import { addWidget } from '@/features/home/layout';
 import { draftStart, firstWorkout, lengthText, planLength, type LengthChoice } from '@/features/plans/activation';
 import { ActivationCard, whenLabel } from '@/features/plans/builder/ActivationCard';
-import { availableFor, inputKey, prefillAnswers, toGeneratorInput, type BuilderAnswers, type BuilderPath } from '@/features/plans/builder/answers';
+import { availableFor, inputKey, prefillAnswers, toGeneratorInput, withAnswers, type BuilderAnswers, type BuilderPath } from '@/features/plans/builder/answers';
 import { loadBuilderEnv, saveBuilderPlan, type BuilderEnv } from '@/features/plans/builder/env';
 import { MuscleFocusPicker } from '@/features/plans/builder/MuscleFocusPicker';
 import { PathPicker, PremadePicker } from '@/features/plans/builder/Paths';
@@ -147,7 +147,7 @@ export default function PlanBuilder() {
   const at = (s: Step) => steps.indexOf(s) >= 0 && n >= steps.indexOf(s);
   const from = Object.fromEntries(Object.entries(pre.from).filter(([k]) => !touched.has(k))) as typeof pre.from;
   const set = (patch: Partial<BuilderAnswers>) => {
-    setA((x) => ({ ...x, ...patch }));
+    setA((x) => withAnswers(x, patch));
     setTouched((t) => new Set([...t, ...Object.keys(patch)]));
   };
 
@@ -158,7 +158,6 @@ export default function PlanBuilder() {
   const needSplits = path !== 'premade' && at('split');
   const needPlan = path !== 'premade' && at('days');
   const splitOptions = useMemo(() => (needSplits ? recommendSplits({ ...toGeneratorInput(a, envOf(env)), split: null }, lookup) : []), [needSplits, a, env, lookup]);
-  const suggested = (splitOptions.find((o) => o.recommended)?.split as GeneratedSplit | undefined) ?? null;
   const generated = useMemo(() => (needPlan ? generatePlan(toGeneratorInput(a, envOf(env)), lookup) : null), [needPlan, a, env, lookup]);
 
   const plan = path === 'premade' && planId ? getPremadePlan(planId) : null;
@@ -240,7 +239,8 @@ export default function PlanBuilder() {
   const weekdaysOk = a.mode === 'rotation' || a.days === 7 || a.weekdays.length === a.days;
   const canNext = step === 'path' ? !!path : step === 'plans' ? !!planId : step === 'week' ? weekdaysOk : step === 'days' ? allChosen : true;
   const go = (d: -1 | 1) => {
-    if (d === 1 && step === 'split' && !a.split && suggested) setA((x) => ({ ...x, split: suggested }));
+    // The suggestion is not stored as the answer (1.6, TR-17): with no split picked, the plan
+    // follows whatever the current answers suggest, also after going back to change them.
     const next = steps[Math.max(0, Math.min(steps.length - 1, n + d))]!;
     setStep(next);
   };
@@ -355,7 +355,7 @@ export default function PlanBuilder() {
                 <InfoButton topic="plan_focus_map" />
               </Row>
               <Text variant="small" tone="muted">
-                Optional. Priority muscles come earlier in the session and get a few more sets; extra emphasis gets the most, and another day where the split has room.
+                Optional. Priority muscles get more sets, an earlier place or another exercise, and never come later; extra emphasis gets the most, and another day where the split has room.
               </Text>
               {from.focus ? (
                 <Row gap={4}>

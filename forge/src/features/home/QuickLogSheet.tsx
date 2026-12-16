@@ -10,6 +10,7 @@ import { Pressable, View } from 'react-native';
 import { formatFluid } from '@/core/units';
 import type { DayKey } from '@/core/dates';
 import { WeightSheet } from '@/features/body/WeightSheet';
+import { useQuickWater } from '@/features/health/healthPrefs';
 import { addWater } from '@/features/health/WaterQuickAdd';
 import { nutritionNav } from '@/features/nutrition/nav';
 import { useTodayTraining } from '@/features/training/useTodayTraining';
@@ -35,7 +36,7 @@ export function QuickLogSheet({ visible, onClose, date }: { visible: boolean; on
   const prefs = usePrefs();
   const training = useTodayTraining(date);
   const [weight, setWeight] = useState(false);
-  const glass = prefs.unit_fluid === 'oz' ? 236.6 : 250;
+  const glass = useQuickWater().ml;
   const plan = training.current;
   const then = (f: () => void) => () => {
     onClose();

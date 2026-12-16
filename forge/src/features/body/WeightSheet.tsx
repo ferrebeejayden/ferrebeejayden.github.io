@@ -5,6 +5,7 @@ import { dayKey, formatClock, relativeDay, today, type DayKey } from '@/core/dat
 import { atMinutes, minutesOfDay } from '@/core/health/sleep';
 import { isDeviceSource } from '@/core/health/source';
 import { displayWeight, parseDecimal, parseWeightInput, trimNumber } from '@/core/units';
+import { plausibilityNote } from '@/core/validation';
 import { BODY_FAT_METHOD_LABELS, BODY_FAT_METHODS, deleteMeasurement, latestMeasurement, logMeasurement, updateMeasurement, validateMeasurement, type Measurement } from '@/db/repos/body';
 import { DayStepper, Note, SourceBadge } from '@/features/health/ui';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -122,6 +123,7 @@ function WeightForm({ onClose, entry, initialKind, initialDate }: { onClose: () 
             placeholder={lastText ?? '0.0'}
             hint={last && lastText ? `Last: ${lastText} ${unit} · ${relativeDay(last.date)}` : undefined}
             error={error}
+            warning={kind === 'weight' ? plausibilityNote('bodyWeightKg', parseWeightInput(text, u)) : plausibilityNote('bodyFatPct', parseDecimal(text))}
             style={{ fontSize: 22, fontVariant: ['tabular-nums'] }}
             returnKeyType="done"
             onSubmitEditing={save}

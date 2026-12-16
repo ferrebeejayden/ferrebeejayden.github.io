@@ -62,7 +62,7 @@ async function seedWith(page, server, patch) {
   const fc = await chooser;
   await fc.setFiles({ name: 'forge-demo-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
   await page.getByRole('button', { name: 'Restore', exact: true }).click({ timeout: 15000 });
-  await page.getByText(/Restored \d+ items/).waitFor({ timeout: 30000 });
+  await page.getByText(/Restored [\d,]+ items/).waitFor({ timeout: 30000 });
   await page.waitForTimeout(1800);
   return backup;
 }

@@ -186,10 +186,11 @@ export default function ActivityScreen() {
           hint="For days without a connected device. If several sources have a value for a day, the highest in your priority list is used."
         >
           <Row gap={space.sm} align="flex-start">
-            <NumberField containerStyle={{ flex: 1 }} label={`Steps · ${shortDate(date)}`} value={entry} onChangeValue={setEntry} decimals={0} keyboardType="number-pad" inputMode="numeric" placeholder="e.g. 8400" />
+            <NumberField containerStyle={{ flex: 1 }} label={`Steps · ${shortDate(date)}`} value={entry} onChangeValue={setEntry} decimals={0} plausible="steps" keyboardType="number-pad" inputMode="numeric" placeholder="e.g. 8400" />
             <NumberField
               containerStyle={{ flex: 1 }}
               label="Active energy"
+              plausible="activityKcal"
               value={kcalEntry}
               onChangeValue={setKcalEntry}
               decimals={0}

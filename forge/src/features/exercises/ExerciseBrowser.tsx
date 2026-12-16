@@ -607,15 +607,24 @@ const ExerciseRow = memo(function ExerciseRow({ item, media, sel, selectable, mu
     .slice(0, 3)
     .map((m) => MUSCLE_LABELS[m])
     .join(', ');
+  // The row and its star (or ⋯) are siblings: a button inside a button is invalid HTML and
+  // confuses screen readers.
   return (
-    <Pressable
-      onPress={() => onPress(item.id)}
-      onLongPress={() => onLongPress(item.id)}
-      accessibilityRole={selectable ? 'checkbox' : 'button'}
-      aria-checked={selectable ? sel : undefined}
-      accessibilityLabel={`${item.name}, ${EQUIPMENT_LABELS[item.equipment]}${reason ? `, ${reason}` : `, primary: ${primary || 'none'}${secondary ? `, secondary: ${secondary}` : ''}`}${item.favorite ? ', favourite' : ''}${item.hidden ? ', hidden' : ''}${item.archived ? ', archived' : ''}`}
-      style={({ pressed }) => [
-        {
+    <View
+      style={[
+        { flexDirection: 'row', alignItems: 'center', borderRadius: radius.lg, backgroundColor: sel ? c.accentDim : card ? c.surface : 'transparent', opacity: item.archived || item.hidden ? 0.7 : 1 },
+        card && { flex: 1, borderWidth: 1, borderColor: sel ? c.accent : c.border },
+      ]}
+    >
+      <Pressable
+        onPress={() => onPress(item.id)}
+        onLongPress={() => onLongPress(item.id)}
+        accessibilityRole={selectable ? 'checkbox' : 'button'}
+        aria-checked={selectable ? sel : undefined}
+        accessibilityLabel={`${item.name}, ${EQUIPMENT_LABELS[item.equipment]}${reason ? `, ${reason}` : `, primary: ${primary || 'none'}${secondary ? `, secondary: ${secondary}` : ''}`}${item.favorite ? ', favourite' : ''}${item.hidden ? ', hidden' : ''}${item.archived ? ', archived' : ''}`}
+        style={({ pressed }) => ({
+          flex: 1,
+          minWidth: 0,
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.md,
@@ -623,45 +632,43 @@ const ExerciseRow = memo(function ExerciseRow({ item, media, sel, selectable, mu
           paddingVertical: space.sm,
           paddingLeft: space.sm,
           borderRadius: radius.lg,
-          backgroundColor: sel ? c.accentDim : pressed ? c.surface2 : card ? c.surface : 'transparent',
-          opacity: item.archived || item.hidden ? 0.7 : 1,
-        },
-        card && { flex: 1, borderWidth: 1, borderColor: sel ? c.accent : c.border },
-      ]}
-    >
-      <ExerciseThumb pattern={item.pattern} primary={item.primary} mediaUri={media} size={48} />
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        {/* Two lines so "Movement (Equipment)" names are not cut off on phones. */}
-        <Text variant="bodyStrong" numberOfLines={2}>
-          {item.name}
-        </Text>
-        {reason ? (
-          <Text variant="caption" weight="600" color={c.textMuted} numberOfLines={2}>
-            {reason}
+          backgroundColor: pressed && !sel ? c.surface2 : 'transparent',
+        })}
+      >
+        <ExerciseThumb pattern={item.pattern} primary={item.primary} mediaUri={media} size={48} />
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          {/* Two lines so "Movement (Equipment)" names are not cut off on phones. */}
+          <Text variant="bodyStrong" numberOfLines={2}>
+            {item.name}
           </Text>
-        ) : (
-          <Row gap={6} style={{ minWidth: 0 }}>
-            <Text variant="caption" weight="600" color={c.textMuted} numberOfLines={1} style={{ flexShrink: 0, maxWidth: '65%' }}>
-              {primary || '—'}
+          {reason ? (
+            <Text variant="caption" weight="600" color={c.textMuted} numberOfLines={2}>
+              {reason}
             </Text>
-            {secondary ? (
-              <Text variant="caption" tone="faint" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
-                {`+${secondary}`}
+          ) : (
+            <Row gap={6} style={{ minWidth: 0 }}>
+              <Text variant="caption" weight="600" color={c.textMuted} numberOfLines={1} style={{ flexShrink: 0, maxWidth: '65%' }}>
+                {primary || '—'}
               </Text>
-            ) : null}
+              {secondary ? (
+                <Text variant="caption" tone="faint" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+                  {`+${secondary}`}
+                </Text>
+              ) : null}
+            </Row>
+          )}
+          <Row gap={4}>
+            <EquipmentGlyph equipment={item.equipment} size={13} color={c.textFaint} />
+            <Text variant="caption" tone="faint" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {EQUIPMENT_LABELS[item.equipment]}
+              {!item.isBuiltin ? ' · Custom' : ''}
+              {item.hidden ? ' · Hidden' : ''}
+              {item.archived ? ' · Archived' : ''}
+              {item.uses ? ` · done ${item.uses}×` : ''}
+            </Text>
           </Row>
-        )}
-        <Row gap={4}>
-          <EquipmentGlyph equipment={item.equipment} size={13} color={c.textFaint} />
-          <Text variant="caption" tone="faint" numberOfLines={1} style={{ flexShrink: 1 }}>
-            {EQUIPMENT_LABELS[item.equipment]}
-            {!item.isBuiltin ? ' · Custom' : ''}
-            {item.hidden ? ' · Hidden' : ''}
-            {item.archived ? ' · Archived' : ''}
-            {item.uses ? ` · done ${item.uses}×` : ''}
-          </Text>
-        </Row>
-      </View>
+        </View>
+      </Pressable>
       {onMore ? (
         <Pressable
           onPress={() => onMore(item.id)}
@@ -684,7 +691,11 @@ const ExerciseRow = memo(function ExerciseRow({ item, media, sel, selectable, mu
           <Icon name={item.favorite ? 'star' : 'star-outline'} size={20} color={item.favorite ? c.accent : c.textFaint} />
         </Pressable>
       )}
-      {selectable && <Icon name={sel ? 'checkmark-circle' : multi ? 'ellipse-outline' : 'add-circle-outline'} size={24} color={sel ? c.accent : c.textFaint} style={{ marginRight: space.sm }} />}
-    </Pressable>
+      {selectable && (
+        <Pressable onPress={() => onPress(item.id)} accessible={false} importantForAccessibility="no" style={{ paddingRight: space.sm }}>
+          <Icon name={sel ? 'checkmark-circle' : multi ? 'ellipse-outline' : 'add-circle-outline'} size={24} color={sel ? c.accent : c.textFaint} />
+        </Pressable>
+      )}
+    </View>
   );
 });

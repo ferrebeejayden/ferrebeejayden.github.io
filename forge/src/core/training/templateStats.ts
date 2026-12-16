@@ -12,6 +12,7 @@
  * because real sessions vary with how strictly rests are kept and how busy the gym is.
  */
 import { MUSCLE_GROUPS, type EquipmentType, type MuscleGroup, type MuscleId, type SetType } from '../types';
+import { CONTRIBUTION } from './contribution';
 
 export interface StatsSet {
   setType: SetType;
@@ -51,7 +52,7 @@ export interface TemplateStats {
   minutesHigh: number;
   /** The unrounded point estimate, seconds. */
   seconds: number;
-  /** Working sets per muscle: 1 for a primary muscle, 0.5 for a secondary one. */
+  /** Working sets per muscle: 1 for a primary muscle, 0.5 for a secondary one (core/training/contribution.ts; warm-ups count 0). */
   muscleSets: Partial<Record<MuscleId, number>>;
   /** Muscle groups by working sets (direct sets only), largest first. */
   groups: { group: MuscleGroup; sets: number }[];
@@ -193,10 +194,10 @@ export function templateStats(exercises: readonly StatsExercise[], defaultRestSe
     workingSets += work;
     warmupSets += e.sets.length - work;
     for (const m of e.primary) {
-      muscleSets[m] = (muscleSets[m] ?? 0) + work;
+      muscleSets[m] = (muscleSets[m] ?? 0) + work * CONTRIBUTION.direct;
       primaryCount[m] = (primaryCount[m] ?? 0) + work;
     }
-    for (const m of e.secondary) if (!e.primary.includes(m)) muscleSets[m] = (muscleSets[m] ?? 0) + work * 0.5;
+    for (const m of e.secondary) if (!e.primary.includes(m)) muscleSets[m] = (muscleSets[m] ?? 0) + work * CONTRIBUTION.secondary;
     // A group counts each set once, even when an exercise hits several of its muscles.
     const groups = new Set(e.primary.map(muscleGroupOf).filter((g): g is MuscleGroup => !!g));
     for (const g of groups) direct[g] = (direct[g] ?? 0) + work;

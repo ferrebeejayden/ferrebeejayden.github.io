@@ -1,5 +1,5 @@
 /** Building blocks shared by the Friends screens (src/app/social/*, src/app/invite/[code]). */
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
@@ -11,7 +11,7 @@ import { EmailSignIn } from '@/features/account/EmailSignIn';
 import { Avatar as ProfilePicture } from '@/ui/Avatar';
 import { mixColor } from '@/ui/color';
 import { Badge, Card, Chip, Icon, IconButton, Row, Stack, Text, Button } from '@/ui/primitives';
-import { EmptyState } from '@/ui/layout';
+import { EmptyState, Group, ListRow } from '@/ui/layout';
 import { TextField, toast } from '@/ui/inputs';
 import { useTheme } from '@/ui/theme';
 import { radius, space, touch } from '@/ui/tokens';
@@ -220,6 +220,52 @@ export function ProfileForm({ initial, submitLabel, onSaved }: { initial?: Publi
  * Shows sign-in or profile creation until the person has a Friends profile, then renders children.
  * Signing in here does not turn on cloud sync.
  */
+/**
+ * Friends without a server: say so plainly, then offer the sharing that works without one
+ * (a workout or plan as a code or file, a finished workout as text).
+ */
+function NoServer() {
+  const { c } = useTheme();
+  return (
+    <Stack gap={space.lg}>
+      <Card>
+        <Row gap={space.md} align="flex-start">
+          <View style={{ width: 44, height: 44, borderRadius: radius.md, backgroundColor: mixColor(c.surface, c.category.mobility, 0.16), alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="people-outline" size={22} color={c.category.mobility} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <Text variant="h3">Friends isn’t set up in this copy</Text>
+            <Text variant="small" tone="muted">
+              The feed, friends list and challenges need a small free server, set up by whoever hosts Forge. Everything else works without one.
+            </Text>
+          </View>
+        </Row>
+      </Card>
+      <Stack gap={space.sm}>
+        <Text variant="overline" tone="muted">
+          Share without an account
+        </Text>
+        <Group>
+          <ListRow
+            title="Share a workout or plan"
+            subtitle="As a code or file a friend can import"
+            icon="albums-outline"
+            iconColor={c.category.strength}
+            onPress={() => router.push('/templates')}
+          />
+          <ListRow
+            title="Share a finished workout"
+            subtitle="From Workout history, as text"
+            icon="time-outline"
+            iconColor={c.info}
+            onPress={() => router.push('/history')}
+          />
+        </Group>
+      </Stack>
+    </Stack>
+  );
+}
+
 export function SocialGate({ children, intro }: { children: (me: PublicProfile, account: Account, refresh: () => void) => ReactNode; intro?: ReactNode }) {
   const { c } = useTheme();
   const [state, setState] = useState<{ account: Account; profile: PublicProfile | null; error: string | null } | undefined>(undefined);
@@ -237,13 +283,7 @@ export function SocialGate({ children, intro }: { children: (me: PublicProfile, 
   useEffect(() => void refresh(), [refresh]);
 
   if (!state) return <ActivityIndicator color={c.accent} style={{ marginTop: space.xxl }} />;
-  if (!state.account.configured)
-    return (
-      <Stack gap={space.md}>
-        {intro}
-        <EmptyState icon="people-outline" title="Friends needs the optional Forge server" message="This build has no server configured. Everything else in Forge works without one." />
-      </Stack>
-    );
+  if (!state.account.configured) return <NoServer />;
   if (!state.account.signedIn)
     return (
       <Stack gap={space.md}>

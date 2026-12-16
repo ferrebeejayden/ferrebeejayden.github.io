@@ -99,7 +99,11 @@ describe('recommending a split', () => {
   it('compares real numbers between options', () => {
     const four = recs({ daysPerWeek: 4 });
     const ul = four.find((r) => r.split === 'upper_lower')!;
-    for (const g of ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs'] as const) expect(ul.frequency[g], g).toBe(2);
+    for (const g of ['Chest', 'Back', 'Shoulders', 'Legs'] as const) expect(ul.frequency[g], g).toBe(2);
+    // Revised in 1.6: the 60-minute upper days now also give rear delts a direct exercise (they
+    // joined the minimums with the shared contribution model), so one upper day has the direct
+    // arm work and the other trains the arms through rows, pulldowns and presses.
+    expect(ul.frequency.Arms, 'Arms').toBeGreaterThanOrEqual(1);
     expect(ul.sessions).toEqual(['Upper A', 'Lower A', 'Upper B', 'Lower B']);
     // Legs once a week on push/pull/legs + upper, and said so.
     const pplu = four.find((r) => r.split === 'ppl_upper')!;
