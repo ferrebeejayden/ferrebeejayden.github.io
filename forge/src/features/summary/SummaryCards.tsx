@@ -57,6 +57,7 @@ export function SummaryHero({
   unit,
   prCount,
   deload,
+  xpGained = null,
 }: {
   name: string;
   onChangeName: (v: string) => void;
@@ -70,6 +71,8 @@ export function SummaryHero({
   unit: WeightUnit;
   prCount: number;
   deload: boolean;
+  /** XP this workout earned (levels on); shown beside the PR badge so the reward is seen first. */
+  xpGained?: number | null;
 }) {
   const { c } = useTheme();
   const { wide, desktop } = useBreakpoint();
@@ -92,11 +95,13 @@ export function SummaryHero({
     <HeroCard color={prCount ? c.gold : c.accent}>
       <Row gap={space.sm} wrap>
         <Icon name="checkmark-circle" size={18} color={c.success} />
-        <Text variant="overline" tone="muted">
-          Saved to workout history
+        {/* Short on phones so the PR and XP badges stay on the same line. */}
+        <Text variant="overline" tone="muted" accessibilityLabel="Saved to workout history">
+          {wide ? 'Saved to workout history' : 'Saved'}
         </Text>
         {deload && <Badge label="Deload" tone="info" />}
         {prCount > 0 && <Badge label={prCount === 1 ? '1 PR' : `${prCount} PRs`} tone="gold" />}
+        {xpGained != null && xpGained > 0 && <Badge label={`+${xpGained.toLocaleString('en-GB')} XP`} tone="accent" />}
       </Row>
       <Row gap={space.sm} style={{ borderBottomWidth: 1, borderColor: focus ? c.accent : c.border, minHeight: touch.min }}>
         <TextInput

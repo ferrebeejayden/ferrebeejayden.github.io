@@ -141,6 +141,7 @@ export default function WorkoutSummary() {
       volumeKg={core.detail.volumeKg}
       unit={u}
       prCount={prCount}
+      xpGained={model?.visible && model.level && model.xp ? model.xp.total : null}
       deload={!!cmp?.deload}
     />
   );
