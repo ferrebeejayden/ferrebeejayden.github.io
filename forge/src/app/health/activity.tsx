@@ -1,13 +1,15 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 
-import { addDays, today, weekday, WEEKDAY_LETTER, type DayKey } from '@/core/dates';
+import { addDays, formatMinutes, today, weekday, WEEKDAY_LETTER, type DayKey } from '@/core/dates';
 import { walkingKcalFromSteps } from '@/core/health/cardio';
 import { pickDaily } from '@/core/health/dedupe';
 import { normalizePriority, sourceDescription } from '@/core/health/source';
+import { DEFAULT_STEPS_PER_MIN, monthlyBuckets, periodStats, seriesStart, stepAverages, walkingMinutesEstimate, weeklyBuckets } from '@/core/health/steps';
 import { formatDistance } from '@/core/units';
 import { latestWeightKg } from '@/db/repos/body';
-import { listActivity, setManualActivity, sourceLabel, stepsSeries } from '@/db/repos/health';
+import { goalAt, goalTimeline } from '@/db/repos/goalHistory';
+import { listActivity, listCardio, setManualActivity, sourceLabel, stepsSeries } from '@/db/repos/health';
 import { updatePreferences } from '@/db/repos/settings';
 import { MetricHero, useMetricColors } from '@/features/health/dashboard';
 import { formatSteps, shortDate } from '@/features/health/format';
@@ -21,19 +23,29 @@ import { Group, ListRow, Screen } from '@/ui/layout';
 import { Badge, Button, IconButton, Row, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
-const TABLES = ['activity_days', 'preferences', 'body_measurements'];
+const TABLES = ['activity_days', 'preferences', 'body_measurements', 'goal_history'];
+const WALKS = new Set(['walking', 'walking_pad', 'incline_walk', 'hiking']);
+type Span = 7 | 30 | 'weeks' | 'months';
 
 export default function ActivityScreen() {
   const color = useMetricColors().steps;
   const prefs = usePrefs();
   const t = today();
   const [date, setDate] = useState<DayKey>(t);
-  const [days, setDays] = useState<7 | 30>(7);
+  const [span, setSpan] = useState<Span>(7);
   const goal = prefs.step_goal;
   const pr = normalizePriority(prefs.health_priority);
+  const ws = prefs.week_start;
 
   const rows = useLive(() => listActivity(date, date), [date], TABLES);
-  const series = useLive(() => stepsSeries(addDays(t, -(days - 1)), t, pr), [t, days, pr.join()], TABLES);
+  // One series covers every view: 12 calendar weeks, 12 calendar months and 90 days.
+  const longSeries = useLive(() => stepsSeries(seriesStart(t, ws, 12, 12), t, pr), [t, ws, pr.join()], TABLES);
+  const timeline = useLive(() => goalTimeline('step_goal'), [], TABLES);
+  const goalFor = (d: DayKey) => goalAt(timeline, d, goal);
+  const days = span === 7 || span === 30 ? span : span === 'weeks' ? 84 : 365;
+  const series = longSeries.filter((s) => s.date > addDays(t, -days));
+  const walks = useLive(() => listCardio({ from: date, to: date }).filter((r) => WALKS.has(r.activity)), [date], ['cardio_sessions', 'preferences']);
+  const walkMin = walks.length ? Math.round(walks.reduce((a, r) => a + r.duration_sec, 0) / 60) : null;
   const picked = pickDaily(rows, 'steps', pr).get(date) ?? null;
   const energy = pickDaily(rows, 'active_kcal', pr).get(date) ?? null;
   const weightKg = useLive(() => latestWeightKg(date), [date], TABLES);
@@ -45,10 +57,15 @@ export default function ActivityScreen() {
   const walkKcal = energy ? null : walkingKcalFromSteps(picked?.value, weightKg);
   const dirty = entry !== (manual?.steps ?? null) || kcalEntry !== (manual?.active_kcal ?? null);
 
-  const withData = series.filter((s) => s.steps != null);
-  const avg = withData.length ? withData.reduce((a, s) => a + s.steps!, 0) / withData.length : null;
-  const atGoal = withData.filter((s) => s.steps! >= goal).length;
-  const bars = series.map((s, i) => ({ label: days === 7 ? WEEKDAY_LETTER[weekday(s.date)] : i % 7 === 0 ? shortDate(s.date).split(' ')[1] : '', value: s.steps ?? 0 }));
+  const period = periodStats(longSeries, addDays(t, -(days - 1)), t, goalFor);
+  const averages = stepAverages(longSeries, t, ws, goalFor);
+  const buckets = span === 'weeks' ? weeklyBuckets(longSeries, t, ws, 12, goalFor) : span === 'months' ? monthlyBuckets(longSeries, t, 12, goalFor) : null;
+  const bars = buckets
+    ? buckets.map((b, i) => ({ label: span === 'months' || i % 3 === 0 ? b.label : '', value: Math.round(b.avgPerDay ?? 0) }))
+    : series.map((s, i) => ({ label: days === 7 ? WEEKDAY_LETTER[weekday(s.date)] : i % 7 === 0 ? shortDate(s.date).split(' ')[1] : '', value: s.steps ?? 0 }));
+  const walkEstimate = walkingMinutesEstimate(picked?.value);
+  const avgText = (p: { avgPerDay: number | null; daysWithData: number }) => (p.avgPerDay == null ? '—' : formatSteps(p.avgPerDay));
+  const daysText = (n: number) => `${n} day${n === 1 ? '' : 's'} with data`;
 
   const save = () => {
     try {
@@ -100,6 +117,16 @@ export default function ActivityScreen() {
             ≈ {walkKcal.toLocaleString()} kcal from walking (est., from steps and your weight)
           </Text>
         ) : null}
+        {walkMin != null && (
+          <Text variant="small" tone="muted" tabular>
+            {formatMinutes(walkMin)} of walks logged as cardio
+          </Text>
+        )}
+        {walkEstimate != null && (
+          <Text variant="small" tone="muted" tabular accessibilityLabel={`About ${walkEstimate} minutes on your feet, a rough estimate from steps`}>
+            ≈ {formatMinutes(walkEstimate)} on your feet (rough estimate at {DEFAULT_STEPS_PER_MIN} steps a minute)
+          </Text>
+        )}
       </MetricHero>
 
       <PanelCard title="Enter manually" icon="create-outline" iconColor={color} hint="For days without a connected device. If several sources have a value for a day, the highest in your priority list is used.">
@@ -126,23 +153,33 @@ export default function ActivityScreen() {
         </Row>
       </PanelCard>
 
-      <PanelCard title="History" icon="bar-chart-outline" iconColor={color} hint={`Line = goal (${goal.toLocaleString()} steps)`}>
+      <PanelCard
+        title="History"
+        icon="bar-chart-outline"
+        iconColor={color}
+        hint={buckets ? `Average a day for each ${span === 'weeks' ? 'week' : 'month'}. Line = today's goal (${goal.toLocaleString()} steps)` : `Line = goal (${goal.toLocaleString()} steps)`}
+      >
         <Segmented
           size="sm"
           options={[
             { value: 7, label: '7 days' },
             { value: 30, label: '30 days' },
+            { value: 'weeks', label: 'Weeks' },
+            { value: 'months', label: 'Months' },
           ]}
-          value={days}
-          onChange={setDays}
+          value={span}
+          onChange={setSpan}
         />
         <BarChart bars={bars.map((b) => ({ ...b, color }))} goal={goal} />
         <FactRow
           items={[
-            { label: `Daily average · ${withData.length} day${withData.length === 1 ? '' : 's'} with data`, value: avg == null ? '—' : formatSteps(avg) },
-            { label: 'Days at goal', value: `${atGoal}/${days}` },
+            { label: `Average a day · ${daysText(period.daysWithData)}`, value: avgText(period) },
+            { label: 'Days at goal', value: `${period.daysAtGoal}/${period.daysWithData}` },
           ]}
         />
+        <Text variant="caption" tone="faint">
+          Days without a count are left out, not counted as zero. Days at goal use the goal you had on each day.
+        </Text>
         <SourceNote sources={series.map((s) => s.source)} />
         <Row justify="space-between" style={{ paddingTop: space.xs }}>
           <Text variant="bodyStrong">Step goal</Text>
@@ -154,6 +191,16 @@ export default function ActivityScreen() {
 
   const side = (
     <>
+      <PanelCard title="Averages" icon="stats-chart-outline" iconColor={color} hint="Steps a day, over days with a count">
+        <FactRow
+          items={[
+            { label: `This week · ${daysText(averages.week.daysWithData)}`, value: avgText(averages.week) },
+            { label: `This month · ${daysText(averages.month.daysWithData)}`, value: avgText(averages.month) },
+            { label: `90 days · ${daysText(averages.last90.daysWithData)}`, value: avgText(averages.last90) },
+          ]}
+        />
+      </PanelCard>
+
       <InfoSection title="Sources for this day">
         <Group>
           {rows.length ? (
@@ -175,7 +222,7 @@ export default function ActivityScreen() {
               />
             ))
           ) : (
-            <ListRow title="No activity data" subtitle="Enter steps, import a file, or connect a health app (native app only)" icon="link-outline" onPress={() => router.push('/health/connections')} />
+            <ListRow title="No activity data" subtitle="Enter steps or import a file. Live sync needs the iPhone or Android app." icon="link-outline" onPress={() => router.push('/health/connections')} />
           )}
         </Group>
       </InfoSection>
@@ -196,7 +243,10 @@ export default function ActivityScreen() {
           ))}
         </Group>
       </InfoSection>
-      <Note>Step counts and active calories from phones and watches are estimates, and so is the walking energy Forge works out from steps.</Note>
+      <Note>
+        Steps are your whole day's count. Walks and runs you log under Cardio are separate sessions, and Forge never adds the two together. Step counts and active calories from phones and watches are estimates, and so
+        are the walking time and energy Forge works out from steps.
+      </Note>
     </>
   );
 
