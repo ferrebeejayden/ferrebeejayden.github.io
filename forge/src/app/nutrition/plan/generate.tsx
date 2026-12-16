@@ -408,13 +408,13 @@ export default function GeneratePlanScreen() {
 
       {anyNotes && (
         <Card>
-          <Pressable accessibilityRole="button" aria-expanded={notesOpen} onPress={() => setNotesOpen((v) => !v)} style={{ minHeight: 40, justifyContent: 'center' }}>
+          <Pressable accessibilityRole="button" aria-expanded={notesOpen} onPress={() => setNotesOpen((v) => !v)} style={{ minHeight: 44, justifyContent: 'center' }}>
             <Row gap={space.sm}>
               <Icon name="funnel-outline" size={18} color={c.textMuted} />
               <Stack gap={0} style={{ flex: 1 }}>
                 <Text variant="bodyStrong">{tagged.length ? 'Excludes ingredients you tagged' : 'Nothing excluded'}</Text>
-                <Text variant="caption" tone="muted" numberOfLines={notesOpen ? undefined : 1}>
-                  {tagged.length ? tagged.join(', ') : 'Tag allergies or foods to leave out in preferences'}
+                <Text variant="caption" tone="muted" numberOfLines={notesOpen ? undefined : 2}>
+                  {tagged.length ? tagged.join(', ') : 'Set allergies and foods to skip in preferences'}
                   {plan.excluded.length ? ` · ${plan.excluded.length} meal${plan.excluded.length === 1 ? '' : 's'} left out` : ''}
                 </Text>
               </Stack>
