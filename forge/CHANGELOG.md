@@ -5,6 +5,71 @@ update. Every release gets an entry here and in `src/data/releases.ts` (tests/re
 checks that both match `package.json`). How to cut a release and how to roll one back:
 [docs/12-RELEASES-AND-ROLLBACK.md](docs/12-RELEASES-AND-ROLLBACK.md).
 
+## 1.6.0 (2026-12-16)
+
+Honest calories, a Nutrition tab for every day, meal planning and a clearer Forge.
+
+- Maintenance calories are worked out from your resting energy, a desk day, your steps above 2,500
+  and the training you actually do now (not the plan you hope to follow), and shown with a likely
+  range. Training you haven't told Forge about counts as none until you say.
+- The weekly check-in compares what you logged with your weight trend, using complete days only.
+  It suggests a change of at most 150 kcal and nothing changes until you apply it. When your logs
+  clearly disagree with the estimate, the Targets screen says so. Automatic adjustment is
+  optional, off by default, small and undoable.
+- Your current calorie and macro targets are kept as they are. Setup no longer invents numbers:
+  you can skip nutrition, and Targets asks for your body basics when it has nothing to work from.
+- Nutrition has three views: Diary, Recipes and Plan. Search forgives typos ("chiken brest"),
+  understands amounts ("150 g rice", "2 eggs"), remembers what you logged last time and logs it
+  with one tap. Food names lead with what the food is, every source is labelled (USDA, Open Food
+  Facts, your own), and deletes and edits can be undone.
+- Plan your week from your recipes and preferences, with leftovers, a shopping list in real pieces
+  ("2 onions", not cups), a pantry, and prices you enter yourself. Forge never makes up store
+  prices.
+- Training plans: every focus muscle now gets more than the plan without it, big lifts come before
+  isolation work, small muscles keep a direct exercise, and a home plan never assumes a pull-up
+  bar. Sets are counted one way everywhere, with direct sets apart from sets a muscle gets while
+  helping.
+- Today's workout shows the muscles it trains and its exercises, sets and time at a glance; a rest
+  day previews what's next. A missed workout the plan has already come back round to is no longer
+  offered.
+- Strength charts draw one line per machine, so different machines are never compared as one. Tap
+  a point to see that session's set and open the workout. Each exercise has a History tab.
+- Workout history scrolls smoothly through years of workouts, searches as you type with exercise
+  suggestions, and filters by dates, exercise, workout and records. Exercises renamed in 1.5 show
+  their current name, and the old name still finds them.
+- Health: your own water goal and containers, choose what the Health tab shows, step averages by
+  week, month and 90 days, a mobility, stretching and yoga log kept apart from cardio,
+  measurements of your own with units and sides, overlapping sleep entries handled, and no weight
+  trend from fewer than five weigh-ins.
+- Import an Apple Health export file (export.zip or export.xml) with a preview first. Importing
+  again doesn't duplicate and never touches your own entries. Live Apple Health sync needs the
+  iPhone app; the web version doesn't claim it.
+- Reminders say what your device really allows. On the web, due reminders wait on the Health tab,
+  and you can add them to your calendar with a file.
+- Your data: restore a backup by category or replace everything, with a preview and undo; export
+  progress photos as a ZIP and optionally include them in a backup; share a workout or plan as a
+  file or text code, no account needed. Spreadsheet exports are protected against formula tricks.
+- Progression: new users start at Level 1 with what earns XP and a link to log each one, and Home
+  has daily quests. Step and sleep XP is judged by the goal you had that day, and from 17 December
+  a day needs at least 5,000 steps or a night of 6 h 30 min or more, so a token goal can't pay
+  out. XP you've already earned is kept.
+- Profile is a character sheet with your level, attributes and achievements. Home starts with a
+  layout for your main goal; a Home you've arranged is never changed.
+- Exercise demonstrations: 98 exercises now have checked start and end illustrations that cross-
+  fade (no fade with reduced motion), with credits for each. 37 exercises also link to a YouTube
+  video that loads only when you tap it. It is labelled "not reviewed by Forge" because nobody has
+  watched it yet, so follow the written steps if they differ.
+- Smaller things: a 12- or 24-hour clock setting, gentle notes on unusual numbers and a clear
+  refusal of impossible ones, chart axes that read like the rest of the app, a proper page for
+  broken links, and the AI assistant and sync say plainly when this copy of Forge doesn't have
+  them.
+
+Data: Database v12 adds goal history (so changing a step, sleep or water goal never rewrites
+past days) and tables for routines, bookmarks, nutrition days, prices and the pantry. Workouts,
+history, records, saved workouts, plans, settings, achievements, your look and any Home layout
+you changed are kept exactly as they are. Your calorie and macro targets are not changed by the
+update.
+
 ## 1.5.1 (2026-12-15)
 
 Plans that start when you build them, and workouts that fit your time.

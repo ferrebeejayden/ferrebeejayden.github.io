@@ -127,7 +127,21 @@ async function counts(page) {
   return {
     rows: { workouts: live('workout_sessions'), sets: live('sets'), food: live('food_entries'), water: live('hydration_logs'), weighIns: live('body_measurements'), templates: live('workout_templates') },
     prefs: { theme: prefs.theme, accent: prefs.accent, dashboard: prefs.dashboard_json },
+    targets: (b.tables.nutrition_targets || [])
+      .filter((r) => r.deleted_at == null)
+      .map((r) => [r.effective_from, r.day_type, r.kcal, r.protein, r.carbs, r.fat, r.fiber, r.source, r.updated_at].join('|'))
+      .sort(),
   };
+}
+/** The calorie target the Nutrition tab shows today ("1,234 of 2,300 kcal eaten"). */
+async function shownTarget(page) {
+  await page.goto(U('nutrition'));
+  await ready(page);
+  // The ring carries it in its label ("1,234 of 2,300 kcal eaten, 1,066 left"), not as visible text.
+  await page.locator('[aria-label*=" kcal eaten"]').first().waitFor({ timeout: 20_000 }).catch(() => {});
+  const body = await page.evaluate(() => [...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).join('\n') + '\n' + (document.getElementById('root')?.innerText || ''));
+  const m = body.replace(/\u00a0/g, ' ').match(/of ([\d,]+) kcal/);
+  return m ? Number(m[1].replace(/,/g, '')) : null;
 }
 
 async function create() {
@@ -151,7 +165,8 @@ async function create() {
   const before = await look(page);
   await page.screenshot({ path: path.join(DIR, 'shots', 'home-before.png') });
   const c = await counts(page);
-  fs.writeFileSync(STATE, JSON.stringify({ url: APP.href, createdAt: new Date().toISOString(), look: before, ...c }, null, 2));
+  const kcal = await shownTarget(page);
+  fs.writeFileSync(STATE, JSON.stringify({ url: APP.href, createdAt: new Date().toISOString(), look: before, ...c, shownKcal: kcal }, null, 2));
   console.log(`  saved: build ${before.build}, bg ${before.bg}, accent ${before.accent}, ${JSON.stringify(c.rows)}`);
   await ctx.close();
 }
@@ -209,6 +224,23 @@ async function verify() {
     const d = JSON.parse(c.prefs.dashboard || '[]');
     assert(d[0] && d[0].id === 'habits' && d.find((w) => w.id === 'today_workout')?.visible === false, `dashboard ${c.prefs.dashboard}`);
     return 'theme light, accent lime, habits first';
+  });
+  await check('calorie and macro targets are not changed by the update', async () => {
+    // Older state files predate this check; the backup taken at --create holds the same rows.
+    const before = saved.targets || (() => {
+      const b = JSON.parse(fs.readFileSync(path.join(DIR, 'backup-before.json'), 'utf8'));
+      return (b.tables.nutrition_targets || [])
+        .filter((r) => r.deleted_at == null)
+        .map((r) => [r.effective_from, r.day_type, r.kcal, r.protein, r.carbs, r.fat, r.fiber, r.source, r.updated_at].join('|'))
+        .sort();
+    })();
+    assert(JSON.stringify(c.targets) === JSON.stringify(before), `before ${JSON.stringify(before)}, after ${JSON.stringify(c.targets)}`);
+    const kcal = await shownTarget(page);
+    const stored = Number((before[before.length - 1] || '').split('|')[2]);
+    assert(kcal != null, 'no "of N kcal" target on the Nutrition tab');
+    if (saved.shownKcal != null) assert(kcal === saved.shownKcal, `Nutrition showed ${saved.shownKcal} kcal before, ${kcal} after`);
+    else assert(kcal === stored, `Nutrition shows ${kcal} kcal, stored target ${stored}`);
+    return `${before.length} target row(s) unchanged; Nutrition shows ${kcal.toLocaleString('en-US')} kcal`;
   });
   await ctx.close();
   fs.writeFileSync(path.join(DIR, 'report.json'), JSON.stringify({ url: APP.href, verifiedAt: new Date().toISOString(), environment: 'Chromium iPhone 13 emulation (not Safari, not a physical phone)', ...(LOCAL ? { rehearsal: `local build ${LOCAL}, service workers blocked` } : {}), before: saved, after: { look: after, ...c }, checks }, null, 2));
