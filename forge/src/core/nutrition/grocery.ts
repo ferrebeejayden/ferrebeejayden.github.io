@@ -112,27 +112,25 @@ export function aggregateGrocery(lines: readonly GroceryLine[]): GroceryAggregat
     .sort((a, b) => GROCERY_SECTIONS.indexOf(a.section) - GROCERY_SECTIONS.indexOf(b.section) || a.name.localeCompare(b.name));
 }
 
-const SIZE_WORD = /^(extra large|extra small|small|medium|large|jumbo)\b/i;
+const SIZE_WORD = /^1\s+(extra large|extra small|small|medium|large|jumbo)\b/i;
 
-/** The shopping word for a piece serving: "1 medium whole (2-3/5" dia)" -> "medium", "1 slice" -> "slices". */
-export function pieceWord(label: string, count: number): string {
-  const rest = label.trim().replace(/^1\s+/, '').replace(/\s*\(.*$/, '').replace(/,.*$/, '').trim();
-  const size = rest.match(SIZE_WORD);
-  if (size) return size[1].toLowerCase();
-  const word = rest.split(/\s+/)[0] || rest;
-  if (count === 1 || !/^[a-z]+$/i.test(word)) return word;
-  return /(s|x|ch|sh)$/i.test(word) ? `${word}es` : `${word}s`;
+/** "medium" for a "1 medium whole (2-3/5" dia)" serving; null for slices, leaves, cups and the like. */
+export function pieceSize(label: string): string | null {
+  const m = label.trim().match(SIZE_WORD);
+  return m ? m[1].toLowerCase() : null;
 }
 
-/** "450 g" or "≈ 3 medium · 354 g" when the food is bought by the piece (never "≈ 3 cup"). */
+/**
+ * "450 g", or "≈ 4 medium · 450 g" when the food is bought by the piece and has a sized piece
+ * serving (apples, potatoes, eggs). Whole pieces, rounded up: nobody buys 3.5 apples, 58 almonds
+ * or 18 spinach leaves.
+ */
 export function groceryQuantityLabel(grams: number, servings: readonly Serving[] = []): string {
   const s = pieceServing(servings);
-  if (s) {
+  const size = s ? pieceSize(s.label) : null;
+  if (s && size) {
     const n = grams / s.grams;
-    if (n >= 0.75 && n <= 60) {
-      const count = Math.ceil(n * 2 - 0.05) / 2;
-      return `≈ ${count} ${pieceWord(s.label, count)} · ${formatGrams(grams)}`;
-    }
+    if (n >= 0.75 && n <= 60) return `≈ ${Math.max(1, Math.ceil(n - 0.05))} ${size} · ${formatGrams(grams)}`;
   }
   return formatGrams(grams);
 }

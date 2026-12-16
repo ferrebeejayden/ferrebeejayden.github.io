@@ -137,13 +137,15 @@ Check marks survive a rebuild.
   - produce 0.7–1.4.
 - **Source:** these are Forge's own approximations from paired USDA SR Legacy rows, not a
   published yield table. A cooked food with no raw match stays a cooked weight, and the list
-  says "cooked weight: no raw match".
+  says "cooked weight, no raw food to match".
 
 **Units.**
 - Mass converts exactly.
 - Volume converts to grams only with the food's own volume serving (its density). There is no
   1 g/ml guess.
-- Pieces convert only with the food's own piece serving ("1 medium").
+- Pieces convert only with the food's own piece serving ("1 medium"). A line without a package size
+  shows a count only for sized pieces, in whole pieces rounded up ("≈ 4 medium · 400 g"). Cups,
+  spoons, slices, leaves and single nuts show grams.
 - A package size Forge can't convert gives "Check pack size" instead of a cost.
 
 **Line details** are stored in `grocery_items.package_json`:
