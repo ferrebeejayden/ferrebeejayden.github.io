@@ -8,7 +8,8 @@
  * described in words, and the card says plainly that it is a simplified drawing.
  *
  * On the web app, built-ins with a checked line illustration (data/exercises/demoImages.ts) show
- * it first, with its credit and licence, and a switch back to the drawing. If the illustration
+ * it first (its two frames faded into each other, or side by side; DemoIllustration), with its
+ * credit and licence, and a switch back to the drawing. If the illustration
  * cannot load (it needs a connection the first time), the card shows the drawing instead.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -201,7 +202,9 @@ export function MovementDemo({ ex, width = 280 }: { ex: Exercise; width?: number
       <Stack gap={2}>
         <Text variant="h3">Demonstration</Text>
         <Text variant="caption" tone="muted">
-          {showImage ? 'A line illustration of the start and end positions, checked against the steps for this exercise. Follow the written steps.' : drawingCaption}
+          {showImage
+            ? `A line illustration of ${image.labels[0] === 'Start' ? 'the start and end positions' : 'two positions of the movement'}, checked against the steps for this exercise. Follow the written steps.`
+            : drawingCaption}
         </Text>
       </Stack>
       {image && !failed && (
@@ -217,7 +220,7 @@ export function MovementDemo({ ex, width = 280 }: { ex: Exercise; width?: number
         />
       )}
       {showImage ? (
-        <DemoIllustration image={image} name={ex.name} size={Math.max(size, Math.min(320, Math.round(width)))} onError={() => setFailedId(ex.id)} />
+        <DemoIllustration key={ex.id} image={image} name={ex.name} size={Math.max(size, Math.min(320, Math.round(width)))} onError={() => setFailedId(ex.id)} />
       ) : (
         <View testID="movement-drawing">{move ? <Animated ex={ex} move={move} size={size} /> : <Still ex={ex} size={Math.min(size, 180)} />}</View>
       )}
