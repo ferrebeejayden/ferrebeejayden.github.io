@@ -461,14 +461,18 @@ function leftoversOf(plan: GeneratedPlan, day: number, slot: number): PlannedMea
 /**
  * Options that could fill (day, slot), best first, in a fixed order (the same every time for
  * the same input), so "Replace" cycles through them predictably. Meals already in that day
- * are left out; a meal whose leftovers are planned only gets options that can be batch-cooked.
+ * (or on the days its leftovers are eaten) are left out; a meal whose leftovers are planned
+ * only gets options that can be batch-cooked.
  */
 export function alternatives(plan: GeneratedPlan, input: PlannerInput, day: number, slot: number): PlannerOption[] {
   const kind = input.slots[slot];
   if (!kind) return [];
   const { usable } = usableOptions(input);
-  const others = new Set(plan.meals.filter((m) => m.day === day && m.slot !== slot).map((m) => m.key));
-  const needsBatch = leftoversOf(plan, day, slot).length > 0;
+  // Leftovers follow the meal to later days, so meals already on those days are left out too.
+  const followers = leftoversOf(plan, day, slot);
+  const followerDays = new Set(followers.map((m) => m.day));
+  const others = new Set(plan.meals.filter((m) => (m.day === day && m.slot !== slot) || (followerDays.has(m.day) && !followers.includes(m))).map((m) => m.key));
+  const needsBatch = followers.length > 0;
   return usable
     .filter((o) => o.slots.includes(kind) && !others.has(o.key) && (!needsBatch || o.batchable))
     .map((o) => ({ o, s: optionScore(o, input, day, slot) }))
