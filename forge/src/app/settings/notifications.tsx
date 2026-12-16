@@ -90,7 +90,7 @@ export default function NotificationSettings() {
           <Stack gap={space.sm}>
             <Text variant="smallStrong">Notifications are off for Forge</Text>
             <Text variant="small" tone="muted">
-              Reminders and the rest-timer alert need permission. Until then, what’s due shows on the Health tab. Everything else works without it.
+              Reminders and the rest-timer alert need permission. Until then, what’s due shows in the app: health reminders on Health, today’s workout on Training. Everything else works without it.
             </Text>
             <Row gap={space.sm}>
               <Button

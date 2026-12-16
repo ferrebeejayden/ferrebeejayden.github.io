@@ -23,10 +23,13 @@ export function SupplementRow({ item, date, onEdit, dense }: { item: SupplementD
   const { c } = useTheme();
   const { supplement: s, taken, due, scheduled, logs, streak } = item;
   const done = taken >= due;
+  const last = logs[logs.length - 1];
+  // One dose a day reads as its time, then "Taken 08:12"; several read "1 of 2 taken".
+  const single = scheduled && due === 1;
   const sub = [
     doseText(s),
-    scheduled ? `${taken}/${due} taken` : taken ? `${taken} taken` : 'Not scheduled today',
-    s.times.length ? s.times.map((t) => formatClockMin(hmToMinutes(t))).join(', ') : null,
+    single ? (taken && last ? `Taken ${formatClockMin(minutesOfDay(last.taken_at))}` : null) : scheduled ? `${taken} of ${due} taken` : taken ? `${taken} taken` : 'Not scheduled today',
+    s.times.length && !(single && taken) ? s.times.map((t) => formatClockMin(hmToMinutes(t))).join(', ') : null,
     // Non-breaking hyphen and space keep "5-day streak" on one line when the subtitle wraps.
     streak.current > 1 && !dense ? `${streak.current}\u2011day\u00a0streak` : null,
   ]

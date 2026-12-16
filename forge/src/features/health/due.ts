@@ -44,6 +44,13 @@ export const DUE_ROUTES: Record<DueKey, Href> = {
   backup: '/settings/data',
 };
 
+/**
+ * What Health's "Due now" lists. The rest is already in front of the user where it belongs:
+ * today's workout on Training and Home, meals and the weekly check-in on Nutrition, and the
+ * backup reminder on Home.
+ */
+export const HEALTH_DUE_KEYS: ReadonlySet<DueKey> = new Set<DueKey>(['water', 'weigh_in', 'steps', 'readiness_checkin', 'bedtime', 'photos']);
+
 const minuteOf = (ms: number | null | undefined, day: DayKey) => (ms == null ? null : Math.floor((ms - startOfDayMs(day)) / 60000));
 
 function maxAt(sql: string, params: (string | number)[]): number | null {

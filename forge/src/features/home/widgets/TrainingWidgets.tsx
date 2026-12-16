@@ -138,6 +138,12 @@ function useWeek(date: DayKey) {
   return { w, count, streak };
 }
 
+/** "3-week streak"; between streaks the best one ("Best: 4 weeks"), so a past streak doesn't read as never. */
+function streakText(s: { current: number; longest: number }): string {
+  if (s.current > 0) return `${s.current}-week streak`;
+  return s.longest > 0 ? `Best: ${s.longest} ${s.longest === 1 ? 'week' : 'weeks'}` : 'No streak yet';
+}
+
 export function WeekWidget({ date, size, style }: Props) {
   const { c } = useTheme();
   const { w, count, streak } = useWeek(date);
@@ -154,9 +160,9 @@ export function WeekWidget({ date, size, style }: Props) {
         unit={shown ? 'done' : done === 1 ? 'workout' : 'workouts'}
         progress={shown ? ratio : null}
         progressColor={c.category.strength}
-        sub={streak.current > 0 ? `${streak.current}-week streak` : 'No streak yet'}
+        sub={streakText(streak)}
         onPress={() => router.push('/training')}
-        accessibilityLabel={`This week: ${weekHeadline(count)}. ${streak.current > 0 ? `${streak.current}-week streak` : 'No streak yet'}. Open training`}
+        accessibilityLabel={`This week: ${weekHeadline(count)}. ${streakText(streak)}. Open training`}
       >
         <Row justify="space-between" style={{ gap: 2 }}>
           {w.days.map((d) => (

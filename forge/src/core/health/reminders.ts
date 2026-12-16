@@ -71,7 +71,7 @@ export const REMINDER_PLATFORM_LABELS: Record<ReminderPlatform, string> = {
 export function reminderSummary(p: ReminderPlatform): string {
   return REMINDER_SUPPORT[p].scheduled
     ? 'Reminders are scheduled on this device and arrive even when Forge is closed, as long as notifications are allowed.'
-    : 'Reminders can’t pop up in the web app: Forge has no push server, and a web page can only notify while it’s open. What’s due shows on the Health tab, and you can add reminders to your calendar.';
+    : 'Reminders can’t pop up in the web app: Forge has no push server, and a web page can only notify while it’s open. What’s due shows in the app instead (health reminders on Health, today’s workout on Training, meals on Nutrition), and you can add reminders to your calendar.';
 }
 
 // ───────────── Extra reminder settings (kept inside notifications_json) ─────────────

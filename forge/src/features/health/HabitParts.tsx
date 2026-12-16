@@ -31,7 +31,7 @@ export const HABIT_ICONS: IconName[] = [
 
 /** One habit for a day: tap to check off (target 1) or −/+ to count. */
 export function HabitRow({ item, date, onEdit }: { item: HabitDay; date: DayKey; onEdit?: () => void }) {
-  const { c } = useTheme();
+  const { c, ui } = useTheme();
   const { habit: h, value, done, streak, scheduled } = item;
   const counted = h.target > 1;
   const sub = [counted ? `${value}/${h.target}${h.unit ? ` ${h.unit}` : ''}` : done ? 'Done' : scheduled ? 'Not done yet' : 'Not scheduled today', streak.current > 0 ? `${streak.current}\u2011day\u00a0streak` : null]
@@ -71,18 +71,24 @@ export function HabitRow({ item, date, onEdit }: { item: HabitDay; date: DayKey;
           aria-checked={done}
           accessibilityLabel={h.name}
           onPress={toggle}
-          style={{
-            width: touch.min,
-            height: touch.min,
-            borderRadius: radius.md,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: done ? c.accent : c.surface2,
-            borderWidth: 1.5,
-            borderColor: done ? c.accent : c.borderStrong,
-          }}
+          hitSlop={4}
+          style={{ width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' }}
         >
-          {done && <Icon name="checkmark" size={22} color={c.onAccent} />}
+          {/* A round check like a to-do list: a faint tick until it's done, filled when it is. */}
+          <View
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: Math.min(ui.chipRadius, 16),
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: done ? c.accent : 'transparent',
+              borderWidth: 2,
+              borderColor: done ? c.accent : c.borderStrong,
+            }}
+          >
+            <Icon name="checkmark" size={18} color={done ? c.onAccent : c.textFaint} />
+          </View>
         </Pressable>
       )}
     </Row>
