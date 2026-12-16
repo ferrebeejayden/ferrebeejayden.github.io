@@ -115,5 +115,6 @@ Every user-owned table has `id TEXT PRIMARY KEY` (UUID v4), `created_at`, `updat
 ## 7. Error handling
 
 - DB writes go through repository functions that validate inputs (zod for external data) and run in transactions.
-- The root error boundary offers "Restore last workout draft" and "Export backup" so data is never trapped.
+- The root error boundary (`ErrorBoundary` in `app/_layout.tsx`, screen in `features/app/CrashScreen.tsx`) offers Try again, Reload, Export my data, Undo last restore (when there is one) and Report the problem, so data is never trapped. The report text has emails and ids removed and is only sent if the user opens the GitHub issue themselves. The active workout is saved as it changes (`state/workout.ts`), so a crash or reload does not lose it.
+- Stored JSON is read by shape (`db/jsonShape.ts`): a malformed value falls back to its default instead of crashing a screen.
 - Network services return `Result` objects and never throw into the UI. Offline is a normal state.
