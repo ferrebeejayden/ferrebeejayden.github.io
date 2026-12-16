@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import { addDays, formatMinutes, today, weekday, WEEKDAY_LETTER, type DayKey } from '@/core/dates';
@@ -31,6 +31,8 @@ export default function ActivityScreen() {
   const color = useMetricColors().steps;
   const prefs = usePrefs();
   const t = today();
+  // The Health tab's empty "Tap to add" tile opens this screen with the entry ready (?enter=1).
+  const { enter } = useLocalSearchParams<{ enter?: string }>();
   const [date, setDate] = useState<DayKey>(t);
   const [span, setSpan] = useState<Span>(7);
   const goal = prefs.step_goal;
@@ -53,7 +55,7 @@ export default function ActivityScreen() {
   const [entry, setEntry] = useState<number | null>(manual?.steps ?? null);
   const [kcalEntry, setKcalEntry] = useState<number | null>(manual?.active_kcal ?? null);
   // The manual form is folded away until asked for.
-  const [entryOpen, setEntryOpen] = useState(false);
+  const [entryOpen, setEntryOpen] = useState(enter === '1');
   const [priorityOpen, setPriorityOpen] = useState(false);
   useEffect(() => setEntry(manual?.steps ?? null), [date, manual?.steps]);
   useEffect(() => setKcalEntry(manual?.active_kcal ?? null), [date, manual?.active_kcal]);
@@ -133,6 +135,60 @@ export default function ActivityScreen() {
           </Text>
         )}
       </MetricHero>
+      {/* Entering steps by hand is the main thing to do here on the web, so it sits under the count. */}
+      {!entryOpen ? (
+        <Group>
+          <ListRow
+            title={manual?.steps != null ? `Your entry: ${formatSteps(manual.steps)} steps` : `Enter steps for ${date === t ? 'today' : shortDate(date)}`}
+            subtitle={manual?.steps != null ? 'Tap to change or clear' : 'For days without a connected device'}
+            icon="create-outline"
+            iconColor={color}
+            onPress={() => setEntryOpen(true)}
+          />
+        </Group>
+      ) : (
+        <PanelCard
+          title="Enter manually"
+          icon="create-outline"
+          iconColor={color}
+          action="Close"
+          onAction={() => setEntryOpen(false)}
+          hint="For days without a connected device. If several sources have a value for a day, the highest in your priority list is used."
+        >
+          <Row gap={space.sm} align="flex-start">
+            <NumberField containerStyle={{ flex: 1 }} label={`Steps · ${shortDate(date)}`} autoFocus={enter === '1'} value={entry} onChangeValue={setEntry} decimals={0} plausible="steps" keyboardType="number-pad" inputMode="numeric" placeholder="e.g. 8400" />
+            <NumberField
+              containerStyle={{ flex: 1 }}
+              label="Active energy"
+              plausible="activityKcal"
+              value={kcalEntry}
+              onChangeValue={setKcalEntry}
+              decimals={0}
+              suffix="kcal"
+              keyboardType="number-pad"
+              inputMode="numeric"
+              placeholder="Optional"
+            />
+          </Row>
+          <Text variant="caption" tone="faint">
+            Active energy is what your watch or tracker reports (an estimate). Resting heart rate and HRV are under Recovery.
+          </Text>
+          <Row gap={space.sm}>
+            {(manual?.steps != null || manual?.active_kcal != null) && (
+              <Button
+                title="Clear"
+                variant="secondary"
+                onPress={() => {
+                  setEntry(null);
+                  setKcalEntry(null);
+                  setManualActivity(date, { steps: null, active_kcal: null });
+                }}
+              />
+            )}
+            <Button title="Save" style={{ flex: 1 }} disabled={!dirty} onPress={save} />
+          </Row>
+        </PanelCard>
+      )}
 
       <PanelCard
         title="History"
@@ -166,59 +222,6 @@ export default function ActivityScreen() {
           <Stepper value={goal} onChange={(v) => updatePreferences({ step_goal: v })} step={500} min={1000} max={50000} format={(v) => v.toLocaleString()} label="Step goal" />
         </Row>
       </Card>
-      {!entryOpen ? (
-        <Group>
-          <ListRow
-            title={manual?.steps != null ? `Your entry: ${formatSteps(manual.steps)} steps` : `Enter steps for ${date === t ? 'today' : shortDate(date)}`}
-            subtitle={manual?.steps != null ? 'Tap to change or clear' : 'For days without a connected device'}
-            icon="create-outline"
-            iconColor={color}
-            onPress={() => setEntryOpen(true)}
-          />
-        </Group>
-      ) : (
-        <PanelCard
-          title="Enter manually"
-          icon="create-outline"
-          iconColor={color}
-          action="Close"
-          onAction={() => setEntryOpen(false)}
-          hint="For days without a connected device. If several sources have a value for a day, the highest in your priority list is used."
-        >
-          <Row gap={space.sm} align="flex-start">
-            <NumberField containerStyle={{ flex: 1 }} label={`Steps · ${shortDate(date)}`} value={entry} onChangeValue={setEntry} decimals={0} plausible="steps" keyboardType="number-pad" inputMode="numeric" placeholder="e.g. 8400" />
-            <NumberField
-              containerStyle={{ flex: 1 }}
-              label="Active energy"
-              plausible="activityKcal"
-              value={kcalEntry}
-              onChangeValue={setKcalEntry}
-              decimals={0}
-              suffix="kcal"
-              keyboardType="number-pad"
-              inputMode="numeric"
-              placeholder="Optional"
-            />
-          </Row>
-          <Text variant="caption" tone="faint">
-            Active energy is what your watch or tracker reports (an estimate). Resting heart rate and HRV are under Recovery.
-          </Text>
-          <Row gap={space.sm}>
-            {(manual?.steps != null || manual?.active_kcal != null) && (
-              <Button
-                title="Clear"
-                variant="secondary"
-                onPress={() => {
-                  setEntry(null);
-                  setKcalEntry(null);
-                  setManualActivity(date, { steps: null, active_kcal: null });
-                }}
-              />
-            )}
-            <Button title="Save" style={{ flex: 1 }} disabled={!dirty} onPress={save} />
-          </Row>
-        </PanelCard>
-      )}
     </>
   );
 

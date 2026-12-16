@@ -480,7 +480,9 @@ async function countOf(loc, n, timeout = 20_000) {
 async function home(page) {
   await page.goto(U);
   await appReady(page);
-  await vis(page.getByRole('button', { name: /^Water / })).waitFor({ timeout: 30_000 });
+  // 1.6: Home's widgets follow the main goal (a muscle-building Home has no water widget), so
+  // "Edit Home", which every Home has, marks it ready.
+  await vis(page.getByRole('button', { name: 'Edit Home', exact: true })).waitFor({ timeout: 30_000 });
 }
 /**
  * Today's calories on the Nutrition tab ("0 of 2,840 kcal eaten, 2,840 left" → { eaten, target }).
@@ -597,7 +599,8 @@ async function onboard(page, j, p) {
   if (p.steps) await page.getByLabel('Average daily steps').fill(String(p.steps));
   else {
     await vis(btn(page, 'Not sure about my steps')).click();
-    await vis(page.getByRole('radio', { name: /^Lightly active/ })).click();
+    // 1.6 names daily-life levels by what the day looks like ("Some walking", 5,000–7,500 steps).
+    await vis(page.getByRole('radio', { name: /^Some walking/ })).click();
   }
   const kcalText = await text(page, /^[\d,]+ kcal$/);
   const planKcal = kcalText ? Number(kcalText.replace(/[^\d]/g, '')) : null;
@@ -718,6 +721,8 @@ async function logMeal(page, meal, foods, quick = null) {
     await vis(page.getByLabel('Search foods')).waitFor();
   }
   if (quick) {
+    // 1.6: the "Quick add" chip shows while the search box is empty (results take its place).
+    if (await page.getByLabel('Search foods').count()) await page.getByLabel('Search foods').fill('');
     await vis(btn(page, 'Quick add')).click();
     await page.getByLabel('Description (optional)').fill(quick.name);
     await page.getByLabel('Calories', { exact: true }).fill(String(quick.kcal));
@@ -1150,38 +1155,42 @@ J[10] = async (S, j) => {
     );
   await home(page);
   await tab(page, 'Nutrition');
-  await text(page, 'Thursday, Nov 19');
+  // 1.6 date bar: "Today" with the short date beside it.
+  await text(page, /^(Today )?Thu, Nov 19$/);
   const eaten = await nutritionEaten(page);
   j.ok(eaten === DAY_KCAL, `day total = Σ(grams × kcal/100 g) of ${FOODS.length} foods + ${SHAKE.kcal} kcal quick add`, `${eaten} kcal, expected ${DAY_KCAL}`);
   const sw = vis(page.getByRole('switch', { name: /Day fully logged/ }));
   if ((await sw.getAttribute('aria-checked')) !== 'true') await sw.click();
   j.ok(true, 'day marked as fully logged');
   await j.shot(page, 'food-day', { key: true });
-  // Water
-  await tab(page, 'Home');
-  for (let i = 0; i < 4; i++) await vis(btn(page, 'Add 8 oz of water')).click();
+  // Water, from the Health tab's water tile (every user has it; Home shows water only for some goals).
+  await tab(page, 'Health');
+  for (let i = 0; i < 4; i++) await vis(btn(page, 'Add glass, 8 oz of water')).click();
+  await page.waitForTimeout(300);
   const water = await vis(page.getByRole('button', { name: /^Water / })).getAttribute('aria-label');
-  j.ok(/^Water today 32 oz/.test(water), 'water: 4 × 8 oz', water);
-  // Steps
+  j.ok(/^Water 32 oz/.test(water), 'water: 4 × 8 oz', water);
+  // Steps, on the Health tab (1.6 Home shows steps and sleep only when they are added to it).
   await tab(page, 'Health');
   await vis(page.getByRole('button', { name: /^Steps .*Tap to add/ })).click();
-  await page.getByLabel('Steps · Nov 19').fill('9450');
+  // "Tap to add" opens the steps screen with the entry already open, named for the day.
+  await vis(page.getByLabel('Steps · Nov 19', { exact: true })).fill('9450');
   await vis(btn(page, 'Save')).click();
   await page.waitForTimeout(500);
   await home(page);
+  await tab(page, 'Health');
   const steps = await vis(page.getByRole('button', { name: /^Steps / })).getAttribute('aria-label');
   j.ok(/9,450/.test(steps), 'steps for today', steps);
   // Sleep (last night)
-  await tab(page, 'Health');
   await vis(page.getByRole('button', { name: /^Sleep / })).click();
   await page.waitForURL(/\/health\/sleep/);
-  await vis(btn(page, 'Log sleep')).click();
+  // "Log last night" opens the log sheet straight away.
   await vis(page.getByLabel('Bedtime', { exact: true })).fill('10:45 PM');
   await vis(page.getByLabel('Wake time', { exact: true })).fill('6:30 AM');
   await vis(page.getByRole('radio', { name: /How well did you sleep\? 4 of 5/ })).click();
   await vis(btn(page, 'Save')).click();
   await page.waitForTimeout(500);
   await home(page);
+  await tab(page, 'Health');
   const sleep = await vis(page.getByRole('button', { name: /^Sleep / })).getAttribute('aria-label');
   j.ok(/7h 45m|7 h 45|7:45/.test(sleep), 'sleep 10:45 PM → 6:30 AM = 7 h 45 min', sleep);
   // Weight
@@ -1214,26 +1223,34 @@ J[11] = async (S, j) => {
   page = await jordanAt(S, at(11, '08:00'));
   await home(page);
   await tab(page, 'Nutrition');
-  await vis(btn(page, 'Weekly check-in')).click();
-  await text(page, 'Average logged intake');
+  // 1.6: the diary's "Weekly check-in due" card opens it.
+  await vis(page.getByRole('button', { name: /^Weekly check-in/ })).click();
+  await text(page, /^Average intake$/);
   const body = await page.evaluate(() => document.body.innerText);
-  const range = /(?:\w{3}, )?(Nov \d+) – (?:\w{3}, )?(Nov \d+)/.exec(body);
-  j.ok(range && range[1] === 'Nov 19' && range[2] === 'Nov 26', 'check-in covers the first logged day through yesterday', range && range[0]);
-  const intake = /Average logged intake\s*\n[^\n]*\n?\s*([\d,]+) kcal/.exec(body) || /Average logged intake[\s\S]*?([\d,]+) kcal/.exec(body);
-  j.ok(intake && Math.abs(Number(intake[1].replace(/,/g, '')) - DAY_KCAL) <= 1, 'average logged intake equals the logged days', intake && `${intake[1]} kcal`);
-  const days = /(\d+) of (\d+) days counted/.exec(body);
-  j.ok(days && days[1] === '8', '8 complete days counted', days && days[0]);
-  const trend = /Trend weight[\s\S]*?([\d.]+) → ([\d.]+) lb/.exec(body);
-  j.ok(trend && Number(trend[2]) > Number(trend[1]), 'trend weight rises over the week, shown in lb', trend && trend[0].split('\n').pop());
-  const rec = /([\d,]+) → ([\d,]+) kcal/.exec(body);
-  const from = rec && Number(rec[1].replace(/,/g, ''));
-  const to = rec && Number(rec[2].replace(/,/g, ''));
-  j.ok(rec && from === S.plan && Math.abs(to - from) <= 150, 'recommendation starts from the current target and changes it by at most 150 kcal/day', rec && rec[0]);
-  const why = /Why\s*\n([\s\S]*?)\n(Keep current|Better data)/.exec(body);
-  j.note(`Check-in explanation: ${why ? why[1].replace(/\s*\n\s*/g, ' ') : '(not found)'}`);
-  const whyText = why ? why[1].replace(/\s*\n\s*/g, ' ') : '';
-  const change = /Trend weight changed [+−][\d.]+ (lb|kg) a week/.exec(whyText);
-  j.ok(change && change[1] === 'lb' && !/\bkg\b/.test(whyText), 'the explanation gives weight changes in lb, like the rest of the screen', change && change[0]);
+  // The dates are an overline, which the browser reports in capitals.
+  const range = /(?:\w{3}, )?(\w{3} \d+) – (?:\w{3}, )?(\w{3} \d+)/i.exec(body);
+  const day = (x) => x.replace(/^(\w)(\w+)/, (_, a, b) => a.toUpperCase() + b.toLowerCase());
+  // 1.6 reads the 28 days to yesterday; days not marked complete are left out, not counted as zero.
+  j.ok(range && day(range[1]) === 'Oct 30' && day(range[2]) === 'Nov 26', 'check-in reads the 28 days through yesterday', range && range[0]);
+  // The card rounds to 10 kcal; "How this was worked out" gives the exact figures.
+  await vis(btn(page, 'How this was worked out')).click();
+  const how = await text(page, /^• Average intake on \d+ complete days/);
+  const intake = /Average intake on (\d+) complete days: ([\d,]+) kcal/.exec(how);
+  j.ok(intake && Math.abs(Number(intake[2].replace(/,/g, '')) - DAY_KCAL) <= 1, 'average intake equals the logged days', intake && `${intake[2]} kcal`);
+  j.ok(intake && intake[1] === '8', '8 complete days counted', intake && `${intake[1]} complete days`);
+  const shown = await text(page, /^[\d,]+ complete days \(\d+%\)$/);
+  j.ok(shown.startsWith('8 complete days'), 'the card shows the same 8 complete days', shown);
+  const trendLine = await text(page, /^• Weight trend: /);
+  const trend = /Weight trend: ([+−])([\d.]+) (lb|kg) a week from (\d+) weigh-ins/.exec(trendLine);
+  j.ok(trend && trend[1] === '+' && Number(trend[2]) > 0 && trend[3] === 'lb', 'weight trend rises over the week, shown in lb', trend && trend[0]);
+  const rec = await vis(page.getByLabel(/^[\d,]+ to [\d,]+ kilocalories$/)).getAttribute('aria-label');
+  const m = /^([\d,]+) to ([\d,]+)/.exec(rec);
+  const from = Number(m[1].replace(/,/g, ''));
+  const to = Number(m[2].replace(/,/g, ''));
+  j.ok(from === S.plan && Math.abs(to - from) <= 150, 'recommendation starts from the current target and changes it by at most 150 kcal/day', `${m[1]} → ${m[2]} kcal`);
+  const lines = await page.getByText(/^• /).allInnerTexts();
+  j.note(`Check-in explanation: ${lines.join(' ')}`);
+  j.ok(lines.length > 0 && !lines.some((l) => /\bkg\b/.test(l)), 'the explanation gives weight changes in lb, like the rest of the screen', `${lines.length} lines, no kg`);
   await j.shot(page, 'checkin', { key: true });
   const apply = vis(page.getByRole('button', { name: /^(Apply|Confirm)$/ }));
   await apply.click();

@@ -402,6 +402,8 @@ async function deviceFlow(key) {
 
   await check(key, 'offline: log a bundled food', async () => {
     await page.getByLabel('Minimise workout').click();
+    // Minimise goes back in history; a navigation started before that finishes is aborted by it.
+    await page.waitForURL((u) => !/\/forge\/workout/.test(u.pathname));
     await page.goto(URL0 + '/forge/nutrition');
     await appReady(page);
     await page.getByText('Search food', { exact: true }).filter({ visible: true }).first().click();

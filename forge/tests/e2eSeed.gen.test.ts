@@ -3,7 +3,8 @@
  *   FORGE_E2E_SEED_OUT=/some/dir npx vitest run tests/e2eSeed.gen.test.ts
  * Writes onboarded databases in the format the previous web build stored them, so the e2e run
  * also exercises the upgrade from the old single-key IndexedDB format:
- *   small.sqlite: just past onboarding (built-in exercise library, a goal, one weigh-in)
+ *   small.sqlite: just past onboarding (built-in exercise library, a goal, one weigh-in, and
+ *                 water added to Home)
  *   large.sqlite: the same plus years of history (tests/helpers/largeDb.ts)
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -17,8 +18,9 @@ import { setDb } from '@/db/driver';
 import { migrate } from '@/db/migrations';
 import { logMeasurement } from '@/db/repos/body';
 import { seedExercises } from '@/db/repos/exercises';
-import { ensureSingletons, setGoal, updateProfile } from '@/db/repos/settings';
+import { ensureSingletons, getPreferences, setGoal, updatePreferences, updateProfile } from '@/db/repos/settings';
 import { createSqlJsDb } from '@/db/sqljs';
+import { addWidget } from '@/features/home/layout';
 
 import { fillLargeDb } from './helpers/largeDb';
 
@@ -44,6 +46,9 @@ async function onboarded() {
       notes: null,
     });
     logMeasurement({ kind: 'weight', value: 80 });
+    // A Home the user arranged: water added. Arranged Homes are kept through updates, and the
+    // e2e run uses the water widget's one-tap glass to write, reload and compare.
+    updatePreferences({ dashboard: addWidget(getPreferences().dashboard, 'water') });
   });
   return db;
 }

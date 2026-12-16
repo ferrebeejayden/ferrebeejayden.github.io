@@ -127,6 +127,9 @@ export default function HealthTab() {
 
   const openTile = (key: HealthMetric, empty: boolean) => {
     if (key === 'weight' && empty) return setWeightOpen(true);
+    // "Tap to add" means the entry, not a page with another button to find it.
+    if (key === 'steps' && empty) return router.push({ pathname: '/health/activity', params: { enter: '1' } });
+    if (key === 'sleep' && empty) return router.push({ pathname: '/health/sleep', params: { enter: '1' } });
     const href = TILE_HREF[key];
     if (href) router.push(href);
   };

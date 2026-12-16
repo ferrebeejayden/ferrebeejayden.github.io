@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
@@ -29,7 +30,9 @@ export default function SleepScreen() {
   const prefs = usePrefs();
   const t = today();
   const [days, setDays] = useState<7 | 30>(7);
-  const [sheet, setSheet] = useState<{ record: SleepRecord | null; nap?: boolean } | null>(null);
+  // The Health tab's empty "Log last night" tile opens the log sheet straight away (?enter=1).
+  const { enter } = useLocalSearchParams<{ enter?: string }>();
+  const [sheet, setSheet] = useState<{ record: SleepRecord | null; nap?: boolean } | null>(enter === '1' ? { record: null } : null);
   const [allHistory, setAllHistory] = useState(false);
   const goal = prefs.sleep_goal_min;
 

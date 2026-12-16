@@ -62,6 +62,9 @@ Honest calories, a Nutrition tab for every day, meal planning and a clearer Forg
   XP you've already earned is kept.
 - Profile is a character sheet with your level, attributes and achievements. Home starts with a
   layout for your main goal; a Home you've arranged is never changed.
+- If you never changed your Home, it moves to the new layout: your status, today's workout, daily
+  quests, calories, weight and the week. Steps, sleep and water are on the Health tab, and Edit
+  Home puts any of them back.
 - Exercise demonstrations: 98 exercises now have checked start and end illustrations that
   cross-fade (no fade with reduced motion), with credits for each. 37 exercises also link to a
   YouTube video that loads only when you tap it. It is labelled "not reviewed by Forge" because

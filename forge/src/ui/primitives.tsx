@@ -27,6 +27,17 @@ export interface TextProps extends RNTextProps {
   weight?: TextStyle['fontWeight'];
 }
 
+/**
+ * Heading level for screen readers when a heading doesn't set one: screen titles are level 1,
+ * section headings level 2, headings inside cards and sheets level 3. Without it react-native-web
+ * renders every heading as <h1>.
+ */
+export function headingLevel(variant: TypeVariant): 1 | 2 | 3 {
+  if (variant === 'display' || variant === 'title' || variant === 'h1') return 1;
+  if (variant === 'h2' || variant === 'overline') return 2;
+  return 3;
+}
+
 export const Text = memo(function Text({ variant = 'body', tone = 'default', color, center, tabular, weight, style, ...rest }: TextProps) {
   const { c, textScale, ui } = useTheme();
   // Appearance → Style → Typography → Display: headings, levels and metrics in the display face
@@ -47,6 +58,7 @@ export const Text = memo(function Text({ variant = 'body', tone = 'default', col
   return (
     <RNText
       maxFontSizeMultiplier={1.6}
+      {...(rest.accessibilityRole === 'header' && (rest as { 'aria-level'?: number })['aria-level'] == null ? { 'aria-level': headingLevel(variant) } : null)}
       {...rest}
       style={[
         t,
