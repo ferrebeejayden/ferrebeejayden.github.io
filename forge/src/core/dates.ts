@@ -4,6 +4,8 @@
  * Week start (Preferences.week_start) uses the same index: 0 = weeks start on Monday, 6 = on
  * Sunday. Calendars and weekly summaries get their days and order from the week helpers here.
  */
+import { formatTimeOfDay, type ClockFormat } from './timeFormat';
+
 export type DayKey = string;
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -166,12 +168,9 @@ export function formatMinutes(min: number): string {
   return r ? `${h}h ${pad(r)}m` : `${h}h`;
 }
 
-export function formatClock(ms: number): string {
-  const d = new Date(ms);
-  let h = d.getHours();
-  const ampm = h >= 12 ? 'PM' : 'AM';
-  h = h % 12 || 12;
-  return `${h}:${pad(d.getMinutes())} ${ampm}`;
+/** Local clock time ("7:05 PM" or "19:05", following the user's 12/24-hour setting; core/timeFormat). */
+export function formatClock(ms: number, fmt?: ClockFormat): string {
+  return formatTimeOfDay(ms, fmt);
 }
 
 /** 'HH:MM' → minutes after midnight. */
