@@ -1,9 +1,9 @@
 /**
  * Simple meals the planner can build from Forge's built-in foods when the person turns on
- * "Use basic foods". Each one is only a list of existing food ids (USDA SR Legacy rows in
+ * "Suggest basic meals". Each one is only a list of existing food ids (USDA SR Legacy rows in
  * assets/data/foods.json) and gram amounts; names, nutrients and categories always come from
  * the food data. A component whose id is missing from the data drops the whole meal, so
- * nothing is ever made up. tests/mealPlanner.test.ts checks every id against the bundled data.
+ * nothing is ever made up. tests/grocery.purchase.test.ts checks every id against the bundled data.
  *
  * Amounts are one plain portion per person; the planner scales them in quarter steps.
  */
