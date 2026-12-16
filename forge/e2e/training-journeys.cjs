@@ -481,8 +481,10 @@ async function effortColumn(c) {
   const sw = page.getByRole('switch', { name: 'RIR column on every set', exact: true });
   await sw.waitFor();
   if ((await sw.getAttribute('aria-checked')) !== 'true') await sw.click();
-  await page.keyboard.press('Escape');
-  await sw.waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {});
+  // Close it with the sheet's own Close button. Escape only works once the sheet's 250 ms opening
+  // animation has finished (react-native-web makes a modal active then), which a fast script can beat.
+  await page.locator('[aria-modal="true"]').filter({ has: sw }).getByRole('button', { name: 'Close', exact: true }).click();
+  await sw.waitFor({ state: 'detached', timeout: 5_000 });
 }
 async function setInputs(c, label) {
   await vis(c.getByRole('checkbox', { name: new RegExp(`^(Complete ${esc(label)}|${esc(label)} done\\. Tap to undo)$`) })).waitFor();
