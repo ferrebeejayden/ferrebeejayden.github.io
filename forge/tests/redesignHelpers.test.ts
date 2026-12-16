@@ -105,7 +105,10 @@ describe('Health "Today" cards', () => {
     expect(by.water.progress).toBeCloseTo(0.5);
     expect(by.weight.value).toBe('176.4');
     expect(by.weight.unit).toBe('lb');
-    expect(by.weight.caption).toBe('Manual · trend 177.3 lb (est.)');
+    // Rewritten in 1.6 (W6 polish): a value you entered yourself is no longer labelled "Manual"
+    // on the Health tab; a source is named only when something was imported. Was
+    // 'Manual · trend 177.3 lb (est.)'.
+    expect(by.weight.caption).toBe('trend 177.3 lb (est.)');
     expect(by.heart.value).toBe('58');
     expect(by.habits.value).toBe('1/3');
     expect(by.habits.caption).toBe('2 left today');
@@ -125,6 +128,10 @@ describe('Health "Today" cards', () => {
     expect(compactNumber(800)).toBe('800');
     expect(withSourceText(['manual', 'apple_health'], 'goal 8h')).toBe('Manual + Apple Health · goal 8h');
     expect(withSourceText([null], 'latest')).toBe('latest');
+    expect(withSourceText(['manual'], 'goal 8h')).toBe('goal 8h');
+    expect(withSourceText(['manual', 'manual'], 'goal 8h')).toBe('goal 8h');
+    expect(withSourceText(['assistant'], 'goal 8h')).toBe('Assistant · goal 8h');
+    expect(withSourceText(['file'], 'goal 8h')).toBe('File import · goal 8h');
   });
 });
 

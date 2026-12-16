@@ -87,7 +87,7 @@ export default function MeasurementsScreen() {
               <Text variant="caption" tone="faint" tabular>
                 {rs.length} reading{rs.length === 1 ? '' : 's'}
               </Text>
-              <SourceNote sources={rs.map((r) => r.source)} />
+              <SourceNote hideManual sources={rs.map((r) => r.source)} />
             </PanelCard>
           );
         })
@@ -139,7 +139,7 @@ export default function MeasurementsScreen() {
                 key={r.id}
                 title={lengthText(r.value, lu)}
                 subtitle={[`${longDate(r.date)} · ${formatClock(r.measured_at)}`, r.side !== 'both' ? sideLabel(r.side) : null, r.notes].filter(Boolean).join(' · ')}
-                right={<SourceBadge source={r.source} />}
+                right={<SourceBadge hideManual source={r.source} />}
                 onPress={() => setSheet({ entry: r })}
                 accessibilityLabel={`${lengthText(r.value, lu)}, ${longDate(r.date)}${r.side !== 'both' ? `, ${sideLabel(r.side)}` : ''}, ${sourceDescription(r.source)}. Edit`}
               />

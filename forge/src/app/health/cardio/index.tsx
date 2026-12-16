@@ -87,7 +87,7 @@ export default function CardioList() {
                   subtitle={sub.split(' · ').map(noBreak).join(' · ')}
                   subtitleLines={4}
                   value={formatMinutes(s.duration_sec / 60)}
-                  right={<SourceBadge source={s.source} />}
+                  right={<SourceBadge hideManual source={s.source} />}
                   onPress={() => router.push(`/health/cardio/${s.id}`)}
                   accessibilityLabel={`${CARDIO_LABELS[s.activity] ?? s.activity}, ${formatMinutes(s.duration_sec / 60)}, ${sub}, ${sourceDescription(s.source)}`}
                 />

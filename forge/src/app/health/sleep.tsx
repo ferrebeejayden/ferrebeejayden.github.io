@@ -14,7 +14,7 @@ import { Note, SourceBadge, SourceNote } from '@/features/health/ui';
 import { DetailSplit, FactRow, InfoSection, PanelCard } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
-import { BarChart, HBars, Ring } from '@/ui/charts';
+import { BarChart, HBars } from '@/ui/charts';
 import { Segmented, Stepper } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
 import { Badge, Card, IconButton, Row, Text } from '@/ui/primitives';
@@ -74,18 +74,6 @@ export default function SleepScreen() {
         caption={s.avgMin == null ? 'No nights logged in this period yet' : `${vsGoal(s.avgMin, goal)} · goal ${formatMinutes(goal)}`}
         topic="health_sleep"
         accessibilityLabel={`Average sleep, last ${days} days, ${s.avgMin == null ? 'no nights logged' : `${avgText}, ${vsGoal(s.avgMin, goal)}`}`}
-        aside={
-          s.goalMetPct != null ? (
-            <Ring value={s.goalMetPct} size={76} stroke={8} color={color} accessibilityLabel={`Nights at goal ${Math.round(s.goalMetPct * 100)}%`}>
-              <Text variant="bodyStrong" tabular>
-                {Math.round(s.goalMetPct * 100)}%
-              </Text>
-              <Text variant="caption" tone="muted">
-                at goal
-              </Text>
-            </Ring>
-          ) : undefined
-        }
       >
         <FactRow
           items={[
@@ -93,7 +81,8 @@ export default function SleepScreen() {
             days === 7
               ? { label: '30-day average', value: formatSleep(s30.avgMin == null ? null : Math.round(s30.avgMin)) }
               : { label: '7-day average', value: formatSleep(s7.avgMin == null ? null : Math.round(s7.avgMin)) },
-            { label: 'Avg shortfall per night', value: s.avgDebtMin == null ? '—' : formatMinutes(Math.round(s.avgDebtMin)) },
+            // A count, not a percentage ring: "2 of 7" reads at a glance (the average's gap to the goal is in the caption).
+            { label: 'Nights at goal', value: s.goalMetPct == null ? '—' : `${Math.round(s.goalMetPct * s.nights)} of ${s.nights}` },
           ]}
         />
       </MetricHero>
@@ -105,7 +94,7 @@ export default function SleepScreen() {
             No sleep logged in this period yet.
           </Text>
         )}
-        <SourceNote sources={nights.flatMap((n) => n.sources ?? [])} />
+        <SourceNote hideManual sources={nights.flatMap((n) => n.sources ?? [])} />
       </PanelCard>
 
       <InfoSection title="Schedule">
@@ -182,7 +171,7 @@ export default function SleepScreen() {
                 right={
                   <Row gap={4}>
                     {!status.counted && <Badge label="Not counted" tone="warning" />}
-                    <SourceBadge source={r.source} />
+                    <SourceBadge hideManual source={r.source} />
                   </Row>
                 }
                 onPress={() => setSheet({ record: r })}

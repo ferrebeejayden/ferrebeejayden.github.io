@@ -19,7 +19,7 @@ import { removeImportedData } from '@/services/health/sync';
 import { IconTile } from '@/ui/components';
 import { confirm, SwitchRow, toast } from '@/ui/inputs';
 import { Group, ListRow, Section } from '@/ui/layout';
-import { Badge, Button, Card, ProgressBar, Row, Text } from '@/ui/primitives';
+import { Button, Card, ProgressBar, Row, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
 const TABLES = ['activity_days', 'sleep_records', 'body_measurements', 'cardio_sessions'];
@@ -122,13 +122,12 @@ function WebAppleExport() {
           <Text variant="h3" style={{ flex: 1 }}>
             From an Apple Health export
           </Text>
-          <Badge label="File import" tone="muted" />
         </Row>
         <Text variant="small" tone="muted">
-          On your iPhone, open Health, tap your picture, then Export All Health Data. Get the export.zip onto this device (AirDrop, Files or email) and choose it here.
+          In Health on your iPhone, tap your picture, then Export All Health Data. Move the export.zip to this device and choose it here.
         </Text>
         <Text variant="small" tone="muted">
-          Brings in steps, resting heart rate, weigh-ins, sleep and workouts. It’s a one-time copy, not a live sync: to add newer data, export again and import the new file. Nothing is added twice.
+          Adds steps, resting heart rate, weigh-ins, sleep and workouts. A one-time copy, not a live sync: import a newer export to add more. Nothing is added twice.
         </Text>
         {phase.kind === 'reading' ? (
           <View style={{ gap: space.sm }}>
@@ -142,7 +141,7 @@ function WebAppleExport() {
           <Button title={file ? 'Choose another file' : 'Choose export.zip'} icon="document-outline" onPress={choose} />
         )}
         <Text variant="caption" tone="faint">
-          A large export can take a few minutes to read; keep this tab open. You can also choose the export.xml inside the zip.
+          Large exports take a few minutes; keep this tab open. The export.xml inside the zip works too.
         </Text>
       </Card>
 

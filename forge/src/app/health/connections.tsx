@@ -84,7 +84,7 @@ export default function ConnectionsScreen() {
         </Card>
       )}
 
-      <InfoSection title="Add data without a connection" hint="Every entry shows where it came from, and can be edited or deleted.">
+      <InfoSection title="Add data without a connection" hint="Imported entries are labelled with their source. Everything can be edited or deleted.">
         <Group>
           {MANUAL_LINKS.map((l) => (
             <TileRow key={l.title} title={l.title} subtitle={l.sub} icon={l.icon} color={colors[l.metric]} onPress={() => router.push(l.href)} />

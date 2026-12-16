@@ -150,8 +150,9 @@ export function RatingRow({ label, value, onChange, low, high, icon }: { label: 
  * Where a value came from, as text (never colour alone): Manual, Assistant, File import,
  * Apple Health or Health Connect. Screen readers hear "Source: Entered by you" etc.
  */
-export function SourceBadge({ source }: { source: string | null | undefined }) {
-  if (!source) return null;
+export function SourceBadge({ source, hideManual }: { source: string | null | undefined; hideManual?: boolean }) {
+  // In lists, entries you typed yourself need no label; only imported or assistant ones get one.
+  if (!source || (hideManual && source === 'manual')) return null;
   const tone = source === 'assistant' ? 'accent' : isDeviceSource(source) ? 'info' : 'muted';
   return (
     <View accessible accessibilityLabel={`Source: ${sourceDescription(source)}`}>
@@ -167,9 +168,11 @@ export function withSource(sources: (string | null | undefined)[], rest: string)
 }
 
 /** "Source: Manual · Apple Health" caption for charts, tiles and summaries. */
-export function SourceNote({ sources, prefix = 'Source' }: { sources: (string | null | undefined)[]; prefix?: string }) {
-  const labels = sourcesSummary(sources.filter((s): s is string => !!s));
-  if (!labels.length) return null;
+export function SourceNote({ sources, prefix = 'Source', hideManual }: { sources: (string | null | undefined)[]; prefix?: string; hideManual?: boolean }) {
+  const known = sources.filter((s): s is string => !!s);
+  const labels = sourcesSummary(known);
+  // Nothing to say when everything was entered by hand (hideManual).
+  if (!labels.length || (hideManual && known.every((s) => s === 'manual'))) return null;
   const text = `${prefix}${labels.length > 1 && prefix === 'Source' ? 's' : ''}: ${labels.join(' · ')}`;
   return (
     <Text variant="caption" tone="faint" accessibilityLabel={text}>

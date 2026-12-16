@@ -2,8 +2,9 @@
  * Health hub. One "Today" card with the rows the user chose to show, in their order (readiness,
  * steps, sleep, water with a quick add, weight with its 30-day trend, resting heart rate when
  * logged), then today's habits and supplements if shown, and one list of the other health
- * screens (hidden items' screens move there, so nothing becomes unreachable). "Customise" and
- * health connections sit in the header. Desktop and tablets put the list beside the day.
+ * screens (hidden items' screens move there, so nothing becomes unreachable). "Customise" sits on
+ * the Today heading and health connections in the header. Desktop and tablets put the list beside
+ * the day. Values you entered yourself carry no source label; imported ones are named.
  * What shows here is independent of Home (preferences.health_visible_json vs dashboard_json).
  */
 import { router, type Href } from 'expo-router';
@@ -25,7 +26,7 @@ import { HealthDisplaySheet } from '@/features/health/HealthDisplaySheet';
 import { useHealthPrefs, useWaterContainers } from '@/features/health/healthPrefs';
 import { HEALTH_METRIC_META, type HealthMetric } from '@/features/health/metrics';
 import { ReadinessRow } from '@/features/health/ReadinessCard';
-import { healthTiles, loggedTodayText } from '@/features/health/summary';
+import { healthTiles } from '@/features/health/summary';
 import { SupplementRow } from '@/features/health/SupplementParts';
 import { addWater } from '@/features/health/WaterQuickAdd';
 import { HubHeader, InfoSection, ResponsiveSplit, TileRow } from '@/features/settings/ui';
@@ -117,7 +118,7 @@ export default function HealthTab() {
   };
 
   const todayCard = (
-    <InfoSection title="Today" hint={tiles.length ? loggedTodayText(tiles) : undefined} action="Customise" onAction={() => setEditOpen(true)}>
+    <InfoSection title="Today" action="Customise" onAction={() => setEditOpen(true)}>
       {!tiles.length && !showReadiness ? (
         <Card padded={false}>
           <EmptyState compact icon="options-outline" title="Nothing shown here" message="You've hidden every Today item. Their screens are under More health." action="Customise" onAction={() => setEditOpen(true)} />
@@ -215,15 +216,7 @@ export default function HealthTab() {
   return (
     <Screen tabBar width="wide">
       <TutorialAnchor id="health.main">
-        <HubHeader
-          title="Health"
-          actions={
-            <>
-              <IconButton name="options-outline" label="Customise Health" color={c.text} onPress={() => setEditOpen(true)} />
-              <IconButton name="sync-outline" label="Health connections and imports" color={c.text} onPress={() => router.push('/health/connections')} />
-            </>
-          }
-        />
+        <HubHeader title="Health" actions={<IconButton name="sync-outline" label="Health connections and imports" color={c.text} onPress={() => router.push('/health/connections')} />} />
       </TutorialAnchor>
       <ResponsiveSplit
         main={

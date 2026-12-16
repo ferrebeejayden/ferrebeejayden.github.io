@@ -66,7 +66,7 @@ export default function MobilityScreen() {
                 title={label(s.activity)}
                 subtitle={[formatDay(s.date), s.notes].filter(Boolean).join(' · ')}
                 value={formatMinutes(s.duration_sec / 60)}
-                right={<SourceBadge source={s.source} />}
+                right={<SourceBadge hideManual source={s.source} />}
                 onPress={() => setSheet({ entry: s })}
                 accessibilityLabel={`${label(s.activity)}, ${formatMinutes(s.duration_sec / 60)}, ${formatDay(s.date)}, ${sourceDescription(s.source)}. Edit`}
               />

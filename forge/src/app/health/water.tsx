@@ -33,6 +33,8 @@ export default function WaterScreen() {
   const [na, setNa] = useState<number | null>(null);
   const [k, setK] = useState<number | null>(null);
   const [mg, setMg] = useState<number | null>(null);
+  // The custom form stays folded away until asked for: quick-add covers most drinks.
+  const [custom, setCustom] = useState(false);
   const { logs } = useWater(date);
   const [editing, setEditing] = useState<HydrationLog | null>(null);
   const [goalOpen, setGoalOpen] = useState(false);
@@ -51,7 +53,10 @@ export default function WaterScreen() {
   const add = () => {
     if (amount == null) return;
     const id = addWater({ amountMl: toMl(amount, u), beverage, date, sodiumMg: electro ? na : null, potassiumMg: electro ? k : null, magnesiumMg: electro ? mg : null }, u);
-    if (id) setAmount(null);
+    if (id) {
+      setAmount(null);
+      setCustom(false);
+    }
   };
   const anyLytes = lytes.sodium + lytes.potassium + lytes.magnesium > 0;
 
@@ -63,45 +68,51 @@ export default function WaterScreen() {
           <>
             <WaterQuickAdd date={date} max={8} />
 
-            <PanelCard title="Custom amount" icon="create-outline" iconColor={color}>
-              <View style={{ gap: space.md }}>
-                <NumberField
-                  label="Amount"
-                  value={amount}
-                  onChangeValue={setAmount}
-                  decimals={u === 'ml' ? 0 : 1}
-                  suffix={u}
-                  keyboardType={u === 'ml' ? 'number-pad' : 'decimal-pad'}
-                  inputMode={u === 'ml' ? 'numeric' : 'decimal'}
-                  placeholder={u === 'ml' ? '330' : '12'}
-                />
-                <View style={{ gap: 6 }}>
-                  <Text variant="smallStrong" tone="muted">
-                    Drink
-                  </Text>
-                  <Row gap={6} wrap>
-                    {BEVERAGES.map((b) => (
-                      <Chip key={b} label={BEVERAGE_LABELS[b]} selected={beverage === b} onPress={() => setBeverage(b)} style={{ minHeight: touch.min }} />
-                    ))}
-                  </Row>
+            {!custom ? (
+              <Group>
+                <ListRow title="Other amount or drink" subtitle="Any amount, coffee, tea, electrolytes…" icon="create-outline" iconColor={color} onPress={() => setCustom(true)} />
+              </Group>
+            ) : (
+              <PanelCard title="Other amount or drink" icon="create-outline" iconColor={color} action="Close" onAction={() => setCustom(false)}>
+                <View style={{ gap: space.md }}>
+                  <NumberField
+                    label="Amount"
+                    value={amount}
+                    onChangeValue={setAmount}
+                    decimals={u === 'ml' ? 0 : 1}
+                    suffix={u}
+                    keyboardType={u === 'ml' ? 'number-pad' : 'decimal-pad'}
+                    inputMode={u === 'ml' ? 'numeric' : 'decimal'}
+                    placeholder={u === 'ml' ? '330' : '12'}
+                  />
+                  <View style={{ gap: 6 }}>
+                    <Text variant="smallStrong" tone="muted">
+                      Drink
+                    </Text>
+                    <Row gap={6} wrap>
+                      {BEVERAGES.map((b) => (
+                        <Chip key={b} label={BEVERAGE_LABELS[b]} selected={beverage === b} onPress={() => setBeverage(b)} style={{ minHeight: touch.min }} />
+                      ))}
+                    </Row>
+                  </View>
+                  <View style={{ marginHorizontal: -space.lg }}>
+                    <SwitchRow label="Add electrolytes" hint="From the label, in mg" value={electro} onChange={setElectro} icon="flash-outline" />
+                  </View>
+                  {electro && (
+                    <Row gap={space.sm} align="flex-start">
+                      <NumberField containerStyle={{ flex: 1 }} label="Sodium" value={na} onChangeValue={setNa} decimals={0} suffix="mg" keyboardType="number-pad" inputMode="numeric" />
+                      <NumberField containerStyle={{ flex: 1 }} label="Potassium" value={k} onChangeValue={setK} decimals={0} suffix="mg" keyboardType="number-pad" inputMode="numeric" />
+                      <NumberField containerStyle={{ flex: 1 }} label="Magnesium" value={mg} onChangeValue={setMg} decimals={0} suffix="mg" keyboardType="number-pad" inputMode="numeric" />
+                    </Row>
+                  )}
+                  <Button title={amount ? `Add ${formatFluid(toMl(amount, u), u)}` : 'Add'} icon="add" disabled={!amount} onPress={add} />
                 </View>
-                <View style={{ marginHorizontal: -space.lg }}>
-                  <SwitchRow label="Add electrolytes" hint="From the label, in mg" value={electro} onChange={setElectro} icon="flash-outline" />
-                </View>
-                {electro && (
-                  <Row gap={space.sm} align="flex-start">
-                    <NumberField containerStyle={{ flex: 1 }} label="Sodium" value={na} onChangeValue={setNa} decimals={0} suffix="mg" keyboardType="number-pad" inputMode="numeric" />
-                    <NumberField containerStyle={{ flex: 1 }} label="Potassium" value={k} onChangeValue={setK} decimals={0} suffix="mg" keyboardType="number-pad" inputMode="numeric" />
-                    <NumberField containerStyle={{ flex: 1 }} label="Magnesium" value={mg} onChangeValue={setMg} decimals={0} suffix="mg" keyboardType="number-pad" inputMode="numeric" />
-                  </Row>
-                )}
-                <Button title={amount ? `Add ${formatFluid(toMl(amount, u), u)}` : 'Add'} icon="add" disabled={!amount} onPress={add} />
-              </View>
-            </PanelCard>
+              </PanelCard>
+            )}
 
             <PanelCard title="Last 7 days" topic="health_water" icon="bar-chart-outline" iconColor={color} hint={`Line = your goal (${formatFluid(prefs.water_goal_ml, u)})`}>
               <BarChart bars={week.map((b) => ({ ...b, color }))} goal={fromMl(prefs.water_goal_ml, u)} formatValue={(v) => (u === 'ml' ? `${(v / 1000).toFixed(1)}L` : `${Math.round(v)}`)} />
-              <SourceNote sources={weekSources} />
+              <SourceNote hideManual sources={weekSources} />
             </PanelCard>
           </>
         }
@@ -118,7 +129,7 @@ export default function WaterScreen() {
                         title={formatFluid(l.amount_ml, u)}
                         subtitle={[BEVERAGE_LABELS[l.beverage as Beverage] ?? l.beverage, l.sodium_mg || l.potassium_mg || l.magnesium_mg ? 'electrolytes' : null].filter(Boolean).join(' · ')}
                         value={formatClock(l.logged_at)}
-                        right={<SourceBadge source={l.source} />}
+                        right={<SourceBadge hideManual source={l.source} />}
                         accessibilityLabel={`${label} at ${formatClock(l.logged_at)}, ${sourceDescription(l.source)}. Edit or delete`}
                         onPress={() => setEditing(l)}
                       />
@@ -127,7 +138,7 @@ export default function WaterScreen() {
                 </Group>
               ) : (
                 <Card padded={false}>
-                  <EmptyState compact icon="water-outline" title="Nothing logged" message="Use the quick-add buttons or enter a custom amount. Any drink can be edited or deleted after logging." />
+                  <EmptyState compact icon="water-outline" title="Nothing logged" message="Use the buttons above. Any drink can be edited or deleted after logging." />
                 </Card>
               )}
             </InfoSection>

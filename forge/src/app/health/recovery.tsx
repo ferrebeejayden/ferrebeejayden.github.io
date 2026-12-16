@@ -240,7 +240,7 @@ function Breakdown({ date }: { date: DayKey }) {
           title="Last night’s sleep"
           subtitle={s.sleepMin == null ? 'Not logged' : `${s.sleepNights7} of the last 7 nights logged`}
           value={s.sleepMin == null ? undefined : formatMinutes(s.sleepMin)}
-          right={sleepSrc.length ? <SourceBadge source={sleepSrc[0]} /> : undefined}
+          right={sleepSrc.length ? <SourceBadge hideManual source={sleepSrc[0]} /> : undefined}
           onPress={() => router.push('/health/sleep')}
           accessibilityLabel={`Last night’s sleep, ${s.sleepMin == null ? 'not logged' : `${formatMinutes(s.sleepMin)}, source ${sourcesSummary(sleepSrc).join(' and ')}`}`}
         />
@@ -248,7 +248,7 @@ function Breakdown({ date }: { date: DayKey }) {
           title="Resting HR"
           subtitle={s.restingHr == null ? 'Not logged — optional' : baselineSub(s.restingHrBaseline, s.restingHrDays, 'bpm', s.restingHrDate)}
           value={s.restingHr == null ? 'Add' : `${Math.round(s.restingHr)} bpm`}
-          right={s.restingHrSource ? <SourceBadge source={s.restingHrSource} /> : undefined}
+          right={s.restingHrSource ? <SourceBadge hideManual source={s.restingHrSource} /> : undefined}
           onPress={() => setHeart(true)}
           accessibilityLabel={`Resting heart rate, ${s.restingHr == null ? 'not logged, add' : `${Math.round(s.restingHr)} bpm, source ${sourcesSummary([s.restingHrSource]).join('')}`}`}
         />
@@ -256,7 +256,7 @@ function Breakdown({ date }: { date: DayKey }) {
           title="HRV"
           subtitle={s.hrvMs == null ? 'Not logged — optional' : baselineSub(s.hrvBaseline, s.hrvDays, 'ms', s.hrvDate)}
           value={s.hrvMs == null ? 'Add' : `${Math.round(s.hrvMs)} ms`}
-          right={s.hrvSource ? <SourceBadge source={s.hrvSource} /> : undefined}
+          right={s.hrvSource ? <SourceBadge hideManual source={s.hrvSource} /> : undefined}
           onPress={() => setHeart(true)}
           accessibilityLabel={`HRV, ${s.hrvMs == null ? 'not logged, add' : `${Math.round(s.hrvMs)} milliseconds, source ${sourcesSummary([s.hrvSource]).join('')}`}`}
         />
