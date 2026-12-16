@@ -5,6 +5,8 @@
  *   node e2e/prod.cjs [--url https://ferrebeejayden.github.io/forge/] [--out DIR]
  *        [--devices iphone,pixel] [--keep DIR]          # first run: keep the profiles in DIR
  *   node e2e/prod.cjs --after-update DIR [--out DIR]     # after the next deploy: reopen them
+ *   node e2e/prod.cjs --after-update DIR --resume        # the update prompt and Restart already passed
+ *                                                        # in a run that stopped later: check the rest
  *
  * Static checks (HTTP): every precached file is served with the SHA-256 and size the service
  * worker expects; manifest, icons, CSP and meta tags; deep links and the 404 hand-off; the
@@ -36,6 +38,7 @@ const opt = (name, def) => {
   return i >= 0 ? args[i + 1] : def;
 };
 const AFTER = opt('after-update');
+const RESUME = args.includes('--resume');
 const OUT = path.resolve(opt('out', path.join(os.tmpdir(), 'forge-prod')));
 const KEEP = opt('keep') ? path.resolve(opt('keep')) : AFTER ? path.resolve(AFTER) : null;
 const STATE_FILE = KEEP && path.join(KEEP, 'state.json');
@@ -111,6 +114,13 @@ async function tab(page, name) {
 }
 async function home(page) {
   await page.goto(U());
+  await appReady(page);
+  // "Edit Home" closes every Home since 1.3. 1.6 Homes follow the main goal, so water may not be on it.
+  await vis(page.getByRole('button', { name: 'Edit Home', exact: true })).waitFor({ timeout: 30_000 });
+}
+/** The Health tab, with the water tile and its quick-add button. */
+async function health(page) {
+  await page.goto(U('health'));
   await appReady(page);
   await vis(page.getByRole('button', { name: /^Water / })).waitFor({ timeout: 30_000 });
 }
@@ -189,6 +199,7 @@ const BENIGN = [
   /"\*\.supabase\.in"\),\w\.push\("localhost","127\.0\.0\.1"/, // supabase-js trace-propagation allowlist
   /='http:\/\/localhost:9999',\w='supabase\.auth\./, // supabase auth-js default (overridden when configured)
   /isValidDomain=function\(\w\)\{return'localhost'===\w\|\|/, // a domain validator accepting localhost
+  /Open data project based on http:\/\/everkinetic\.com created by Greg Priday/, // the exercise images' README, quoted in Credits
 ];
 
 async function staticChecks() {
@@ -464,19 +475,19 @@ async function deviceFirstRun(key, build) {
 
   await check(g, 'onboarding completes and Home shows the plan', async () => {
     await onboard(page);
-    await vis(page.getByRole('button', { name: /^Water / })).waitFor({ timeout: 30_000 });
+    await vis(page.getByRole('button', { name: 'Edit Home', exact: true })).waitFor({ timeout: 30_000 });
     await waitSaved(page);
     await shot(page, key, 'home');
     // A new install has nothing to catch up on and nothing to back up yet.
     assert(!(await page.getByLabel(/^What's new in Forge/).count()), '"What\'s new" shown to a brand-new install');
     assert(!(await page.getByLabel('Backup reminder').count()), 'backup reminder shown to a brand-new install');
-    // Since 1.3.0 Home shows steps, sleep, water and weight; the calorie target is on Nutrition.
+    // The calorie target is on Nutrition.
     await page.goto(U('nutrition'));
     await appReady(page);
     const nut = await label(page.getByLabel(/^0 of [\d,]+ kcal eaten/));
     await page.goto(U());
     await appReady(page);
-    return `Home ready (water widget); Nutrition: ${nut}; no "What's new" or backup reminder for a new install`;
+    return `Home ready; Nutrition: ${nut}; no "What's new" or backup reminder for a new install`;
   });
 
   if (SITE_VERSION)
@@ -543,6 +554,8 @@ async function deviceFirstRun(key, build) {
 
   await check(g, 'food: bundled database search and logging', async () => {
     await page.getByLabel('Minimise workout').click();
+    // Minimise goes back in history; let it land before navigating, or the two navigations race.
+    await page.waitForURL((u) => !u.pathname.startsWith(BASE + '/workout'), { timeout: 30_000 });
     await page.goto(U('nutrition'));
     await appReady(page);
     await vis(page.getByText(/^(Search food|Log food)$/)).click();
@@ -570,8 +583,8 @@ async function deviceFirstRun(key, build) {
     return `${BARCODE} found (only the barcode number is sent)`;
   });
 
-  await check(g, 'water: add a glass from Home', async () => {
-    await home(page);
+  await check(g, 'water: add a glass on the Health tab', async () => {
+    await health(page);
     const before = await waterLabel(page);
     await vis(page.getByRole('button', { name: /^Add .* of water$/ })).click();
     await page.waitForFunction((b) => {
@@ -587,7 +600,7 @@ async function deviceFirstRun(key, build) {
     await ctx.close();
     ({ ctx, page } = await launch(udd, key));
     watch(page, errors);
-    await home(page);
+    await health(page);
     const w = await waterLabel(page);
     assert(w === st.water, `water ${w}, expected ${st.water}`);
     await page.goto(U('workout'));
@@ -606,8 +619,9 @@ async function deviceFirstRun(key, build) {
     await ctx.setOffline(true);
     await page.goto(U()).catch(() => {});
     await appReady(page);
+    await vis(page.getByRole('button', { name: 'Edit Home', exact: true })).waitFor({ timeout: 30_000 });
+    for (const t of ['Training', 'Nutrition', 'Profile', 'Home', 'Health']) await tab(page, t);
     await vis(page.getByRole('button', { name: /^Water / })).waitFor({ timeout: 30_000 });
-    for (const t of ['Training', 'Nutrition', 'Health', 'Profile', 'Home']) await tab(page, t);
     const before = await waterLabel(page);
     await vis(page.getByRole('button', { name: /^Add .* of water$/ })).click();
     await page.waitForTimeout(800);
@@ -618,7 +632,7 @@ async function deviceFirstRun(key, build) {
     await appReady(page);
     await vis(page.getByRole('button', { name: /^Water / })).waitFor({ timeout: 30_000 });
     const after = await waterLabel(page);
-    await shot(page, key, 'offline-home');
+    await shot(page, key, 'offline-health');
     await ctx.setOffline(false);
     assert(after === st.water, `after offline reload ${after}, expected ${st.water}`);
     return `network off: all 5 tabs open; water ${before} → ${after}, kept after an offline reload`;
@@ -678,7 +692,8 @@ async function deviceFirstRun(key, build) {
       await text(p2, 'Restore backup?');
       await vis(btn(p2, 'Restore')).click();
       await p2.waitForURL((u) => !/onboarding/.test(u.pathname), { timeout: 30_000 });
-      await vis(p2.getByRole('button', { name: /^Water / })).waitFor({ timeout: 30_000 });
+      await vis(p2.getByRole('button', { name: 'Edit Home', exact: true })).waitFor({ timeout: 30_000 });
+      await health(p2);
       const w = await waterLabel(p2);
       assert(w === st.water, `water ${w}, expected ${st.water}`);
       await p2.goto(U('nutrition'));
@@ -687,7 +702,7 @@ async function deviceFirstRun(key, build) {
       await shot(p2, key, 'restored-home');
       await waitSaved(p2);
       assert(!e2.length, e2.join(' | '));
-      return `Home: ${w}; banana in today's food log`;
+      return `Health: ${w}; banana in today's food log`;
     } finally {
       await r.ctx.close();
     }
@@ -713,6 +728,14 @@ async function deviceAfterUpdate(key, before, newBuild) {
   watch(page, errors);
   const g = key + '-update';
 
+  if (RESUME)
+    await check(g, 'reopened on the new build (the update prompt and Restart passed in an earlier run)', async () => {
+      await home(page);
+      const now = await metaBuild(page);
+      assert(now === newBuild, `opened ${now}, expected ${newBuild}`);
+      return `on ${now}`;
+    });
+  else {
   await check(g, 'reopening keeps the installed version and offers "Update ready"', async () => {
     await home(page);
     const was = await metaBuild(page);
@@ -735,9 +758,11 @@ async function deviceAfterUpdate(key, before, newBuild) {
     const old = await page.evaluate(async (b) => (await caches.keys()).includes('forge-precache-' + b), before.build);
     return `page and service worker on ${newBuild}; old cache ${old ? 'still present' : 'removed'}`;
   });
+  }
 
   await check(g, 'every workout, food and water entry is still there', async () => {
-    await home(page);
+    // Read on the Health tab: an untouched 1.5 Home moves to the 1.6 layout, which keeps water on Health.
+    await health(page);
     const w = await waterLabel(page);
     assert(waterAmounts(w) && waterAmounts(w) === waterAmounts(before.water), `water ${w}, expected ${before.water}`);
     await page.goto(U('nutrition'));
@@ -769,7 +794,7 @@ async function deviceAfterUpdate(key, before, newBuild) {
       await waitSaved(page);
       await page.reload();
       await appReady(page);
-      await vis(page.getByRole('button', { name: /^Water / })).waitFor({ timeout: 30_000 });
+      await vis(page.getByRole('button', { name: 'Edit Home', exact: true })).waitFor({ timeout: 30_000 });
       assert(!(await card.count()), '"What\'s new" came back after dismissing it');
       await tab(page, 'Profile');
       const line = `Forge ${SITE_VERSION} · build ${newBuild}`;

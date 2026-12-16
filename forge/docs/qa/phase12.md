@@ -78,7 +78,9 @@ Meal planning and shopping amounts use hand-computed expectations (`mealPlanner`
 ## 4. Test results
 
 Release candidate: build `20261216.181703-23f15b4` (commit `23f15b4`). Browser suites ran on
-that build unless the row says otherwise.
+that build unless the row says otherwise. The released build (`6867f84`) adds the accessibility
+fixes below. Vitest, the training journeys and the usability journeys were rerun on it with the
+same results (section 9).
 
 | Suite | Result |
 |---|---|
@@ -117,7 +119,7 @@ to get a pass):
 | U3, J5 | Every area needs 4 direct sets | Every major area needs an estimated total of 6 sets a week (direct 1, helping ½), and side delts, biceps and triceps need direct work |
 | J8 | A focus muscle may stay the same | All five focus areas must gain; emphasis by at least 2 sets (stricter) |
 | J11 | One week after setup, the check-in changes calories | One week is too little: the first 10 days after a target change are left out. The check-in must say what's missing, keep the target and change nothing. The adjustment maths is covered by unit tests |
-| Story and PWA journeys | Water on every Home, old screen wording | 1.6 Homes follow the main goal; water is logged on Health. Wording and day-bar checks follow the new screens |
+| Story, PWA and live-site checks | Water on every Home, old screen wording | 1.6 Homes follow the main goal; water is read and logged on Health. Wording and day-bar checks follow the new screens |
 
 The 1.5.1 failures (U3, J5 and J8) are fixed in the generator and the counting model; J8's test
 got stricter at the same time.
@@ -216,4 +218,37 @@ locked, offline use, and installing an update over existing data.
 
 ## 9. Deployment
 
-DEPLOY_SECTION
+Deployed on 16 December 2026 (times UTC):
+
+1. `main` fast-forwarded from `90a38e8` (the 1.5.1 report) to `6867f84` at 20:00. The Pages guard
+   **cancelled** the automatic "pages build and deployment" run (20:00:25) before it published,
+   and the site kept serving 1.5.1.
+2. "Deploy site + Forge to GitHub Pages", dispatched on `main` at 20:00:55: build (with the
+   typecheck and unit tests), deploy and verify all **succeeded**, finished 20:04:51.
+3. Live: https://ferrebeejayden.github.io/forge/ serves **1.6.0, build
+   `20261216.200321-6867f84`** (commit `6867f84`). `version.json`, the page's build stamp and the
+   service worker agree.
+4. The deployed code is the release candidate plus the accessibility fixes in section 4. On that
+   final code: vitest 3,691 passed, training journeys 58 of 58 (plus 2 external), usability
+   30 of 30.
+
+Checks against the live site afterwards (Chromium with iPhone 13 and Pixel 7 emulation through
+this environment's proxy, **not physical phones**):
+
+| Run | Result |
+|---|---|
+| Two phone profiles saved on live 1.5.1 before the deploy (a workout with 2 sets, a food entry, 16 oz of water), reopened | **All checks passed over two runs.** First run: 1.5.1 kept until "Update ready", and Restart switched page and service worker to 1.6.0 on both phones. The data check then stopped because it looked for water on Home, and these Homes were never changed, so 1.6 moved them to the new layout (water on Health, as intended). The script now reads water on the Health tab. Second run: same workout, sets, food and 16 oz of water; "What's new in Forge 1.6.0" shown once and stays dismissed; Profile shows 1.6.0; no console errors |
+| The customised 1.5.1 user: Light theme, lime accent, Habits-first Home with the workout card hidden | **6 of 6 passed**: update applied (`20261215.194239-f7699ed` → `20261216.200321-6867f84`); look, Home and settings kept; 21 workouts, 303 sets, 158 food entries, 229 water logs, 37 weigh-ins and 4 saved workouts; the target row unchanged and Nutrition still 2,300 kcal |
+| The 1.5.1 user with an active 5-day plan ("Upper / Lower + PPL") | **4 of 4 passed**: update applied; every row kept and the plan still active; all 61 planned days from today identical; Training shows the same week (Wed Lower, Thu Push, Fri Rest, Sat Pull, Sun Legs) |
+| Fresh visitor on 1.6.0, both phones | **42 of 42 passed**: all 146 precached files (10.48 MB) match their hashes, no source or docs published, portfolio page unchanged, onboarding to Home, deep links, a workout with the rest timer, food search, an Open Food Facts barcode lookup, offline use of all five tabs, backup and restore. Welcome visible in 1,793 ms (iPhone) and 1,566 ms (Pixel) on a cold cache |
+
+The first fresh run was 38 of 42. One phone's "open Nutrition" was aborted: the test navigated
+while "Minimise workout" was still going back. 1.5.1's report blamed the proxy for the same
+failure. The script now waits for Minimise to land, and the rerun passed. The static scan also
+flagged `http://everkinetic.com` in the new Credits screen. That is the exercise images' README,
+quoted as attribution, so the check now allows that one quote.
+
+**Rollback**, if 1.6.0 has to be withdrawn: dispatch "Deploy site + Forge to GitHub Pages" with
+`ref` = the 1.5.1 commit `f7699ed` (`docs/12-RELEASES-AND-ROLLBACK.md`). Migration v12 only adds
+tables and columns (a unit test enforces this), so 1.5.1 opens 1.6 data without rewriting it.
+1.5.1 cannot restore a backup file made by 1.6; it says so and keeps working.

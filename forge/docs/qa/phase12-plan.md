@@ -211,5 +211,5 @@ The audits found these working, and they are not rebuilt:
 - ☑ Performance vs 1.5.1
 - ☑ UI audit
 - ☑ Docs and report
-- ☐ 1.6.0 release
-- ☐ Live upgrade checks
+- ☑ 1.6.0 release
+- ☑ Live upgrade checks
