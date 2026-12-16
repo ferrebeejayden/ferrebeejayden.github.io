@@ -11,7 +11,8 @@ import { ageFromBirthDate, MONTHS_SHORT } from '@/core/dates';
 import { FITNESS_GOAL_LABELS } from '@/core/types';
 import { sessionTotals } from '@/db/repos/sessions';
 import { getActiveGoal } from '@/db/repos/settings';
-import { resolvedAvatar } from '@/features/profile/AvatarEditor';
+import { AchievementsShelf, AttributesPanel, CharacterHero } from '@/features/profile/CharacterSheet';
+import { useProgression } from '@/features/progression/useProgression';
 import { PROFILE_STAT_TABLES, recordExerciseCount } from '@/features/profile/data';
 import { profileGroups, toneColor, type SettingsGroupDef, type SettingsRowDef } from '@/features/profile/settingsGroups';
 import { themeSummary } from '@/features/settings/themeSummary';
@@ -21,7 +22,6 @@ import { replayTutorial } from '@/features/tutorial/state';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { APP_VERSION, BUILD_ID } from '@/services/version';
-import { Avatar } from '@/ui/Avatar';
 import { Group, Masonry, Screen } from '@/ui/layout';
 import { Card, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useBreakpoint } from '@/ui/responsive';
@@ -57,35 +57,7 @@ export default function Profile() {
     profile.onboarded_at ? `Since ${MONTHS_SHORT[new Date(profile.onboarded_at).getMonth()]} ${new Date(profile.onboarded_at).getFullYear()}` : null,
   ].filter(Boolean);
   const hours = totals.seconds / 3600;
-
-  const header = (
-    <Row gap={space.md} style={{ paddingTop: space.sm }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Edit profile picture"
-        onPress={() => router.push('/settings/avatar')}
-        style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1, borderRadius: 32 })}
-        {...insetFocus}
-      >
-        <Avatar avatar={resolvedAvatar(profile.avatar)} name={profile.display_name} size={64} />
-        <View
-          style={{ position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: c.surface3, borderWidth: 2, borderColor: c.bg, alignItems: 'center', justifyContent: 'center' }}
-        >
-          <Icon name="pencil" size={12} color={c.text} />
-        </View>
-      </Pressable>
-      <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
-        <Text variant="title" accessibilityRole="header" numberOfLines={1}>
-          {name}
-        </Text>
-        {facts.length > 0 && (
-          <Text variant="small" tone="muted" numberOfLines={2}>
-            {facts.join(' · ')}
-          </Text>
-        )}
-      </Stack>
-    </Row>
-  );
+  const state = useProgression();
 
   // Logged progress only: zero shows as 0, and nothing is estimated.
   const stats = (
@@ -117,22 +89,39 @@ export default function Profile() {
 
   const groupViews = withTourRow(groups).map((g) => <SettingsGroup key={g.key} group={g} swatch={theme.swatch} />);
 
+  const hero = <CharacterHero state={state} facts={facts as string[]} />;
+  const character = (
+    <>
+      <AttributesPanel state={state} />
+      <AchievementsShelf state={state} />
+    </>
+  );
+
   return (
     <Screen tabBar width={bp === 'phone' ? 'narrow' : 'wide'}>
-      {bp === 'desktop' ? (
-        <Row gap={space.xl} align="center">
-          <TutorialAnchor id="profile.main" style={{ flex: 1, minWidth: 0 }}>
-            {header}
+      {bp === 'phone' ? (
+        <>
+          <TutorialAnchor id="profile.main" style={{ marginTop: space.sm }}>
+            {hero}
           </TutorialAnchor>
-          <View style={{ width: 420 }}>{stats}</View>
-        </Row>
+          {stats}
+          {character}
+          {groupViews}
+        </>
       ) : (
         <>
-          <TutorialAnchor id="profile.main">{header}</TutorialAnchor>
-          {stats}
+          <Row gap={space.lg} align="flex-start" style={{ marginTop: space.sm }}>
+            <Stack gap={space.md} style={{ flex: 1, minWidth: 0 }}>
+              <TutorialAnchor id="profile.main">{hero}</TutorialAnchor>
+              {stats}
+            </Stack>
+            <Stack gap={space.md} style={{ flex: 1, minWidth: 0 }}>
+              {character}
+            </Stack>
+          </Row>
+          <Masonry cols={2}>{groupViews}</Masonry>
         </>
       )}
-      {bp === 'phone' ? groupViews : <Masonry cols={2}>{groupViews}</Masonry>}
       {footer}
     </Screen>
   );
