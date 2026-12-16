@@ -162,7 +162,7 @@ export default function BodyScreen() {
           <EmptyState compact icon="camera-outline" title="No photos yet" message="Take photos in the same light and pose to compare over time." action="Add photos" onAction={() => router.push('/body/photos')} />
         </Card>
       )}
-      <Note icon="lock-closed-outline">Photos stay on this device. They aren’t added to your photo library, uploaded, synced or included in backups.</Note>
+      <Note icon="lock-closed-outline">Photos stay on this device. They aren’t added to your photo library, uploaded or synced, and go in a backup only if you turn on “Include progress photos”.</Note>
     </InfoSection>
   );
 

@@ -1,8 +1,8 @@
 /**
  * Progress photos: when the next photos are due (your schedule), a photo session for front,
  * side and back, a private timeline grouped by day with the weight and tape measurements you
- * logged, and a comparison of any two days. Photos stay on this device: never uploaded,
- * synced or included in backups.
+ * logged, and a comparison of any two days. Photos stay on this device: never uploaded or
+ * synced, and in a backup only when "Include progress photos" is on (photoBackup.ts).
  */
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';

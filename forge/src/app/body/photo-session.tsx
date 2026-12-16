@@ -140,7 +140,7 @@ export default function PhotoSessionScreen() {
             {saved.count === 1 ? '1 photo' : `${saved.count} photos`} for {formatDay(saved.date, 'long')}
           </Text>
           <Text variant="small" tone="muted" center>
-            Saved on this device only. They’re never uploaded, synced or put in backups.
+            Saved on this device only, never uploaded or synced. A backup includes them only if you choose to.
           </Text>
           {due && (
             <Text variant="small" center>
@@ -258,7 +258,7 @@ export default function PhotoSessionScreen() {
           })}
         </Row>
         <Text variant="caption" tone="faint">
-          Tap a photo to retake it. Saved only on this device: never uploaded, synced or included in backups.
+          Tap a photo to retake it. Saved only on this device, never uploaded or synced; in a backup only if you choose.
         </Text>
       </Screen>
     );
