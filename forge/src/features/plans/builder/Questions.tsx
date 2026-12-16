@@ -17,7 +17,7 @@ import { Button, Card, Chip, Icon, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
-import { DAY_CHOICES, MINUTE_CHOICES, type AnswerSource, type BuilderAnswers, type Prefill } from './answers';
+import { DAY_CHOICES, HOME_PLACES, MINUTE_CHOICES, type AnswerSource, type BuilderAnswers, type Prefill } from './answers';
 import { PrescriptionFields } from './PrescriptionFields';
 
 type Patch = (p: Partial<BuilderAnswers>) => void;
@@ -173,12 +173,18 @@ function SpecificEquipment({ a, set, source }: { a: BuilderAnswers; set: Patch; 
   const keys = SPECIFIC_FOR_PLACE[a.place];
   if (!keys.length) return null;
   const missing = a.missing ?? gym?.missing ?? [];
-  const toggle = (k: EquipmentKey) => set({ missing: missing.includes(k) ? missing.filter((x) => x !== k) : [...missing, k] });
+  // 1.6 (TR-5): at home the pull-up bar starts unticked and is its own answer.
+  const home = HOME_PLACES.includes(a.place);
+  const isThere = (k: EquipmentKey) => (home && k === 'pullup_bar' ? !!a.homeBar : !missing.includes(k));
+  const toggle = (k: EquipmentKey) =>
+    home && k === 'pullup_bar'
+      ? set({ homeBar: !a.homeBar, ...(missing.includes(k) ? { missing: missing.filter((x) => x !== k) } : null) })
+      : set({ missing: missing.includes(k) ? missing.filter((x) => x !== k) : [...missing, k] });
   const atPlace = a.place === 'gym' || a.place === 'machines';
   const others = atPlace ? missing.filter((k) => !keys.includes(k)) : [];
   const atGym = !!gym && atPlace;
   const differs = atGym && [...missing].sort().join() !== [...gym.missing].sort().join();
-  const lacking = keys.filter((k) => missing.includes(k)).length;
+  const lacking = keys.filter((k) => !isThere(k)).length;
   return (
     <Question
       title={atPlace ? (gym ? `What's at ${gym.name}?` : "What's at your gym?") : 'Any of these at home?'}
@@ -192,7 +198,7 @@ function SpecificEquipment({ a, set, source }: { a: BuilderAnswers; set: Patch; 
     >
       <Row gap={space.xs} wrap accessibilityLabel="Specific equipment">
         {keys.map((k) => {
-          const has = !missing.includes(k);
+          const has = isThere(k);
           const label = equipmentKeyLabel(k, EQUIPMENT_LABELS);
           return <Chip key={k} label={label} icon={has ? 'checkmark' : undefined} selected={has} accessibilityLabel={`${label}: ${has ? 'there' : 'not there'}`} onPress={() => toggle(k)} />;
         })}

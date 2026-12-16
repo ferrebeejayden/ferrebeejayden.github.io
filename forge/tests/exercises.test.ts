@@ -32,9 +32,12 @@ describe('exercise library: shape', () => {
     expect(EXERCISE_LIBRARY_PROBLEMS).toEqual([]);
   });
 
+  // 1.6.0 bumped the version to 3: built-in muscle roles were regraded
+  // (stabilisers split out), and a higher version makes existing installs
+  // re-seed the built-in rows on upgrade.
   it('has a library version', () => {
     // 3 (Phase 12): three family steps were corrected (lateral raise, skull crusher, hip
-    // adduction), so existing databases re-seed the built-in instructions.
+    // adduction) as well, so existing databases re-seed the built-in instructions.
     expect(EXERCISE_LIBRARY_VERSION).toBe(3);
   });
 

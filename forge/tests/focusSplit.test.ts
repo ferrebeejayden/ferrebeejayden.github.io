@@ -12,6 +12,8 @@ import type { ExerciseInfo } from '@/core/training/planTypes';
 import type { FocusArea, FocusLevel } from '@/core/types';
 import { exerciseLibrary } from '@/data/exercises';
 
+import { focusGain } from './helpers/priority';
+
 const byId = new Map(exerciseLibrary().map((e) => [e.id, e]));
 const lookup = (id: string): ExerciseInfo | null => byId.get(id) ?? null;
 const base: GeneratorInput = { daysPerWeek: 4, sessionMinutes: 60, goal: 'hypertrophy', level: 'intermediate', equipment: 'gym', scheduleMode: 'calendar' };
@@ -34,17 +36,24 @@ describe('four days with focus areas', () => {
     for (const a of ['glutes', 'calves'] as const) expect(some.sets[a]).toBeGreaterThanOrEqual(none.sets[a]!);
   });
 
-  it('no focus area ends below the same plan without a focus', () => {
+  // 1.6 (revised requirement): this test only asked that no focus area end *below* the plan
+  // without a focus (direct sets >=), so a generator that ignored focus areas passed. A focus
+  // area must now beat that plan in at least two ways (two more sets a week, one more day, an
+  // earlier place, one more exercise; tests/helpers/priority.ts) and never come later.
+  it('every focus area beats the same plan without a focus, and never comes later', () => {
     const cases: Partial<Record<FocusArea, FocusLevel>>[] = [
       { chest: 'priority', side_delts: 'priority', biceps: 'priority', glutes: 'priority', calves: 'priority' },
       { side_delts: 'priority', biceps: 'emphasis', triceps: 'emphasis' },
       { quads: 'priority', hamstrings: 'priority', lats: 'priority' },
       { calves: 'emphasis', side_delts: 'priority' },
     ];
-    const none = direct({});
+    const none = generatePlan({ ...base, focus: null }, lookup);
     for (const focus of cases) {
-      const some = direct(focus);
-      for (const a of Object.keys(focus)) expect({ focus, area: a, atLeast: (some.sets[a] ?? 0) >= (none.sets[a] ?? 0) }).toEqual({ focus, area: a, atLeast: true });
+      const some = generatePlan({ ...base, focus }, lookup);
+      for (const a of Object.keys(focus) as FocusArea[]) {
+        const g = focusGain(some, none, a, lookup);
+        expect({ focus, area: a, twoGains: g.met.length >= 2, later: g.laterIn }).toEqual({ focus, area: a, twoGains: true, later: [] });
+      }
     }
   });
 });
