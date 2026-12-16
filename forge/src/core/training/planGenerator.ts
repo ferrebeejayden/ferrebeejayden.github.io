@@ -2475,7 +2475,7 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
     const g = finalGains?.get(a === 'upper_chest' && focus.has('chest') ? 'chest' : a);
     if (!g) return '';
     const parts: string[] = [];
-    if (g.gain >= 1) parts.push(`${round(g.gain)} more set${round(g.gain) === '1' ? '' : 's'} a week`);
+    if (g.gain >= 1) parts.push(`${round(g.gain)} more set${round(g.gain) === '1' ? '' : 's'}`);
     if (g.day) parts.push('one more day');
     if (g.exercise && !g.day) parts.push('one more exercise');
     if (g.earlier) parts.push('earlier in the session');
@@ -2483,7 +2483,7 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
   };
   const describe = (a: FocusArea) => {
     const x = areaSets.get(a);
-    const extra = x && x.secondary >= 1 ? ` (about ${round(x.direct + x.secondary)} counting exercises where it helps)` : '';
+    const extra = x && x.secondary >= 1 ? `, about ${round(x.direct + x.secondary)} in total` : '';
     return `${FOCUS_AREA_INFO[a].label.toLowerCase()} ${round(x?.direct ?? 0)} direct sets a week${extra} over ${times(sessionsTraining(a))}${gainWords(a)}`;
   };
   const lagging = new Set(i.lagging ?? []);
@@ -2508,7 +2508,9 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       for (const f of mv.from) g.from.add(f);
       shiftsBy.set(mv.to, g);
     }
-    const shifts = [...shiftsBy].filter(([, g]) => g.sets >= 1).map(([a, g]) => `${round(g.sets)} to ${label(a)}${g.from.size ? ` from ${listJoin([...g.from].map(label))}` : ''}`);
+    // Only moves toward a focus area: the volume loop also moves sets to keep minimums (glutes,
+    // calves), and listing those here read as if they were focus areas.
+    const shifts = [...shiftsBy].filter(([a, g]) => g.sets >= 1 && focus.has(a as FocusArea)).map(([a, g]) => `${round(g.sets)} to ${label(a)}${g.from.size ? ` from ${listJoin([...g.from].map(label))}` : ''}`);
     draft.reasons.push(
       shifts.length
         ? `Focus areas get their extra sets by moving them, not by making the week longer: ${listJoin(shifts)} (sets a week).`
