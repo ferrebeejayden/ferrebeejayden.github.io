@@ -2,7 +2,7 @@
  * The exercise detail's hero and "About" tab: a demonstration (animated drawing or pictogram),
  * a muscle map in group colours (primary solid, secondary light), names and type, equipment
  * and setup, the steps, cues, common mistakes, breathing and safety, the person's own notes,
- * progression settings, videos, saved machine settings and substitutes by tier. Two columns on
+ * progression settings, videos, saved machine settings, machine setup notes and substitutes by tier. Two columns on
  * tablets and desktop.
  */
 import { router } from 'expo-router';
@@ -16,8 +16,10 @@ import type { WeightUnit } from '@/core/units';
 import { guidanceFor } from '@/data/exercises/guidance';
 import type { Exercise, ExercisePrefs } from '@/db/repos/exercises';
 import { settingLabel, type EquipmentSettings, type MachineVideo } from '@/db/repos/gyms';
+import { machineSetupForExercise } from '@/db/repos/machineSetup';
 import type { PreviousPerformance } from '@/db/repos/sessions';
 import { GROUP_OF } from '@/features/summary/muscles';
+import { useLive } from '@/hooks/useLive';
 import { compactSets } from '@/features/summary/setsText';
 import { mixColor } from '@/ui/color';
 import { HeroCard, InfoButton } from '@/ui/components';
@@ -33,6 +35,7 @@ import { splitInstructions } from './education';
 import { ExerciseVideos } from './ExerciseVideos';
 import { EquipmentGlyph, ExerciseThumb, MuscleRoleList } from './ExerciseVisuals';
 import { CATEGORY_LABELS } from './filters';
+import { machineSetupLines } from './machineSetupText';
 import { MovementDemo } from './MovementDemo';
 import { PATTERN_LABELS } from './pictograms';
 import { progressionPrefsSummary } from './progressionPrefs';
@@ -422,6 +425,24 @@ function Alternatives({ ex, alts }: { ex: Ex; alts: AltRow[] }) {
   );
 }
 
+/**
+ * Notes on the machines this exercise is done on, and the settings logged with the latest
+ * workout on each (when they differ from the saved settings above). Empty until there are some.
+ */
+function MachineSetup({ exerciseId }: { exerciseId: string }) {
+  const rows = useLive(() => machineSetupForExercise(exerciseId), [exerciseId], ['equipment', 'equipment_settings', 'exercise_logs', 'workout_sessions', 'gyms']) ?? [];
+  if (!rows.length) return null;
+  return (
+    <Section title="Machine setup">
+      <Group>
+        {rows.map((m) => (
+          <ListRow key={m.equipmentId} icon="build-outline" title={m.gymName ? `${m.name} · ${m.gymName}` : m.name} subtitle={machineSetupLines(m).join('\n')} subtitleLines={6} />
+        ))}
+      </Group>
+    </Section>
+  );
+}
+
 export function AboutTab({
   ex,
   last,
@@ -481,17 +502,21 @@ export function AboutTab({
                 key={s.id}
                 icon="construct-outline"
                 title={s.gym_name ?? 'Any gym'}
-                subtitle={
+                subtitle={[
                   Object.entries(s.values)
                     .map(([k, v]) => `${settingLabel(k)}: ${v}`)
-                    .join(' · ') || 'No values'
-                }
-                subtitleLines={3}
+                    .join(' · ') || 'No values',
+                  s.notes?.trim() ? `Note: ${s.notes.trim()}` : '',
+                ]
+                  .filter(Boolean)
+                  .join('\n')}
+                subtitleLines={5}
               />
             ))}
           </Group>
         </Section>
       )}
+      <MachineSetup exerciseId={ex.id} />
     </>
   );
   const side = (
