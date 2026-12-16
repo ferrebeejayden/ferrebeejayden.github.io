@@ -259,7 +259,11 @@ async function main() {
         }
         await vis(btn(page, '6 sessions a week')).click();
         await vis(btn(page, '60 minutes')).click();
-        await vis(page.getByRole('radio', { name: /^Moderate/ })).click();
+        // Effort is asked for cardio sessions only (usesEffort); with the default session type it isn't.
+        {
+          const effort = vis(page.getByRole('radio', { name: /^Moderate/ }));
+          if (await effort.waitFor({ timeout: 1500 }).then(() => true, () => false)) await effort.click();
+        }
         await vis(page.getByRole('button', { name: /^Desk:/ })).click();
         if (!light) {
           // "Not sure" about steps: pick a level instead (none is chosen for you).

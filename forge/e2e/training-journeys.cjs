@@ -861,6 +861,10 @@ RUN[1] = async (j) => {
   const kg = await vis(page.getByRole('tab', { name: 'Kilograms (kg)', exact: true })).getAttribute('aria-selected');
   j.ok(kg === 'true', 'About you: kilograms are preselected for an en-GB browser');
   await btn(page, 'Continue').click();
+  // 1.6 (HH-6): Body and Daily activity can wait ("Set up nutrition later"); this person answers both.
+  const later = await shows(vis(btn(page, 'Set up nutrition later')), 4000);
+  const skipBody = await shows(vis(btn(page, 'Skip Body: set up nutrition later')), 2000);
+  j.ok(later && skipBody, 'Body: "Set up nutrition later" is offered (and the step’s Skip says so)');
   await vis(page.getByRole('tab', { name: 'Male', exact: true })).click();
   await page.getByLabel('Age', { exact: true }).fill('30');
   await page.getByLabel('Height', { exact: true }).fill('178');
@@ -869,12 +873,19 @@ RUN[1] = async (j) => {
   await vis(page.getByRole('checkbox', { name: /^Muscle building/ })).click();
   await btn(page, 'Continue').click();
   await text(page, 'Your daily activity');
+  j.ok(await shows(vis(btn(page, 'Set up nutrition later')), 4000), 'Daily activity: "Set up nutrition later" is offered too');
   await vis(btn(page, '3 sessions a week')).click();
   await vis(btn(page, '60 minutes')).click();
-  await vis(page.getByRole('radio', { name: /^Moderate/ })).click();
-  await vis(page.getByRole('button', { name: /^Desk:/ })).click();
-  await page.getByLabel('Average daily steps').fill('8000');
+  // Effort is asked for cardio sessions only (usesEffort): with the default session type it isn't.
+  const effort = page.getByRole('radio', { name: /^Moderate/ });
+  if (await shows(vis(effort), 1500)) await vis(effort).click();
+  const desk = vis(page.getByRole('button', { name: /^Desk:/ }));
+  await desk.click();
+  j.ok((await desk.getAttribute('aria-pressed')) === 'true', 'Daily activity: the Desk work day is chosen');
+  const steps = page.getByLabel('Average daily steps');
+  await steps.fill('8000');
   await page.waitForTimeout(300);
+  j.ok((await steps.inputValue()).replace(/[^\d]/g, '') === '8000', 'Daily activity: average daily steps take 8,000');
   const kcal = Number((await text(page, /^[\d,]+ kcal$/)).replace(/[^\d]/g, ''));
   j.ok(kcal > 1800 && kcal < 4000, 'Daily activity shows a starting daily target', `${kcal} kcal`);
   await j.shot(page, 'daily-activity');
@@ -891,6 +902,10 @@ RUN[1] = async (j) => {
   j.ok(hello === 'Good morning, Sam', 'Home greets by name at 08:30', hello);
   const weight = await vis(page.getByRole('button', { name: /^Body weight / })).getAttribute('aria-label');
   j.ok(/^Body weight 80 kg/.test(weight), 'Home body-weight widget shows the weight from setup', weight.split('.')[0]);
+  // 1.6 (HH-5, HH-9): Home starts with the Build muscle layout and a real Level 1 status.
+  const level1 = await shows(vis(page.getByText('Level 1 · 0 / 50 XP', { exact: true })), 4000);
+  const workoutCard = await shows(vis(page.getByText('No workout planned', { exact: true })), 4000);
+  j.ok(level1 && workoutCard, 'Home: the Build muscle layout (today’s workout first) and the status at Level 1 · 0 / 50 XP');
   await j.shot(page, 'home', { key: true });
   await nav(j, page, 'Nutrition');
   const ring = await vis(page.getByLabel(/^[\d,]+ of [\d,]+ kcal eaten/)).getAttribute('aria-label');
@@ -938,8 +953,8 @@ RUN[2] = async (j) => {
     if (i === 1) {
       // The status window step highlights the status window and explains how progression works.
       const body = await d.innerText();
-      // With nothing logged the panel isn't a button (its own "Start a workout" is), so match its heading too.
-      const around = await ringAround(box, page.locator('[aria-label*="start your level"]').or(page.getByText('Log a workout to start your level', { exact: true })).first());
+      // With nothing logged the panel isn't a button (its "What earns XP" links are), so match its Level 1 line (1.6, HH-9).
+      const around = await ringAround(box, page.locator('[aria-label*="start your level"]').or(page.getByText('Level 1 · 0 / 50 XP', { exact: true })).first());
       j.ok(around && /worked out only from what you log/.test(body) && /never give XP/.test(body) && /Game features/.test(body), 'Step 2 rings the status window: only real logs count, games give no XP, Game features turns it off', body.split('\n').slice(0, 3).join(' | '));
       await j.shot(page, 'step-2-status', { key: true });
     }
