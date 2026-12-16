@@ -684,6 +684,23 @@ function clearPortableData(): () => void {
   };
 }
 
+/** Clears this device's portable data and writes new rows in one transaction: all or nothing. */
+function replaceAll(write: () => ApplyReport): ApplyReport {
+  // Foreign keys can only be switched off outside a transaction.
+  db().exec('PRAGMA foreign_keys = OFF');
+  try {
+    return db().tx(() => {
+      const keepConsent = clearPortableData();
+      const res = write();
+      keepConsent();
+      return res;
+    });
+  } finally {
+    db().exec('PRAGMA foreign_keys = ON');
+    invalidateExerciseIndex();
+  }
+}
+
 /**
  * Restores a backup into this device.
  * - merge (default): newer rows win, nothing is deleted except recorded deletions, duplicates by
@@ -696,9 +713,7 @@ export function restoreBackup(b: Backup, opts: RestoreOptions = {}): ApplyReport
   const mode = opts.mode ?? 'merge';
   let res: ApplyReport;
   if (mode === 'replace') {
-    const keepConsent = clearPortableData();
-    res = applyRowsReport(b.tables as Record<string, Row[]>, b.tombstones);
-    keepConsent();
+    res = replaceAll(() => applyRowsReport(b.tables as Record<string, Row[]>, b.tombstones));
   } else {
     const tables = tablesFor(opts.categories ?? RESTORE_CATEGORIES);
     const dup = findDuplicates(b, tables);
@@ -713,9 +728,7 @@ export function restoreBackup(b: Backup, opts: RestoreOptions = {}): ApplyReport
 
 /** Puts back a snapshot taken by this device before a restore (Undo restore): an exact replace. */
 export function restoreSnapshot(b: Backup): ApplyReport {
-  const keepConsent = clearPortableData();
-  const res = applyRowsReport(b.tables as Record<string, Row[]>, b.tombstones, { trusted: true });
-  keepConsent();
+  const res = replaceAll(() => applyRowsReport(b.tables as Record<string, Row[]>, b.tombstones, { trusted: true }));
   ensureSingletons();
   forgetSeen();
   batch(() => emit([...PORTABLE_TABLES]));

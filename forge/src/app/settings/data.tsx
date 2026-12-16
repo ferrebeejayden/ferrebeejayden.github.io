@@ -2,13 +2,16 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { parseWorkoutCsv, type ImportResult } from '@/core/data/importers';
-import { dayKey, formatDay, today } from '@/core/dates';
+import { dayKey, formatClock, formatDay, today } from '@/core/dates';
 import { countOf, type WeightUnit } from '@/core/units';
 import { wipeLocalCopies } from '@/db/open';
-import { bodyCsv, deleteAllData, exportBackup, nutritionCsv, parseBackup, planImport, restoreBackup, runImport, workoutsCsv, type Backup, type ImportPlan } from '@/db/repos/backup';
-import { deleteAllPhotoFiles } from '@/features/body/photoStore';
+import { bodyCsv, deleteAllData, exportBackup, nutritionCsv, parseBackup, planImport, RESTORE_CATEGORIES, runImport, workoutsCsv, type Backup, type ImportPlan, type RestoreCategory, type RestoreMode } from '@/db/repos/backup';
+import { deleteAllPhotoFiles, removeProgressPhoto } from '@/features/body/photoStore';
 import { lastBackupAt, recordBackup } from '@/features/app/notices';
-import { RestoreBackupDetails } from '@/features/settings/RestoreBackupDetails';
+import { restoreResult, undoMessage } from '@/features/settings/restoreBackup';
+import { RestoreChoices } from '@/features/settings/RestoreBackupDetails';
+import { changedSince, forgetSnapshot, restoreWithUndo, SNAPSHOT_KEY, snapshotInfo, undoRestore, type SafeRestoreOptions } from '@/features/settings/restoreSafety';
+import { snapshotStore } from '@/features/settings/snapshotStore';
 import { toneColor } from '@/features/profile/settingsGroups';
 import { InfoSection } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
@@ -35,6 +38,33 @@ export default function DataSettings() {
   const [deleting, setDeleting] = useState(false);
   const stamp = today();
   const lastBackup = useLive(() => lastBackupAt(), [], ['kv:backup.lastAt']);
+  const undoInfo = useLive(() => snapshotInfo(), [], [`kv:${SNAPSHOT_KEY}`]);
+  const [mode, setMode] = useState<RestoreMode>('merge');
+  const [categories, setCategories] = useState<RestoreCategory[]>([...RESTORE_CATEGORIES]);
+  const [replaceStep, setReplaceStep] = useState(false);
+  const [replaceText, setReplaceText] = useState('');
+  const closePending = () => {
+    setPending(null);
+    setReplaceStep(false);
+    setReplaceText('');
+  };
+  const when = (at: number) => `${formatDay(dayKey(at), 'long')} at ${formatClock(at)}`;
+
+  const undo = async () => {
+    const info = snapshotInfo();
+    if (!info) return;
+    const ok = await confirm({ title: 'Undo restore?', message: undoMessage(info, changedSince(info.at), when(info.at)), confirm: 'Undo restore', destructive: true });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const r = await undoRestore(snapshotStore, removeProgressPhoto);
+      toast(r.ok ? 'Restore undone. Your data is back as it was.' : r.message);
+    } catch (e) {
+      toast((e as Error).message || 'Could not undo. Nothing was changed.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const share = async (name: string, content: string, mime: string): Promise<boolean> => {
     try {
@@ -54,6 +84,10 @@ export default function DataSettings() {
       if (kind === 'backup') {
         const b = parseBackup(f.text);
         if ('error' in b) return toast(b.error);
+        setMode('merge');
+        setCategories([...RESTORE_CATEGORIES]);
+        setReplaceStep(false);
+        setReplaceText('');
         setPending({ kind, backup: b, name: f.name });
       } else {
         const r = parseWorkoutCsv(f.text, { weightUnit: unit, distanceUnit: prefs.unit_distance });
@@ -66,19 +100,35 @@ export default function DataSettings() {
     }
   };
 
-  const apply = () => {
+  const restore = async (b: Backup, name: string) => {
+    const opts: SafeRestoreOptions = { mode, categories, file: name, store: snapshotStore };
+    let out = await restoreWithUndo(b, opts);
+    if (!out.ok && mode === 'merge' && out.reason !== 'save-failed') {
+      const anyway = await confirm({
+        title: 'Restore without undo?',
+        message: `${out.message} You can still merge this backup, but it can’t be undone. Export a backup first if you’re not sure.`,
+        confirm: 'Restore anyway',
+      });
+      if (!anyway) return;
+      out = await restoreWithUndo(b, { ...opts, withoutUndo: true });
+    }
+    if (!out.ok) return toast(out.message);
+    if (b.exported_at > 0) recordBackup(b.exported_at);
+    closePending();
+    toast(restoreResult(out.report, out.photos), out.undo ? { label: 'Undo', onPress: () => void undo() } : undefined);
+  };
+
+  const apply = async () => {
     if (!pending) return;
+    if (pending.kind === 'backup' && mode === 'replace' && !replaceStep) return setReplaceStep(true);
     setBusy(true);
     try {
-      if (pending.kind === 'backup') {
-        const r = restoreBackup(pending.backup);
-        if (pending.backup.exported_at > 0) recordBackup(pending.backup.exported_at);
-        toast(`Restored ${r.written} items${r.skipped ? ` · ${r.skipped} already up to date` : ''}`);
-      } else {
+      if (pending.kind === 'backup') await restore(pending.backup, pending.name);
+      else {
         const r = runImport(pending.plan, pending.result.format);
         toast(`Imported ${r.imported} workouts${r.createdExercises ? ` · ${r.createdExercises} new exercises` : ''}`);
+        closePending();
       }
-      setPending(null);
     } catch (e) {
       toast((e as Error).message || 'Import failed. Nothing was changed.');
     } finally {
@@ -114,11 +164,35 @@ export default function DataSettings() {
           <ListRow icon="nutrition-outline" title="Food log (CSV)" subtitle="Entries with calories and macros; estimates are marked" onPress={() => share(`forge-nutrition-${stamp}.csv`, nutritionCsv(), 'text/csv')} />
           <ListRow icon="body-outline" title="Body measurements (CSV)" onPress={() => share(`forge-body-${stamp}.csv`, bodyCsv(prefs.unit_weight), 'text/csv')} />
         </Group>
+        <Text variant="small" tone="muted">
+          Forge keeps your data on this device{prefs.sync_enabled ? ' and in your cloud copy' : ''}. Deleting the installed app, or clearing this site’s data in the browser, can delete all of it. Export a full backup now and then, and keep it somewhere safe.
+        </Text>
       </InfoSection>
 
       <InfoSection icon="push-outline" iconColor={tone} title="Import">
         <Group>
-          <ListRow icon="refresh-circle-outline" title="Restore a Forge backup" subtitle="Merges with what’s here; the newest version of each item wins" subtitleLines={3} onPress={() => pick('backup')} />
+          <ListRow icon="refresh-circle-outline" title="Restore a Forge backup" subtitle="See what changes first. Merge with what’s here, or replace everything" subtitleLines={3} onPress={() => pick('backup')} />
+          {undoInfo && (
+            <ListRow
+              icon="arrow-undo-outline"
+              title="Undo restore"
+              subtitle={`You restored ${undoInfo.file} on ${when(undoInfo.at)}. Puts back what was here before.`}
+              subtitleLines={3}
+              onPress={() => void undo()}
+            />
+          )}
+          {undoInfo && (
+            <ListRow
+              icon="checkmark-done-outline"
+              title="Keep the restored data"
+              subtitle="Deletes the undo copy to free space"
+              onPress={async () => {
+                if (!(await confirm({ title: 'Keep the restored data?', message: 'The copy from before the restore is deleted, so the restore can no longer be undone.', confirm: 'Keep restored data' }))) return;
+                await forgetSnapshot(snapshotStore);
+                toast('Undo copy deleted');
+              }}
+            />
+          )}
           <ListRow icon="swap-horizontal-outline" title="Import workouts from Strong or Hevy" subtitle="CSV export from the other app (Settings → Export data)" onPress={() => pick('workouts')} />
         </Group>
         <Text variant="smallStrong">Weight unit in the file</Text>
@@ -144,18 +218,40 @@ export default function DataSettings() {
 
       <Sheet
         visible={!!pending}
-        onClose={() => setPending(null)}
-        title={pending?.kind === 'backup' ? 'Restore backup?' : 'Import workouts?'}
+        onClose={closePending}
+        title={pending?.kind === 'backup' ? (replaceStep ? 'Replace everything?' : 'Restore backup?') : 'Import workouts?'}
         footer={
-          <Button
-            title={pending?.kind === 'backup' ? 'Restore' : `Import ${pending?.kind === 'workouts' ? pending.plan.newWorkouts : ''} workouts`}
-            loading={busy}
-            disabled={pending?.kind === 'workouts' && pending.plan.newWorkouts === 0}
-            onPress={apply}
-          />
+          pending?.kind === 'backup' ? (
+            replaceStep ? (
+              <Stack gap={space.sm}>
+                <Button title="Replace everything" variant="danger" icon="swap-horizontal" loading={busy} disabled={replaceText.trim().toUpperCase() !== 'REPLACE'} onPress={() => void apply()} />
+                <Button title="Back" variant="secondary" onPress={() => (setReplaceStep(false), setReplaceText(''))} />
+              </Stack>
+            ) : (
+              <Button title={mode === 'replace' ? 'Continue' : 'Restore'} loading={busy} disabled={mode === 'merge' && !categories.length} onPress={() => void apply()} />
+            )
+          ) : (
+            <Button
+              title={`Import ${pending?.kind === 'workouts' ? pending.plan.newWorkouts : ''} workouts`}
+              loading={busy}
+              disabled={pending?.kind === 'workouts' && pending.plan.newWorkouts === 0}
+              onPress={() => void apply()}
+            />
+          )
         }
       >
-        {pending?.kind === 'backup' && <RestoreBackupDetails backup={pending.backup} name={pending.name} />}
+        {pending?.kind === 'backup' && !replaceStep && (
+          <RestoreChoices backup={pending.backup} name={pending.name} mode={mode} onMode={setMode} categories={categories} onCategories={setCategories} syncOn={prefs.sync_enabled} />
+        )}
+        {pending?.kind === 'backup' && replaceStep && (
+          <Stack gap={space.sm}>
+            <Text variant="body">Everything on this device is replaced by {pending.name}: workouts, plans, food log, body data and settings.</Text>
+            <Text variant="small" tone="muted">
+              A copy of what’s here now is saved first. Until you restore again, you can put it back with Undo restore in Export & import. Progress photos stay.
+            </Text>
+            <TextField label="Type REPLACE to confirm" value={replaceText} onChangeText={setReplaceText} autoCapitalize="characters" autoCorrect={false} />
+          </Stack>
+        )}
         {pending?.kind === 'workouts' && (
           <Stack gap={space.xs}>
             <Text variant="small" tone="muted">
@@ -208,6 +304,7 @@ export default function DataSettings() {
               useAssistant.getState().clear();
               deleteAllData();
               deleteAllPhotoFiles();
+              void forgetSnapshot(snapshotStore); // the undo copy holds the same data
               void wipeLocalCopies(); // pre-update safety copies + free pages of the stored file
               setDeleting(false);
               toast('All data deleted');

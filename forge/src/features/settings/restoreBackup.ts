@@ -1,8 +1,11 @@
 /**
  * Wording for the "Restore backup?" sheet (Profile → Export & import, and the first-run screen):
- * which items on this device are newer than the backup and are kept rather than replaced.
+ * which items on this device are newer than the backup and are kept rather than replaced, what
+ * each category will do, the result, and what "Undo restore" puts back.
  */
+import { countOf } from '@/core/units';
 import type { SyncedTable } from '@/db/migrations';
+import type { ApplyReport, CategoryPreview, RestoreMode } from '@/db/repos/backup';
 
 const LABEL: Partial<Record<SyncedTable, string>> = {
   profile: 'your profile',
@@ -39,4 +42,42 @@ export function newerNote(n: { rows: number; tables: SyncedTable[] }): string | 
   const names = [...new Set(n.tables.map((t) => LABEL[t] ?? 'other items'))];
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
   return `${n.rows === 1 ? '1 item on this device is' : `${n.rows.toLocaleString()} items on this device are`} newer than the backup and will be kept, not replaced: ${list}.`;
+}
+
+/** One line per category in the restore preview. */
+export function categoryLine(p: CategoryPreview, mode: RestoreMode): string {
+  if (mode === 'replace') {
+    const restores = p.add + p.update + p.keep;
+    if (!p.remove && !restores) return 'Nothing here or in the file';
+    return `Removes ${p.remove.toLocaleString()} · restores ${restores.toLocaleString()}${p.invalid ? ` · ${p.invalid.toLocaleString()} damaged, skipped` : ''}`;
+  }
+  const parts = [
+    p.add && `${p.add.toLocaleString()} new`,
+    p.update && `${p.update.toLocaleString()} updated`,
+    p.keep && `${p.keep.toLocaleString()} kept (same or newer here)`,
+    p.duplicates && `${p.duplicates.toLocaleString()} already here, skipped`,
+    p.invalid && `${p.invalid.toLocaleString()} damaged, skipped`,
+    p.remove && `${p.remove.toLocaleString()} deleted (deleted in the file)`,
+  ].filter(Boolean);
+  return parts.length ? parts.join(' · ') : 'Nothing in this file';
+}
+
+/** Short result after a restore. */
+export function restoreResult(r: Pick<ApplyReport, 'written' | 'upToDate' | 'duplicates' | 'invalid'>, photos = 0): string {
+  return [
+    `Restored ${countOf(r.written, 'item')}`,
+    photos ? countOf(photos, 'photo') : '',
+    r.upToDate ? `${r.upToDate.toLocaleString()} already up to date` : '',
+    r.duplicates ? `${r.duplicates.toLocaleString()} duplicates skipped` : '',
+    r.invalid ? `${countOf(r.invalid, 'damaged item')} skipped` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** What "Undo restore" will do, for its confirmation. */
+export function undoMessage(info: { at: number; file: string; mode: RestoreMode }, changed: number, when: string): string {
+  const base = `Puts back everything as it was before you restored ${info.file} (${when}).`;
+  const lost = changed ? ` ${changed === 1 ? '1 item you added or changed since then' : `${changed.toLocaleString()} items you added or changed since then`} will be lost.` : '';
+  return `${base}${lost} Sync and assistant settings stay as they are.`;
 }
