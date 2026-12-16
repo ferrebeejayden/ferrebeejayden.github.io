@@ -6,10 +6,12 @@ import { BEVERAGE_LABELS, BEVERAGES, type Beverage } from '@/core/health/hydrati
 import { formatFluid, fromMl, toMl } from '@/core/units';
 import { sourceDescription } from '@/core/health/source';
 import { electrolyteTotals, waterSources, waterTotals, type HydrationLog } from '@/db/repos/health';
+import type { WaterContainer } from '@/core/health/prefs';
 import { useMetricColors } from '@/features/health/dashboard';
 import { addWater, useWater, WaterQuickAdd } from '@/features/health/WaterQuickAdd';
 import { DayStepper, Note, SourceBadge, SourceNote } from '@/features/health/ui';
 import { WaterSheet } from '@/features/health/WaterSheet';
+import { ContainerSheet, WaterGoalSheet, WaterSettingsList } from '@/features/health/WaterSettings';
 import { DetailSplit, InfoSection, PanelCard } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -33,6 +35,8 @@ export default function WaterScreen() {
   const [mg, setMg] = useState<number | null>(null);
   const { logs } = useWater(date);
   const [editing, setEditing] = useState<HydrationLog | null>(null);
+  const [goalOpen, setGoalOpen] = useState(false);
+  const [container, setContainer] = useState<{ c: WaterContainer | null } | null>(null);
   const weekSources = useLive(() => waterSources(addDays(date, -6), date), [date], ['hydration_logs']);
   const lytes = useLive(() => electrolyteTotals(date), [date], ['hydration_logs']);
   const week = useLive(
@@ -52,12 +56,12 @@ export default function WaterScreen() {
   const anyLytes = lytes.sodium + lytes.potassium + lytes.magnesium > 0;
 
   return (
-    <Screen title="Water" subtitle="Drinks, goal and electrolytes" back width="default">
+    <Screen title="Water" subtitle="Drinks, your goal and containers" back width="default">
       <DayStepper date={date} onChange={setDate} />
       <DetailSplit
         main={
           <>
-            <WaterQuickAdd date={date} />
+            <WaterQuickAdd date={date} max={8} />
 
             <PanelCard title="Custom amount" icon="create-outline" iconColor={color}>
               <View style={{ gap: space.md }}>
@@ -95,7 +99,7 @@ export default function WaterScreen() {
               </View>
             </PanelCard>
 
-            <PanelCard title="Last 7 days" topic="health_water" icon="bar-chart-outline" iconColor={color} hint={`Line = daily goal (${formatFluid(prefs.water_goal_ml, u)})`}>
+            <PanelCard title="Last 7 days" topic="health_water" icon="bar-chart-outline" iconColor={color} hint={`Line = your goal (${formatFluid(prefs.water_goal_ml, u)})`}>
               <BarChart bars={week.map((b) => ({ ...b, color }))} goal={fromMl(prefs.water_goal_ml, u)} formatValue={(v) => (u === 'ml' ? `${(v / 1000).toFixed(1)}L` : `${Math.round(v)}`)} />
               <SourceNote sources={weekSources} />
             </PanelCard>
@@ -127,11 +131,16 @@ export default function WaterScreen() {
                 </Card>
               )}
             </InfoSection>
-            <Note>Every drink you log counts toward your total. Needs vary with heat, activity and body size. Tap an entry to edit or delete it.</Note>
+            <InfoSection title="Goal and containers">
+              <WaterSettingsList onGoal={() => setGoalOpen(true)} onContainer={(c) => setContainer({ c })} />
+            </InfoSection>
+            <Note>Every drink you log counts toward your total. Needs vary with body size, activity and heat, so the goal is yours to set; going past it earns nothing extra. Tap an entry to edit or delete it.</Note>
           </>
         }
       />
       <WaterSheet entry={editing} onClose={() => setEditing(null)} />
+      <WaterGoalSheet visible={goalOpen} onClose={() => setGoalOpen(false)} />
+      <ContainerSheet visible={!!container} container={container?.c ?? null} onClose={() => setContainer(null)} />
     </Screen>
   );
 }

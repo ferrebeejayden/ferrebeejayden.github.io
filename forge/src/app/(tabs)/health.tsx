@@ -1,15 +1,18 @@
 /**
- * Health hub. One "Today" card: readiness on top, then a dense row per metric (steps, sleep,
- * water with a quick add, weight with its 30-day trend, resting heart rate when logged). Then
- * today's habits and supplements, and one list of the other health screens. Health
- * connections sit in the header. Desktop and tablets put the list beside the day.
+ * Health hub. One "Today" card with the rows the user chose to show, in their order (readiness,
+ * steps, sleep, water with a quick add, weight with its 30-day trend, resting heart rate when
+ * logged), then today's habits and supplements if shown, and one list of the other health
+ * screens (hidden items' screens move there, so nothing becomes unreachable). "Customise" and
+ * health connections sit in the header. Desktop and tablets put the list beside the day.
+ * What shows here is independent of Home (preferences.health_visible_json vs dashboard_json).
  */
 import { router, type Href } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { addDays, today } from '@/core/dates';
-import { quickAddMl } from '@/core/health/hydration';
+import { isShown, visibleItems, type HealthTodayItem } from '@/core/health/prefs';
+import { containerSize } from '@/core/health/prefs';
 import { displayWeight, fromKg } from '@/core/units';
 import { weightTrendThrough } from '@/db/repos/body';
 import { habitsForDay, HEALTH_TABLES, supplementsForDay, todaySummary } from '@/db/repos/health';
@@ -17,6 +20,8 @@ import { WeightSheet } from '@/features/body/WeightSheet';
 import { MetricRow, useMetricColors } from '@/features/health/dashboard';
 import { formatDelta } from '@/features/health/format';
 import { HabitRow, HabitSheet } from '@/features/health/HabitParts';
+import { HealthDisplaySheet } from '@/features/health/HealthDisplaySheet';
+import { useHealthPrefs, useWaterContainers } from '@/features/health/healthPrefs';
 import { HEALTH_METRIC_META, type HealthMetric } from '@/features/health/metrics';
 import { ReadinessRow } from '@/features/health/ReadinessCard';
 import { healthTiles, loggedTodayText } from '@/features/health/summary';
@@ -41,15 +46,25 @@ const TILE_HREF: Partial<Record<HealthMetric, Href>> = {
   heart: '/health/recovery',
 };
 
+/** A shown Today row opens these screens; a hidden one is listed under More health instead. */
+const HIDDEN_LINKS: Partial<Record<HealthTodayItem, { metric: HealthMetric; title: string; subtitle: string; href: Href }>> = {
+  steps: { metric: 'steps', title: 'Steps & activity', subtitle: 'Hidden from Today · data kept', href: '/health/activity' },
+  sleep: { metric: 'sleep', title: 'Sleep', subtitle: 'Hidden from Today · data kept', href: '/health/sleep' },
+  water: { metric: 'water', title: 'Water', subtitle: 'Hidden from Today · data kept', href: '/health/water' },
+  weight: { metric: 'weight', title: 'Weight', subtitle: 'Hidden from Today · data kept', href: '/body/weight' },
+  readiness: { metric: 'recovery', title: 'Readiness', subtitle: 'Hidden from Today · data kept', href: '/health/recovery' },
+};
+
 /** Health screens not already opened from a Today row (steps, sleep, water, weight). */
 const MORE: { metric: HealthMetric; title?: string; subtitle: string; href: Href }[] = [
   { metric: 'cardio', subtitle: 'Runs, rides, walks and more', href: '/health/cardio' },
+  { metric: 'mobility', subtitle: 'Stretching, yoga and mobility sessions', href: '/health/mobility' },
   { metric: 'recovery', title: 'Recovery check-in', subtitle: 'Soreness, stress, energy, heart rate', href: '/health/recovery' },
   { metric: 'body', title: 'Body & measurements', subtitle: 'Weight trend, body fat, tape', href: '/body' },
   { metric: 'photos', subtitle: 'Private photos to compare', href: '/body/photos' },
   { metric: 'habits', subtitle: 'Daily habits and streaks', href: '/health/habits' },
   { metric: 'supplements', subtitle: 'What you take and when', href: '/health/supplements' },
-  { metric: 'import', subtitle: 'Weight, sleep, steps (CSV)', href: '/health/import' },
+  { metric: 'import', subtitle: 'A CSV file or an Apple Health export', href: '/health/import' },
 ];
 
 export default function HealthTab() {
@@ -59,6 +74,9 @@ export default function HealthTab() {
   const t = today();
   const [weightOpen, setWeightOpen] = useState(false);
   const [habitOpen, setHabitOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const display = useHealthPrefs().display;
+  const containers = useWaterContainers();
   const s = useLive(() => todaySummary(t), [t], HEALTH_TABLES);
   const habits = useLive(() => habitsForDay(t), [t], ['habits', 'habit_logs']);
   const supps = useLive(() => supplementsForDay(t).filter((x) => x.scheduled), [t], ['supplements', 'supplement_logs']);
@@ -78,10 +96,18 @@ export default function HealthTab() {
   const u = prefs.unit_weight;
   const scheduledHabits = habits.filter((h) => h.scheduled);
   const doneHabits = scheduledHabits.filter((h) => h.done).length;
-  // Habits have their own section below, so the Today card shows the body metrics only.
-  const tiles = healthTiles(s, prefs).filter((x) => x.key !== 'habits');
+  // Habits have their own section below, so the Today card shows the body metrics only, in the
+  // user's order and without the ones they hid.
+  const order = visibleItems(display);
+  const tiles = healthTiles(s, prefs)
+    .filter((x) => x.key !== 'habits' && order.includes(x.key as HealthTodayItem))
+    .sort((a, b) => order.indexOf(a.key as HealthTodayItem) - order.indexOf(b.key as HealthTodayItem));
+  const showReadiness = isShown(display, 'readiness');
+  // The readiness row sits where the user put it among the metric rows.
+  const readinessAt = showReadiness ? tiles.filter((x) => order.indexOf(x.key as HealthTodayItem) < order.indexOf('readiness')).length : -1;
+  const hiddenLinks = display.hidden.map((h) => HIDDEN_LINKS[h]).filter((x): x is NonNullable<typeof x> => !!x);
   const change = spark == null ? null : formatDelta(fromKg(spark, u), u);
-  const quick = quickAddMl(prefs.unit_fluid)[0];
+  const quick = containers[0] ?? null;
 
   const openTile = (key: HealthMetric, empty: boolean) => {
     if (key === 'weight' && empty) return setWeightOpen(true);
@@ -90,13 +116,18 @@ export default function HealthTab() {
   };
 
   const todayCard = (
-    <InfoSection title="Today" hint={loggedTodayText(tiles)}>
+    <InfoSection title="Today" hint={tiles.length ? loggedTodayText(tiles) : undefined} action="Customise" onAction={() => setEditOpen(true)}>
+      {!tiles.length && !showReadiness ? (
+        <Card padded={false}>
+          <EmptyState compact icon="options-outline" title="Nothing shown here" message="You've hidden every Today item. Their screens are under More health." action="Customise" onAction={() => setEditOpen(true)} />
+        </Card>
+      ) : (
       <Card padded={false} style={{ overflow: 'hidden' }}>
-        <ReadinessRow />
-        {tiles.map((tile) => {
+        {readinessAt === 0 && <ReadinessRow />}
+        {tiles.map((tile, i) => {
           const weightTrend = tile.key === 'weight' && !tile.empty && change;
           return (
-            <MetricRowWithDivider key={tile.key}>
+            <MetricRowWithDivider key={tile.key} divider={i > 0 || readinessAt === 0} after={readinessAt === i + 1 ? <ReadinessRow /> : null}>
               <MetricRow
                 metric={tile.key}
                 label={tile.label}
@@ -108,8 +139,14 @@ export default function HealthTab() {
                 accessibilityLabel={weightTrend ? `${tile.accessibilityLabel}, ${change} in 30 days` : tile.accessibilityLabel}
                 onPress={() => openTile(tile.key, tile.empty)}
                 right={
-                  tile.key === 'water' ? (
-                    <Button title={`+ ${quick.label}`} size="sm" variant="tonal" accessibilityLabel={`Add ${quick.label} of water`} onPress={() => addWater({ amountMl: quick.ml, date: t }, prefs.unit_fluid)} />
+                  tile.key === 'water' && quick ? (
+                    <Button
+                      title={`+ ${containerSize(quick.ml, prefs.unit_fluid)}`}
+                      size="sm"
+                      variant="tonal"
+                      accessibilityLabel={`Add ${quick.name.toLowerCase()}, ${containerSize(quick.ml, prefs.unit_fluid)} of water`}
+                      onPress={() => addWater({ amountMl: quick.ml, date: t }, prefs.unit_fluid)}
+                    />
                   ) : undefined
                 }
               />
@@ -117,10 +154,11 @@ export default function HealthTab() {
           );
         })}
       </Card>
+      )}
     </InfoSection>
   );
 
-  const habitsBlock = (
+  const habitsBlock = isShown(display, 'habits') && (
     <InfoSection title="Habits" action={habits.length ? 'All habits' : undefined} onAction={() => router.push('/health/habits')}>
       {habits.length ? (
         <Group>
@@ -142,7 +180,7 @@ export default function HealthTab() {
     </InfoSection>
   );
 
-  const suppsBlock = supps.length > 0 && (
+  const suppsBlock = isShown(display, 'supplements') && supps.length > 0 && (
     <InfoSection title="Supplements">
       <Group>
         {supps.map((x) => (
@@ -155,8 +193,8 @@ export default function HealthTab() {
   const more = (
     <InfoSection key="more" title="More health" style={{ marginTop: 0 }}>
       <Group>
-        {MORE.map((l) => (
-          <TileRow key={l.metric} dense icon={HEALTH_METRIC_META[l.metric].icon} color={colors[l.metric]} title={l.title ?? HEALTH_METRIC_META[l.metric].label} subtitle={l.subtitle} onPress={() => router.push(l.href)} />
+        {[...hiddenLinks, ...MORE].map((l) => (
+          <TileRow key={l.href as string} dense icon={HEALTH_METRIC_META[l.metric].icon} color={colors[l.metric]} title={l.title ?? HEALTH_METRIC_META[l.metric].label} subtitle={l.subtitle} onPress={() => router.push(l.href)} />
         ))}
       </Group>
       <Text variant="caption" tone="faint" center style={{ paddingTop: 4 }}>
@@ -168,7 +206,15 @@ export default function HealthTab() {
   return (
     <Screen tabBar width="wide">
       <TutorialAnchor id="health.main">
-        <HubHeader title="Health" actions={<IconButton name="sync-outline" label="Health connections" color={c.text} onPress={() => router.push('/health/connections')} />} />
+        <HubHeader
+          title="Health"
+          actions={
+            <>
+              <IconButton name="options-outline" label="Customise Health" color={c.text} onPress={() => setEditOpen(true)} />
+              <IconButton name="sync-outline" label="Health connections and imports" color={c.text} onPress={() => router.push('/health/connections')} />
+            </>
+          }
+        />
       </TutorialAnchor>
       <ResponsiveSplit
         main={
@@ -184,17 +230,25 @@ export default function HealthTab() {
 
       <WeightSheet visible={weightOpen} onClose={() => setWeightOpen(false)} />
       <HabitSheet visible={habitOpen} onClose={() => setHabitOpen(false)} />
+      <HealthDisplaySheet visible={editOpen} onClose={() => setEditOpen(false)} />
     </Screen>
   );
 }
 
-/** Hairline above each metric row (the readiness row is first). */
-function MetricRowWithDivider({ children }: { children: ReactNode }) {
+/** Hairline above a metric row (not above the first row), and the readiness row after it if it goes there. */
+function MetricRowWithDivider({ children, divider = true, after }: { children: ReactNode; divider?: boolean; after?: ReactNode }) {
   const { c } = useTheme();
+  const line = <View style={{ height: 1, backgroundColor: c.border, marginLeft: space.lg }} />;
   return (
     <View>
-      <View style={{ height: 1, backgroundColor: c.border, marginLeft: space.lg }} />
+      {divider && line}
       {children}
+      {after && (
+        <>
+          {line}
+          {after}
+        </>
+      )}
     </View>
   );
 }

@@ -2,7 +2,7 @@ import { View } from 'react-native';
 
 import { today, type DayKey } from '@/core/dates';
 import { atMinutes } from '@/core/health/sleep';
-import { quickAddMl } from '@/core/health/hydration';
+import { containerSize } from '@/core/health/prefs';
 import { formatFluid, type FluidUnit } from '@/core/units';
 import { deleteWater, listWater, logWater, undoLastWater, waterTotal, type WaterInput } from '@/db/repos/health';
 import { usePrefs } from '@/hooks/usePrefs';
@@ -15,6 +15,7 @@ import { Button, Card, Icon, Row, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
 import { useMetricColors } from './dashboard';
+import { useWaterContainers } from './healthPrefs';
 
 export function useWater(date: DayKey) {
   return useLive(() => ({ total: waterTotal(date), logs: listWater(date) }), [date], ['hydration_logs']);
@@ -40,18 +41,26 @@ export function undoLast(date: DayKey, u: FluidUnit) {
   if (last) toast(`Removed ${formatFluid(last.amount_ml, u)}`);
 }
 
-/** Progress ring vs goal, quick-add buttons and undo. */
-export function WaterQuickAdd({ date = today(), onCustom }: { date?: DayKey; onCustom?: () => void }) {
+/**
+ * Progress ring vs the user's goal, a quick-add button per container (`max` of them; the Water
+ * screen shows all) and undo. Reaching the goal is noted, nothing more: going past it earns nothing.
+ */
+export function WaterQuickAdd({ date = today(), onCustom, max = 2 }: { date?: DayKey; onCustom?: () => void; max?: number }) {
   const prefs = usePrefs();
   const u = prefs.unit_fluid;
   const { total, logs } = useWater(date);
   const goal = prefs.water_goal_ml;
   const pct = goal > 0 ? total / goal : 0;
   const color = useMetricColors().water;
+  const containers = useWaterContainers().slice(0, max);
+  // Two or three to a row; tighter side padding so "+ 750 ml" fits three across a 360 pt phone.
+  const n = containers.length + (onCustom ? 1 : 0);
+  const perRow = n <= 3 ? n : n === 4 ? 2 : 3;
+  const basis = `${Math.floor(100 / Math.max(1, perRow)) - 3}%` as const;
   return (
     <Card style={{ gap: space.md }}>
       <Row gap={space.lg}>
-        <Ring value={pct} size={76} stroke={8} color={color} accessibilityLabel={`Water ${Math.round(pct * 100)} percent of goal`}>
+        <Ring value={Math.min(1, pct)} size={76} stroke={8} color={color} accessibilityLabel={`Water ${Math.round(pct * 100)} percent of goal`}>
           <Text variant="smallStrong" tabular>
             {Math.round(pct * 100)}%
           </Text>
@@ -71,22 +80,21 @@ export function WaterQuickAdd({ date = today(), onCustom }: { date?: DayKey; onC
           </Text>
         </View>
       </Row>
-      <Row gap={space.sm}>
-        {quickAddMl(u)
-          .slice(0, 2)
-          .map((q) => (
-            // Tighter side padding so three buttons fit "+ 250 ml" on a 360 pt phone.
+      {containers.length > 0 && (
+        <Row gap={space.sm} wrap>
+          {containers.map((c) => (
             <Button
-              key={q.label}
-              title={`+ ${q.label}`}
+              key={c.id}
+              title={`+ ${containerSize(c.ml, u)}`}
               variant="tonal"
-              style={{ flex: 1, paddingHorizontal: space.sm }}
-              accessibilityLabel={`Add ${q.label} of water`}
-              onPress={() => addWater({ amountMl: q.ml, date }, u)}
+              style={{ flexGrow: 1, flexBasis: basis, paddingHorizontal: space.sm }}
+              accessibilityLabel={`Add ${c.name.toLowerCase()}, ${containerSize(c.ml, u)} of water`}
+              onPress={() => addWater({ amountMl: c.ml, date }, u)}
             />
           ))}
-        {onCustom && <Button title="Custom" variant="secondary" style={{ flex: 1, paddingHorizontal: space.sm }} onPress={onCustom} />}
-      </Row>
+          {onCustom && <Button title="Custom" variant="secondary" style={{ flexGrow: 1, flexBasis: basis, paddingHorizontal: space.sm }} onPress={onCustom} />}
+        </Row>
+      )}
       {logs.length > 0 && <Button title="Undo last" icon="arrow-undo-outline" variant="ghost" onPress={() => undoLast(date, u)} />}
     </Card>
   );

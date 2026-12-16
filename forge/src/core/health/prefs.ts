@@ -90,14 +90,16 @@ export function validateContainer(name: string, ml: number | null): string | nul
 
 // ───────────── Water goal ─────────────
 
-/** Goal limits in ml. 0 means "no goal": no ring, no progress bar, no "reached". */
+/**
+ * Limits for a custom daily goal, in ml (about 17–203 oz). There is no single recommended
+ * amount: needs vary with body size, activity, heat and food, so the goal is the user's own.
+ */
 export const WATER_GOAL_RANGE: [number, number] = [500, 6000];
 
-/** Problem with a custom water goal (ml), or null. 0 (no goal) is always allowed. */
+/** Problem with a custom water goal (ml), or null. */
 export function validateWaterGoal(ml: number | null): string | null {
-  if (ml === 0) return null;
   if (ml == null || !Number.isFinite(ml)) return 'Enter an amount.';
-  if (ml < WATER_GOAL_RANGE[0] || ml > WATER_GOAL_RANGE[1]) return 'Choose a goal between 500 ml (17 oz) and 6,000 ml (203 oz), or no goal.';
+  if (ml < WATER_GOAL_RANGE[0] || ml > WATER_GOAL_RANGE[1]) return 'Choose a goal between 500 ml (17 oz) and 6,000 ml (203 oz).';
   return null;
 }
 
