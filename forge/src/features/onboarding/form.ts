@@ -5,7 +5,8 @@
  * Steps: Welcome · About you (name, optional picture, units) · Body · Goals (up to three) ·
  * Daily activity (what the calorie target reads: training now, its length and effort, the work
  * day, and steps or "not sure" with an activity level the person picks) · Appearance (optional,
- * saved as you tap).
+ * saved as you tap). Body and Daily activity can be skipped ("Set up nutrition later"): no
+ * targets are invented then, and Nutrition offers to set them up (audit HH-6).
  *
  * Training answers (experience, training days, equipment, injuries, training preferences) and
  * food and sleep are not asked here: the plan builder and Profile › Goals ask them, and setup
@@ -28,13 +29,25 @@ import { deviceLocale, localeDefaults } from '@/features/profile/locale';
 export const ONBOARDING_STEPS = ['Welcome', 'About you', 'Body', 'Goals', 'Daily activity', 'Appearance'] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 
-/** Steps that can be skipped as a whole (Skip keeps the look as it was when the step opened). */
-export const OPTIONAL_STEPS: readonly OnboardingStep[] = ['Appearance'];
+/**
+ * Steps that can be skipped as a whole. Body and Daily activity only feed the calorie target, so
+ * skipping either one sets nutrition up later (no targets until then, audit HH-6); Appearance
+ * keeps the look as it was when the step opened.
+ */
+export const OPTIONAL_STEPS: readonly OnboardingStep[] = ['Body', 'Daily activity', 'Appearance'];
 
-/** "Step 2 of 5": the welcome screen is not counted. */
-export function stepProgress(index: number): { current: number; total: number } | null {
+/** Steps whose answers only the calorie and macro targets read. */
+export const NUTRITION_STEPS: readonly OnboardingStep[] = ['Body', 'Daily activity'];
+
+/** The steps shown for these answers: once nutrition is set up later, Daily activity is left out. */
+export function stepsFor(f: Pick<OnboardingForm, 'nutritionLater'>): readonly OnboardingStep[] {
+  return f.nutritionLater ? ONBOARDING_STEPS.filter((s) => s !== 'Daily activity') : ONBOARDING_STEPS;
+}
+
+/** "Step 2 of 5": the welcome screen is not counted. `total` is the number of steps shown. */
+export function stepProgress(index: number, steps: number = ONBOARDING_STEPS.length): { current: number; total: number } | null {
   if (index <= 0) return null;
-  return { current: index, total: ONBOARDING_STEPS.length - 1 };
+  return { current: index, total: steps - 1 };
 }
 
 /** Session lengths offered on the Daily activity step (minutes). */
@@ -100,6 +113,11 @@ export interface OnboardingForm {
    * targets, or an answer changed the plan), else the person's choice (redo only).
    */
   applyTargets: boolean | null;
+  /**
+   * "Set up nutrition later": Body or Daily activity was skipped. No targets are calculated or
+   * saved (saved ones are kept); Nutrition offers to set them up when the person is ready.
+   */
+  nutritionLater: boolean;
 }
 
 /** The saved state onboarding starts from. */
@@ -170,8 +188,41 @@ export function initialForm(s: OnboardingStart, locale = deviceLocale()): Onboar
     method: p.tdee_method ?? null,
     standardActivity: p.standard_activity ?? null,
     applyTargets: null,
+    nutritionLater: false,
   };
 }
+
+const BODY_FIELDS = ['sex', 'age', 'heightCm', 'weightKg', 'bodyFat'] as const satisfies readonly (keyof OnboardingForm)[];
+const ACTIVITY_FIELDS = [
+  'currentSessions',
+  'sessionMinutes',
+  'intensity',
+  'sessionType',
+  'activity',
+  'occupation',
+  'avgSteps',
+  'stepsUnsure',
+  'standardActivity',
+] as const satisfies readonly (keyof OnboardingForm)[];
+
+const restored = <F extends OnboardingForm>(f: F, initial: OnboardingForm, keys: readonly (keyof OnboardingForm)[]): F => {
+  const out = { ...f } as Record<string, unknown>;
+  for (const k of keys) out[k] = initial[k];
+  return out as F;
+};
+
+/**
+ * "Set up nutrition later" on the Body or Daily activity step: that step's answers go back to
+ * what they were when setup opened (nothing half-typed is saved; a redo keeps what is saved),
+ * and no targets are worked out. The other steps' answers are kept.
+ */
+export function withNutritionLater<F extends OnboardingForm>(f: F, step: OnboardingStep, initial: OnboardingForm): F {
+  const keys = step === 'Body' ? BODY_FIELDS : step === 'Daily activity' ? ACTIVITY_FIELDS : [];
+  return { ...restored(f, initial, keys), nutritionLater: true, applyTargets: null };
+}
+
+/** Continuing from Body (its answers given): nutrition is being set up now after all. */
+export const withNutritionNow = <F extends OnboardingForm>(f: F): F => (f.nutritionLater ? { ...f, nutritionLater: false } : f);
 
 /**
  * The profile as it would be saved (the plan is computed from it, and save.ts writes it).
@@ -221,7 +272,7 @@ export function currentActivityDraft(existing: Pick<Profile, 'current_activity'>
 
 /** The plan input onboarding saves: all goals, their default approach, the activity answers. */
 export function planInputFor(f: OnboardingForm, profile: Profile, maintenanceOverride: number | null = null): PlanInput | null {
-  if (!f.weightKg) return null;
+  if (f.nutritionLater || !f.weightKg) return null;
   return {
     profile,
     weightKg: f.weightKg,

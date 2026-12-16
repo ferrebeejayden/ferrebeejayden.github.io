@@ -65,7 +65,7 @@ export function adherenceByWeek(days: readonly CoachPlannedDay[], from: DayKey, 
   const weeks = new Map<string, AdherenceWeek>();
   for (let w = startOfWeek(from, weekStart); w <= startOfWeek(to, weekStart); w = addDays(w, 7)) {
     const d = parseDay(w);
-    weeks.set(w, { key: w, label: `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`, planned: 0, done: 0 });
+    weeks.set(w, { key: w, label: `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`, planned: 0, done: 0 });
   }
   let moved = 0;
   let skipped = 0;

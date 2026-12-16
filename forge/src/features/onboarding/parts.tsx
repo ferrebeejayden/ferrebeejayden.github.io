@@ -21,7 +21,7 @@ import { radius, space, touch } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
 
 /** "Step 2 of 8 · Body" over a segmented bar, with an optional Skip on the right. */
-export function StepProgress({ current, total, name, onSkip }: { current: number; total: number; name: string; onSkip?: () => void }) {
+export function StepProgress({ current, total, name, onSkip, skipLabel }: { current: number; total: number; name: string; onSkip?: () => void; skipLabel?: string }) {
   const { c } = useTheme();
   return (
     <Stack gap={space.xs} style={{ paddingTop: space.xs }}>
@@ -33,7 +33,7 @@ export function StepProgress({ current, total, name, onSkip }: { current: number
           // A full 44 pt target inside the row (no negative margin reaching into the status bar).
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Skip ${name}`}
+            accessibilityLabel={skipLabel ?? `Skip ${name}`}
             onPress={onSkip}
             style={({ pressed }) => ({ minHeight: touch.min, minWidth: touch.min, paddingHorizontal: space.xs, alignItems: 'flex-end', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
             {...insetFocus}
@@ -198,6 +198,40 @@ export function FeatureRow({ icon, title, text, right }: { icon: IconName; title
   );
 }
 
+/**
+ * Body and Daily activity: the way past them for someone who only wants training, steps or sleep
+ * for now (audit HH-6). Says what it means: no calorie or macro targets until they're added.
+ */
+export function NutritionLater({ onPress, redo }: { onPress: () => void; redo?: boolean }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, borderStyle: 'dashed', padding: space.md, gap: space.sm }}>
+      <Row gap={space.sm} align="flex-start">
+        <Icon name="time-outline" size={18} color={c.textMuted} style={{ marginTop: 1 }} />
+        <Text variant="small" tone="muted" style={{ flex: 1 }}>
+          {redo
+            ? 'Not now? Your saved answers and nutrition targets stay as they are.'
+            : 'Only here for training, steps or sleep? Skip this for now. Forge sets no calorie or macro targets until you add these from Nutrition.'}
+        </Text>
+      </Row>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Set up nutrition later"
+        onPress={onPress}
+        style={({ pressed }) => ({ minHeight: touch.min, justifyContent: 'center', alignSelf: 'flex-start', opacity: pressed ? 0.6 : 1 })}
+        {...insetFocus}
+      >
+        <Row gap={6}>
+          <Text variant="smallStrong" tone="accent">
+            Set up nutrition later
+          </Text>
+          <Icon name="arrow-forward" size={14} color={c.accent} />
+        </Row>
+      </Pressable>
+    </View>
+  );
+}
+
 /** A label with an optional info button, above a field group. */
 export function FieldLabel({ children, right }: { children: string; right?: ReactNode }) {
   return (
@@ -223,10 +257,10 @@ export function StartingStatus() {
       <Row gap={space.md}>
         <LevelBadge level={1} size="lg" accessibilityLabel="Level 1" />
         <Stack gap={6} style={{ flex: 1, minWidth: 0 }}>
-          <Text variant="h3">Level 1 · 0 XP</Text>
+          <Text variant="h3">Level 1 · 0 / {next} XP</Text>
           <XpBar value={0} max={next} level={1} label={`${next} XP to level 2`} />
           <Text variant="caption" tone="muted">
-            A training day earns {XP.trainingDay.xp} XP, plus XP for its working sets.
+            A workout earns {XP.trainingDay.xp}+ XP. Step and sleep goals, habits and check-ins earn XP too.
           </Text>
         </Stack>
       </Row>

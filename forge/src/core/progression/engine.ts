@@ -6,7 +6,9 @@
  * Pure and deterministic: no React, no database, no clock (today comes from the input), no
  * randomness. The order of the input arrays doesn't matter: everything is sorted first, and ties
  * are broken by ids and values. Nothing is banked, so editing, deleting, re-saving or
- * re-importing data only changes the result through the inputs.
+ * re-importing data only changes the result through the inputs. Steps and sleep are judged per
+ * day against the goal in force that day (goal history), never under the healthy floors in
+ * rules.ts, so changing a goal never changes past XP.
  *
  * Hygiene applied before any rule (docs §3):
  *  - anything dated after today is ignored;
@@ -33,6 +35,9 @@ import {
   RANK_FROM_LEVEL,
   RANKS,
   rankForLevel,
+  sleepXpThreshold,
+  stepXpThreshold,
+  XP_FLOORS_FROM,
   XP,
   XP_SOURCES,
   xpForLevel,
@@ -40,7 +45,20 @@ import {
   type Rank,
   type XpSource,
 } from './rules';
-import type { AttributeState, MasteryState, MilestoneReached, ProgressionData, ProgressionSet, ProgressionState, ProgressionTimeline, TimelineTotal, WeeklyXp, WorkoutXp, XpEvent } from './types';
+import type {
+  AttributeState,
+  MasteryState,
+  MilestoneReached,
+  ProgressionData,
+  ProgressionGoalSpan,
+  ProgressionSet,
+  ProgressionState,
+  ProgressionTimeline,
+  TimelineTotal,
+  WeeklyXp,
+  WorkoutXp,
+  XpEvent,
+} from './types';
 
 // ───────────────────────── Days (UTC day numbers: exact calendar arithmetic) ─────────────────────────
 
@@ -71,6 +89,35 @@ const weekOf = (n: number, weekStart: number) => n - ((isoWeekday(n) - weekStart
 
 const cmpStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const positive = (v: unknown): number | null => (finite(v) && v > 0 ? v : null);
+
+/** A first day such as goal history's '0000-01-01' (any 'YYYY-MM-DD'; compared as text). */
+const FROM_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The goal in force on a day: the last span starting on or before it, else `current` (no
+ * history yet, or history kept from a later day). Spans with an odd first day are ignored; a
+ * span without a positive value means no goal then. Days must be asked about in ascending order
+ * for the walk to stay linear (it still answers correctly otherwise).
+ */
+function goalLookup(spans: readonly ProgressionGoalSpan[] | null | undefined, current: number | null | undefined): (day: number) => number | null {
+  const now = positive(current);
+  const list = (Array.isArray(spans) ? spans : [])
+    .filter((x): x is ProgressionGoalSpan => !!x && typeof x.from === 'string' && FROM_KEY.test(x.from))
+    .map((x) => ({ from: x.from, value: positive(x.value) }))
+    // Same first day twice: the later entry wins (a stable sort keeps their order).
+    .sort((a, b) => cmpStr(a.from, b.from));
+  if (!list.length) return () => now;
+  let i = -1;
+  let lastKey = '';
+  return (day) => {
+    const k = keyOf(day);
+    if (k < lastKey) i = -1;
+    lastKey = k;
+    while (i + 1 < list.length && list[i + 1].from <= k) i++;
+    return i >= 0 ? list[i].value : now;
+  };
+}
 
 // ───────────────────────── Sets ─────────────────────────
 
@@ -538,31 +585,37 @@ export function computeProgression(data: ProgressionData, opts: ComputeOptions =
   const habitDays = [...habitPairs.keys()].sort((a, b) => a - b);
   for (const day of habitDays) add(day, 'habit', Math.min(XP.habit.maxPerDay, habitPairs.get(day)!.size * XP.habit.xp), 'consistency');
 
-  const stepGoal = finite(data.stepGoal) && data.stepGoal > 0 ? data.stepGoal : null;
-  if (stepGoal != null) {
-    const steps = new Map<number, number>();
-    for (const s of data.steps ?? []) {
-      const day = s ? dayNum(s.date) : null;
-      if (day == null || day > T || !finite(s.steps) || s.steps < 0) continue;
-      steps.set(day, Math.max(steps.get(day) ?? 0, s.steps));
-    }
-    for (const day of [...steps.keys()].sort((a, b) => a - b)) if (steps.get(day)! >= stepGoal) add(day, 'steps', XP.steps.xp, 'endurance');
+  // Each day is judged against the goal in force that day (goal history), never today's goal,
+  // and a goal under the healthy floor counts as the floor (rules.ts stepXpThreshold,
+  // sleepXpThreshold; audit HH-2).
+  // Earlier days keep the rule they were earned under (XP_FLOORS_FROM).
+  const floorsFrom = dayNum(XP_FLOORS_FROM)!;
+  const stepGoalOn = goalLookup(data.stepGoals, data.stepGoal);
+  const steps = new Map<number, number>();
+  for (const s of data.steps ?? []) {
+    const day = s ? dayNum(s.date) : null;
+    if (day == null || day > T || !finite(s.steps) || s.steps < 0) continue;
+    steps.set(day, Math.max(steps.get(day) ?? 0, s.steps));
+  }
+  for (const day of [...steps.keys()].sort((a, b) => a - b)) {
+    const goal = stepGoalOn(day);
+    if (goal != null && steps.get(day)! >= stepXpThreshold(goal, day >= floorsFrom)) add(day, 'steps', XP.steps.xp, 'endurance');
   }
 
-  const sleepGoal = finite(data.sleepGoalMin) && data.sleepGoalMin > 0 ? data.sleepGoalMin : null;
+  const sleepGoalOn = goalLookup(data.sleepGoals, data.sleepGoalMin);
   const sleepNights: number[] = [];
-  if (sleepGoal != null) {
-    const sleep = new Map<number, number>();
-    for (const s of data.sleep ?? []) {
-      const day = s ? dayNum(s.date) : null;
-      if (day == null || day > T || !finite(s.minutes) || s.minutes <= 0 || s.minutes > 24 * 60) continue;
-      sleep.set(day, Math.max(sleep.get(day) ?? 0, s.minutes));
+  const sleep = new Map<number, number>();
+  for (const s of data.sleep ?? []) {
+    const day = s ? dayNum(s.date) : null;
+    if (day == null || day > T || !finite(s.minutes) || s.minutes <= 0 || s.minutes > 24 * 60) continue;
+    sleep.set(day, Math.max(sleep.get(day) ?? 0, s.minutes));
+  }
+  for (const day of [...sleep.keys()].sort((a, b) => a - b)) {
+    const goal = sleepGoalOn(day);
+    if (goal != null && sleep.get(day)! >= sleepXpThreshold(goal, day >= floorsFrom)) {
+      sleepNights.push(day);
+      add(day, 'sleep', XP.sleep.xp, 'recovery');
     }
-    for (const day of [...sleep.keys()].sort((a, b) => a - b))
-      if (sleep.get(day)! >= sleepGoal - XP.sleep.graceMin) {
-        sleepNights.push(day);
-        add(day, 'sleep', XP.sleep.xp, 'recovery');
-      }
   }
 
   const checkinDays = [...new Set((data.checkins ?? []).map(dayNum).filter((n): n is number => n != null && n <= T))].sort((a, b) => a - b);

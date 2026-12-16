@@ -170,13 +170,39 @@ export const XP = {
   streak: { perWeek: 10, maxWeeks: 5 },
   /** Per habit done on a day it is scheduled. */
   habit: { xp: 5, maxPerDay: 15 },
-  steps: { xp: 5 },
-  /** A night (not a nap) within `graceMin` of your sleep goal or longer. */
-  sleep: { xp: 8, graceMin: 30 },
+  /**
+   * A day at or above that day's step goal, and never fewer than `minSteps` (around the line
+   * below which a day counts as sedentary), so a token goal can't pay out (audit HH-2).
+   */
+  steps: { xp: 5, minSteps: 5000 },
+  /**
+   * A night (not a nap) within `graceMin` of that night's sleep goal or longer. The goal counts
+   * as at least `minGoalMin` (7 h, the adult minimum in sleep guidelines), so a short goal such
+   * as 4 h never earns sleep XP: a night needs 6 h 30 min or more whatever the goal (HH-2).
+   */
+  sleep: { xp: 8, graceMin: 30, minGoalMin: 420 },
   checkin: { xp: 4 },
   /** A planned rest day with no workout, with a training day in the `afterDays` before it. */
   restDay: { xp: 10, maxPerWeek: 2, afterDays: 3 },
 } as const;
+
+/**
+ * The first day the healthy step and sleep floors apply (1.6). XP is worked out from history, so
+ * days before it keep the rule they were earned under: updating never takes XP or a level away.
+ */
+export const XP_FLOORS_FROM = '2026-12-17';
+
+/**
+ * Steps a day needs for step XP when `goal` was the step goal that day: the goal, but never
+ * fewer than XP.steps.minSteps (from XP_FLOORS_FROM; `floored` false for earlier days).
+ */
+export const stepXpThreshold = (goal: number, floored = true): number => (floored ? Math.max(goal, XP.steps.minSteps) : goal);
+
+/**
+ * Minutes asleep a night needs for sleep XP when `goalMin` was the sleep goal that night: the
+ * goal (at least XP.sleep.minGoalMin from XP_FLOORS_FROM) less the grace.
+ */
+export const sleepXpThreshold = (goalMin: number, floored = true): number => (floored ? Math.max(goalMin, XP.sleep.minGoalMin) : goalMin) - XP.sleep.graceMin;
 
 /** Which attribute an exercise's sets, records and improvements count toward. */
 export function attributeForCategory(category: string | null | undefined): Attribute {

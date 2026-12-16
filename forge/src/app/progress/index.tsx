@@ -17,6 +17,7 @@ import { DateRangeSheet, FilterBar } from '@/features/analytics/FilterBar';
 import { activeFilterCount, clearDimensions, dayLabel, DEFAULT_FILTERS, loadFilters, PERIOD_OPTIONS, saveFilters, toAnalytics, type PeriodKey, type ProgressFilters } from '@/features/analytics/filters';
 import { MuscleSetBars } from '@/features/analytics/MuscleSetBars';
 import { loadProgress } from '@/features/analytics/progressData';
+import { compactWeekLabel } from '@/features/analytics/axis';
 import { StrengthChart } from '@/features/analytics/StrengthChart';
 import { compactVolume, muscleGroupOf, periodTitle, previousLabel, progressHero, type Delta } from '@/features/analytics/summary';
 import { useCoachSummary } from '@/features/coach/useCoach';
@@ -108,11 +109,13 @@ export default function Progress() {
 
   const fmtMonth = (x: number) => {
     const d = new Date(x);
-    return range.days <= 120 ? `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}` : range.days <= 400 ? MONTHS_SHORT[d.getMonth()] : `${MONTHS_SHORT[d.getMonth()]} ’${String(d.getFullYear()).slice(2)}`;
+    return range.days <= 120 ? `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}` : range.days <= 400 ? MONTHS_SHORT[d.getMonth()] : `${MONTHS_SHORT[d.getMonth()]} ’${String(d.getFullYear()).slice(2)}`;
   };
 
+  const every = data.bars.length > 10 ? Math.ceil(data.bars.length / 8) : 1;
+  const barLabels = data.bars.map((b) => b.label);
   const bars = data.bars.map((b, i) => ({
-    label: data.bars.length > 10 && i % Math.ceil(data.bars.length / 8) !== 0 ? '' : b.label,
+    label: i % every !== 0 ? '' : compactWeekLabel(barLabels, i, every),
     value: trendMetric === 'hardSets' ? b.hardSets : trendMetric === 'workouts' ? b.workouts : fromKg(b.volumeKg, u),
   }));
   const bucketText = data.bucket === 'week' ? 'per week' : data.bucket === 'month' ? 'per week, averaged by month' : 'per week, averaged by quarter';

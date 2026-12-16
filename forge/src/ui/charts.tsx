@@ -8,6 +8,7 @@ import { Platform, View, type GestureResponderEvent, type LayoutChangeEvent, typ
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { Row, Text } from './primitives';
+import { edgeLabel } from './chartAxis';
 import { useTheme } from './theme';
 import { radius, space } from './tokens';
 
@@ -325,7 +326,7 @@ export function BarChart({
                     {formatValue(b.value)}
                   </SvgText>
                 )}
-                <SvgText fontFamily={chartFont} x={x + bw / 2} y={height - 4} fontSize={10} fill={i === hi ? c.text : c.textFaint} textAnchor="middle">
+                <SvgText fontFamily={chartFont} y={height - 4} fontSize={10} fill={i === hi ? c.text : c.textFaint} {...edgeLabel(x + bw / 2, b.label, w)}>
                   {b.label}
                 </SvgText>
               </G>
@@ -336,6 +337,8 @@ export function BarChart({
     </View>
   );
 }
+
+export { edgeLabel };
 
 /** Horizontal labelled bars (e.g. weekly sets per muscle group). */
 export function HBars({

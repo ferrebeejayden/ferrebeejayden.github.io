@@ -121,6 +121,9 @@ describe('docs/13-PROGRESSION.md matches rules.ts', () => {
     expect(num(rows.get('Step goal reached')![1])).toBe(XP.steps.xp);
     expect(num(rows.get('Sleep goal reached')![1])).toBe(XP.sleep.xp);
     expect(rows.get('Sleep goal reached')![0]).toContain(`within ${XP.sleep.graceMin} min`);
+    // The healthy floors (audit HH-2).
+    expect(rows.get('Step goal reached')![0]).toContain(`never fewer than ${XP.steps.minSteps.toLocaleString('en-GB')} steps`);
+    expect(rows.get('Sleep goal reached')![0]).toContain(`at least ${XP.sleep.minGoalMin / 60} h`);
     expect(num(rows.get('Recovery check-in')![1])).toBe(XP.checkin.xp);
     expect(num(rows.get('Planned rest day')![1])).toBe(XP.restDay.xp);
     expect(rows.get('Planned rest day')![0]).toContain(`in the ${XP.restDay.afterDays} days before`);

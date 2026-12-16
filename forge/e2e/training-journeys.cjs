@@ -876,6 +876,10 @@ RUN[1] = async (j) => {
   const kg = await vis(page.getByRole('tab', { name: 'Kilograms (kg)', exact: true })).getAttribute('aria-selected');
   j.ok(kg === 'true', 'About you: kilograms are preselected for an en-GB browser');
   await btn(page, 'Continue').click();
+  // 1.6 (HH-6): Body and Daily activity can wait ("Set up nutrition later"); this person answers both.
+  const later = await shows(vis(btn(page, 'Set up nutrition later')), 4000);
+  const skipBody = await shows(vis(btn(page, 'Skip Body: set up nutrition later')), 2000);
+  j.ok(later && skipBody, 'Body: "Set up nutrition later" is offered (and the step’s Skip says so)');
   await vis(page.getByRole('tab', { name: 'Male', exact: true })).click();
   await page.getByLabel('Age', { exact: true }).fill('30');
   await page.getByLabel('Height', { exact: true }).fill('178');
@@ -884,12 +888,19 @@ RUN[1] = async (j) => {
   await vis(page.getByRole('checkbox', { name: /^Muscle building/ })).click();
   await btn(page, 'Continue').click();
   await text(page, 'Your daily activity');
+  j.ok(await shows(vis(btn(page, 'Set up nutrition later')), 4000), 'Daily activity: "Set up nutrition later" is offered too');
   await vis(btn(page, '3 sessions a week')).click();
   await vis(btn(page, '60 minutes')).click();
-  await vis(page.getByRole('radio', { name: /^Moderate/ })).click();
-  await vis(page.getByRole('button', { name: /^Desk:/ })).click();
-  await page.getByLabel('Average daily steps').fill('8000');
+  // Effort is asked for cardio sessions only (usesEffort): with the default session type it isn't.
+  const effort = page.getByRole('radio', { name: /^Moderate/ });
+  if (await shows(vis(effort), 1500)) await vis(effort).click();
+  const desk = vis(page.getByRole('button', { name: /^Desk:/ }));
+  await desk.click();
+  j.ok((await desk.getAttribute('aria-pressed')) === 'true', 'Daily activity: the Desk work day is chosen');
+  const steps = page.getByLabel('Average daily steps');
+  await steps.fill('8000');
   await page.waitForTimeout(300);
+  j.ok((await steps.inputValue()).replace(/[^\d]/g, '') === '8000', 'Daily activity: average daily steps take 8,000');
   const kcal = Number((await text(page, /^[\d,]+ kcal$/)).replace(/[^\d]/g, ''));
   j.ok(kcal > 1800 && kcal < 4000, 'Daily activity shows a starting daily target', `${kcal} kcal`);
   await j.shot(page, 'daily-activity');
@@ -906,6 +917,10 @@ RUN[1] = async (j) => {
   j.ok(hello === 'Good morning, Sam', 'Home greets by name at 08:30', hello);
   const weight = await vis(page.getByRole('button', { name: /^Body weight / })).getAttribute('aria-label');
   j.ok(/^Body weight 80 kg/.test(weight), 'Home body-weight widget shows the weight from setup', weight.split('.')[0]);
+  // 1.6 (HH-5, HH-9): Home starts with the Build muscle layout and a real Level 1 status.
+  const level1 = await shows(vis(page.getByText('Level 1 · 0 / 50 XP', { exact: true })), 4000);
+  const workoutCard = await shows(vis(page.getByText('No workout planned', { exact: true })), 4000);
+  j.ok(level1 && workoutCard, 'Home: the Build muscle layout (today’s workout first) and the status at Level 1 · 0 / 50 XP');
   await j.shot(page, 'home', { key: true });
   await nav(j, page, 'Nutrition');
   const ring = await vis(page.getByLabel(/^[\d,]+ of [\d,]+ kcal eaten/)).getAttribute('aria-label');
@@ -953,8 +968,8 @@ RUN[2] = async (j) => {
     if (i === 1) {
       // The status window step highlights the status window and explains how progression works.
       const body = await d.innerText();
-      // With nothing logged the panel isn't a button (its own "Start a workout" is), so match its heading too.
-      const around = await ringAround(box, page.locator('[aria-label*="start your level"]').or(page.getByText('Log a workout to start your level', { exact: true })).first());
+      // With nothing logged the panel isn't a button (its "What earns XP" links are), so match its Level 1 line (1.6, HH-9).
+      const around = await ringAround(box, page.locator('[aria-label*="start your level"]').or(page.getByText('Level 1 · 0 / 50 XP', { exact: true })).first());
       j.ok(around && /worked out only from what you log/.test(body) && /never give XP/.test(body) && /Game features/.test(body), 'Step 2 rings the status window: only real logs count, games give no XP, Game features turns it off', body.split('\n').slice(0, 3).join(' | '));
       await j.shot(page, 'step-2-status', { key: true });
     }
@@ -1585,49 +1600,60 @@ RUN[26] = async (j) => {
   });
   const best = Math.max(...want.map((x) => x.e1rm));
   const r1 = (x) => String(Number(x.toFixed(1)));
+  // 1.6 chart (StrengthChart): a headline with the latest value, its change since the first
+  // session in range and the best; a chart labelled with its session count; and a card for the
+  // session under the finger (the latest by default), stepped with Previous / Next session.
   await open(page, 'exercises/bench-press-barbell?tab=charts');
-  if (!(await shows(vis(page.getByText('Best est. 1RM', { exact: true })), 4000))) await vis(page.getByRole('tab', { name: 'Charts', exact: true })).click();
-  await text(page, 'Best est. 1RM');
-  const body = await bodyText(page);
-  const sessions = /Sessions\s*\n\s*(\d+)/.exec(body)?.[1];
-  const bestShown = /Best est\. 1RM\s*\n\s*([\d.]+) kg/.exec(body)?.[1];
-  j.ok(sessions === '4', 'Sessions tile counts the four workouts', sessions);
-  j.ok(bestShown === r1(best), `Best est. 1RM = max Epley(load, reps + RIR) over working sets = ${r1(best)} kg`, bestShown);
-  j.ok(/estimate, this range/.test(body) && /an estimate, not a tested max/.test(body), 'Estimates are labelled: "estimate", "not a tested max"');
-  const chart = vis(page.getByRole('img', { name: /^Chart: \d+ points/ }));
+  const chart = vis(page.getByRole('img', { name: /^Est\. 1RM chart, / }));
+  if (!(await shows(chart, 4000))) await vis(page.getByRole('tab', { name: 'Charts', exact: true })).click();
+  await chart.waitFor({ timeout: 20_000 });
+  const R = (x) => String(Math.round(x));
   const chartLabel = await chart.getAttribute('aria-label');
-  j.ok(chartLabel === `Chart: 4 points, latest ${r1(want[3].e1rm)}`, 'Chart: four points, the latest is the last session’s estimate', chartLabel);
-  // Each point's tooltip (press on the chart at the point).
-  const tooltips = async () => {
-    const d = await chart.locator('path[fill="none"][stroke-width="2"]').first().getAttribute('d');
-    const xs = [...d.matchAll(/[ML]([\d.]+),([\d.]+)/g)].map((m) => Number(m[1]));
-    // Mouse and touch events go to window coordinates: bring the chart on screen first.
-    await chart.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    await page.waitForTimeout(150);
-    const box = await chart.boundingBox();
-    const out = [];
-    for (const x of xs) {
-      const release = await pressAt(j, page, box.x + x, box.y + box.height / 2);
-      const tip = vis(page.getByText(/ · (Mon|Tue|Wed|Thu|Fri|Sat|Sun), /));
-      await tip.waitFor({ timeout: 5000 });
-      out.push((await tip.innerText()).trim());
-      await release();
-      await tip.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+  j.ok(/: 4 sessions\. Tap a point/.test(chartLabel), 'The chart counts the four workouts', chartLabel);
+  const head = async (metric) => vis(page.locator(`[aria-label^="${metric}: latest "]`)).getAttribute('aria-label');
+  const first = want[0];
+  const last = want[3];
+  const e1Head = await head('Est. 1RM');
+  j.ok(
+    e1Head === `Est. 1RM: latest ${R(last.e1rm)} kg, +${R(last.e1rm - first.e1rm)} kg since ${shortDay(first.date)}`,
+    `Headline: latest est. 1RM = Epley(load, reps + RIR) of the last session = ${R(last.e1rm)} kg, change since the first`,
+    e1Head,
+  );
+  const bestAt = want.reduce((b, x) => (x.e1rm > b.e1rm ? x : b));
+  const body = await bodyText(page);
+  j.ok(body.includes(`best ${R(best)} kg on ${shortDay(bestAt.date)}`), `The best est. 1RM in range is named with its day: ${R(best)} kg on ${shortDay(bestAt.date)}`, (/best [^\n]+/.exec(body) || ['none'])[0]);
+  j.ok(/estimate/.test(body) && /an estimate, not a tested max/.test(body), 'Estimates are labelled: "estimate", "not a tested max"');
+  // Every session's card, oldest first: step back from the latest.
+  const cards = async () => {
+    const card = vis(page.getByRole('button', { name: /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), [A-Z][a-z]{2} \d+/ }));
+    const out = [await card.getAttribute('aria-label')];
+    for (let i = 1; i < want.length; i++) {
+      const before = out[out.length - 1];
+      await vis(page.getByRole('button', { name: 'Previous session', exact: true })).click();
+      await page.waitForFunction(
+        (prev) => [...document.querySelectorAll('[role="button"],button')].some((e) => /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), /.test(e.getAttribute('aria-label') || '') && e.getAttribute('aria-label') !== prev),
+        before,
+      );
+      out.push(await card.getAttribute('aria-label'));
     }
-    return out;
+    return out.reverse();
   };
-  const e1 = await tooltips();
-  const e1Want = want.map((x) => `est. ${r1(x.e1rm)} kg · ${shortDay(x.date)}`);
-  j.ok(JSON.stringify(e1) === JSON.stringify(e1Want), 'Est. 1RM points match the logged sets and say "est."', e1.join(' | '));
+  const e1Cards = await cards();
+  const e1Ok = want.every((x, i) => (e1Cards[i] || '').startsWith(shortDay(x.date)) && e1Cards[i].includes(x.top) && e1Cards[i].includes(`est. 1RM ${R(x.e1rm)} kg`));
+  j.ok(e1Ok, `Each session's card: its day, top working set and est. 1RM (${want.map((x) => R(x.e1rm)).join(', ')} kg; warm-ups left out)`, e1Cards.join(' | '));
   await j.shot(page, 'charts', { key: true });
   await vis(page.getByRole('tab', { name: 'Top set', exact: true })).click();
-  const top = await tooltips();
-  const topWant = want.map((x) => `${x.top} · ${shortDay(x.date)}`);
-  j.ok(JSON.stringify(top) === JSON.stringify(topWant), 'Top set points: the heaviest working set (warm-ups left out)', top.join(' | '));
+  const topW = (x) => Number(x.top.split(' ')[0]);
+  const topHead = await head('Top set');
+  j.ok(
+    topHead.startsWith(`Top set: latest ${last.top.split(' ')[0]} kg, +${String(Number((topW(last) - topW(first)).toFixed(1)))} kg since ${shortDay(first.date)}`),
+    'Top set headline: the heaviest working set of the last session, and its change',
+    topHead,
+  );
   await vis(page.getByRole('tab', { name: 'Volume', exact: true })).click();
-  const vol = await tooltips();
-  const volWant = want.map((x) => `${r1(x.volume)} kg · ${shortDay(x.date)}`);
-  j.ok(JSON.stringify(vol) === JSON.stringify(volWant), 'Volume points: working sets only (load × reps)', vol.join(' | '));
+  const volCards = await cards();
+  const volOk = want.every((x, i) => (volCards[i] || '').includes(`${Math.round(x.volume).toLocaleString('en-US')} kg volume`));
+  j.ok(volOk, `Volume per session: working sets only, load × reps (${want.map((x) => Math.round(x.volume)).join(', ')} kg)`, volCards.join(' | '));
   j.ok(await shows(vis(page.getByRole('tab', { name: 'Est. 1RM', exact: true })), 1000), 'The 1RM chart tab is named "Est. 1RM"');
   // Training › Strength progress: the same latest top set and estimate, labelled "est. 1RM".
   await open(page, 'training');
@@ -2437,7 +2463,7 @@ RUN[27] = async (j) => {
   await time('history', 'history', async () => (count = Number((await text(page, /^\d[\d,]* workouts?$/)).replace(/\D/g, ''))));
   await time('progress', 'progress', () => vis(page.getByRole('img', { name: /^Chart: \d+ points/ })).waitFor());
   await time('records', 'progress/records', () => text(page, /\d\s?kg\b/));
-  await time('exerciseCharts', 'exercises/bench-press-barbell?tab=charts', () => text(page, 'Best est. 1RM'));
+  await time('exerciseCharts', 'exercises/bench-press-barbell?tab=charts', () => vis(page.getByRole('img', { name: /^Est\. 1RM chart, / })).waitFor());
   await time('workoutDetail', `history/${meta.lastSessionId}`, () => text(page, 'Compared with last time'));
   // In-app: start a workout from a saved template (previous sets looked up over the whole history).
   await time('startWorkout', `templates/${meta.templateIds.upperA}`, async () => {

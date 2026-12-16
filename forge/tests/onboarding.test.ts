@@ -17,15 +17,19 @@ import {
   canContinue,
   initialForm,
   missingActivity,
+  NUTRITION_STEPS,
   ONBOARDING_STEPS,
   OPTIONAL_STEPS,
   planInputFor,
   profileDraft,
   stepProgress,
+  stepsFor,
   targetPace,
   toggleGoal,
   withAdjustment,
   withGoals,
+  withNutritionLater,
+  withNutritionNow,
   withOccupation,
   withoutGoals,
   withSessions,
@@ -33,7 +37,8 @@ import {
   withStepsUnsure,
   type OnboardingForm,
 } from '@/features/onboarding/form';
-import { loadOnboardingStart, needsOnboarding, onboardingPlan, saveOnboarding, targetsWillUpdate } from '@/features/onboarding/save';
+import { applyLayout, matchesLayout, moveWidget } from '@/features/home/layout';
+import { loadOnboardingStart, needsOnboarding, onboardingHome, onboardingPlan, saveOnboarding, targetsWillUpdate } from '@/features/onboarding/save';
 import { readTutorial } from '@/features/tutorial/state';
 
 import { freshDb } from './helpers/db';
@@ -45,12 +50,130 @@ function firstRun(patch: Partial<OnboardingForm> = {}): OnboardingForm {
 }
 
 describe('steps', () => {
-  it('Welcome, then five steps with progress; only the look can be skipped', () => {
+  // 1.6 (audit HH-6): Body and Daily activity can be skipped too ("Set up nutrition later"),
+  // not only the look; skipping drops Daily activity, so the progress counts four steps.
+  it('Welcome, then five steps with progress; body, activity and the look can be skipped', () => {
     expect(ONBOARDING_STEPS).toEqual(['Welcome', 'About you', 'Body', 'Goals', 'Daily activity', 'Appearance']);
     expect(stepProgress(0)).toBeNull();
     expect(stepProgress(1)).toEqual({ current: 1, total: 5 });
     expect(stepProgress(ONBOARDING_STEPS.length - 1)).toEqual({ current: 5, total: 5 });
-    expect(OPTIONAL_STEPS).toEqual(['Appearance']);
+    expect(OPTIONAL_STEPS).toEqual(['Body', 'Daily activity', 'Appearance']);
+    expect(NUTRITION_STEPS).toEqual(['Body', 'Daily activity']);
+    expect(stepsFor({ nutritionLater: false })).toEqual(ONBOARDING_STEPS);
+    expect(stepsFor({ nutritionLater: true })).toEqual(['Welcome', 'About you', 'Body', 'Goals', 'Appearance']);
+    expect(stepProgress(4, stepsFor({ nutritionLater: true }).length)).toEqual({ current: 4, total: 4 });
+  });
+});
+
+describe('set up nutrition later (audit HH-6)', () => {
+  beforeEach(async () => {
+    await freshDb();
+  });
+
+  it('skipping Body saves no body answers, no weigh-in and no targets', () => {
+    const start = loadOnboardingStart();
+    const initial = initialForm(start, 'en-US');
+    // Half-typed body answers are dropped when the step is skipped.
+    const typed = { ...initial, name: 'Sam', sex: 'male' as const, age: 29, heightCm: 177.8, weightKg: 83.9 };
+    const f = { ...withNutritionLater(typed, 'Body', initial), goal: 'general_health' as const, goalsChosen: true };
+    expect([f.sex, f.age, f.heightCm, f.weightKg, f.nutritionLater]).toEqual([initial.sex, initial.age, initial.heightCm, initial.weightKg, true]);
+    expect(onboardingPlan(start, f)).toBeNull();
+    const { plan, targetsUpdated } = saveOnboarding(start, f, initial);
+    expect(plan).toBeNull();
+    expect(targetsUpdated).toBe(false);
+    expect(currentTargetSet().all).toBeNull();
+    expect(listMeasurements('weight')).toHaveLength(0);
+    const p = getProfile();
+    expect(p.display_name).toBe('Sam');
+    expect([p.sex, p.height_cm, p.birth_date]).toEqual([null, null, null]);
+    expect(p.onboarded_at).toBeGreaterThan(0);
+    expect(getActiveGoal()!.type).toBe('general_health');
+    expect(needsOnboarding(p)).toBe(false);
+  });
+
+  it('skipping Daily activity keeps the body answers and weigh-in, but saves no activity answers or targets', () => {
+    const start = loadOnboardingStart();
+    const initial = initialForm(start, 'en-US');
+    const answered = firstRun({ goal: 'fat_loss' });
+    const f = withNutritionLater(answered, 'Daily activity', initial);
+    expect([f.currentSessions, f.sessionMinutes, f.occupation, f.avgSteps]).toEqual([initial.currentSessions, initial.sessionMinutes, initial.occupation, initial.avgSteps]);
+    const { plan } = saveOnboarding(start, f, initial);
+    expect(plan).toBeNull();
+    expect(currentTargetSet().all).toBeNull();
+    expect(listMeasurements('weight')).toHaveLength(1);
+    const p = getProfile();
+    expect(p.height_cm).toBeCloseTo(177.8, 1);
+    expect(p.current_sessions_per_week).toBeNull();
+  });
+
+  it('answering Body after all sets nutrition up now', () => {
+    const initial = initialForm(loadOnboardingStart(), 'en-US');
+    const later = withNutritionLater(firstRun(), 'Body', initial);
+    expect(withNutritionNow(later).nutritionLater).toBe(false);
+    const now = firstRun();
+    expect(withNutritionNow(now)).toBe(now);
+  });
+
+  it('a redo that skips Body keeps saved targets and body answers exactly', () => {
+    saveOnboarding(loadOnboardingStart(), firstRun({ goal: 'fat_loss', strategy: 'mild_deficit' }));
+    saveTargets({ kcal: 2222, protein: 180, carbs: 200, fat: 70, fiber: 30, source: 'manual', tdee_estimate: null, notes: null });
+    const before = getProfile();
+    const start = loadOnboardingStart();
+    const initial = initialForm(start);
+    const f = withNutritionLater({ ...initial, weightKg: 70, heightCm: 150 }, 'Body', initial);
+    expect(targetsWillUpdate(start, f, initial)).toBe(false);
+    expect(saveOnboarding(start, f, initial).targetsUpdated).toBe(false);
+    expect(currentTargetSet().all!.kcal).toBe(2222);
+    expect(getProfile().height_cm).toBe(before.height_cm);
+    expect(listMeasurements('weight')).toHaveLength(1);
+  });
+});
+
+describe('Home for the main goal (audit HH-5)', () => {
+  beforeEach(async () => {
+    await freshDb();
+  });
+
+  it('a first run starts Home with the main goal’s layout', () => {
+    const { homeLayout } = saveOnboarding(loadOnboardingStart(), firstRun({ goal: 'fat_loss', secondaryGoals: ['strength'] }));
+    expect(homeLayout).toBe('food');
+    expect(matchesLayout(getPreferences().dashboard, 'food')).toBe(true);
+  });
+
+  it('a Home arranged before setup finished is never changed', () => {
+    const arranged = moveWidget(getPreferences().dashboard, 'nutrition', -1);
+    updatePreferences({ dashboard: arranged });
+    const { homeLayout } = saveOnboarding(loadOnboardingStart(), firstRun({ goal: 'muscle_building' }));
+    expect(homeLayout).toBeNull();
+    expect(getPreferences().dashboard).toEqual(arranged);
+  });
+
+  it('a redo changes Home only when the main goal changed and Home is still as setup left it', () => {
+    saveOnboarding(loadOnboardingStart(), firstRun({ goal: 'fat_loss' }));
+    // Same main goal: nothing to do.
+    let start = loadOnboardingStart();
+    expect(onboardingHome(start, { ...initialForm(start), name: 'Sam K' })).toBeNull();
+    // A new main goal: Home follows it.
+    start = loadOnboardingStart();
+    const strength = withGoals(initialForm(start), { primary: 'strength', secondary: [] });
+    expect(saveOnboarding(start, strength).homeLayout).toBe('strength');
+    expect(matchesLayout(getPreferences().dashboard, 'strength')).toBe(true);
+    // Arranged since: a new main goal leaves it alone.
+    const arranged = moveWidget(getPreferences().dashboard, 'sleep', -1);
+    updatePreferences({ dashboard: arranged });
+    start = loadOnboardingStart();
+    expect(saveOnboarding(start, withGoals(initialForm(start), { primary: 'endurance', secondary: [] })).homeLayout).toBeNull();
+    expect(getPreferences().dashboard).toEqual(arranged);
+  });
+
+  it('people who set up before 1.6 keep their Home on a redo with the same goal', () => {
+    updateProfile({ onboarded_at: 1_700_000_000_000 });
+    setGoal({ type: 'muscle_building', started_on: '2026-09-01', start_weight_kg: 62, target_weight_kg: 66, target_body_fat: null, calorie_strategy: 'lean_bulk', custom_adjust_kcal: null, notes: null });
+    const detailed = applyLayout(getPreferences().dashboard, 'detailed');
+    updatePreferences({ dashboard: detailed });
+    const start = loadOnboardingStart();
+    expect(saveOnboarding(start, { ...initialForm(start), name: 'Jo' }).homeLayout).toBeNull();
+    expect(getPreferences().dashboard).toEqual(detailed);
   });
 });
 

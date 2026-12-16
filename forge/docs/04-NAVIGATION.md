@@ -15,7 +15,7 @@ number of weeks, on fixed weekdays or as a rotation. Internally the tables are s
 templates and programs.
 
 ```
-/onboarding                     setup: welcome + 5 steps (about you, body basics, goals, daily activity, look); ends on Home, where the tour starts
+/onboarding                     setup: welcome + 5 steps (about you, body basics, goals, daily activity, look; body and activity skippable: nutrition later); ends on Home, where the tour starts
 (tabs)
 ├── /                Home       greeting, picture; status window, steps, sleep, water, weight; optional widgets (Edit Home in place)
 ├── /training        Training   week strip; today's workout (or rest / recovery); missed workout; action bar; strength progress; recent workouts; links

@@ -6,6 +6,7 @@
  * No React and no database, so all of it is unit tested (tests/homeDashboard.test.ts,
  * tests/homeGrid.test.ts).
  */
+import type { FitnessGoal } from '@/core/types';
 import { DEFAULT_DASHBOARD, type WidgetConfig, type WidgetId, type WidgetSize } from '@/db/repos/settings';
 
 import { canResize, effectiveSize, supportedSizes } from './widgetMeta';
@@ -74,11 +75,12 @@ export function addWidgetFirst(list: readonly WidgetConfig[], id: WidgetId): Wid
 
 /**
  * Home after the user activates a training plan: "Today's workout" joins a Home that is still in
- * its default layout, right after the status window, so the plan is one tap from Home. A Home the
- * user arranged (or one already showing it) stays exactly as it is: returns null then.
+ * its default layout or a goal layout (as setup or Layouts left it), right after the status
+ * window, so the plan is one tap from Home. A Home the user arranged (or one already showing it)
+ * stays exactly as it is: returns null then.
  */
 export function withTodayWorkout(list: readonly WidgetConfig[]): WidgetConfig[] | null {
-  if (!isDefaultLayout(list) || visibleWidgets(list).some((w) => w.id === 'today_workout')) return null;
+  if (!isUntouchedLayout(list) || visibleWidgets(list).some((w) => w.id === 'today_workout')) return null;
   const shown = addWidget(list, 'today_workout', 'full');
   const vis = visibleWidgets(shown);
   const at = vis.findIndex((w) => w.id === 'today_workout');
@@ -103,11 +105,71 @@ export function restoreDefaults(): WidgetConfig[] {
 
 // ───────────────────────── Ready-made layouts ─────────────────────────
 
-export type LayoutKey = 'minimal' | 'detailed';
+/**
+ * Ready-made Homes. `minimal` is the default Home (the key is kept from 1.3 for saved state and
+ * tests); `detailed` is close to the 1.2 Home; the rest start a Home for a goal (audit HH-5).
+ */
+export const LAYOUT_KEYS = ['minimal', 'food', 'muscle', 'strength', 'endurance', 'health', 'detailed'] as const;
+export type LayoutKey = (typeof LAYOUT_KEYS)[number];
+
+/** The goal presets: what a new Home starts with for each main goal (see layoutForGoal). */
+export const GOAL_LAYOUTS: readonly LayoutKey[] = ['food', 'muscle', 'strength', 'endurance', 'health'];
 
 /** Visible widgets of each ready-made layout, in order. Minimal is the default Home. */
 export const LAYOUTS: Record<LayoutKey, readonly Pick<WidgetConfig, 'id' | 'size'>[]> = {
   minimal: visibleWidgets(DEFAULT_DASHBOARD).map(({ id, size }) => ({ id, size })),
+  // Fat loss and weight maintenance: what's left to eat today, then the weight trend that
+  // shows whether it works, steps and today's goals.
+  food: [
+    { id: 'status', size: 'full' },
+    { id: 'nutrition', size: 'full' },
+    { id: 'weight_trend', size: 'full' },
+    { id: 'body_weight', size: 'compact' },
+    { id: 'steps', size: 'compact' },
+    { id: 'quests', size: 'full' },
+  ],
+  // Muscle building and recomposition: today's workout, then calories and protein, then
+  // records, weight and the training week.
+  muscle: [
+    { id: 'status', size: 'full' },
+    { id: 'today_workout', size: 'full' },
+    { id: 'nutrition', size: 'full' },
+    { id: 'prs', size: 'compact' },
+    { id: 'body_weight', size: 'compact' },
+    { id: 'consistency', size: 'full' },
+  ],
+  // Strength and athletic performance: today's workout, recent records and exercise ranks
+  // first, food as a tile.
+  strength: [
+    { id: 'status', size: 'full' },
+    { id: 'today_workout', size: 'full' },
+    { id: 'prs', size: 'full' },
+    { id: 'consistency', size: 'compact' },
+    { id: 'body_weight', size: 'compact' },
+    { id: 'exercise_ranks', size: 'full' },
+    { id: 'nutrition', size: 'compact' },
+    { id: 'sleep', size: 'compact' },
+  ],
+  // Endurance and cardiovascular fitness: today's session, cardio this week, steps and sleep.
+  endurance: [
+    { id: 'status', size: 'full' },
+    { id: 'today_workout', size: 'full' },
+    { id: 'cardio', size: 'compact' },
+    { id: 'steps', size: 'compact' },
+    { id: 'sleep', size: 'compact' },
+    { id: 'water', size: 'compact' },
+    { id: 'consistency', size: 'full' },
+  ],
+  // General health, mobility, recovery and habits: the everyday basics, habits and today's goals.
+  health: [
+    { id: 'status', size: 'full' },
+    { id: 'steps', size: 'compact' },
+    { id: 'sleep', size: 'compact' },
+    { id: 'water', size: 'compact' },
+    { id: 'body_weight', size: 'compact' },
+    { id: 'habits', size: 'full' },
+    { id: 'quests', size: 'full' },
+  ],
   // Close to the 1.2 Home: today's training and food first, then the day's numbers, then trends.
   detailed: [
     { id: 'today_workout', size: 'full' },
@@ -124,10 +186,46 @@ export const LAYOUTS: Record<LayoutKey, readonly Pick<WidgetConfig, 'id' | 'size
   ],
 };
 
-export const LAYOUT_INFO: Record<LayoutKey, { title: string; description: string }> = {
-  minimal: { title: 'Minimal', description: 'The default Home: your status window, then steps, sleep, water and weight.' },
+export const LAYOUT_INFO: Record<LayoutKey, { title: string; description: string; goals?: string }> = {
+  minimal: { title: 'Balanced', description: 'Your status, today’s workout, daily quests, calories and macros, weight and the training week.' },
+  food: { title: 'Food & weight', description: 'Calories and macros first, then your weight trend, latest weigh-in, steps and daily quests.', goals: 'Fat loss · Weight maintenance' },
+  muscle: { title: 'Build muscle', description: 'Today’s workout, calories and protein, recent records, weight and the training week.', goals: 'Muscle building · Recomposition' },
+  strength: { title: 'Get stronger', description: 'Today’s workout, recent records, the training week, weight, exercise ranks, calories and sleep.', goals: 'Strength · Athletic performance' },
+  endurance: { title: 'Endurance', description: 'Today’s session, cardio this week, steps, sleep, water and the training week.', goals: 'Endurance · Cardio fitness' },
+  health: { title: 'Everyday health', description: 'Steps, sleep, water and weight, then your habits and daily quests.', goals: 'General health · Mobility · Recovery · Habits' },
   detailed: { title: 'Detailed', description: 'Today’s workout, calories and macros, the day’s numbers, readiness, weekly training, weight trend, goal and upcoming workouts.' },
 };
+
+const GOAL_LAYOUT: Record<FitnessGoal, LayoutKey> = {
+  fat_loss: 'food',
+  maintenance: 'food',
+  muscle_building: 'muscle',
+  recomposition: 'muscle',
+  strength: 'strength',
+  athletic: 'strength',
+  endurance: 'endurance',
+  cardio_fitness: 'endurance',
+  general_health: 'health',
+  mobility: 'health',
+  recovery: 'health',
+  habits: 'health',
+};
+
+/** The ready-made Home for a main goal. */
+export const layoutForGoal = (goal: FitnessGoal): LayoutKey => GOAL_LAYOUT[goal] ?? 'minimal';
+
+/**
+ * Home after setup for `goal`: the goal's layout, but only while Home is untouched: still the
+ * default, or still exactly the layout of `previousGoal` (setup set it and nothing was moved
+ * since). A Home the user arranged, or one already showing that layout, stays exactly as it is:
+ * returns null then.
+ */
+export function homeForGoal(list: readonly WidgetConfig[], goal: FitnessGoal, previousGoal?: FitnessGoal | null): WidgetConfig[] | null {
+  const key = layoutForGoal(goal);
+  if (matchesLayout(list, key)) return null;
+  const untouched = isDefaultLayout(list) || (previousGoal != null && matchesLayout(list, layoutForGoal(previousGoal)));
+  return untouched ? applyLayout(list, key) : null;
+}
 
 /**
  * The list with a ready-made layout on Home: its widgets in its order and sizes; every other
@@ -154,6 +252,9 @@ export function matchesLayout(list: readonly WidgetConfig[], key: LayoutKey): bo
 
 /** True when the list is the default layout (same order, visibility and sizes of visible widgets). */
 export const isDefaultLayout = (list: readonly WidgetConfig[]) => matchesLayout(list, 'minimal');
+
+/** True when Home is the default or exactly one of the goal layouts (nothing arranged by hand). */
+export const isUntouchedLayout = (list: readonly WidgetConfig[]) => isDefaultLayout(list) || GOAL_LAYOUTS.some((k) => matchesLayout(list, k));
 
 // ───────────────────────── The grid ─────────────────────────
 

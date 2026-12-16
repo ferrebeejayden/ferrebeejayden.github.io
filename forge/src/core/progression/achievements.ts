@@ -267,7 +267,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   ).map(([n, tier]) =>
     totalAchievement(`sleep_goal_${n}`, 'sleepGoalNights', n, {
       title: `${n} nights of good sleep`,
-      description: `Sleep within 30 minutes of your sleep goal on ${n} nights.`,
+      description: `Sleep within 30 minutes of that night’s sleep goal (counted as at least 7 hours) on ${n} nights.`,
       category: 'recovery',
       icon: 'sleep',
       tier,

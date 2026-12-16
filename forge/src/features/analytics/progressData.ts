@@ -84,7 +84,8 @@ export function bucketWeeks(weeks: WeekPoint[]): { bucket: BarBucket; bars: Tren
       bucket,
       bars: weeks.map((w) => {
         const d = parseDay(w.week);
-        return { key: w.week, label: weeks.length > 8 ? `${d.getDate()}` : `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`, hardSets: w.hardSets, volumeKg: w.volumeKg, workouts: w.workouts, minutes: averageMinutes([w]) };
+        // Month first, as dates read everywhere else ("Dec 14"); charts shorten them (compactWeekLabel).
+        return { key: w.week, label: `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`, hardSets: w.hardSets, volumeKg: w.volumeKg, workouts: w.workouts, minutes: averageMinutes([w]) };
       }),
     };
   }

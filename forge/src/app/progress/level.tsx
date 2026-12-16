@@ -5,8 +5,8 @@
  * levels work. Opened from the Home status window and from Progress.
  *
  * Everything comes from the user's own logs through the shared progression cache, and every part
- * follows its switch in Settings → Progression. With nothing logged it says how to start, never
- * a sample number. Levels describe practice in Forge, not health or fitness (LEVEL_DISCLAIMER).
+ * follows its switch in Settings → Progression. With nothing logged it shows the real start
+ * (Level 1, 0 of 50 XP, with levels on) and what earns XP, never a sample number. Levels describe practice in Forge, not health or fitness (LEVEL_DISCLAIMER).
  */
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -15,10 +15,11 @@ import { Pressable, View } from 'react-native';
 import { formatDay } from '@/core/dates';
 import { ongoingBreak } from '@/core/progression/breaks';
 import { anyProgression, BREAK_REASON_LABELS } from '@/core/progression/prefs';
-import { ATTRIBUTE_LABELS, ATTRIBUTES, attributeForCategory, RANKS, type Attribute } from '@/core/progression/rules';
+import { ATTRIBUTE_LABELS, ATTRIBUTES, attributeForCategory, RANKS, XP, type Attribute } from '@/core/progression/rules';
 import type { ProgressionState } from '@/core/progression/types';
 import { NextMilestoneList, RecentAchievementsList, useEarnedAchievements, useUpcomingAchievements } from '@/features/progression/AchievementBits';
-import { EMPTY_STATUS, hasProgress, masteryRankings, rankCounts, rankSummaryText, rankSummary, xpWindows, type AttributeFilter, type RankFilter, type SourceXp, type XpWindow } from '@/features/progression/model';
+import { hasProgress, startStatus, masteryRankings, rankCounts, rankSummaryText, rankSummary, xpWindows, type AttributeFilter, type RankFilter, type SourceXp, type XpWindow } from '@/features/progression/model';
+import { StarterList, StartXpBar } from '@/features/progression/StartBits';
 import { achievementsHref, ATTRIBUTE_GAIN_NOTE, ATTRIBUTE_ICONS, attributeColor, attributeGain, attributeRoute, LevelDisclaimer } from '@/features/progression/ui';
 import { useProgressionWithEvents } from '@/features/progression/useProgression';
 import { TileRow } from '@/features/settings/ui';
@@ -63,9 +64,7 @@ export default function ProgressionScreen() {
       <Stack gap={space.lg}>
         {brk && <BreakNote reason={BREAK_REASON_LABELS[brk.reason]} from={brk.from} />}
         {!started ? (
-          <SystemPanel title="Status">
-            <EmptyState compact icon="barbell-outline" title={EMPTY_STATUS.title} message={EMPTY_STATUS.message} action="Start a workout" onAction={() => router.push('/training')} />
-          </SystemPanel>
+          <StartPanels />
         ) : (
           <>
             {p.levels && <OverallPanel state={state} />}
@@ -79,6 +78,38 @@ export default function ProgressionScreen() {
         <HowItWorks />
       </Stack>
     </Screen>
+  );
+}
+
+/** Nothing earned yet: Level 1 at 0 XP (levels on), then what earns XP, each a link to log it. */
+function StartPanels() {
+  const p = usePrefs().progression;
+  const start = startStatus(p);
+  return (
+    <>
+      <SystemPanel title={start.level ? 'Level' : 'Status'} tone={start.level ? 'accent' : 'default'}>
+        <Row gap={space.lg}>
+          {start.level && <LevelBadge level={start.level.level} size="lg" />}
+          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <Text variant="h2">{start.level ? `Level ${start.level.level}` : start.title}</Text>
+            <Text variant="small" tone="muted">
+              {start.level ? `${start.level.xp} XP so far. ${start.message}` : start.message}
+            </Text>
+          </View>
+        </Row>
+        <StartXpBar start={start} size="lg" />
+        {start.level && <LevelDisclaimer />}
+        {!start.starters.length && <Button title="Progression settings" size="sm" variant="tonal" onPress={() => router.push('/settings/progression')} style={{ alignSelf: 'flex-start' }} />}
+      </SystemPanel>
+      {start.starters.length > 0 && (
+        <Stack gap={space.sm}>
+          <Text variant="overline" tone="muted" accessibilityRole="header">
+            {start.showXp ? 'What earns XP' : 'Start with'}
+          </Text>
+          <StarterList start={start} />
+        </Stack>
+      )}
+    </>
   );
 }
 
@@ -370,6 +401,9 @@ function HowItWorks() {
       <Text variant="small" tone="muted">
         XP comes from training days, working sets, following your plan, personal records, beating your last performance, cardio, reaching your weekly training target, streaks, habits, your step and sleep goals, recovery
         check-ins and planned rest days. Daily and weekly limits mean more training isn’t worth more than enough training. Food, water, body weight and games never count.
+      </Text>
+      <Text variant="small" tone="muted">
+        Each day counts against the step and sleep goals you had that day, so changing a goal never changes past XP. Step XP needs at least {n(XP.steps.minSteps)} steps and sleep XP at least {XP.sleep.minGoalMin / 60} hours (with {XP.sleep.graceMin} minutes’ grace), whatever the goal.
       </Text>
       <Text variant="small" tone="muted">
         Most XP also counts toward one attribute. Each exercise you train has its own mastery level and rank from its sessions, working sets and records.

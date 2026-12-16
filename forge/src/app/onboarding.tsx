@@ -1,6 +1,8 @@
 /**
  * First-run setup (and "Redo setup" from Profile): Welcome, then five short steps with a progress
- * bar: About you, Body, Goals, Daily activity and Appearance (optional). Saving goes straight to
+ * bar: About you, Body, Goals, Daily activity and Appearance (optional). Body and Daily activity
+ * can be skipped with "Set up nutrition later" (Daily activity then drops out, and no targets are
+ * saved until the person sets them up from Nutrition). Saving goes straight to
  * Home, where the app tour starts on a first run. Nothing is saved until the last step, except the
  * look on the Appearance step, which applies as you tap (Skip, or cancelling a redo, puts it
  * back). Training settings (experience, days, equipment, injuries, style), food and sleep are not
@@ -17,10 +19,25 @@ import { parseBackup, restoreBackup, type Backup } from '@/db/repos/backup';
 import { getProfile, updatePreferences } from '@/db/repos/settings';
 import { recordBackup } from '@/features/app/notices';
 import { ActivityStep } from '@/features/onboarding/ActivityStep';
-import { canContinue, initialForm, OPTIONAL_STEPS, ONBOARDING_STEPS as STEPS, selectionOf, stepProgress, WEIGHT_TARGET_GOALS, withGoals, withoutGoals, type OnboardingForm } from '@/features/onboarding/form';
+import {
+  canContinue,
+  initialForm,
+  NUTRITION_STEPS,
+  OPTIONAL_STEPS,
+  selectionOf,
+  stepProgress,
+  stepsFor,
+  WEIGHT_TARGET_GOALS,
+  withGoals,
+  withNutritionLater,
+  withNutritionNow,
+  withoutGoals,
+  type OnboardingForm,
+} from '@/features/onboarding/form';
 import { GoalPicker } from '@/features/onboarding/GoalPicker';
-import { Disclosure, FeatureRow, FieldLabel, HeightFtIn, StartingStatus, StepProgress, StepTitle } from '@/features/onboarding/parts';
+import { Disclosure, FeatureRow, FieldLabel, HeightFtIn, NutritionLater, StartingStatus, StepProgress, StepTitle } from '@/features/onboarding/parts';
 import { loadOnboardingStart, saveOnboarding } from '@/features/onboarding/save';
+import { LAYOUT_INFO } from '@/features/home/layout';
 import { TargetFields } from '@/features/onboarding/TargetFields';
 import { normalizeAvatar, sameAvatar } from '@/features/profile/avatar';
 import { resolvedAvatar } from '@/features/profile/AvatarEditor';
@@ -113,6 +130,8 @@ export default function Onboarding() {
     else router.replace('/');
   };
 
+  // Daily activity drops out once nutrition is set up later (Body or Daily activity skipped).
+  const STEPS = stepsFor(f);
   const name = STEPS[step];
   const selection = selectionOf(f);
   const weightGoal = f.goalsChosen && WEIGHT_TARGET_GOALS.includes(f.goal);
@@ -121,12 +140,12 @@ export default function Onboarding() {
     const before = existing.avatar ?? null;
     const after = normalizeAvatar(f.avatar);
     const avatarChanged = !sameAvatar(before, after);
-    saveOnboarding(start, f, initial);
+    const saved = saveOnboarding(start, f, initial);
     // The photo in use is kept; a saved photo that was replaced or removed is deleted from the device.
     kept.current = avatarChanged ? (after?.kind === 'photo' ? (after.photoUri ?? null) : null) : (before?.photoUri ?? null);
     if (avatarChanged && before?.photoUri && before.photoUri !== kept.current) discardAvatarFile(before.photoUri);
     if (redo) {
-      toast('Setup saved');
+      toast(saved.homeLayout ? `Setup saved. Home now uses the ${LAYOUT_INFO[saved.homeLayout].title} layout.` : 'Setup saved');
       // Back to the tabs: the profile editor underneath read the old values and must not be reused.
       if (router.canDismiss()) router.dismissAll();
       else router.replace('/');
@@ -137,20 +156,35 @@ export default function Onboarding() {
     setStep(n);
   };
   const last = step === STEPS.length - 1;
-  const next = () => (last ? finish() : goTo(step + 1));
-  /** Skip an optional step: the look goes back to what it was when the step opened. */
+  const next = () => {
+    // Body answered: nutrition is set up now after all (Daily activity comes back).
+    if (name === 'Body') setF(withNutritionNow);
+    if (last) finish();
+    else goTo(step + 1);
+  };
+  /**
+   * Skip an optional step. Body and Daily activity: "Set up nutrition later" (the step's answers
+   * go back to how setup found them, no targets are worked out, and Daily activity drops out of
+   * the steps, so the same index is the next step after it). Appearance: the look goes back to
+   * what it was when the step opened.
+   */
   const skip = () => {
+    if (NUTRITION_STEPS.includes(name)) {
+      setF((p) => withNutritionLater(p, name, initial));
+      goTo(name === 'Daily activity' ? step : step + 1);
+      return;
+    }
     if (name === 'Appearance' && !sameLook(lookOf(prefs), entryLook.current)) updatePreferences(entryLook.current);
     next();
   };
   const w = (kg: number | null) => (kg == null ? null : Number(trimNumber(fromKg(kg, f.unitWeight), 1)));
-  const progress = stepProgress(step);
+  const progress = stepProgress(step, STEPS.length);
   const primaryTitle = step === 0 ? (redo ? 'Continue' : 'Get started') : last ? (redo ? 'Save changes' : 'Get started') : 'Continue';
 
   return (
     <Screen
       // A fresh screen per step starts at the top instead of keeping the previous step's scroll.
-      key={step}
+      key={`${step}-${name}`}
       back={false}
       close={redo}
       onBack={redo ? () => void cancel() : undefined}
@@ -166,7 +200,15 @@ export default function Onboarding() {
         </Row>
       }
     >
-      {progress && <StepProgress current={progress.current} total={progress.total} name={name} onSkip={OPTIONAL_STEPS.includes(name) ? skip : undefined} />}
+      {progress && (
+        <StepProgress
+          current={progress.current}
+          total={progress.total}
+          name={name}
+          onSkip={OPTIONAL_STEPS.includes(name) ? skip : undefined}
+          skipLabel={NUTRITION_STEPS.includes(name) ? `Skip ${name}: set up nutrition later` : undefined}
+        />
+      )}
 
       {name === 'Welcome' && (
         <Stack gap={space.lg} style={{ paddingTop: space.lg }}>
@@ -276,12 +318,13 @@ export default function Onboarding() {
           )}
           <NumberField label="Current weight" plausible="bodyWeightKg" toBase={(v) => toKg(v, f.unitWeight)} value={w(f.weightKg)} onChangeValue={(v) => set('weightKg', v == null ? null : toKg(v, f.unitWeight))} decimals={1} suffix={f.unitWeight} />
           <NumberField label="Body fat % (optional)" plausible="bodyFatPct" hint="If you know it. It refines the resting-energy estimate." value={f.bodyFat} onChangeValue={(v) => set('bodyFat', v)} decimals={1} suffix="%" />
+          <NutritionLater onPress={skip} redo={redo} />
         </Stack>
       )}
 
       {name === 'Goals' && (
         <Stack gap={space.lg}>
-          <StepTitle title="Your goals" sub="Pick a main goal and up to two more. Your training plan comes later, from the Training tab." />
+          <StepTitle title="Your goals" sub="Pick a main goal and up to two more. Home starts with widgets for your main goal, and your training plan comes later, from the Training tab." />
           <GoalPicker
             value={selection}
             empty={!f.goalsChosen}
@@ -308,7 +351,12 @@ export default function Onboarding() {
         </Stack>
       )}
 
-      {name === 'Daily activity' && <ActivityStep f={f} setF={setF} start={start} initial={initial} />}
+      {name === 'Daily activity' && (
+        <Stack gap={space.lg}>
+          <ActivityStep f={f} setF={setF} start={start} initial={initial} />
+          <NutritionLater onPress={skip} redo={redo} />
+        </Stack>
+      )}
 
       {name === 'Appearance' && (
         <Stack gap={space.lg}>

@@ -102,7 +102,7 @@ function NutritionCard({ date, style }: { date: DayKey; style?: StyleProp<ViewSt
         accessibilityLabel={`Nutrition: ${Math.round(totals.kcal)} calories logged, no target set`}
         footer={
           <>
-            <WidgetEmpty title="No calorie target yet" message="Set a target and Forge shows what’s left for the day and how your macros add up." action="Set targets" onAction={() => nutritionNav.targets()} />
+            <WidgetEmpty title="No targets yet" message="Set up your targets and Forge shows what’s left for the day and how your macros add up." action="Set up your targets" onAction={() => nutritionNav.targets()} />
             {actions}
           </>
         }

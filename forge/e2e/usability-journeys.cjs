@@ -123,7 +123,9 @@ module.exports = function register(RUN, names, PENDING, h) {
     const today = await todayCard(page);
     j.ok(today.includes(todayName) && today.includes('Start workout'), 'Training shows today’s workout with Start, without starting the plan by hand', today);
     // 1.6: the card shows three big figures ("5 / exercises", "15 / sets", "40–50 / minutes"); the sets figure counts working sets only.
-    j.ok(/\d+\s+exercises/.test(today) && /\d+\s+(working )?sets/.test(today) && /\b\d+–\d+\s+min(utes)?\b|~?\d+\s+min(utes)?\b/.test(today), 'Today’s card: exercises, working sets and time (as a range)', today);
+    // todayCard joins lines with " | ", so each figure and its label read as "5 | exercises".
+    const flat = today.replace(/\s*\|\s*/g, ' ');
+    j.ok(/\d+\s+exercises/.test(flat) && /\d+\s+(working )?sets/.test(flat) && /\b\d+–\d+\s+min(utes)?\b|~?\d+\s+min(utes)?\b/.test(flat), 'Today’s card: exercises, working sets and time (as a range)', today);
     const rows = await weekRows(page);
     j.ok(same(rowWeek(rows), week), 'This week lists each workout by name on its weekday, as reviewed', show(rowWeek(rows)));
     j.ok((await weekDone(page)) === `0 of ${Object.keys(week).length} done`, 'Weekly completion starts at 0', await weekDone(page));
@@ -463,7 +465,9 @@ module.exports = function register(RUN, names, PENDING, h) {
     await activate(page);
     const tc = await todayCard(page);
     const first = cards.find((s) => s.name === week.Mon);
-    j.ok(!!first && tc.includes(first.name) && tc.includes(first.time.label), 'Training’s card shows the same time range as the review', `${first && first.time.label} · ${tc.replace(/\n+/g, ' | ')}`);
+    // The card shows the figure over its label ("45–55 | minutes"); the review says "45–55 min".
+    const tcFlat = tc.replace(/\s*\|\s*/g, ' ');
+    j.ok(!!first && tc.includes(first.name) && tcFlat.includes(first.time.label), 'Training’s card shows the same time range as the review', `${first && first.time.label} · ${tc}`);
   };
 
   // ───────────── U2: the reported plan ─────────────

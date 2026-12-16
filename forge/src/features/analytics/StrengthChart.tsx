@@ -116,7 +116,7 @@ export function StrengthChart({
   const fmtV = (v: number) => (unitText === 'reps' ? `${Math.round(v)} reps` : `${trimNumber(v, dp)} ${unitText}`);
   const fmtX = (x: number) => {
     const d = new Date(x);
-    return range.days <= 400 ? `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}` : `${MONTHS_SHORT[d.getMonth()]} ’${String(d.getFullYear()).slice(2)}`;
+    return range.days <= 400 ? `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}` : `${MONTHS_SHORT[d.getMonth()]} ’${String(d.getFullYear()).slice(2)}`;
   };
 
   // Headline: the current line's latest value, its change over the range (a trend only), its best.

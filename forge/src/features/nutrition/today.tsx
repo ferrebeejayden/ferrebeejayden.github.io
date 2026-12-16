@@ -283,7 +283,7 @@ export function SummaryCard({
           <Pressable
             onPress={onPressTarget}
             accessibilityRole="button"
-            accessibilityLabel={model.target != null ? `Target ${formatKcal(model.target)} kcal${dayTypeLabel ? `, ${dayTypeLabel.toLowerCase()}` : ''}. Edit targets` : 'Set calorie and macro targets'}
+            accessibilityLabel={model.target != null ? `Target ${formatKcal(model.target)} kcal${dayTypeLabel ? `, ${dayTypeLabel.toLowerCase()}` : ''}. Edit targets` : 'Set up your calorie and macro targets'}
             style={({ pressed }) => ({ minHeight: touch.min, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
           >
             {model.target != null ? (
@@ -291,8 +291,8 @@ export function SummaryCard({
             ) : (
               <Row gap={6}>
                 <Icon name="flag-outline" size={16} color={c.accent} />
-                <Text variant="bodyStrong" tone="accent">
-                  Set targets
+                <Text variant="bodyStrong" tone="accent" style={{ flexShrink: 1 }}>
+                  Set up your targets
                 </Text>
               </Row>
             )}
