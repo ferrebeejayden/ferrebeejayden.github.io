@@ -3,8 +3,8 @@
  *
  * 1.6 (audit NU-4): callers pass a range that ends yesterday, so a half-logged today never pulls
  * the averages down (`todaySoFar` gives today on its own). When any day in the range is marked
- * on "Was this day fully logged?", averages and adherence use complete days only, the same rule
- * as the weekly check-in, and the days left out are counted.
+ * complete on "Was this day fully logged?", averages and adherence use complete days only, the
+ * same rule as the weekly check-in; days marked "not fully" are always left out, and counted.
  */
 import { addDays, type DayKey } from '@/core/dates';
 import {

@@ -362,9 +362,10 @@ export type NutritionSuggestion =
 
 /**
  * Today's one nutrition suggestion, for Home and Nutrition alike, so they never disagree
- * (audit NU-8). Priority: a pending check-in, a due check-in (unless prompts are off), an
- * automatic adjustment to confirm or undo, the one-time "how do you train now?" question, then
- * a targets review. Nothing when coaching is off (the check-in screen stays available).
+ * (audit NU-8). Priority: an automatic adjustment from the last week (always shown, so it can be
+ * undone), then, unless coaching is off: a pending check-in, a due check-in (unless prompts are
+ * off), the one-time "how do you train now?" question, and a targets review only when no
+ * check-in is pending or due. The check-in screen itself stays available either way.
  */
 export function todayNutritionSuggestion(): NutritionSuggestion | null {
   const prefs = getNutritionPrefs();

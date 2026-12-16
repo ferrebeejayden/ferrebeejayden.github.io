@@ -58,7 +58,7 @@ export default function InsightsScreen() {
   const basisText =
     s.basis === 'complete'
       ? `Averages and adherence use complete days only${s.leftOut ? `; ${s.leftOut} logged day${s.leftOut === 1 ? '' : 's'} not marked complete ${s.leftOut === 1 ? 'is' : 'are'} left out` : ''}.`
-      : 'No day in this period is marked yet, so every day with food counts. Mark days below to leave half-logged ones out.';
+      : `No day in this period is marked complete, so every day with food counts${s.leftOut ? ` except ${s.leftOut} marked not fully logged` : ''}. Mark days to count complete days only.`;
   const todayText = sofar.intake.entries ? `${formatKcal(sofar.intake.kcal)} kcal${sofar.target ? ` of ${formatKcal(sofar.target.kcal)}` : ''} · P ${Math.round(sofar.intake.protein)} g` : 'Nothing logged yet';
 
   return (

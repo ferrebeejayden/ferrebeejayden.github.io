@@ -6,7 +6,7 @@
  * calculated target with what the formula gives now, and nothing changes until the person
  * accepts it (`acceptTargetsReview`).
  */
-import { addDays, ageFromBirthDate, today, weekday, type DayKey } from '@/core/dates';
+import { addDays, ageFromBirthDate, startOfWeek, today, weekday, type DayKey } from '@/core/dates';
 import { resolveDayType, type DayTypeInfo } from '@/core/nutrition/dayType';
 import {
   estimateMaintenance,
@@ -32,7 +32,7 @@ import { db } from '@/db/driver';
 import { ALIVE, insert, kvGet, kvSet, removeWhere } from '@/db/helpers';
 import { latestBodyFat, latestWeightKg } from '@/db/repos/body';
 import { getNutritionPrefs } from '@/db/repos/nutrition/prefs';
-import { getActiveGoal, getProfile, type Profile } from '@/db/repos/settings';
+import { getActiveGoal, getPreferences, getProfile, type Profile } from '@/db/repos/settings';
 
 export interface PlanInput {
   profile: Profile;
@@ -557,10 +557,19 @@ export function weekdayTargets(date: DayKey = today()): (TargetRow | null)[] | n
   return out;
 }
 
+/** Training-type days in the calendar week holding `date` (each day typed as `dayTypeFor` does). */
+export function trainingDaysInWeek(date: DayKey = today(), profile: Pick<Profile, 'training_days'> = getProfile()): number {
+  const start = startOfWeek(date, getPreferences().week_start);
+  let n = 0;
+  for (let i = 0; i < 7; i++) if (dayTypeFor(addDays(start, i), profile) === 'training') n++;
+  return n;
+}
+
 /**
- * Targets for a date: a weekday target when set; else a training/rest split rebuilt from the
- * actual number of training days (so the weekly total holds when the schedule changes); else
- * the all-days target.
+ * Targets for a date: a weekday target when set; else a training/rest split rebuilt for this
+ * week's training days (logged, scheduled, else the training weekdays: the same rule that types
+ * each day), so the week's total stays 7 × the daily target whatever the schedule does; else the
+ * all-days target.
  */
 export function targetsForDay(date: DayKey = today()): TargetRow | null {
   const week = weekdayTargets(date);
@@ -573,7 +582,7 @@ export function targetsForDay(date: DayKey = today()): TargetRow | null {
     if (shift != null && shift > 0) {
       const profile = getProfile();
       const floor = calorieFloor(profile.sex ?? 'male', 0);
-      const s = trainingRestSplit({ ...set.all, notes: [] }, actualTrainingDaysFor(date).perWeek, shift, floor);
+      const s = trainingRestSplit({ ...set.all, notes: [] }, trainingDaysInWeek(date), shift, floor);
       const day = type === 'training' ? s.training : s.rest;
       const row = type === 'training' ? set.training : set.rest;
       return { ...row, kcal: day.kcal, protein: day.protein, carbs: day.carbs, fat: day.fat, fiber: day.fiber };

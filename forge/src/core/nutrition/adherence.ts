@@ -107,10 +107,11 @@ export function weeklyAverages(days: readonly DayIntake[], weekStart = 0): WeekA
 // ───────────────────────── Which days Insights judge (1.6, audit NU-4) ─────────────────────────
 
 /**
- * - `complete`: at least one day in the range has an answer to "Was this day fully logged?", so
- *   averages and adherence use complete days only (marked, fasting, or looking complete — the
- *   same rule as the weekly check-in).
- * - `logged`: nothing is marked, so every logged day counts (the 1.5 rule).
+ * - `complete`: at least one day in the range is marked complete (or fasting), so averages and
+ *   adherence use complete days only: marked, fasting, or looking complete (the same rule as the
+ *   weekly check-in).
+ * - `logged`: nothing is marked complete, so every day with food counts (the 1.5 rule), except
+ *   days marked "not fully logged".
  */
 export type InsightBasis = 'complete' | 'logged';
 
@@ -122,14 +123,15 @@ export interface InsightDays {
   leftOut: number;
 }
 
-const MARKED: readonly DayKind[] = ['complete', 'fasting', 'incomplete'];
-
 export function insightDays(days: readonly DayIntake[], kindOf: (date: DayKey) => DayKind): InsightDays {
-  const anyMarked = days.some((d) => MARKED.includes(kindOf(d.date)));
-  if (!anyMarked) return { basis: 'logged', used: days.filter((d) => d.entries > 0), leftOut: 0 };
-  const used = days.filter((d) => d.entries > 0 && countsAsComplete(kindOf(d.date)));
-  const leftOut = days.filter((d) => d.entries > 0 && !countsAsComplete(kindOf(d.date))).length;
-  return { basis: 'complete', used, leftOut };
+  const logged = days.filter((d) => d.entries > 0);
+  const anyComplete = days.some((d) => {
+    const k = kindOf(d.date);
+    return k === 'complete' || k === 'fasting';
+  });
+  const keep = anyComplete ? (d: DayIntake) => countsAsComplete(kindOf(d.date)) : (d: DayIntake) => kindOf(d.date) !== 'incomplete';
+  const used = logged.filter(keep);
+  return { basis: anyComplete ? 'complete' : 'logged', used, leftOut: logged.length - used.length };
 }
 
 export interface LowIntakeSplit {
