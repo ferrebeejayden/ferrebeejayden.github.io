@@ -11,7 +11,6 @@ import { exerciseIndex, getExercise, searchExercises, setExerciseHidden, substit
 import { listGyms, setEquipmentUnavailable } from '@/db/repos/gyms';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
-import { useSettled } from '@/hooks/useSettled';
 import { haptic } from '@/services/haptics';
 import { InfoButton } from '@/ui/components';
 import { OptionList, Segmented, Sheet, SwitchRow, toast } from '@/ui/inputs';
@@ -65,8 +64,6 @@ const SCOPES: { value: Scope; label: string; icon: React.ComponentProps<typeof C
 const NONE: string[] = [];
 /** The list's side padding; chip rows use it as a negative margin so they scroll to the edge. */
 const LIST_PAD = space.lg;
-/** While typing goes on, search waits for a pause this long (see useSettled). */
-const SEARCH_DELAY_MS = 150;
 const EDGE_ROW = { marginHorizontal: -LIST_PAD };
 /** Tables whose changes can change substitutes (favourites, hidden, recent use, gym equipment, avoid list and level, a workout's place). */
 const SUB_TABLES = ['exercises', 'exercise_favorites', 'exercise_logs', 'exercise_prefs', 'gyms', 'equipment', 'profile', 'workout_templates'];
@@ -91,10 +88,9 @@ export function ExerciseBrowser({ selectable, multi, selected = NONE, onToggle, 
   const [filters, setFilters] = useState(false);
   const [gymId, setGymId] = useState<string | null>(null);
   const list = useRef<FlatList<ExerciseIndexItem | null>>(null);
-  // The text field updates immediately. A key after a pause ranks at once; while typing goes on,
-  // ranking waits for a pause (not once per letter). It runs on the deferred value, so typing
-  // never waits for the list.
-  const search = useDeferredValue(useSettled(query.trim(), SEARCH_DELAY_MS));
+  // The text field updates immediately; ranking runs on the deferred value so typing never waits for the list.
+  // (Measured in 1.6: a debounce on top made typing slower here, about 24 → 45 ms per key, so there is none.)
+  const search = useDeferredValue(query.trim());
 
   const index = useLive(() => exerciseIndex({ includeArchived: showArchived }), [showArchived], ['exercises', 'exercise_favorites', 'exercise_logs', 'exercise_prefs']);
   const photos = useLive(() => exercisePhotos(), [], ['exercises']);
