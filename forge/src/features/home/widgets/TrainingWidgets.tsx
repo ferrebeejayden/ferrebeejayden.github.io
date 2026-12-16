@@ -151,7 +151,9 @@ export function WeekWidget({ date, size, style }: Props) {
         title="This week"
         style={style}
         value={shown ? `${done}/${shown}` : String(done)}
-        unit={shown ? undefined : done === 1 ? 'workout' : 'workouts'}
+        unit={shown ? 'done' : done === 1 ? 'workout' : 'workouts'}
+        progress={shown ? ratio : null}
+        progressColor={c.category.strength}
         sub={streak.current > 0 ? `${streak.current}-week streak` : 'No streak yet'}
         onPress={() => router.push('/training')}
         accessibilityLabel={`This week: ${weekHeadline(count)}. ${streak.current > 0 ? `${streak.current}-week streak` : 'No streak yet'}. Open training`}

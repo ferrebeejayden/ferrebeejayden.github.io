@@ -219,13 +219,23 @@ export function SleepWidget({ date, size, style }: MetricProps) {
 
 // ───────────────────────── Body weight ─────────────────────────
 
+/** A sparkline as wide as its tile (measured), for the compact weight tile. */
+function FitSparkline({ values, color }: { values: number[]; color: string }) {
+  const [w, setW] = useState(0);
+  return (
+    <View onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))} style={{ height: 32 }} accessible={false} importantForAccessibility="no-hide-descendants">
+      {w > 0 && <Sparkline values={values} width={w} height={32} color={color} />}
+    </View>
+  );
+}
+
 export function BodyWeightWidget({ date, size, style }: MetricProps) {
   const prefs = usePrefs();
   const color = useWidgetTint('body_weight');
   const s = useSummary(date);
   const [log, setLog] = useState(false);
   const u = prefs.unit_weight;
-  const month = useLive(() => (size === 'full' ? weighIns(addDays(date, -29), date).map((w) => w.kg) : []), [date, size], ['body_measurements']);
+  const month = useLive(() => weighIns(addDays(date, -29), date).map((w) => w.kg), [date], ['body_measurements']);
   const value = s.weightKg == null ? '—' : trimNumber(fromKg(s.weightKg, u), 1);
   const trend = s.trendKg != null ? `Trend ${trimNumber(fromKg(s.trendKg, u), 1)} ${u} (est.)` : 'Latest weigh-in';
   const open = () => router.push('/body/weight');
@@ -244,7 +254,9 @@ export function BodyWeightWidget({ date, size, style }: MetricProps) {
           onPress={open}
           accessibilityLabel={a11y}
           empty={s.weightKg == null ? { message: 'No weigh-ins yet', action: 'Add', onAction: () => setLog(true) } : undefined}
-        />
+        >
+          {month.length > 2 ? <FitSparkline values={month} color={color} /> : null}
+        </CompactTile>
         {sheet}
       </>
     );

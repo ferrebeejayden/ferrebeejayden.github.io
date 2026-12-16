@@ -28,6 +28,7 @@ import { Avatar } from '@/ui/Avatar';
 import { readableOn, withAlpha } from '@/ui/color';
 import { AttributeMeter, LevelBadge, RankBadge, SystemPanel, XpBar } from '@/ui/progression';
 import { Button, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { useBreakpoint } from '@/ui/responsive';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
@@ -200,8 +201,9 @@ function AttributeRow({ attributes }: { attributes: readonly StatusAttribute[] }
 function StatusBody({ model, expanded, avatar, name }: { model: StatusModel; expanded: boolean; avatar: ReturnType<typeof resolvedAvatar>; name: string | null }) {
   const { c } = useTheme();
   const p = usePrefs().progression;
+  const { wide } = useBreakpoint();
   return (
-    <Stack gap={space.md}>
+    <Stack gap={space.md} style={{ flexGrow: 1 }}>
       <Identity avatar={avatar} name={name} model={model} />
       {model.level && (
         <XpBar
@@ -245,10 +247,26 @@ function StatusBody({ model, expanded, avatar, name }: { model: StatusModel; exp
           {p.achievements && <StatusAchievements />}
         </>
       ) : (
-        <AttributeRow attributes={model.attributes} />
+        <>
+          {/* On wide screens the card shares a row with taller ones: show the next milestone in
+              that space, and keep the attribute row on the bottom edge. */}
+          {wide && p.achievements && <NextUp />}
+          <View style={{ marginTop: 'auto' }}>
+            <AttributeRow attributes={model.attributes} />
+          </View>
+        </>
       )}
     </Stack>
   );
+}
+
+/** Compact, wide screens: the closest achievement still to earn (not a level one: the XP bar
+ *  above already shows that). */
+function NextUp() {
+  const p = usePrefs().progression;
+  const next = useUpcomingAchievements(useProgression(), p, 4).filter((u) => u.achievement.category !== 'level');
+  if (!next.length) return null;
+  return <NextMilestoneList items={next.slice(0, 1)} dense />;
 }
 
 /** Expanded only: the two latest achievements and the closest next one. */
