@@ -883,7 +883,7 @@ module.exports = function register(RUN, names, PENDING, h) {
   // ───────────── U16 (1.7): why this exercise, locks and kept exercises ─────────────
 
   /** The review's exercise row for `name` in workout `session` ("Bench Press (Barbell), locked, 3 × 6–10 reps …"). */
-  async function rowOf(page, session, name) {
+  async function reviewRow(page, session, name) {
     const sessions = await reviewSessions(page);
     const s = sessions.find((x) => x.name === session);
     return s ? s.exercises.find((r) => exName(r) === name) || null : null;
@@ -918,7 +918,7 @@ module.exports = function register(RUN, names, PENDING, h) {
     await sw.click();
     j.ok((await sw.getAttribute('aria-checked')) === 'true', '“Lock in my plan” switches on');
     await closeSheet(sh);
-    const lockedRow = await rowOf(page, upper.name, name);
+    const lockedRow = await reviewRow(page, upper.name, name);
     j.ok(!!lockedRow && /, locked, /.test(lockedRow), 'The row says the exercise is locked', lockedRow);
 
     // Change an answer (60 → 75 minutes): the plan is rebuilt and the lock stays.
@@ -928,7 +928,7 @@ module.exports = function register(RUN, names, PENDING, h) {
     await builderNext(page); // › place
     await builderNext(page); // › focus
     await focusToReview(page);
-    const after = await rowOf(page, upper.name, name);
+    const after = await reviewRow(page, upper.name, name);
     j.ok(!!after && /, locked, /.test(after), 'After changing the session length, the locked exercise is still in Upper and still locked', after || (await reviewSessions(page)).map((x) => `${x.name}: ${x.exercises.map(exName).join(', ')}`).join(' / '));
 
     // Pick fresh exercises: everything is chosen again, except the lock.
@@ -936,7 +936,7 @@ module.exports = function register(RUN, names, PENDING, h) {
     const ok = page.getByRole('button', { name: 'Pick fresh', exact: true });
     if (await shows(ok, 2500)) await ok.click();
     j.ok(await shows(vis(btn(page, 'Keep my exercises')), 6000), 'Fresh picks: the button now offers to keep the exercises again');
-    const fresh = await rowOf(page, upper.name, name);
+    const fresh = await reviewRow(page, upper.name, name);
     j.ok(!!fresh && /, locked, /.test(fresh), 'Fresh picks keep the locked exercise', fresh);
     await j.shot(page, 'fresh');
 
@@ -945,7 +945,7 @@ module.exports = function register(RUN, names, PENDING, h) {
     await builderStart(page, 'Recommended for me');
     await builderAnswers(j, page, { days: 5, level: 'Intermediate', minutes: '60 min' });
     await focusToReview(page);
-    const again = await rowOf(page, upper.name, name);
+    const again = await reviewRow(page, upper.name, name);
     j.ok(!!again && /, locked, /.test(again), 'Building again later: the lock was remembered', again);
   };
 };
