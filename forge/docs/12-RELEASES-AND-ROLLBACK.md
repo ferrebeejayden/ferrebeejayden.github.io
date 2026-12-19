@@ -8,7 +8,7 @@ is in [09-DEPLOYMENT.md](09-DEPLOYMENT.md).
 
 | What | Example | Where it comes from | Where you see it |
 |---|---|---|---|
-| Version | `1.6.0` | `package.json` and `app.json` (tests keep them equal) | Bottom of Profile, Profile › Release notes, Install & offline, About, problem reports |
+| Version | `1.7.0` | `package.json` and `app.json` (tests keep them equal) | Bottom of Profile, Profile › Release notes, Install & offline, About, problem reports |
 | Build | `20261216.200321-6867f84` | Build time (UTC) and commit, stamped by `scripts/build-pwa.mjs` | Same places, plus `<meta name="forge-build">`, `sw.js` and `/forge/version.json` |
 | Data format | `v12` | Highest schema migration applied (`PRAGMA user_version`) | Install & offline, problem reports |
 
@@ -123,7 +123,8 @@ Releases so far. **ref** accepts the commit as well as the tag:
 
 | Release | Commit | Build on the live site | Tag |
 |---|---|---|---|
-| 1.6.0 | `6867f84` | `20261216.200321-6867f84` (live since 16 Dec 2026) | `forge-v1.6.0` |
+| 1.7.0 | `4aa0efb` | `20261219.165926-4aa0efb` (live since 19 Dec 2026) | `forge-v1.7.0` |
+| 1.6.0 | `6867f84` | `20261216.200321-6867f84` | `forge-v1.6.0` |
 | 1.5.1 | `f7699ed` | `20261215.194239-f7699ed` | `forge-v1.5.1` |
 | 1.5.0 | `75b16e7` | `20261215.014631-75b16e7` | `forge-v1.5.0` |
 | 1.4.0 | `f5ad8a4` | `20261208.225618-f5ad8a4` | `forge-v1.4.0` |
@@ -139,7 +140,8 @@ To create them, run these once on a computer with the repository:
 git fetch origin main
 git tag forge-v1.0.0 ebd5cb6 && git tag forge-v1.1.0 cda779b && git tag forge-v1.2.0 2832c84 && git tag forge-v1.3.0 64c3751
 git tag forge-v1.4.0 f5ad8a4 && git tag forge-v1.5.0 75b16e7 && git tag forge-v1.5.1 f7699ed && git tag forge-v1.6.0 6867f84
-git push origin forge-v1.0.0 forge-v1.1.0 forge-v1.2.0 forge-v1.3.0 forge-v1.4.0 forge-v1.5.0 forge-v1.5.1 forge-v1.6.0
+git tag forge-v1.7.0 4aa0efb
+git push origin forge-v1.0.0 forge-v1.1.0 forge-v1.2.0 forge-v1.3.0 forge-v1.4.0 forge-v1.5.0 forge-v1.5.1 forge-v1.6.0 forge-v1.7.0
 ```
 
 Or on GitHub: **Releases** → **Draft a new release** → **Choose a tag** → type `forge-v1.2.0` →

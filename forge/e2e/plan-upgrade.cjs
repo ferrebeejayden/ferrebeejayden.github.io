@@ -141,6 +141,27 @@ async function weekLabels(page) {
   return rows.filter((l) => !/, extra\./.test(l)).map((l) => l.split('. ')[0]);
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** The ISO date of a week row ("Wednesday, Dec 16: Lower"), in the year nearest to `today`. */
+function rowDate(l, today) {
+  const m = l.match(/, ([A-Z][a-z]{2}) (\d+): /);
+  if (!m || MONTHS.indexOf(m[1]) < 0) return null;
+  const t = Date.parse(`${today}T00:00:00Z`);
+  const y = Number(today.slice(0, 4));
+  const d = [y - 1, y, y + 1].map((yy) => Date.UTC(yy, MONTHS.indexOf(m[1]), Number(m[2]))).sort((a, b) => Math.abs(a - t) - Math.abs(b - t))[0];
+  return new Date(d).toISOString().slice(0, 10);
+}
+/**
+ * A week row without what only the passing of days changes: the "today" marker, and the state of
+ * a day before today (it may have been done or missed since the profile was saved). The date and
+ * workout are kept, and so is the state of every day from today on.
+ */
+function steady(l, today) {
+  const s = l.replace(/, today$/, '');
+  const d = rowDate(s, today);
+  return d && d < today ? s.replace(/, (done|missed|moved|skipped)$/, '') : s;
+}
+
 async function create() {
   console.log(`▸ A 1.5.1 user with an active plan, at ${APP.href}`);
   const { ctx, page } = await launch();
@@ -258,9 +279,12 @@ async function verify() {
   await check('Training shows the same week', async () => {
     const now = await weekLabels(page);
     await page.screenshot({ path: path.join(DIR, 'shots', 'after-training.png') });
-    const same = now.filter((l) => saved.weekRows.includes(l));
+    const today = new Date().toISOString().slice(0, 10);
+    const was = saved.weekRows.map((l) => steady(l, today));
+    const same = now.filter((l) => was.includes(steady(l, today)));
     assert(now.length > 0 && same.length >= Math.min(now.length, saved.weekRows.length) - 1, `before ${saved.weekRows.join(' | ')}; after ${now.join(' | ')}`);
-    return now.join(', ').slice(0, 200);
+    const moved = saved.weekRows.filter((l) => !now.includes(l)).length;
+    return `${now.join(', ').slice(0, 200)}${moved ? ` (${moved} row(s) differ only in "today" or a past day's state, saved ${saved.createdAt.slice(0, 10)})` : ''}`;
   });
   await ctx.close();
   fs.writeFileSync(path.join(DIR, LOCAL ? 'report-local.json' : 'report.json'), JSON.stringify({ url: APP.href, verifiedAt: new Date().toISOString(), environment: 'Chromium iPhone 13 emulation (not Safari, not a physical phone)', ...(LOCAL ? { rehearsal: `local build ${LOCAL}, service workers blocked` } : {}), before: saved, after: c, checks }, null, 2));

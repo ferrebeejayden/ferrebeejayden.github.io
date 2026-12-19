@@ -761,13 +761,8 @@ async function deviceAfterUpdate(key, before, newBuild) {
   }
 
   await check(g, 'every workout, food and water entry is still there', async () => {
-    // Read on the Health tab: an untouched 1.5 Home moves to the 1.6 layout, which keeps water on Health.
-    await health(page);
-    const w = await waterLabel(page);
-    assert(waterAmounts(w) && waterAmounts(w) === waterAmounts(before.water), `water ${w}, expected ${before.water}`);
-    await page.goto(U('nutrition'));
-    await appReady(page);
-    await text(page, 'Bananas, raw');
+    // The backup first: it holds every entry, whatever day it was logged on.
+    await home(page);
     await tab(page, 'Profile');
     await vis(page.getByRole('button', { name: /^Export & import/ })).click();
     const dl = page.waitForEvent('download');
@@ -779,11 +774,48 @@ async function deviceAfterUpdate(key, before, newBuild) {
     const live = (t) => (b.tables[t] || []).filter((r) => r.deleted_at == null);
     const now = { workouts: live('workout_sessions').length, sets: live('sets').length, food: live('food_entries').length };
     assert(JSON.stringify(now) === JSON.stringify(before.backup), `before ${JSON.stringify(before.backup)}, after ${JSON.stringify(now)}`);
+    // Read on the Health tab: an untouched 1.5 Home moves to the 1.6 layout, which keeps water on Health.
+    await health(page);
+    const w = await waterLabel(page);
+    const [amount, goal] = waterAmounts(before.water).split(' / ');
+    let where;
+    if (waterAmounts(w) === waterAmounts(before.water)) {
+      // Checked on the day the profile was saved: today's tile and food log show the entries.
+      await page.goto(U('nutrition'));
+      await appReady(page);
+      await text(page, 'Bananas, raw');
+      where = `${w}; banana in today's food log`;
+    } else {
+      // Checked on a later day: today's tile starts empty, so find the entries on the day they were logged.
+      const today = await page.evaluate(() => {
+        const t = new Date();
+        return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+      });
+      assert(waterAmounts(w).split(' / ').pop() === goal, `water goal ${w}, expected ${before.water}`);
+      const ml = {};
+      for (const r of live('hydration_logs')) ml[r.date] = (ml[r.date] || 0) + r.amount_ml;
+      const oz = Number(amount.replace(/[^\d.]/g, ''));
+      assert(/\boz$/.test(amount), `expected an amount in oz, got ${amount}`);
+      const day = Object.keys(ml).find((x) => x < today && Math.round(ml[x] / 29.5735295625) === oz);
+      assert(day, `no earlier day with ${amount} of water: ${JSON.stringify(ml)} (today ${today}, tile ${w})`);
+      assert(live('food_entries').some((r) => r.date === day && /^Bananas, raw/.test(r.name)), `no banana on ${day}`);
+      where = `${amount} of water and the banana kept on ${day}, when they were logged; today's tile reads "${w}"`;
+    }
     await shot(page, key, 'after-update');
-    return `${w}; ${now.workouts} workout, ${now.sets} sets, ${now.food} food entries, same as before the update`;
+    return `${where}; ${now.workouts} workout, ${now.sets} sets, ${now.food} food entries, same as before the update`;
   });
 
-  if (SITE_VERSION)
+  if (SITE_VERSION && RESUME)
+    await check(g, '"What\'s new" stays dismissed (it was shown and dismissed in the earlier run), Profile shows the new version', async () => {
+      await home(page);
+      await vis(page.getByRole('button', { name: 'Edit Home', exact: true })).waitFor({ timeout: 30_000 });
+      assert(!(await page.getByLabel(`What's new in Forge ${SITE_VERSION}`).count()), '"What\'s new" came back after dismissing it');
+      await tab(page, 'Profile');
+      const line = `Forge ${SITE_VERSION} · build ${newBuild}`;
+      await vis(page.getByText(line, { exact: true })).waitFor({ timeout: 15_000 });
+      return `not shown again; Profile: ${line}`;
+    });
+  else if (SITE_VERSION)
     await check(g, 'after the update: Home says what is new once, Profile shows the new version', async () => {
       await home(page);
       const card = page.getByLabel(`What's new in Forge ${SITE_VERSION}`);
