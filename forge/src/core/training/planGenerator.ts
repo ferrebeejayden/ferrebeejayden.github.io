@@ -17,9 +17,9 @@
  *
  * The same inputs always give the same plan.
  */
-import { FOCUS_AREAS, type EquipmentPreference, type EquipmentType, type FocusArea, type FocusLevel, type MovementPattern, type MuscleId, type PrescriptionPrefs, type VolumeStyle, type WarmupPref } from '../types';
-import { RANGE_HIGH } from './templateStats';
-import { areaVolume, chooseExercise, contextForPlan, HYPERTROPHY_RANGES, isLightWork, MACHINE_EQUIPMENT, sessionMinutes, sessionSeconds, slotCandidates, weeklyAreaSets, weeklyVolume, type EquipmentContext } from './planResolve';
+import { FOCUS_AREAS, MUSCLE_LABELS, type EquipmentPreference, type EquipmentType, type FocusArea, type FocusLevel, type MovementPattern, type MuscleId, type PrescriptionPrefs, type VolumeStyle, type WarmupPref } from '../types';
+import { estimateLabel, RANGE_HIGH } from './templateStats';
+import { allowedIn, areaVolume, contextForPlan, HYPERTROPHY_RANGES, isLightWork, MACHINE_EQUIPMENT, sessionMinutes, sessionSeconds, slotCandidates, weeklyAreaSets, weeklyVolume, type EquipmentContext } from './planResolve';
 import {
   EQUIPMENT_PLAN_LABELS,
   FOCUS_AREA_INFO,
@@ -40,7 +40,8 @@ import {
   type SessionKind,
 } from './planTypes';
 import { defaultProgression } from './planProgression';
-import { getSlot, type SlotId } from './slots';
+import { rankExercises, roleReason, type ExerciseHistory } from './selection';
+import { getSlot, homeSlot, type SlotId } from './slots';
 
 /** Short pieces added to sessions on request. */
 export interface PlanExtras {
@@ -91,6 +92,32 @@ export interface GeneratorInput {
   restDays?: readonly number[] | null;
   /** Force a split (used when it fits the number of days; `custom` is never generated). */
   split?: PlanSplit | null;
+  /** 1.7: starred exercises, preferred where they fit (never forced). */
+  favorites?: ReadonlySet<string> | null;
+  /** 1.7: what the user's log says about each exercise they have done (familiar lifts are preferred). */
+  history?: ReadonlyMap<string, ExerciseHistory> | null;
+  /**
+   * 1.7: the exercises of the plan being rebuilt, by workout name ("Upper", "Push A"). They are
+   * kept where they still fit, so a training block keeps its exercises when an answer changes.
+   */
+  keep?: Readonly<Record<string, readonly { exerciseId: string; slot: string }[]>> | null;
+  /**
+   * 1.7: exercises the user locked. Each is placed in the plan (in the named workout when there is
+   * one, else the best day for its muscles) and never dropped to save time or volume.
+   */
+  locked?: readonly LockedExercise[] | null;
+  /**
+   * 1.7: a new training block from the current plan (`keep`): kept exercises that have stalled
+   * (see `ExerciseHistory.trend`) may be replaced by a related one, and the reasons say so.
+   */
+  newBlock?: boolean;
+}
+
+/** 1.7: an exercise the user locked into their plans. */
+export interface LockedExercise {
+  exerciseId: string;
+  /** The workout it belongs to ("Upper", "Push"); null = wherever it fits best. */
+  session?: string | null;
 }
 
 export const DAYS_RANGE = { min: 1, max: 7 } as const;
@@ -171,9 +198,15 @@ type Variant = 'A' | 'B' | 'C';
 export interface SessionSpec {
   kind: Kind;
   variant: Variant | null;
+  /**
+   * 1.7: the blueprint to build from when it differs from the variant. A week with one upper
+   * and one push day (upper/lower + push/pull/legs) builds them from complementary blueprints:
+   * flat pressing and rows lead on the upper day, incline and overhead pressing on push day.
+   */
+  blueprint?: Variant;
 }
 
-const v = (kind: Kind, variant: Variant | null = null): SessionSpec => ({ kind, variant });
+const v = (kind: Kind, variant: Variant | null = null, blueprint?: Variant): SessionSpec => (blueprint ? { kind, variant, blueprint } : { kind, variant });
 const AR = v('active_recovery');
 
 /**
@@ -210,10 +243,16 @@ export function sessionsFor(split: PlanSplit, days: number, mode: PlanScheduleMo
       return null;
     case 'ppl_upper':
       return days === 4 ? [v('push'), v('pull'), v('legs'), v('upper')] : null;
-    case 'ul_ppl':
-      if (days === 5) return [v('upper'), v('lower'), v('push'), v('pull'), v('legs')];
-      if (days === 7) return [v('upper'), v('lower'), AR, v('push'), v('pull'), v('legs'), AR];
+    case 'ul_ppl': {
+      // 1.7: one coordinated week, not five separate workouts. The upper day leads with flat
+      // pressing and a row, push day with incline and overhead pressing, pull day with a
+      // vertical pull; the lower day leads with a squat and legs day with a hinge. Each muscle is
+      // trained twice, from two angles, and the week's sets are shared out between the days.
+      const week = [v('upper', null, 'A'), v('lower', null, 'A'), v('push', null, 'B'), v('pull', null, 'A'), v('legs', null, 'B')];
+      if (days === 5) return week;
+      if (days === 7) return [week[0]!, week[1]!, AR, week[2]!, week[3]!, week[4]!, AR];
       return null;
+    }
     case 'pairs_ul':
       return days === 5 ? [v('chest_back'), v('shoulders_arms'), v('legs'), v('upper'), v('lower')] : null;
     case 'arnold':
@@ -853,6 +892,8 @@ interface Item extends PlanExercise {
    * and main-lift sets are cut.
    */
   cover?: boolean;
+  /** 1.7: locked by the user: never dropped (sets may still change). */
+  locked?: boolean;
 }
 
 interface Work {
@@ -1060,13 +1101,24 @@ function fit(w: Work, budget: number, lookup: ExerciseLookup, opts: { keepWarmup
 
 const firstLift = (w: Work) => w.items.findIndex((x) => !x.extra);
 
+/** 1.7: the plan's session length from the estimates, as the plan screens show it ("45–60 min"). */
+function minutesText(sessions: readonly PlanSession[], lookup: ExerciseLookup): string | null {
+  const m = sessionMinutes({ sessions: [...sessions] }, lookup);
+  return m.average ? estimateLabel({ minutes: m.average, low: m.low, high: m.high }) : null;
+}
+
+/** 1.7: the movement slot a locked exercise fills. */
+function slotOfLocked(info: ExerciseInfo): SlotId {
+  return homeSlot(info) ?? 'chest_press';
+}
+
 /** Drops the matching item with the highest score (the latest on a tie). */
 function dropBest(w: Work, pred: (x: Item) => boolean, score: (x: Item) => number): boolean {
   let best = -1;
   let bestScore = -Infinity;
   for (let i = w.items.length - 1; i >= 0; i--) {
     const x = w.items[i]!;
-    if (!pred(x)) continue;
+    if (x.locked || !pred(x)) continue;
     const sc = score(x);
     if (best < 0 || sc > bestScore) {
       best = i;
@@ -1098,7 +1150,7 @@ function trimBest(w: Work, pred: (x: Item, i: number) => boolean, fn: (x: Item) 
 
 function dropLast(w: Work, pred: (x: Item) => boolean): boolean {
   for (let i = w.items.length - 1; i >= 0; i--)
-    if (pred(w.items[i]!)) {
+    if (!w.items[i]!.locked && pred(w.items[i]!)) {
       const [x] = w.items.splice(i, 1);
       w.used.delete(x!.exerciseId);
       // Dropped lifts can come back if time allows later: required ones are tried first.
@@ -1268,21 +1320,70 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
     }
     return out;
   };
-  const choose = (slot: SlotId, used: ReadonlySet<string>, c: EquipmentContext, opts: { variety?: boolean; preferred?: readonly string[]; fits?: (id: string) => boolean } = {}): string | null => {
+  // 1.7: candidates are scored (selection.ts): the plan being rebuilt, stars, history, long-length
+  // work, stable setups for isolation, variety across the week and lower-back fatigue next to
+  // leg days. The winning reasons become the exercise's "Why this exercise?" lines.
+  const selPrefs = { favorites: i.favorites ?? null, history: i.history ?? null, hypertrophy: i.goal === 'hypertrophy', beginner, rotateStalled: !!i.newBlock };
+  const keepBySession = new Map<string, Map<string, string>>(Object.entries(i.keep ?? {}).map(([name, list]) => [name, new Map(list.map((x) => [x.exerciseId, x.slot]))]));
+  // A workout keeps the exercises of the workout with its name; else of the ones with its name
+  // apart from the variant ("Upper" from "Upper A" and "Upper B"); else of the whole plan (a new
+  // split: Push, Pull and Legs keep what Upper and Lower used).
+  const plainName = (n: string) => n.replace(/\s+[A-Z]$/, '').trim().toLowerCase();
+  const merged = (list: Map<string, string>[]) => (list.length ? new Map(list.flatMap((m) => [...m])) : null);
+  const keptCache = new Map<string, Map<string, string> | null>();
+  const keptFor = (name: string): Map<string, string> | null => {
+    if (!keepBySession.size) return null;
+    if (!keptCache.has(name))
+      keptCache.set(
+        name,
+        keepBySession.get(name) ?? merged([...keepBySession].filter(([n]) => plainName(n) === plainName(name)).map(([, m]) => m)) ?? merged([...keepBySession.values()]),
+      );
+    return keptCache.get(name)!;
+  };
+  const heavyLegKeys = new Set(specs.filter((sp) => sp.kind === 'lower' || sp.kind === 'legs' || sp.kind === 'full_body').map((sp) => keyOf(sp)));
+  const backNear = (w: Pick<Work, 'positions' | 'key'>) =>
+    !heavyLegKeys.has(w.key) && w.positions.some((p) => [p - 1, p + 1].some((q) => heavyLegKeys.has(cycle[(q + cycle.length) % cycle.length] ?? '')));
+  /** The reasons each picked exercise won, by session key and exercise. */
+  const pickWhy = new Map<string, string[]>();
+  const pick = (list: readonly string[], used: ReadonlySet<string>, slot: string, variety: ReadonlySet<string>, w?: Work | null, role?: LiftRole, prefs: typeof selPrefs = selPrefs): string | null => {
+    const cands = list.filter((id) => !used.has(id));
+    if (!cands.length) return null;
+    const g = getSlot(slot);
+    const ranked = rankExercises(
+      cands,
+      {
+        slot,
+        role: role ?? (g?.compound ? 'secondary' : 'accessory'),
+        muscles: g?.primary ?? [],
+        isolation: !g?.compound,
+        kept: w ? keptFor(sessionName(w)) : null,
+        usedThisWeek: variety,
+        backLoadedNextTo: w ? backNear(w) : false,
+        fresh: !i.keep,
+        inSession: w ? w.items.filter((x) => !x.extra).map((x) => ({ id: x.exerciseId, slot: x.slot })) : [...used].map((id) => ({ id })),
+      },
+      prefs,
+      lookup,
+    );
+    const top = ranked[0]!;
+    if (w) pickWhy.set(`${w.key}|${top.id}`, top.reasons);
+    return top.id;
+  };
+  const choose = (slot: SlotId, used: ReadonlySet<string>, c: EquipmentContext, opts: { variety?: boolean; preferred?: readonly string[]; fits?: (id: string) => boolean; w?: Work | null; role?: LiftRole } = {}): string | null => {
     const variety = opts.variety === false ? EMPTY : (usedBySlot.get(slot) ?? EMPTY);
     const fitted = (list: string[]) => (opts.fits ? list.filter(opts.fits) : list);
     const fitting = (list: string[]) => forLevel(fitted(list), used);
     if (avoid.size) {
-      const natural = chooseExercise(fitting(slotCandidates(slot, c, lookup, { preferred: opts.preferred })), used, variety);
+      const natural = pick(fitting(slotCandidates(slot, c, lookup, { preferred: opts.preferred })), used, slot, variety);
       if (natural && avoid.has(natural)) avoidedHits.add(natural);
     }
     const list = slotCandidates(slot, c, lookup, { preferred: opts.preferred, exclude: avoid });
     if (beginner) {
-      // The pick without the beginner filter: a strict pull-up or dip held back is named in the reasons.
-      const natural = chooseExercise(fitted(list), used, variety);
+      // The pick a non-beginner would get: a strict pull-up or dip held back is named in the reasons.
+      const natural = pick(fitted(list), used, slot, variety, null, opts.role, { ...selPrefs, beginner: false });
       if (natural && hardForBeginners(lookup(natural))) heldBack.add(natural);
     }
-    return chooseExercise(fitting(list), used, variety);
+    return pick(fitting(list), used, slot, variety, opts.w, opts.role);
   };
   /**
    * Whether an exercise keeps a session within its exercises-per-muscle limit (upper-chest
@@ -1298,7 +1399,15 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
   const movementLimit = (m: MuscleId) => (SMALL_MUSCLES.has(m) && !focusMuscle(m) ? Math.min(2, B.movementsPerMuscle) : B.movementsPerMuscle);
   const fitsSession = (w: Pick<Work, 'items'>) => (id: string) => (lookup(id)?.primary ?? []).every((m) => REDUNDANCY_EXEMPT.has(m) || movementsOf(w, m) < movementLimit(m));
   /** Whether a slot's own muscles still have room in a session (else the slot is left out, not filled with an odd stand-in). */
-  const slotFits = (w: Pick<Work, 'items'>, slot: SlotId) => (getSlot(slot)?.primary ?? []).every((m) => REDUNDANCY_EXEMPT.has(m) || movementsOf(w, m) < movementLimit(m));
+  const slotFits = (w: Pick<Work, 'items'>, slot: SlotId) => {
+    const own = getSlot(slot)?.primary ?? [];
+    // 1.7: a slot that only trains a co-mover (a hip thrust for the glutes) is left out once two
+    // exercises in the session already train it as a main muscle (a hinge and a split squat):
+    // a third adds fatigue, not a new stimulus. A glute focus lifts the limit.
+    const target = own[0];
+    if (target && own.every((m) => REDUNDANCY_EXEMPT.has(m)) && movementsOf(w, target) >= (focusMuscle(target) ? B.movementsPerMuscle : 2)) return false;
+    return own.every((m) => REDUNDANCY_EXEMPT.has(m) || movementsOf(w, m) < movementLimit(m));
+  };
   const remember = (slot: string, id: string) => usedBySlot.set(slot, new Set([...(usedBySlot.get(slot) ?? []), id]));
 
   const makeItem = (slot: SlotId, role: LiftRole, optional: boolean, level: FocusLevel | null, exerciseId: string): Item => {
@@ -1380,12 +1489,12 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
     if (!slotFits(w, bs.slot)) return null;
     const fits = fitsSession(w);
     let slot = bs.slot;
-    let id = choose(slot, w.used, c, { variety, fits });
+    let id = choose(slot, w.used, c, { variety, fits, w, role: bs.role });
     if (!id && avoid.size && slotCandidates(slot, c, lookup).some((x) => !w.used.has(x) && fits(x))) {
       // Every fitting exercise is one the user avoids.
       if (!bs.optional)
         for (const alt of SLOT_ALTERNATES[slot] ?? []) {
-          id = choose(alt, w.used, c, { variety, fits });
+          id = choose(alt, w.used, c, { variety, fits, w, role: bs.role });
           if (id) {
             slot = alt;
             break;
@@ -1398,7 +1507,7 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       // 1.6 (TR-6): nothing in the user's equipment does this movement (no pull-up bar, band or
       // pulldown for a vertical pull). A related slot stands in, and the reasons say so.
       for (const alt of STAND_INS[slot]!) {
-        id = choose(alt, w.used, c, { variety, fits });
+        id = choose(alt, w.used, c, { variety, fits, w, role: bs.role });
         if (id) {
           slot = alt;
           // A pullover is isolation work: it never takes a main lift's heavy rep range.
@@ -1469,7 +1578,8 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       w.focusAreas = fd.areas;
     } else {
       const set = BLUEPRINTS[spec.kind as keyof typeof BLUEPRINTS];
-      bp = spec.variant ? (set[spec.variant] ?? set.A) : (set.one ?? set.A);
+      const which = spec.blueprint ?? spec.variant;
+      bp = which ? (set[which] ?? set.A) : (set.one ?? set.A);
     }
     for (const bs of bp) {
       const level = focusOfSlot(bs.slot);
@@ -1484,7 +1594,7 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
         const flat = a === 'upper_chest' && !strength ? w.items.findIndex((x) => x.slot === 'chest_press') : -1;
         if (flat >= 0) {
           const old = w.items[flat]!;
-          const id = choose('upper_chest_press', w.used, old.role === 'main' ? mainCtx : ctx);
+          const id = choose('upper_chest_press', w.used, old.role === 'main' ? mainCtx : ctx, { w, role: old.role as LiftRole });
           if (id) {
             w.used.delete(old.exerciseId);
             w.used.add(id);
@@ -1528,6 +1638,63 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       item.bonus = true;
       extraDays.set(a, sessionName(best));
     }
+  }
+
+  // 1c. Exercises the user locked (1.7). Each stays in the plan: where it already is, in the
+  //     workout the user named, or in the session that trains its muscles, in place of the
+  //     unlocked exercise for the same movement (keeping that one's role and sets). Locked items
+  //     are never dropped by the trims below, though their sets may still change.
+  const lockNotes: string[] = [];
+  const lockedPlaced: { name: string; session: string }[] = [];
+  for (const lk of i.locked ?? []) {
+    const info = lookup(lk.exerciseId);
+    if (!info) continue;
+    if (avoid.has(info.id)) {
+      lockNotes.push(`${info.name} is locked but also on your avoid list, so it was left out.`);
+      continue;
+    }
+    if (!allowedIn(info.id, ctx, lookup)) {
+      lockNotes.push(`${info.name} is locked but needs equipment this plan doesn't use, so it was left out.`);
+      continue;
+    }
+    const want = lk.session?.trim().toLowerCase();
+    const named = want ? hard.filter((w) => sessionName(w).toLowerCase() === want || KIND_INFO[w.spec.kind].name.toLowerCase() === want) : [];
+    const pool = named.length ? named : hard;
+    const there = pool.filter((w) => w.items.some((x) => x.exerciseId === info.id));
+    if (there.length) {
+      for (const w of there)
+        for (const x of w.items)
+          if (x.exerciseId === info.id) {
+            x.locked = true;
+            pickWhy.set(`${w.key}|${info.id}`, ['Locked by you.', ...(pickWhy.get(`${w.key}|${info.id}`) ?? [])]);
+          }
+      lockedPlaced.push({ name: info.name, session: sessionName(there[0]!) });
+      continue;
+    }
+    const slot = slotOfLocked(info);
+    const areas = areasOfExercise(info);
+    const host =
+      // The named workout; else one that already has this movement; else one that trains the area.
+      named[0] ??
+      pool.find((w) => w.items.some((x) => x.slot === slot && !x.locked && !x.extra)) ??
+      pool.find((w) => areas.some((a) => HOSTS[a].native.includes(w.spec.kind))) ??
+      pool.find((w) => areas.some((a) => HOSTS[a].extra.includes(w.spec.kind))) ??
+      pool[0];
+    if (!host) continue;
+    const at = host.items.findIndex((x) => x.slot === slot && !x.locked && !x.extra);
+    const old = at >= 0 ? host.items[at]! : null;
+    const role: LiftRole = old ? (old.role as LiftRole) : getSlot(slot)?.compound ? 'secondary' : 'accessory';
+    const item = makeItem(slot, role, false, old?.focus ?? null, info.id);
+    item.locked = true;
+    if (old) {
+      item.sets = old.sets;
+      host.used.delete(old.exerciseId);
+      host.items[at] = item;
+    } else host.items.push(item);
+    host.used.add(info.id);
+    remember(slot, info.id);
+    pickWhy.set(`${host.key}|${info.id}`, ['Locked by you.']);
+    lockedPlaced.push({ name: info.name, session: sessionName(host) });
   }
 
   // 2. Order (1.6, TR-1 and TR-4). Main lifts first; a loaded focus compound may lead instead
@@ -1579,8 +1746,8 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
         if (lead.x.role !== 'main') {
           const group = getSlot(lead.x.slot)?.group;
           const same = lifts.findIndex((y) => y.role === 'main' && getSlot(y.slot)?.group === group);
-          if (same >= 0) lifts[same] = { ...makeItem(lifts[same]!.slot as SlotId, 'secondary', lifts[same]!.optional, lifts[same]!.focus, lifts[same]!.exerciseId), cover: lifts[same]!.cover };
-          lifts[lead.n] = { ...makeItem(lead.x.slot as SlotId, 'main', lead.x.optional, lead.x.focus, lead.x.exerciseId), cover: lead.x.cover };
+          if (same >= 0) lifts[same] = { ...makeItem(lifts[same]!.slot as SlotId, 'secondary', lifts[same]!.optional, lifts[same]!.focus, lifts[same]!.exerciseId), cover: lifts[same]!.cover, locked: lifts[same]!.locked };
+          lifts[lead.n] = { ...makeItem(lead.x.slot as SlotId, 'main', lead.x.optional, lead.x.focus, lead.x.exerciseId), cover: lead.x.cover, locked: lead.x.locked };
         }
         const [l] = lifts.splice(lead.n, 1);
         lifts.unshift(l!);
@@ -2169,7 +2336,7 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       if (!slotFits(w, bs.slot)) continue;
       const fits = fitsSession(w);
       const c = forLevel(slotCandidates(bs.slot, ctx, lookup, { exclude: avoid }).filter(fits), w.used);
-      const id = chooseExercise(c, w.used, usedBySlot.get(bs.slot) ?? EMPTY);
+      const id = pick(c, w.used, bs.slot, usedBySlot.get(bs.slot) ?? EMPTY, w, bs.role);
       if (!id) continue;
       const item = makeItem(bs.slot, bs.role, true, null, id);
       const before = volume();
@@ -2296,11 +2463,16 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
       const occ = occurrences(w);
       const m = volume();
       const pool = lifting(w).filter((y) => y !== keep && !trainsArea(y, a) && y.sets > (y.role === 'main' ? 3 : setFloor));
+      // 1.7: last, another focus area's accessory above two sets: `better` undoes the change if
+      // that area loses one of its gains, so focus areas share the session instead of one taking it.
+      const g = gains();
+      const surplus = (y: Item) => Math.min(...FOCUS_AREAS.filter((o) => o !== a && focus.has(o) && trainsArea(y, o)).map((o) => (g.get(o)?.count ?? 0) * 10 + (g.get(o)?.gain ?? 0)));
       const d =
         pool
           .filter((y) => canGive(y, occ, m))
           .sort((p, q) => (p.focus ? 1 : 0) - (q.focus ? 1 : 0) || slack(q, occ, m) - slack(p, occ, m) || (p.role === 'main' ? 1 : 0) - (q.role === 'main' ? 1 : 0))[0] ??
-        pool.filter(smallOnly).sort((p, q) => slack(q, occ, m) - slack(p, occ, m))[0];
+        pool.filter(smallOnly).sort((p, q) => slack(q, occ, m) - slack(p, occ, m))[0] ??
+        pool.filter((y) => y.focus && y.role === 'accessory').sort((p, q) => surplus(q) - surplus(p) || q.sets - p.sets)[0];
       if (!d) return false;
       d.sets -= 1;
       moved.push({ to: a, from: [...new Set(checks.filter((c) => !c.incline && raises(d, c)).map((c) => c.area))], sets: occ });
@@ -2387,6 +2559,38 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
         }
   }
   // 6. Sessions.
+  // 1.7: "Why this exercise?": the lift's job in the session, what made it win its slot, and how
+  // it fits the week (a focus area, the week's only direct work, the other day for the muscle).
+  const muscleWord = (m: MuscleId) => MUSCLE_LABELS[m].toLowerCase();
+  const daysTraining = (m: MuscleId) => hard.filter((v) => v.items.some((y) => !y.extra && (lookup(y.exerciseId)?.primary ?? []).includes(m)));
+  const whyOf = (w: Work, x: Item): string[] | null => {
+    const info = x.extra || w.recovery ? null : lookup(x.exerciseId);
+    if (!info) return null;
+    const out: string[] = [];
+    if (x.locked) out.push('Locked by you: rebuilding the plan keeps it.');
+    out.push(roleReason(x.role as LiftRole, info.primary, !getSlot(x.slot)?.compound));
+    const mine = areasOfExercise(info).filter((a) => focus.has(a));
+    const label = (a: FocusArea) => FOCUS_AREA_INFO[a].label.toLowerCase();
+    if (mine.length && x.bonus) out.push(`A second weekly session for your ${label(mine[0]!)} focus, on the day furthest from its other sessions.`);
+    else if (mine.length) out.push(`Extra work for your ${listJoin(mine.map(label))} ${mine.some((a) => focus.get(a) === 'emphasis') ? 'emphasis' : 'priority'}.`);
+    // Same reading of "direct" as the line about the muscle's days below: any exercise with the
+    // muscle among its main muscles (a seated row trains the upper back as well as the lats).
+    const only = info.primary[0] && hard.reduce((n, v) => n + v.items.filter((y) => !y.extra && (lookup(y.exerciseId)?.primary ?? []).includes(info.primary[0]!)).length, 0) === 1;
+    if (only && info.primary[0]) out.push(`The week's only direct ${muscleWord(info.primary[0])} exercise${x.cover ? ', so it stays even when time is short' : ''}.`);
+    out.push(...(pickWhy.get(`${w.key}|${x.exerciseId}`) ?? []).filter((t) => t !== 'Locked by you.').slice(0, 2));
+    // The week as one program: the first lift for a muscle in a session names its other days.
+    const m = info.primary[0];
+    if (m && x.role !== 'accessory' && w.items.find((y) => !y.extra && (lookup(y.exerciseId)?.primary ?? []).includes(m)) === x) {
+      const others = daysTraining(m).filter((v) => v !== w);
+      const days = daysTraining(m).reduce((n, v) => n + Math.max(1, v.positions.length), 0);
+      if (others.length && days >= 2) {
+        const lift = (v: Work) => v.items.find((y) => !y.extra && (lookup(y.exerciseId)?.primary ?? []).includes(m));
+        const named = others.slice(0, 2).map((v) => `${sessionName(v)} (${lookup(lift(v)!.exerciseId)?.name ?? lift(v)!.exerciseId})`);
+        out.push(`${MUSCLE_LABELS[m]} work is spread over ${days} days a week: here and on ${listJoin(named)}.`);
+      }
+    }
+    return out.slice(0, 4);
+  };
   const category = strength ? 'strength' : 'hypertrophy';
   const sessions: PlanSession[] = works.map((w) => {
     const focusText = w.focusAreas ? listJoin(w.focusAreas.map((a, n) => (n ? FOCUS_AREA_INFO[a].label.toLowerCase() : FOCUS_AREA_INFO[a].label)), ' & ') : KIND_INFO[w.spec.kind].focus;
@@ -2404,7 +2608,11 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
           ? `Extra work for ${listJoin(w.focusAreas.map((a) => FOCUS_AREA_INFO[a].label.toLowerCase()))}, trained fresh.`
           : null,
       warmupNotes: null,
-      exercises: w.items.map(({ role: _r, optional: _o, focus: _f, extra: _e, ...e }) => e),
+      exercises: w.items.map((x) => {
+        const { role: _r, optional: _o, focus: _f, extra: _e, bonus: _b, cover: _c, locked, ...e } = x;
+        const why = whyOf(w, x);
+        return { ...e, ...(why ? { why } : null), ...(locked ? { locked: true } : null) };
+      }),
     };
   });
 
@@ -2412,7 +2620,8 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
   const draft: PlanDraft = {
     sourceId: 'custom',
     name: `${SPLIT_LABELS[split]} · ${i.daysPerWeek} day${i.daysPerWeek === 1 ? '' : 's'}`,
-    description: `${GOAL_LABELS[i.goal]} · ${EQUIPMENT_PLAN_LABELS[i.equipment]} · about ${i.sessionMinutes} min a session`,
+    // 1.7: the time the sessions are estimated to take, not the time asked for.
+    description: `${GOAL_LABELS[i.goal]} · ${EQUIPMENT_PLAN_LABELS[i.equipment]} · ${minutesText(sessions, lookup) ?? `about ${i.sessionMinutes} min`} a session`,
     goal: i.goal,
     level: i.level,
     split,
@@ -2664,6 +2873,21 @@ export function generatePlan(input: GeneratorInput, lookup: ExerciseLookup): Pla
           : `Within the weekly workload, ${names} ${get}. The higher volume setting would add more.`,
     );
   }
+  // 1.7: what was kept, locked or changed from the plan being rebuilt.
+  const inPlan = (id: string) => hard.some((w) => w.items.some((x) => x.exerciseId === id));
+  const keptIds = [...new Set([...keepBySession.values()].flatMap((m) => [...m.keys()]))];
+  const keptCount = keptIds.filter(inPlan).length;
+  if (keptIds.length && keptCount)
+    draft.reasons.push(
+      `${keptCount} of your ${keptIds.length} current exercises stay in the plan, so you keep building on the same numbers. Exercises change only where your answers need it${i.newBlock ? ' or a lift has stopped improving' : ''}.`,
+    );
+  const rotated = i.newBlock ? keptIds.filter((id) => !inPlan(id) && i.history?.get(id)?.trend === 'flat').map((id) => ({ id })) : [];
+  if (rotated.length) {
+    const names = [...new Set(rotated.map((k) => lookup(k.id)?.name ?? k.id))];
+    draft.reasons.push(`${listJoin(names.slice(0, 3))} ${names.length === 1 ? 'has' : 'have'} stopped improving over your recent workouts, so a related exercise takes ${names.length === 1 ? 'its' : 'their'} place for this block.`);
+  }
+  if (lockedPlaced.length) draft.reasons.push(`Locked by you: ${listJoin(lockedPlaced.map((x) => `${x.name} (${x.session})`))}. Rebuilding the plan keeps ${lockedPlaced.length === 1 ? 'it' : 'them'}.`);
+  draft.reasons.push(...lockNotes);
   return draft;
 }
 

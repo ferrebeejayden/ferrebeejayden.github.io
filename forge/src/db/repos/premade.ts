@@ -45,7 +45,7 @@ export function exerciseLookup(): ExerciseLookup {
       const e = found.get(id);
       cache.set(
         id,
-        e ? { id: e.id, name: e.name, equipment: e.equipment, primary: e.primary, secondary: e.secondary, pattern: e.pattern, mechanic: e.mechanic, metric: e.metric, category: e.category, unilateral: e.unilateral } : null,
+        e ? { id: e.id, name: e.name, equipment: e.equipment, primary: e.primary, secondary: e.secondary, pattern: e.pattern, mechanic: e.mechanic, metric: e.metric, category: e.category, unilateral: e.unilateral, family: e.family } : null,
       );
     }
   };

@@ -354,7 +354,7 @@ export const SLOTS = {
     primary: ['calves'],
     patterns: ['calf_raise'],
     // 1.6 (TR-8): with body weight only, the single-leg raise comes first (two legs is too easy to grow on).
-    recommended: ['standing-calf-raise-selectorized', 'leg-press-calf-raise-45-degree', 'seated-calf-raise-plate-loaded', 'standing-calf-raise-smith', 'standing-calf-raise-dumbbell-single-leg', 'seated-calf-raise-selectorized', 'standing-calf-raise-single-leg', 'standing-calf-raise-bodyweight'],
+    recommended: ['standing-calf-raise-selectorized', 'leg-press-calf-raise-45-degree', 'seated-calf-raise-plate-loaded', 'standing-calf-raise-smith', 'standing-calf-raise-dumbbell-single-leg', 'seated-calf-raise-selectorized', 'seated-calf-raise-dumbbell', 'standing-calf-raise-single-leg', 'standing-calf-raise-bodyweight'],
     sets: 3,
     repMin: 10,
     repMax: 15,
@@ -557,4 +557,9 @@ export function slotForExercise(e: { pattern: MovementPattern; primary: readonly
   if (byPattern.length === 1) return byPattern[0]!;
   if (byPattern.length > 1) return byPattern.find((id) => SLOTS[id].primary.some((m) => e.primary.includes(m))) ?? byPattern[0]!;
   return SLOT_IDS.find((id) => SLOTS[id].primary.some((m) => e.primary[0] === m)) ?? null;
+}
+
+/** 1.7: the slot an exercise belongs in: a slot that recommends it, else by pattern and muscles. */
+export function homeSlot(e: { id: string; pattern: MovementPattern; primary: readonly MuscleId[] }): SlotId | null {
+  return SLOT_IDS.find((id) => (SLOTS[id].recommended as readonly string[]).includes(e.id)) ?? slotForExercise(e);
 }

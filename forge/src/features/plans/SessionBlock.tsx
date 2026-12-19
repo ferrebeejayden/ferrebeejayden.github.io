@@ -10,7 +10,7 @@ import { blockedSwaps, substitutesFor } from '@/db/repos/exercises';
 import { openExercisePicker } from '@/features/exercises/picker';
 import { useLive } from '@/hooks/useLive';
 import { InfoButton, MetaRow, useMuscleColor } from '@/ui/components';
-import { Sheet, Stepper, TextField, toast } from '@/ui/inputs';
+import { Sheet, Stepper, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { ListRow } from '@/ui/layout';
 import { Button, Card, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -34,6 +34,8 @@ export interface SessionEdits {
   notes?: (index: number, text: string) => void;
   /** Add exercises chosen in the exercise picker, at the end. */
   add?: (exerciseIds: string[]) => void;
+  /** 1.7: lock or unlock an exercise (plans the builder generates): rebuilding keeps it. */
+  lock?: (index: number, locked: boolean) => void;
 }
 
 const NUMBER = 26;
@@ -106,6 +108,7 @@ export function SessionBlock({
   // Opened from the swap button: the sheet shows only the swaps.
   const [swapOnly, setSwapOnly] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [whyOpen, setWhyOpen] = useState(false);
   const [name, setName] = useState(session.name);
   const color = group ? groupColor(group) : c.accent;
   const current = open != null ? session.exercises[open] : null;
@@ -128,6 +131,7 @@ export function SessionBlock({
   const close = () => {
     setOpen(null);
     setSwapOnly(false);
+    setWhyOpen(false);
   };
   const timed = current ? timedSetSec(current, lookup, current.exerciseId) : null;
   const full = !!edits?.reps;
@@ -206,9 +210,12 @@ export function SessionBlock({
                 </Text>
               </View>
               <Stack gap={1} style={{ flex: 1 }}>
-                <Text variant="bodyStrong" numberOfLines={2}>
-                  {info?.name ?? 'Exercise unavailable'}
-                </Text>
+                <Row gap={4} align="flex-start">
+                  <Text variant="bodyStrong" numberOfLines={2} style={{ flexShrink: 1 }}>
+                    {info?.name ?? 'Exercise unavailable'}
+                  </Text>
+                  {e.locked ? <Icon name="lock-closed" size={13} color={c.accent} style={{ marginTop: 3 }} /> : null}
+                </Row>
                 <Text variant="small" tone="muted" numberOfLines={2}>
                   {exerciseLine(e, lookup)} · {restLabel(e.restSec)}
                 </Text>
@@ -229,7 +236,7 @@ export function SessionBlock({
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${info?.name ?? 'Exercise'}, ${exerciseLine(e, lookup)}${e.notes ? `. Note: ${e.notes}` : ''}. Edit`}
+                    accessibilityLabel={`${info?.name ?? 'Exercise'}${e.locked ? ', locked' : ''}, ${exerciseLine(e, lookup)}${e.notes ? `. Note: ${e.notes}` : ''}. Edit`}
                     onPress={() => setOpen(i)}
                     style={({ pressed }) => ({ flex: 1, minWidth: 0, backgroundColor: pressed ? c.surface2 : 'transparent' })}
                   >
@@ -278,6 +285,37 @@ export function SessionBlock({
               <Text variant="small" tone="muted">
                 {getSlot(current.slot)?.label ?? 'Exercise'} · {exerciseLine(current, lookup)} · {restLabel(current.restSec)}
               </Text>
+              {!swapOnly && current.why?.length ? (
+                <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.border }}>
+                  <Button
+                    title="Why this exercise?"
+                    icon="bulb-outline"
+                    iconRight={whyOpen ? 'chevron-up' : 'chevron-down'}
+                    variant="ghost"
+                    size="sm"
+                    aria-expanded={whyOpen}
+                    onPress={() => setWhyOpen(!whyOpen)}
+                    style={{ alignSelf: 'flex-start' }}
+                  />
+                  {whyOpen && (
+                    <Stack gap={space.xs} style={{ paddingHorizontal: space.md, paddingBottom: space.md }}>
+                      {current.why.map((r) => (
+                        <Row key={r} gap={space.sm} align="flex-start">
+                          <Icon name="checkmark-circle-outline" size={14} color={c.success} style={{ marginTop: 2 }} />
+                          <Text variant="small" tone="muted" style={{ flex: 1 }}>
+                            {r}
+                          </Text>
+                        </Row>
+                      ))}
+                    </Stack>
+                  )}
+                </View>
+              ) : null}
+              {!swapOnly && edits.lock ? (
+                <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, overflow: 'hidden' }}>
+                  <SwitchRow icon="lock-closed-outline" label="Lock in my plan" hint="Rebuilding the plan always keeps this exercise in this workout." value={!!current.locked} onChange={(v) => edits.lock!(open, v)} />
+                </View>
+              ) : null}
               {!swapOnly && (
                 <>
                   <Stack gap={space.xs}>

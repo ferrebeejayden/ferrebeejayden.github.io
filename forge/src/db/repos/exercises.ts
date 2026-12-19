@@ -440,6 +440,11 @@ export function isFavorite(id: string): boolean {
   return !!db().get(`SELECT id FROM exercise_favorites WHERE id = ? AND ${ALIVE}`, [id]);
 }
 
+/** 1.7: starred exercises (the plan builder prefers them where they fit). */
+export function favoriteExerciseIds(): Set<string> {
+  return new Set(db().all<{ id: string }>(`SELECT id FROM exercise_favorites WHERE ${ALIVE}`).map((r) => r.id));
+}
+
 // ───────────── Hidden exercises (1.5) ─────────────
 
 let hiddenCache: { version: number; ids: Set<string> } | null = null;

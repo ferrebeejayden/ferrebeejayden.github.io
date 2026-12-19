@@ -405,6 +405,11 @@ export interface TrainingPrefs {
   lagging?: FocusArea[];
   /** 1.5: exercise ids never to put in a generated plan. */
   avoidExercises?: string[];
+  /**
+   * 1.7: exercises locked into generated plans (in the named workout when there is one).
+   * Rebuilding a plan always keeps them; unlocking or swapping one in the builder removes it.
+   */
+  lockedExercises?: { exerciseId: string; session?: string | null }[];
   /** 1.5: low, standard, or higher volume. */
   volumeStyle?: VolumeStyle;
   /** 1.5.1: reps, effort, rest and warm-ups chosen by the user (missing fields are automatic). */

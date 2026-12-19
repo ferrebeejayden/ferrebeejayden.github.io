@@ -3,8 +3,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import type { DayKey } from '@/core/dates';
-import { renamePlan, usedSessions } from '@/core/training/planEdit';
-import { generatePlan, isRecoverySession, type GeneratedSplit } from '@/core/training/planGenerator';
+import { lockedIn, renamePlan, usedSessions } from '@/core/training/planEdit';
+import { generatePlan, isRecoverySession, type GeneratedSplit, type LockedExercise } from '@/core/training/planGenerator';
 import { contextForPlan, resolvePlan } from '@/core/training/planResolve';
 import { EQUIPMENT_PLAN_LABELS, FOCUS_AREA_INFO, GOAL_LABELS, LEVEL_LABELS, type PlanDraft } from '@/core/training/planTypes';
 import { recommendSplits } from '@/core/training/splits';
@@ -17,7 +17,7 @@ import { addWidget } from '@/features/home/layout';
 import { draftStart, firstWorkout, lengthText, planLength, type LengthChoice } from '@/features/plans/activation';
 import { ActivationCard, whenLabel } from '@/features/plans/builder/ActivationCard';
 import { availableFor, inputKey, prefillAnswers, toGeneratorInput, withAnswers, type BuilderAnswers, type BuilderPath } from '@/features/plans/builder/answers';
-import { loadBuilderEnv, saveBuilderPlan, type BuilderEnv } from '@/features/plans/builder/env';
+import { draftSessions, keepOf, loadBuilderEnv, saveBuilderPlan, type BuilderEnv } from '@/features/plans/builder/env';
 import { MuscleFocusPicker } from '@/features/plans/builder/MuscleFocusPicker';
 import { PathPicker, PremadePicker } from '@/features/plans/builder/Paths';
 import { EquipmentStep, GoalStep, minutesLabel, StyleStep, WeekStep } from '@/features/plans/builder/Questions';
@@ -141,12 +141,19 @@ export default function PlanBuilder() {
   const [firstDay, setFirstDay] = useState<DayKey>(t);
   const [askOther, setAskOther] = useState(false);
   const active = useLive(activeProgram, [], ['programs']);
+  // 1.7: exercises stay consistent: a rebuild keeps the exercises of the plan followed now (a new
+  // block) or, once answers change here, of the plan shown before the change. Locks always stay.
+  const [locks, setLocks] = useState<LockedExercise[]>(env.locked);
+  const [keepFrom, setKeepFrom] = useState<{ source: 'plan' | 'builder'; sessions: Record<string, string[]> } | null>(() => (env.current ? { source: 'plan', sessions: env.current.sessions } : null));
+  const [fresh, setFresh] = useState(false);
 
   const steps = path === 'premade' ? PREMADE_STEPS : QUESTION_STEPS;
   const n = Math.max(0, steps.indexOf(step));
   const at = (s: Step) => steps.indexOf(s) >= 0 && n >= steps.indexOf(s);
   const from = Object.fromEntries(Object.entries(pre.from).filter(([k]) => !touched.has(k))) as typeof pre.from;
   const set = (patch: Partial<BuilderAnswers>) => {
+    // The plan shown now is what the rebuild keeps (exercise choices, not sets and reps).
+    if (draft && path === 'recommended') setKeepFrom({ source: 'builder', sessions: draftSessions(draft) });
     setA((x) => withAnswers(x, patch));
     setTouched((t) => new Set([...t, ...Object.keys(patch)]));
   };
@@ -158,7 +165,11 @@ export default function PlanBuilder() {
   const needSplits = path !== 'premade' && at('split');
   const needPlan = path !== 'premade' && at('days');
   const splitOptions = useMemo(() => (needSplits ? recommendSplits({ ...toGeneratorInput(a, envOf(env)), split: null }, lookup) : []), [needSplits, a, env, lookup]);
-  const generated = useMemo(() => (needPlan ? generatePlan(toGeneratorInput(a, envOf(env)), lookup) : null), [needPlan, a, env, lookup]);
+  const generated = useMemo(() => {
+    if (!needPlan) return null;
+    const keep = !fresh && keepFrom && path === 'recommended' ? keepOf(keepFrom.sessions, lookup) : null;
+    return generatePlan({ ...toGeneratorInput(a, envOf(env)), favorites: env.favorites, history: env.history, keep, newBlock: keepFrom?.source === 'plan', locked: locks }, lookup);
+  }, [needPlan, a, env, lookup, fresh, keepFrom, path, locks]);
 
   const plan = path === 'premade' && planId ? getPremadePlan(planId) : null;
   const ctx = plan ? contextForPlan(plan.equipment, userContext(a, env)) : builderContext(a, availableFor(a, envOf(env)));
@@ -271,6 +282,7 @@ export default function PlanBuilder() {
         remember: remember && path !== 'premade' ? { ...a, split: a.split ?? (draft.split as GeneratedSplit) } : null,
         length: len,
         activate: mode === 'activate' ? { ...start, other } : null,
+        locked: path === 'recommended' ? locks : null,
       });
       if (mode === 'draft') {
         toast('Saved as a draft. Activate it when you’re ready.');
@@ -297,7 +309,7 @@ export default function PlanBuilder() {
       <Row gap={space.sm} align="flex-start">
         <Icon name="alert-circle-outline" size={16} color={c.textMuted} style={{ marginTop: 2 }} />
         <Text variant="small" tone="muted" style={{ flex: 1 }}>
-          Changing an answer rebuilds the plan and replaces your workout choices and edits.
+          Changing an answer rebuilds the plan. Your exercises and locks stay where they still fit; sets, reps and other edits are replaced.
         </Text>
       </Row>
     </Card>
@@ -442,7 +454,19 @@ export default function PlanBuilder() {
             weekStart={prefs.week_start}
             ctx={ctx}
             focus={a.focus}
-            onChange={(d) => update((w) => ({ ...w, draft: d }))}
+            onChange={(d) => {
+              // Locks follow the draft: unlocking, swapping or removing a locked exercise drops its
+              // lock; a newly locked exercise is kept in its workout on every rebuild.
+              if (draft && path === 'recommended') {
+                const before = new Set(lockedIn(draft).map((x) => x.exerciseId));
+                const after = lockedIn(d);
+                const now = new Set(after.map((x) => x.exerciseId));
+                const next = [...locks.filter((x) => !(before.has(x.exerciseId) && !now.has(x.exerciseId))), ...after.filter((x) => !before.has(x.exerciseId) && !locks.some((l) => l.exerciseId === x.exerciseId))];
+                if (next.length !== locks.length || next.some((x, k) => x !== locks[k])) setLocks(next);
+              }
+              update((w) => ({ ...w, draft: d }));
+            }}
+            locking={path === 'recommended'}
             header={
               <Stack gap={space.md}>
                 <TextField label="Plan name" value={draft.name} onChangeText={(t) => update((w) => ({ ...w, draft: renamePlan(w.draft, t) }))} maxLength={60} />
@@ -450,6 +474,34 @@ export default function PlanBuilder() {
                   <Text variant="small" tone="muted">
                     Your copy of {plan.name}. The library plan stays as it is.
                   </Text>
+                ) : null}
+                {path === 'recommended' && (keepFrom || fresh) ? (
+                  <Card level={2}>
+                    <Stack gap={space.sm}>
+                      <Row gap={space.sm} align="flex-start">
+                        <Icon name={fresh ? 'sparkles-outline' : 'git-compare-outline'} size={16} color={c.accent} style={{ marginTop: 2 }} />
+                        <Text variant="small" style={{ flex: 1 }}>
+                          {fresh
+                            ? 'Fresh picks: every exercise chosen again for these answers. Locked exercises stay.'
+                            : keepFrom?.source === 'plan'
+                              ? `Keeps the exercises from ${env.current?.name ?? 'your current plan'} where they fit, so you keep building on the same numbers. One that has stopped improving may be swapped for a related exercise.`
+                              : 'Keeps the exercises you had before changing your answers, where they still fit.'}
+                        </Text>
+                      </Row>
+                      <Button
+                        title={fresh ? 'Keep my exercises' : 'Pick fresh exercises'}
+                        icon={fresh ? 'refresh-outline' : 'sparkles-outline'}
+                        variant="secondary"
+                        size="sm"
+                        style={{ alignSelf: 'flex-start' }}
+                        onPress={async () => {
+                          if (edited && !(await confirm({ title: fresh ? 'Keep your exercises?' : 'Pick fresh exercises?', message: 'The plan is rebuilt for your answers. Locked exercises stay; other changes on this screen are replaced.', confirm: fresh ? 'Keep exercises' : 'Pick fresh', cancel: 'Cancel' }))) return;
+                          setWork(null);
+                          setFresh(!fresh);
+                        }}
+                      />
+                    </Stack>
+                  </Card>
                 ) : null}
                 {draft.reasons?.length && path !== 'premade' ? (
                   <Card level={2} padded={false}>

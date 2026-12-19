@@ -12,6 +12,7 @@ import {
   setDay,
   setDuration,
   setExerciseNotes,
+  setLocked,
   setRepRange,
   setRest,
   setRir,
@@ -108,6 +109,7 @@ export function PlanPreview({
   header,
   footer,
   lengthLabel,
+  locking,
 }: {
   draft: PlanDraft;
   lookup: ExerciseLookup;
@@ -122,6 +124,8 @@ export function PlanPreview({
   footer?: ReactNode;
   /** The "Length" fact when the length was chosen elsewhere (the builder's last step). */
   lengthLabel?: string;
+  /** 1.7: exercises can be locked (the builder's generated plans): rebuilding keeps them. */
+  locking?: boolean;
 }) {
   const { wide } = useBreakpoint();
   const { c } = useTheme();
@@ -225,6 +229,7 @@ export function PlanPreview({
               duration: (i, sec) => edit(setDuration(draft, s.key, i, sec)),
               notes: (i, t) => edit(setExerciseNotes(draft, s.key, i, t)),
               add: (ids) => edit(addExercises(draft, s.key, ids.map((id) => newPlanExercise(id, lookup)).filter((e): e is PlanExercise => !!e))),
+              ...(locking ? { lock: (i: number, on: boolean) => edit(setLocked(draft, s.key, i, on)) } : null),
             }
           }
         />

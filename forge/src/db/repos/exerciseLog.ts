@@ -4,6 +4,8 @@
  * records are (core/training/prs → prBucket), so a chart line and a record always mean the same
  * machine.
  */
+import { e1rm } from '@/core/training/e1rm';
+import { historyTrend, type ExerciseHistory } from '@/core/training/selection';
 import type { LoadType, SetType, Side } from '@/core/types';
 
 import { db } from '../driver';
@@ -124,4 +126,38 @@ export function exerciseSessionCount(exerciseId: string): number {
 /** A workout's name and day (for a chart point's readout). */
 export function sessionLabel(sessionId: string): { name: string; date: string } | null {
   return db().get<{ name: string; date: string }>(`SELECT name, date FROM workout_sessions WHERE id = ?`, [sessionId]) ?? null;
+}
+
+/**
+ * 1.7: what the log says about every exercise done in the last `days` (180): how many workouts,
+ * how long ago, and whether its estimated one-rep max is rising or has stalled. The plan
+ * builder uses it to prefer exercises the user knows and is progressing on.
+ */
+export function exerciseHistory(opts: { days?: number; now?: number } = {}): Map<string, ExerciseHistory> {
+  const now = opts.now ?? Date.now();
+  const since = now - (opts.days ?? 180) * 86_400_000;
+  const rows = db().all<{ id: string; sid: string; at: number; w: number | null; reps: number | null; rir: number | null }>(
+    `SELECT l.exercise_id AS id, s.id AS sid, s.started_at AS at, x.weight_kg AS w, x.reps, x.rir
+     FROM exercise_logs l
+     JOIN workout_sessions s ON s.id = l.session_id AND s.${ALIVE}
+     JOIN sets x ON x.exercise_log_id = l.id AND x.completed = 1 AND x.${ALIVE}
+     WHERE l.${ALIVE} AND s.started_at >= ? AND x.set_type != 'warmup'
+     ORDER BY s.started_at`,
+    [since],
+  );
+  const byExercise = new Map<string, Map<string, { at: number; best: number }>>();
+  for (const r of rows) {
+    const sessions = byExercise.get(r.id) ?? new Map<string, { at: number; best: number }>();
+    byExercise.set(r.id, sessions);
+    const point = sessions.get(r.sid) ?? { at: r.at, best: 0 };
+    sessions.set(r.sid, point);
+    if (r.w != null && r.reps != null) point.best = Math.max(point.best, e1rm(r.w, r.reps, r.rir));
+  }
+  const out = new Map<string, ExerciseHistory>();
+  for (const [id, sessions] of byExercise) {
+    const points = [...sessions.values()].sort((a, b) => a.at - b.at);
+    const last = points[points.length - 1]!.at;
+    out.set(id, { sessions: points.length, daysAgo: Math.max(0, Math.floor((now - last) / 86_400_000)), trend: historyTrend(points) });
+  }
+  return out;
 }

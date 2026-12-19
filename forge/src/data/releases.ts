@@ -7,6 +7,23 @@ import type { Release } from '@/core/app/release';
 
 export const RELEASES: readonly Release[] = [
   {
+    version: '1.7.0',
+    date: '2026-12-19',
+    title: 'A training engine that builds your week as one program',
+    notes: [
+      "Generated plans build the week as one program. On five days, Upper and Lower complement Push, Pull and Legs: Upper leads with a flat press and Push with an incline press, Lower with a squat and Legs with a hinge, so each muscle is trained two different ways, and no exercise repeats in the week.",
+      "Why this exercise? Tap an exercise while reviewing a built plan to see its job in the workout, what made it the pick, and where else that muscle is trained in the week.",
+      "Lock an exercise from the same sheet. Rebuilding the plan always keeps it, in the workout you locked it to, even when time is short. A lock that can't fit (on your avoid list, or needing equipment the plan doesn't use) is named in the plan's reasons.",
+      "Changing an answer keeps your exercises. A plan rebuilt from your current one keeps the exercises you already do wherever they still fit, including ones you swapped by hand, so you keep building on the same numbers. Tap Pick fresh exercises when you want new ones.",
+      "A new plan built from your current one replaces a lift that has stopped improving (six or more workouts over at least four weeks with no gain) with a related exercise, and says which.",
+      "Your stars and your history count: starred exercises and lifts you've logged often are preferred, but never forced past your equipment or your avoid list.",
+      "Less repetition inside a workout: a second exercise for a muscle is a different movement where your equipment allows, such as a preacher curl after a cable curl, a lying leg curl after a seated one, or a seated calf raise after a standing one.",
+      "Small, evidence-led preferences: exercises that load a muscle at long lengths (overhead triceps work, seated leg curls, straight-knee calf raises) get a slight edge in muscle-building plans, and a row next to a heavy leg day is seated or chest-supported to spare your lower back.",
+      "The plan's description shows the same session length as the plan screens. Fixes: beginner leg days no longer get three glute exercises, and \"the week's only direct exercise\" for a muscle is only said when it's true.",
+    ],
+    data: "No database changes (still v12). Locks are saved with your training preferences. Workouts, history, records, saved workouts, plans, settings, achievements, your look and any Home layout you changed are kept exactly as they are. Plans you already saved are not rebuilt; the new engine applies when you build or rebuild a plan. Nutrition calculations and calorie targets are unchanged.",
+  },
+  {
     version: '1.6.0',
     date: '2026-12-16',
     title: 'Honest calories, a Nutrition tab for every day, meal planning and a clearer Forge',

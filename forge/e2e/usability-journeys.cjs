@@ -4,7 +4,7 @@
  *
  *   node e2e/training-journeys.cjs <dist> --suite usability [--only 110,112] [--devices iphone13,desktop]
  *
- * Ids are 101–115 (U1 = 101). Each journey is judged the way the user's brief states the problem,
+ * Ids are 101–116 (U1 = 101; U16 covers 1.7's "Why this exercise?", locks and kept exercises). Each journey is judged the way the user's brief states the problem,
  * not by what the build happens to do: a beginner's sessions must be manageable and fit the time
  * chosen, a built plan must be on Training without a manual "start", Home, Training, the week list
  * and the calendar must agree, and so on. Report: DIR/usability-journeys.json.
@@ -29,6 +29,7 @@ const NAMES = {
   113: 'U13 Log a realistic Push workout',
   114: 'U14 Complete a workout, then progression',
   115: 'U15 Edit the active plan',
+  116: 'U16 Why this exercise, locks and kept exercises (1.7)',
 };
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -878,5 +879,73 @@ module.exports = function register(RUN, names, PENDING, h) {
     await open(page, 'training');
     const strength = await h.strengthRows(page).catch(() => []);
     j.note(`Strength progress: ${JSON.stringify(strength).slice(0, 300)}`);
+  };
+  // ───────────── U16 (1.7): why this exercise, locks and kept exercises ─────────────
+
+  /** The review's exercise row for `name` in workout `session` ("Bench Press (Barbell), locked, 3 × 6–10 reps …"). */
+  async function rowOf(page, session, name) {
+    const sessions = await reviewSessions(page);
+    const s = sessions.find((x) => x.name === session);
+    return s ? s.exercises.find((r) => exName(r) === name) || null : null;
+  }
+
+  RUN[116] = async (j) => {
+    const { page } = await j.open();
+    // The default seed has an active upper/lower plan: the builder keeps its exercises.
+    await seed(page, h.server, { now: T0 });
+    await builderStart(page, 'Recommended for me');
+    await builderAnswers(j, page, { days: 5, level: 'Intermediate', minutes: '60 min' });
+    await focusToReview(page);
+    const keeps = await shows(vis(page.getByText(/^Keeps the exercises from /)), 6000);
+    j.ok(keeps, 'Review: says it keeps the current plan’s exercises where they fit, with a way to pick fresh ones', keeps ? await text(page, /^Keeps the exercises from /) : 'not shown');
+    j.ok(await shows(vis(btn(page, 'Pick fresh exercises')), 3000), 'Review: “Pick fresh exercises” is offered');
+    const sessions = await reviewSessions(page);
+    const upper = sessions.find((x) => /^Upper/.test(x.name));
+    j.ok(!!upper && upper.exercises.length >= 4, 'Review: the Upper workout is listed with its exercises', upper ? upper.exercises.map(exName).join(', ') : sessions.map((x) => x.name).join(', '));
+    const first = upper.exercises[0];
+    const name = exName(first);
+    await vis(page.getByRole('button', { name: `${first}. Edit`, exact: true })).click();
+    const sh = sheetOf(page, name);
+    await sh.waitFor();
+    await h.animationsDone(page);
+    const whyBtn = sh.getByRole('button', { name: 'Why this exercise?', exact: true });
+    j.ok((await whyBtn.count()) === 1 && (await whyBtn.getAttribute('aria-expanded')) === 'false', 'Exercise sheet: “Why this exercise?” is there, folded');
+    await whyBtn.click();
+    const lines = await sh.locator('div[dir="auto"], span').evaluateAll((els) => [...new Set(els.map((e) => (e.textContent || '').trim()).filter((t) => /^(Main lift|Second|Isolation work|Extra compound|Kept from|Locked by|Chest work|Long-length|A supported|One of your|You've logged|The week's only|Extra work|Stable machine|A different movement)/.test(t)))]);
+    j.ok(lines.length >= 2 && /^Main lift for /.test(lines[0]), 'Why this exercise? opens with the lift’s job, then what made it the pick or how the week fits', lines.join(' | '));
+    await j.shot(page, 'why', { key: true });
+    const sw = sh.getByRole('switch', { name: 'Lock in my plan', exact: true });
+    await sw.click();
+    j.ok((await sw.getAttribute('aria-checked')) === 'true', '“Lock in my plan” switches on');
+    await closeSheet(sh);
+    const lockedRow = await rowOf(page, upper.name, name);
+    j.ok(!!lockedRow && /, locked, /.test(lockedRow), 'The row says the exercise is locked', lockedRow);
+
+    // Change an answer (60 → 75 minutes): the plan is rebuilt and the lock stays.
+    for (let n = 0; n < 9 && !/· Your week$/i.test(await h.builderStep(page)); n++) await h.builderBack(page);
+    await vis(page.getByLabel('Session length', { exact: true }).getByRole('button', { name: '75 min', exact: true })).click();
+    await builderNext(page); // › goal
+    await builderNext(page); // › place
+    await builderNext(page); // › focus
+    await focusToReview(page);
+    const after = await rowOf(page, upper.name, name);
+    j.ok(!!after && /, locked, /.test(after), 'After changing the session length, the locked exercise is still in Upper and still locked', after || (await reviewSessions(page)).map((x) => `${x.name}: ${x.exercises.map(exName).join(', ')}`).join(' / '));
+
+    // Pick fresh exercises: everything is chosen again, except the lock.
+    await btn(page, 'Pick fresh exercises').click();
+    const ok = page.getByRole('button', { name: 'Pick fresh', exact: true });
+    if (await shows(ok, 2500)) await ok.click();
+    j.ok(await shows(vis(btn(page, 'Keep my exercises')), 6000), 'Fresh picks: the button now offers to keep the exercises again');
+    const fresh = await rowOf(page, upper.name, name);
+    j.ok(!!fresh && /, locked, /.test(fresh), 'Fresh picks keep the locked exercise', fresh);
+    await j.shot(page, 'fresh');
+
+    // Saved with the plan, the lock is remembered for the next build.
+    await h.saveBuiltPlan(page);
+    await builderStart(page, 'Recommended for me');
+    await builderAnswers(j, page, { days: 5, level: 'Intermediate', minutes: '60 min' });
+    await focusToReview(page);
+    const again = await rowOf(page, upper.name, name);
+    j.ok(!!again && /, locked, /.test(again), 'Building again later: the lock was remembered', again);
   };
 };

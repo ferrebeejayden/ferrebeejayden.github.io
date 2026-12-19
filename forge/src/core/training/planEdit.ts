@@ -33,8 +33,20 @@ export function swapExercise(d: PlanDraft, key: string, index: number, exerciseI
   const s = d.sessions.find((x) => x.key === key);
   if (!s || s.exercises.some((e, i) => i !== index && e.exerciseId === exerciseId)) return d;
   const old = s.exercises[index];
-  if (lookup && old && old.progression != null) return updateExercise(d, key, index, { exerciseId, progression: progressionAfterSwap(old, lookup(exerciseId)) });
-  return updateExercise(d, key, index, { exerciseId });
+  // 1.7: the reasons and the lock belonged to the exercise swapped out.
+  const fresh = { exerciseId, why: null, locked: false };
+  if (lookup && old && old.progression != null) return updateExercise(d, key, index, { ...fresh, progression: progressionAfterSwap(old, lookup(exerciseId)) });
+  return updateExercise(d, key, index, fresh);
+}
+
+/** 1.7: locks (or unlocks) an exercise: rebuilding the plan keeps a locked exercise. */
+export function setLocked(d: PlanDraft, key: string, index: number, locked: boolean): PlanDraft {
+  return updateExercise(d, key, index, { locked });
+}
+
+/** 1.7: the exercises locked in a draft, with the workout each is in. */
+export function lockedIn(d: Pick<PlanDraft, 'sessions'>): { exerciseId: string; session: string }[] {
+  return d.sessions.flatMap((s) => s.exercises.filter((e) => e.locked).map((e) => ({ exerciseId: e.exerciseId, session: s.name })));
 }
 
 export function setSets(d: PlanDraft, key: string, index: number, sets: number): PlanDraft {

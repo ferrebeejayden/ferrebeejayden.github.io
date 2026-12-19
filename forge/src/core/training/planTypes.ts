@@ -228,6 +228,13 @@ export interface PlanExercise {
    * the usual default: double progression for weight × reps, reps for reps-only work.
    */
   progression?: ProgressionMethod | null;
+  /**
+   * 1.7: why the generator chose this exercise, as short plain sentences ("Why this exercise?").
+   * Only generated plans carry it; it is not saved with a workout.
+   */
+  why?: readonly string[] | null;
+  /** 1.7: an exercise the user locked: rebuilding the plan keeps it. */
+  locked?: boolean;
 }
 
 /** A premade exercise: the preferred exercise is optional (the slot's best fit is used otherwise). */
@@ -352,6 +359,11 @@ export interface ExerciseInfo {
   metric: TrackingMetric;
   category: ExerciseCategory;
   unilateral: boolean;
+  /**
+   * 1.7: the movement family its equipment versions share ('biceps-curl', 'leg-curl'), so a
+   * workout doesn't hold two versions of one movement when a different one would complement it.
+   */
+  family?: string | null;
 }
 
 export type ExerciseLookup = (id: string) => ExerciseInfo | null;
