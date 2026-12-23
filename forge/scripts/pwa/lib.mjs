@@ -132,6 +132,8 @@ export function contentSecurityPolicy(base, { supabaseUrl } = {}) {
     try {
       const u = new URL(supabaseUrl);
       if (u.protocol === 'https:') connect.push(u.origin, `wss://${u.host}`);
+      // Test builds against the local stack (supabase/local/stack.mjs) only.
+      else if (u.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(u.hostname)) connect.push(u.origin, `ws://${u.host}`);
     } catch {
       // Not a URL: leave Supabase out; the app then reports sync as not configured.
     }

@@ -426,6 +426,9 @@ export function getPreferences(): Preferences {
   return mapPrefs(r);
 }
 
+/** Kept per device and never synced (db/repos/backup.ts DEVICE_PREFS lists the same columns). */
+const DEVICE_ONLY_PREFS = new Set(['ai_enabled', 'ai_provider', 'ai_permissions_json', 'sync_enabled']);
+
 export function updatePreferences(patch: Partial<Preferences>): void {
   const row: Record<string, string | number | null> = {};
   for (const [k, v] of Object.entries(patch)) {
@@ -463,8 +466,11 @@ export function updatePreferences(patch: Partial<Preferences>): void {
   // A changed step, sleep or water goal applies from today on; earlier days keep theirs.
   const goals = GOAL_METRICS.filter((m) => m in row);
   const before = goals.length ? db().get<Record<GoalMetric, number | null>>(`SELECT ${goals.join(', ')} FROM preferences WHERE id = ?`, [ME]) : undefined;
+  // Switches that belong to this device alone (they never sync) don't make the row newer, so a
+  // fresh device that turns sync on can't win last-writer-wins against the account's settings.
+  const deviceOnly = Object.keys(row).length > 0 && Object.keys(row).every((k) => DEVICE_ONLY_PREFS.has(k));
   db().tx(() => {
-    update('preferences', ME, row);
+    update('preferences', ME, row, { touch: !deviceOnly });
     if (before) for (const m of goals) if (row[m] !== before[m]) recordGoalChange(m, row[m] as number | null, before[m]);
   });
 }

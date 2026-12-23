@@ -17,6 +17,7 @@ import type { AvatarConfig, Sex } from '@/core/types';
 import { fromKg, toKg, trimNumber, type LengthUnit, type WeightUnit } from '@/core/units';
 import { parseBackup, restoreBackup, type Backup } from '@/db/repos/backup';
 import { getProfile, updatePreferences } from '@/db/repos/settings';
+import { getOwner } from '@/features/account/ownership';
 import { recordBackup } from '@/features/app/notices';
 import { ActivityStep } from '@/features/onboarding/ActivityStep';
 import {
@@ -46,8 +47,10 @@ import { discardAvatarFile } from '@/features/profile/avatarPhoto';
 import { RestoreBackupDetails } from '@/features/settings/RestoreBackupDetails';
 import { AppearanceQuickPicker } from '@/features/settings/appearance/QuickPicker';
 import { lookOf, type LookState } from '@/features/settings/appearance/model';
+import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { pickTextFile } from '@/services/files';
+import { backendConfigured } from '@/services/supabase';
 import { Avatar } from '@/ui/Avatar';
 import { InfoButton } from '@/ui/components';
 import { confirm, NumberField, Segmented, Sheet, TextField, toast } from '@/ui/inputs';
@@ -75,6 +78,9 @@ export default function Onboarding() {
   const [restoring, setRestoring] = useState<{ backup: Backup; name: string } | null>(null);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [avatarOpen, setAvatarOpen] = useState(false);
+  const owner = useLive(getOwner, [], ['kv:account.owner']);
+  // First run with accounts available: Create an account / Sign in / Continue without an account.
+  const accountChoice = !redo && backendConfigured() && !owner;
 
   // Photos picked during setup: any that are not saved are deleted from the device on the way out.
   const picked = useRef(new Set<string>());
@@ -179,7 +185,7 @@ export default function Onboarding() {
   };
   const w = (kg: number | null) => (kg == null ? null : Number(trimNumber(fromKg(kg, f.unitWeight), 1)));
   const progress = stepProgress(step, STEPS.length);
-  const primaryTitle = step === 0 ? (redo ? 'Continue' : 'Get started') : last ? (redo ? 'Save changes' : 'Get started') : 'Continue';
+  const primaryTitle = step === 0 ? (redo ? 'Continue' : accountChoice ? 'Continue without an account' : 'Get started') : last ? (redo ? 'Save changes' : 'Get started') : 'Continue';
 
   return (
     <Screen
@@ -196,7 +202,7 @@ export default function Onboarding() {
       footer={
         <Row gap={space.sm}>
           {step > 0 && <Button title="Back" variant="secondary" onPress={() => goTo(step - 1)} style={{ flex: 1 }} />}
-          <Button title={primaryTitle} onPress={next} disabled={!canContinue(name, f)} style={{ flex: 2 }} />
+          <Button title={primaryTitle} variant={step === 0 && accountChoice ? 'ghost' : undefined} onPress={next} disabled={!canContinue(name, f)} style={{ flex: 2 }} />
         </Row>
       }
     >
@@ -230,9 +236,25 @@ export default function Onboarding() {
                 <FeatureRow icon="barbell-outline" title="Training that fits" text="Plans built around your goals, days and equipment." />
                 <FeatureRow icon="restaurant-outline" title="Nutrition that adapts" text="Calorie and macro targets that adapt to your intake and weight trend, only when you say so." />
                 <FeatureRow icon="heart-outline" title="Health in one place" text="Sleep, steps, water, habits and recovery." />
-                <FeatureRow icon="shield-checkmark-outline" title="Private and free" text="Stored on this device and works offline. No account, no ads, never sold." right={<InfoButton topic="offline_use" size={16} />} />
+                <FeatureRow
+                  icon="shield-checkmark-outline"
+                  title="Private and free"
+                  text={backendConfigured() ? 'Saved on this device and works offline. An account is optional. No ads, never sold.' : 'Stored on this device and works offline. No account, no ads, never sold.'}
+                  right={<InfoButton topic="offline_use" size={16} />}
+                />
               </Stack>
               <Stack gap={space.xs}>
+                {accountChoice && (
+                  <>
+                    <Button title="Create an account" icon="person-add-outline" onPress={() => router.push({ pathname: '/account/create', params: { from: 'welcome' } })} accessibilityHint="Keeps your data safe in the cloud and on your other devices" />
+                    <Button title="Sign in" variant="secondary" icon="log-in-outline" onPress={() => router.push({ pathname: '/account/sign-in', params: { from: 'welcome' } })} accessibilityHint="Already use Forge? Your data comes with you" />
+                  </>
+                )}
+                {!!owner && !redo && (
+                  <Text variant="small" tone="success" center>
+                    {`Signed in as ${owner.email}. Your setup is saved to your account.`}
+                  </Text>
+                )}
                 <Button title="Restore from a backup" icon="refresh-circle-outline" variant="ghost" onPress={() => void pickBackup()} accessibilityHint="New phone or browser? Restore your Forge backup instead of setting up again" />
               </Stack>
             </>

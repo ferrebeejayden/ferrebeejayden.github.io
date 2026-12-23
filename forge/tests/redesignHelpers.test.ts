@@ -179,7 +179,7 @@ describe('Profile settings groups', () => {
 
   it('keep the rows other screens and tests open', () => {
     const titles = profileGroups(state).flatMap((g) => g.rows.map((r) => r.title));
-    for (const t of ['Goals', 'Profile picture', 'Friends', 'Export & import', 'Install & offline', 'Appearance', 'Units', 'Home widgets', 'Backup & sync']) expect(titles).toContain(t);
+    for (const t of ['Goals', 'Profile picture', 'Friends', 'Export & import', 'Install & offline', 'Appearance', 'Units', 'Home widgets', 'Account & sync']) expect(titles).toContain(t);
     expect(profileGroups({ ...state, web: false }).flatMap((g) => g.rows.map((r) => r.title))).toContain('App & storage');
   });
 
@@ -187,7 +187,12 @@ describe('Profile settings groups', () => {
     const rows = Object.fromEntries(profileGroups(state).flatMap((g) => g.rows.map((r) => [r.key, r])));
     expect(rows.appearance.subtitle).toBe('Ember');
     expect(rows.units.value).toBe('lb · mi');
-    expect(rows.sync.value).toBe('On');
+    // The account row (was Backup & sync) shows the sync switch only once there's an account.
+    expect(rows.sync.value).toBeUndefined();
+    expect(rows.sync.href).toBe('/account');
+    const signedIn = Object.fromEntries(profileGroups({ ...state, accountEmail: 'a@example.com' }).flatMap((g) => g.rows.map((r) => [r.key, r])));
+    expect(signedIn.sync.value).toBe(state.syncOn ? 'Sync on' : 'Sync off');
+    expect(signedIn.sync.subtitle).toBe('a@example.com');
     expect(rows.ai.value).toBe('Off');
     expect(rows.goals.href).toBe('/settings/goals');
   });

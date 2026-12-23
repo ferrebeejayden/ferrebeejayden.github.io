@@ -285,7 +285,7 @@ export default function DataSettings() {
       <InfoSection icon="trash-outline" iconColor={tone} title="Delete">
         <Button title="Delete all data on this device" variant="danger" icon="trash-outline" onPress={() => setDeleting(true)} />
         <Text variant="caption" tone="faint">
-          To delete your cloud copy too, use Backup & sync first.
+          To delete your cloud copy too, use Profile › Account & sync first.
         </Text>
       </InfoSection>
 

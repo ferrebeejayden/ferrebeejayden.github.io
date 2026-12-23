@@ -4,6 +4,7 @@
  * groups. Training destinations live on the Training tab. Tablet and desktop show the groups
  * in two columns that run the full height of the page, so neither side leaves a gap.
  */
+import { getOwner } from '@/features/account/ownership';
 import { router, type Href } from 'expo-router';
 import { Platform, Pressable, useColorScheme, View } from 'react-native';
 
@@ -40,6 +41,7 @@ export default function Profile() {
   const goal = useLive(getActiveGoal, [], ['goals']);
   const totals = useLive(() => sessionTotals(), [], PROFILE_STAT_TABLES);
   const records = useLive(recordExerciseCount, [], PROFILE_STAT_TABLES);
+  const owner = useLive(getOwner, [], ['kv:account.owner']);
   const theme = themeSummary(prefs.theme, prefs.accent, prefs.custom_accent, system === 'light' ? 'light' : 'dark', prefs.appearance);
   // The goal is already in the header facts, so the Goals row carries no value.
   const groups = profileGroups({
@@ -52,6 +54,7 @@ export default function Profile() {
     friendsServer: friendsConfigured(),
     aiServer: aiAvailable(),
     syncServer: backendConfigured(),
+    accountEmail: owner?.email ?? null,
     web: Platform.OS === 'web',
     version: APP_VERSION,
   });

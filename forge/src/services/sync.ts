@@ -22,6 +22,7 @@ import { currentSession, supabase } from '@/services/supabase';
 
 const CURSOR_KEY = 'sync.cursor';
 const STATUS_KEY = 'sync.status';
+const OWNER_KEY = 'account.owner';
 const PUSH_CHUNK = 300;
 const PULL_PAGE = 1000;
 /** Server limit is 64 KiB per row (jsonb); stay safely under it. */
@@ -70,30 +71,35 @@ export async function syncAccount(): Promise<{ email: string | null; anonymous: 
   return { email: s.user.email ?? null, anonymous: !!s.user.is_anonymous };
 }
 
-export async function sendCode(email: string): Promise<string | null> {
-  const sb = supabase();
-  if (!sb) return 'Sync is not configured in this build.';
-  const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
-  return error ? error.message : null;
-}
-
-export async function verifyCode(email: string, token: string): Promise<string | null> {
-  const sb = supabase();
-  if (!sb) return 'Sync is not configured in this build.';
-  const { error } = await sb.auth.verifyOtp({ email: email.trim(), token: token.trim(), type: 'email' });
-  return error ? error.message : null;
-}
-
 export async function signOut(): Promise<void> {
   await supabase()?.auth.signOut();
   forgetSocialCache();
 }
 
 let running: Promise<SyncStatus> | null = null;
+const activity = new Set<(syncing: boolean) => void>();
+
+/** True while a sync round is running. */
+export const isSyncing = () => running != null;
+
+/** Called with true when a sync round starts and false when it ends. */
+export function onSyncActivity(cb: (syncing: boolean) => void): () => void {
+  activity.add(cb);
+  return () => activity.delete(cb);
+}
+const notify = (v: boolean) => {
+  for (const cb of activity) cb(v);
+};
 
 /** One push + pull round. Concurrent calls share the same run. */
 export function syncNow(): Promise<SyncStatus> {
-  if (!running) running = run().finally(() => (running = null));
+  if (!running) {
+    running = run().finally(() => {
+      running = null;
+      notify(false);
+    });
+    notify(true);
+  }
   return running;
 }
 
@@ -106,7 +112,13 @@ async function run(): Promise<SyncStatus> {
     return s;
   };
   if (!sb) return fail('Sync is not configured in this build.');
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return fail('You’re offline. Everything is saved on this device and syncs when you’re back online.');
   if (!session || session.user.is_anonymous) return fail('Sign in with your email to sync.');
+  // This device's data belongs to one account (features/account/ownership.ts). Never push it into
+  // another one. A device signed in before 1.8 has no owner yet: the signed-in account claims it.
+  const owner = kvGet<{ id: string; email: string; linkedAt: number } | null>(OWNER_KEY, null);
+  if (owner && owner.id !== session.user.id) return fail(`This device holds the data of ${owner.email}. Sign in with that account, or remove its data from this device first.`);
+  if (!owner) kvSet(OWNER_KEY, { id: session.user.id, email: session.user.email ?? '', linkedAt: now() });
 
   let cursor = kvGet<Cursor | null>(CURSOR_KEY, null);
   if (!cursor || cursor.userId !== session.user.id) cursor = { userId: session.user.id, pushedAt: 0, pulledSeq: 0 };
@@ -200,15 +212,29 @@ export function startAutoSync(onForeground: (cb: () => void) => () => void): () 
   const kick = (delay: number) => {
     if (!hasDb() || !getPreferences().sync_enabled) return;
     if (timer) clearTimeout(timer);
-    timer = setTimeout(() => void syncNow(), delay);
+    timer = setTimeout(() => {
+      timer = null;
+      void syncNow();
+    }, delay);
   };
   kick(1500);
   const offBus = subscribe(PORTABLE_TABLES, () => kick(30_000));
   const offFg = onForeground(() => kick(500));
+  // Back online: send what was saved offline. Leaving the app: send it now rather than in 30 s,
+  // so a set logged just before closing the app reaches the other devices.
+  const w = typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window : null;
+  const onOnline = () => kick(500);
+  const onHidden = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden' && timer) kick(0);
+  };
+  w?.addEventListener('online', onOnline);
+  if (typeof document !== 'undefined') document.addEventListener?.('visibilitychange', onHidden);
   return () => {
     if (timer) clearTimeout(timer);
     offBus();
     offFg();
     offSocial();
+    w?.removeEventListener('online', onOnline);
+    if (typeof document !== 'undefined') document.removeEventListener?.('visibilitychange', onHidden);
   };
 }

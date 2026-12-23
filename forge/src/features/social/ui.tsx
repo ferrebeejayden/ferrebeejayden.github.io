@@ -7,7 +7,6 @@ import type { AvatarFigure } from '@/core/avatar/figure';
 import { formatDay } from '@/core/dates';
 import type { Rank } from '@/core/progression/rules';
 import { displayWeight, fromKg, type WeightUnit } from '@/core/units';
-import { EmailSignIn } from '@/features/account/EmailSignIn';
 import { Avatar as ProfilePicture } from '@/ui/Avatar';
 import { mixColor } from '@/ui/color';
 import { Badge, Card, Chip, Icon, IconButton, Row, Stack, Text, Button } from '@/ui/primitives';
@@ -280,7 +279,8 @@ export function SocialGate({ children, intro }: { children: (me: PublicProfile, 
     }
     setState({ account, profile: p.ok ? p.data : null, error: p.ok ? null : p.error });
   }, []);
-  useEffect(() => void refresh(), [refresh]);
+  // On focus too: coming back from signing in shows the signed-in state.
+  useFocusEffect(useCallback(() => void refresh(), [refresh]));
 
   if (!state) return <ActivityIndicator color={c.accent} style={{ marginTop: space.xxl }} />;
   if (!state.account.configured) return <NoServer />;
@@ -292,9 +292,10 @@ export function SocialGate({ children, intro }: { children: (me: PublicProfile, 
           <Stack gap={space.md}>
             <Text variant="h3">Sign in to use Friends</Text>
             <Text variant="small" tone="muted">
-              Friends needs a free Forge account so people you invite can find you. Your training log stays on this device; signing in does not turn on cloud sync.
+              Friends needs a free Forge account so people you invite can find you. Nothing is shared until you choose to.
             </Text>
-            <EmailSignIn onSignedIn={() => void refresh()} note="We email you a 6-digit code. No password." />
+            <Button title="Sign in" icon="log-in-outline" onPress={() => router.push('/account/sign-in')} />
+            <Button title="Create an account" variant="secondary" icon="person-add-outline" onPress={() => router.push('/account/create')} />
           </Stack>
         </Card>
       </Stack>

@@ -87,6 +87,12 @@ for (const src of html.matchAll(/<script[^>]+src="([^"]+)"/g)) {
 }
 if (!html.includes('forge-shell')) html = injectHead(html, headTags(base, splash, { buildId, supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL }));
 writeFileSync(indexPath, html);
+// Links in account emails land on a real file, not on 404.html: the 404 redirect would copy the
+// URL fragment (which carries one-time sign-in tokens) into a query string sent to the server.
+for (const route of ['account/callback']) {
+  mkdirSync(join(outDir, route), { recursive: true });
+  writeFileSync(join(outDir, route, 'index.html'), html);
+}
 
 // 4. Build info (fetched network-only by nobody in particular; handy for checking a deploy).
 writeFileSync(join(outDir, 'version.json'), JSON.stringify({ version: appVersion, build: buildId, builtAt: builtAt.toISOString(), commit: gitSha || null, base: scopeOf(base) }, null, 2) + '\n');

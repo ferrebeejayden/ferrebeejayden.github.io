@@ -150,7 +150,7 @@ export function RestoreChoices({
       )}
       {mode === 'replace' && syncOn && (
         <Text variant="small" tone="warning">
-          Backup & sync is on. Items in your cloud copy that aren’t in this file can come back at the next sync.
+          Sync is on. Items in your account that aren’t in this file can come back at the next sync.
         </Text>
       )}
       <Row align="flex-start" gap={space.sm} accessible accessibilityLabel="You can undo this afterwards. A copy of what’s here now is saved first. Progress photos and assistant chats are never removed, and this device’s sync and assistant settings stay as they are.">
