@@ -34,6 +34,18 @@ reconnect, one sync); E the Apple Health endpoint gets the same day twice and re
 F forgotten password from the email link; G account deletion removes it from the server and the
 device keeps its data.
 
+## Live site (after the deploy, Chromium emulation against https://ferrebeejayden.github.io/forge/)
+
+- 1.8.0 is live: build `20261223.155627-a6fa6e3`. The shipped files contain no server address or
+  key, so accounts stay hidden until the backend is set up.
+- Fresh visit, iPhone and Pixel emulation: 42 of 42 checks (app shell, offline files, deep links,
+  portfolio unchanged, no source published, no console errors).
+- Browsers that had 1.7.0 installed: "Update ready" appeared, Restart switched to 1.8.0, and the
+  rearranged Home, theme, settings, calorie targets, every logged row and the active plan's week
+  were kept (`upgrade.cjs`, `plan-upgrade.cjs`, `prod.cjs --after-update`). One check in the last
+  failed for a stale record (it expected 1.6.0 because that profile had already been updated in
+  the 1.7 release); the check now compares with the new build instead.
+
 ## The independent review
 
 An independent review of the account and sync code found eight problems before release. All are

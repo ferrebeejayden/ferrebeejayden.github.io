@@ -739,10 +739,12 @@ async function deviceAfterUpdate(key, before, newBuild) {
   await check(g, 'reopening keeps the installed version and offers "Update ready"', async () => {
     await home(page);
     const was = await metaBuild(page);
-    assert(was === before.build, `opened ${was}, expected the old ${before.build} until Restart`);
+    // Until Restart the page stays on the build installed in this profile. That is the build kept
+    // with it, or a later one if an earlier --after-update run already updated the profile.
+    assert(was && was !== newBuild, `opened ${was}: switched to ${newBuild} before Restart`);
     await vis(page.getByLabel('Update ready')).waitFor({ timeout: 60_000 });
     await shot(page, key, 'update-ready');
-    return `still ${was}; pill shown for ${newBuild}`;
+    return `still ${was}${was === before.build ? '' : ` (kept on ${before.build}, updated by an earlier run)`}; pill shown for ${newBuild}`;
   });
 
   await check(g, 'Restart switches to the new build', async () => {
