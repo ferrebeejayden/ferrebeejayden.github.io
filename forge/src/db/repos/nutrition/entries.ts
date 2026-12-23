@@ -2,9 +2,9 @@
  * Food log. Every entry snapshots name, brand, grams and nutrients at log time, so editing
  * or deleting a food later never rewrites history. Quick-add entries have no food_id.
  */
-import { range, type DayKey } from '@/core/dates';
+import { addDays, range, type DayKey } from '@/core/dates';
 import type { DayIntake } from '@/core/nutrition/adherence';
-import { gramsFor, kcalFromMacros, multiplyNutrients, scaleNutrients } from '@/core/nutrition/servings';
+import { gramsFor, kcalFromMacros, multiplyNutrients, scaleNutrients, sumNutrients } from '@/core/nutrition/servings';
 import { EMPTY_NUTRIENTS, type Nutrients } from '@/core/types';
 
 import { batch, emit } from '../../bus';
@@ -242,10 +242,21 @@ export function quickAdd(i: QuickAddInput): string {
   });
 }
 
+/**
+ * Edits a quick add. A field left out keeps its value; a field given as null is cleared, so
+ * clearing the calories works them out from the macros again (as when the entry was added).
+ */
 export function updateQuickAdd(id: string, i: Partial<QuickAddInput>): void {
   const e = getEntry(id);
   if (!e) return;
-  const n = quickNutrients({ kcal: i.kcal ?? e.nutrients.kcal, protein: i.protein ?? e.nutrients.protein, carbs: i.carbs ?? e.nutrients.carbs, fat: i.fat ?? e.nutrients.fat, fiber: i.fiber ?? e.nutrients.fiber });
+  const pick = (v: number | null | undefined, was: number) => (v === undefined ? was : v);
+  const n = quickNutrients({
+    kcal: pick(i.kcal, e.nutrients.kcal),
+    protein: pick(i.protein, e.nutrients.protein),
+    carbs: pick(i.carbs, e.nutrients.carbs),
+    fat: pick(i.fat, e.nutrients.fat),
+    fiber: pick(i.fiber, e.nutrients.fiber),
+  });
   if (!(n.kcal > 0)) throw new Error('Enter calories or at least one macro.');
   update('food_entries', id, {
     ...nutrientColumns({ ...e.nutrients, ...n }),
@@ -306,6 +317,47 @@ export function copyMeal(fromDate: DayKey, fromMeal: string, toDate: DayKey, toM
 
 export function copyDay(fromDate: DayKey, toDate: DayKey): string[] {
   return cloneEntries(entriesFor(fromDate), toDate);
+}
+
+// ───────────────────────── Repeating a meal ─────────────────────────
+
+/** What a meal held the last time it was logged, offered to repeat into an empty meal. */
+export interface MealRepeat {
+  meal: string;
+  /** The last day before the viewed one on which the meal had entries. */
+  fromDate: DayKey;
+  entries: number;
+  nutrients: Nutrients;
+  /** The entries' names, in the order they were logged. */
+  names: string[];
+}
+
+/** How far back repeating looks for a meal's last entries. */
+export const REPEAT_LOOKBACK_DAYS = 30;
+
+/**
+ * For each meal, what it held on the last day before `date` (within `days`) that it had
+ * anything logged: usually yesterday, else the last day it was eaten (a weekday breakfast
+ * skipped at the weekend). Meals with nothing in that window are absent.
+ */
+export function lastMeals(date: DayKey, days = REPEAT_LOOKBACK_DAYS): Map<string, MealRepeat> {
+  const out = new Map<string, MealRepeat>();
+  const rows = db().all<{ meal: string; d: string }>(`SELECT meal, MAX(date) AS d FROM food_entries WHERE ${ALIVE} AND date < ? AND date >= ? GROUP BY meal`, [date, addDays(date, -days)]);
+  for (const r of rows) {
+    const list = entriesFor(r.d, r.meal);
+    if (!list.length) continue;
+    out.set(r.meal, { meal: r.meal, fromDate: r.d, entries: list.length, nutrients: sumNutrients(list.map((e) => e.nutrients)), names: list.map((e) => e.name) });
+  }
+  return out;
+}
+
+/**
+ * Fills `meal` on `date` with what it held the last time (see `lastMeals`). Returns the new
+ * entry ids (for undo), or [] when there is nothing to repeat.
+ */
+export function repeatLastMeal(date: DayKey, meal: string, days = REPEAT_LOOKBACK_DAYS): string[] {
+  const last = lastMeals(date, days).get(meal);
+  return last ? copyMeal(last.fromDate, meal, date) : [];
 }
 
 // ───────────────────────── Totals ─────────────────────────

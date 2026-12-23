@@ -97,6 +97,15 @@ export function valuesFromProduct(p: ParsedProduct): FoodFormValues {
   };
 }
 
+/**
+ * The food an Open Food Facts product becomes when saved unchanged: the barcode screen's form
+ * values, checked the same way, so search results and scanned products get the same per-100 g
+ * values, label serving and units. Null when the values need fixing from the label first.
+ */
+export function foodInputFromProduct(p: ParsedProduct): NonNullable<FoodFormResult['input']> | null {
+  return evaluateFoodForm(valuesFromProduct(p)).input;
+}
+
 /** Facts to store: the user's tags when they set any (keeping a published ingredient list), else the source's. */
 export function factsFromForm(v: Pick<FoodFormValues, 'facts' | 'tags'>): FoodFacts | null {
   if (v.tags == null) return v.facts;

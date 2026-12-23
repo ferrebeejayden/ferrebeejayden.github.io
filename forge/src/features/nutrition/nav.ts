@@ -32,7 +32,8 @@ export const nutritionNav = {
   quickAdd: (p: LogContext & { entryId?: string } = {}) => router.push({ pathname: '/nutrition/quick-add', params: clean({ ...p }) }),
   recipes: () => router.push('/nutrition/recipes'),
   recipe: (id: string | 'new') => router.push({ pathname: '/nutrition/recipe/[id]', params: { id } }),
-  savedMeals: (p: LogContext = {}) => router.push({ pathname: '/nutrition/saved-meals', params: clean({ ...p }) }),
+  /** `open`: a saved meal to show straight away (to scale or adjust it before logging). */
+  savedMeals: (p: LogContext & { open?: string } = {}) => router.push({ pathname: '/nutrition/saved-meals', params: clean({ ...p }) }),
   plans: () => router.push('/nutrition/plans'),
   plan: (id: string) => router.push({ pathname: '/nutrition/plan/[id]', params: { id } }),
   grocery: (planId?: string) => router.push({ pathname: '/nutrition/grocery', params: clean({ planId }) }),

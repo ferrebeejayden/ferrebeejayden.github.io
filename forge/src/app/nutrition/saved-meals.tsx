@@ -43,12 +43,12 @@ const scaleWords = (f: number) => (f === 1 ? '' : ` (${SCALE_LABEL[f] ?? `${f}×
 
 export default function SavedMealsScreen() {
   const { c } = useTheme();
-  const p = useLocalSearchParams<{ date?: string; meal?: string }>();
+  const p = useLocalSearchParams<{ date?: string; meal?: string; open?: string }>();
   const date = param(p.date) ?? today();
   const slots = useMealSlots();
   const [meal, setMeal] = useState(param(p.meal) ?? suggestedMeal());
   const meals = useLive(listSavedMeals, [], ['saved_meals', 'saved_meal_items', 'foods']);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(param(p.open) ?? null);
   const open = useLive(() => (openId ? getSavedMeal(openId) : null), [openId], ['saved_meals', 'saved_meal_items', 'foods']);
   const [rename, setRename] = useState<string | null>(null);
   const [scale, setScale] = useState(1);

@@ -2,7 +2,7 @@
  * Parsers for online food sources. Pure and dependency-free so they can be unit tested;
  * network calls live in features/nutrition/lookup.ts.
  *
- *  - Open Food Facts product API v2 (barcode lookup), values per 100 g.
+ *  - Open Food Facts product API v2 (barcode lookup) and keyword search, values per 100 g.
  *  - USDA FoodData Central search API (optional, user-supplied key), values per 100 g.
  *
  * Both sources are crowd-sourced or label-derived, so the parsers never trust shapes:
@@ -174,6 +174,42 @@ export function parseOffResponse(raw: unknown, code: string): OffResult {
       facts: factsFromOffProduct(p),
     },
   };
+}
+
+/** Most products asked for per Open Food Facts search (one page; the app never pages through results). */
+export const OFF_SEARCH_PAGE_SIZE = 20;
+
+/**
+ * Keyword search on Open Food Facts: the legacy `/cgi/search.pl` endpoint, which is the
+ * full-text search OFF documents for apps (v2 `/api/v2/search` only filters by tags). Only
+ * the search words are sent. OFF allows about 10 searches a minute per IP and asks apps not
+ * to search as the user types, so callers search on an explicit action only.
+ */
+export function offSearchUrl(query: string, pageSize = OFF_SEARCH_PAGE_SIZE): string {
+  const q = encodeURIComponent(query.trim().replace(/\s+/g, ' ').slice(0, 80));
+  return `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${q}&search_simple=1&action=process&json=1&page_size=${pageSize}&fields=${OFF_FIELDS.join(',')}`;
+}
+
+/**
+ * Products from a search response (`{ count, page, products: [...] }`), parsed exactly like a
+ * barcode lookup. Products without a barcode or without any energy value are left out (they
+ * can't be stored or logged without the label), and each barcode appears once.
+ */
+export function parseOffSearch(raw: unknown): ParsedProduct[] {
+  if (!isObj(raw) || !Array.isArray(raw.products)) return [];
+  const out: ParsedProduct[] = [];
+  const seen = new Set<string>();
+  for (const p of raw.products) {
+    if (!isObj(p)) continue;
+    const code = cleanBarcode(str(p.code) ?? '');
+    if (code.length < 6 || seen.has(code)) continue;
+    if (!str(p.product_name) && !str(p.product_name_en) && !str(p.generic_name)) continue;
+    const r = parseOffResponse({ status: 1, product: p }, code);
+    if (r.status !== 'found' || !r.product.hasEnergy) continue;
+    seen.add(code);
+    out.push(r.product);
+  }
+  return out;
 }
 
 /**

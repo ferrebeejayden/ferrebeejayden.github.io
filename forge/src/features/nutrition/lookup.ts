@@ -2,6 +2,7 @@
  * Online food lookups. All optional conveniences — everything else works offline.
  *
  *  - Open Food Facts (barcodes): no key; only the scanned code is sent. Works on web too.
+ *  - Open Food Facts (search): no key; only the search words are sent, on an explicit action.
  *  - USDA FoodData Central (search), two ways:
  *      own key — the user's free api.data.gov key, kept only on this device (keychain /
  *                keystore on iOS/Android, this browser's storage on the web) and sent
@@ -14,13 +15,12 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-import type { FdcFood } from '@/core/nutrition/foodApis';
-import { findFoodBySourceRef, saveFood } from '@/db/repos/nutrition';
 import { backendConfigured, functionUrl, sessionForAi } from '@/services/supabase';
 
-import { lookupOff, onlineSearchMode, searchFdcDirect, searchFdcServer, type BarcodeLookup, type FdcSearch, type OnlineSearchMode } from './onlineSearch';
+import { lookupOff, onlineSearchMode, searchFdcDirect, searchFdcServer, searchOff, type BarcodeLookup, type FdcSearch, type OffSearch, type OnlineSearchMode } from './onlineSearch';
 
-export type { BarcodeLookup, FdcSearch, OnlineFailure, OnlineSearchMode } from './onlineSearch';
+export type { BarcodeLookup, FdcSearch, OffSearch, OnlineFailure, OnlineSearchMode } from './onlineSearch';
+export { saveFdcFood, saveOffProduct } from './onlineFoods';
 
 const isWeb = Platform.OS === 'web';
 /** navigator.onLine on the web (false = definitely offline); native: unknown → try. */
@@ -28,6 +28,9 @@ const online = (): boolean | undefined => (isWeb && typeof navigator !== 'undefi
 
 /** Looks a barcode up on Open Food Facts. Never throws. */
 export const lookupOpenFoodFacts = (code: string, timeoutMs = 9000): Promise<BarcodeLookup> => lookupOff(code, { web: isWeb, online: online(), timeoutMs });
+
+/** Searches Open Food Facts for branded and packaged foods (a few searches a minute). Never throws. */
+export const searchOpenFoodFacts = (query: string): Promise<OffSearch> => searchOff(query, { web: isWeb, online: online() });
 
 // ───────────────────────── USDA FoodData Central ─────────────────────────
 
@@ -96,12 +99,4 @@ export function searchOnline(query: string, ownKey: string | null): Promise<FdcS
       online: online(),
     });
   return Promise.resolve({ status: 'unavailable', message: 'Online search isn’t set up. Add your own free USDA key in Nutrition settings.' });
-}
-
-/** Stores an FDC result as a local food (reused if it was saved before). Returns the food id. */
-export function saveFdcFood(f: FdcFood): string {
-  const ref = `fdc:${f.fdcId}`;
-  const existing = findFoodBySourceRef(ref);
-  if (existing) return existing.id;
-  return saveFood({ name: f.name, brand: f.brand, barcode: f.barcode, servings: f.serving ? [f.serving] : [], per100: f.per100, source: 'fdc', sourceRef: ref, facts: f.facts });
 }
