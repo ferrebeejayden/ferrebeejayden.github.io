@@ -150,6 +150,7 @@ export function LayoutsSheet({ visible, onClose, list, onApply }: { visible: boo
                 <Row gap={space.sm} wrap>
                   <Text variant="bodyStrong">{info.title}</Text>
                   {k === 'minimal' && <Badge label="Default" tone="muted" />}
+                  {k === 'balanced' && <Badge label="Previous default" tone="muted" />}
                   {k === suggested && <Badge label="Your goal" tone="accent" />}
                 </Row>
                 {info.goals ? (

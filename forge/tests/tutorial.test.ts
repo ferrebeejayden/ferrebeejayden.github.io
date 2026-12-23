@@ -8,7 +8,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_PROGRESSION_PREFS, setGameFeatures } from '@/core/progression/prefs';
 import { db } from '@/db/driver';
 import { kvGet, kvSet } from '@/db/helpers';
-import { DEFAULT_DASHBOARD, getPreferences, updatePreferences, updateProfile } from '@/db/repos/settings';
+import { V12_DEFAULT_HOME } from '@/db/migrations';
+import { DEFAULT_DASHBOARD, getPreferences, mergeDashboard, updatePreferences, updateProfile } from '@/db/repos/settings';
 import { MAX_STRENGTH_LIFTS } from '@/db/repos/trainingTab';
 import { initialForm } from '@/features/onboarding/form';
 import { loadOnboardingStart, saveOnboarding } from '@/features/onboarding/save';
@@ -142,17 +143,23 @@ describe('tour steps', () => {
     expect(off.body).toMatch(/Nothing was deleted/);
     expect(off.points).toEqual([]);
     const removed = stepText(step('status'), { progression: true, statusOnHome: false });
-    expect(removed.body).toMatch(/not on Home right now\. Add it back with Edit Home/);
+    // (1.8: the default Home leaves the window off and shows the level line instead, so the step says where the level is.)
+    expect(removed.body).toMatch(/not on Home right now\./);
+    expect(removed.body).toMatch(/small line at the top of Home/);
+    expect(removed.body).toMatch(/Add the window with Edit Home/);
     // Other steps read the same whatever the context.
     expect(stepText(step('strength'), { progression: false, statusOnHome: false })).toEqual(stepText(step('strength'), on));
     expect(stepText(step('home'), on)).toEqual({ body: step('home').body, points: [] });
   });
 
   it('the context comes from the Home layout and Settings › Progression', () => {
-    expect(tutorialContext({ dashboard: DEFAULT_DASHBOARD, progression: DEFAULT_PROGRESSION_PREFS })).toEqual({ progression: true, statusOnHome: true });
-    expect(tutorialContext({ dashboard: DEFAULT_DASHBOARD, progression: setGameFeatures(DEFAULT_PROGRESSION_PREFS, false) })).toEqual({ progression: false, statusOnHome: true });
-    const noStatus = DEFAULT_DASHBOARD.map((w) => (w.id === 'status' ? { ...w, visible: false } : w));
+    // The 1.6–1.7 default Home shows the status window; the 1.8 default leaves it off (level line in the header).
+    const home16 = mergeDashboard(JSON.parse(V12_DEFAULT_HOME));
+    expect(tutorialContext({ dashboard: home16, progression: DEFAULT_PROGRESSION_PREFS })).toEqual({ progression: true, statusOnHome: true });
+    expect(tutorialContext({ dashboard: home16, progression: setGameFeatures(DEFAULT_PROGRESSION_PREFS, false) })).toEqual({ progression: false, statusOnHome: true });
+    const noStatus = home16.map((w) => (w.id === 'status' ? { ...w, visible: false } : w));
     expect(tutorialContext({ dashboard: noStatus, progression: DEFAULT_PROGRESSION_PREFS })).toEqual({ progression: true, statusOnHome: false });
+    expect(tutorialContext({ dashboard: DEFAULT_DASHBOARD, progression: DEFAULT_PROGRESSION_PREFS })).toEqual({ progression: true, statusOnHome: false });
   });
 
   it('every tab has an anchor id', () => {
@@ -346,6 +353,9 @@ describe('saved per device', () => {
   });
 
   it('the status window step follows the saved preferences', () => {
+    // A new install's Home (1.8) has the status window off; adding it to Home turns the step back to the window.
+    expect(tutorialContext(getPreferences())).toEqual({ progression: true, statusOnHome: false });
+    updatePreferences({ dashboard: getPreferences().dashboard.map((w) => (w.id === 'status' ? { ...w, visible: true } : w)) });
     expect(tutorialContext(getPreferences())).toEqual({ progression: true, statusOnHome: true });
     updatePreferences({ progression: setGameFeatures(getPreferences().progression, false) });
     expect(tutorialContext(getPreferences()).progression).toBe(false);

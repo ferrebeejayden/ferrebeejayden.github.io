@@ -17,8 +17,9 @@ import { EmptyState, Screen } from '@/ui/layout';
 import { Button, Row } from '@/ui/primitives';
 
 /**
- * Home: a short greeting and the user's widgets (by default the status window, then steps,
- * sleep, water and weight; progression widgets follow Settings › Progression).
+ * Home: a short greeting and the user's widgets (by default the daily essentials: today's
+ * workout, calories and macros, steps, water, sleep and weight; progression widgets follow
+ * Settings › Progression, and the level sits in the header's line).
  * The header button, a long press on a widget, or Settings › Home dashboard opens the same
  * editor; here it opens in place. Edits save as they're made; Cancel puts Home back as it was.
  */

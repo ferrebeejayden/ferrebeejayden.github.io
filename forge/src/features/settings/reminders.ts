@@ -8,7 +8,7 @@
  * Rules: quiet hours suppress everything except the rest timer; workout reminders are only
  * scheduled on days with a planned workout (never on planned rest days).
  */
-import { backupReminderDays, buildIcs, intervalTimes, minutesToHm, parseExtraReminders, recurringReminders, type ExtraReminders, type RecurringReminder } from '@/core/health/reminders';
+import { backupReminderDays, buildIcs, intervalTimes, minutesToHm, parseExtraReminders, recurringReminders, stepReminderText, type ExtraReminders, type RecurringReminder } from '@/core/health/reminders';
 import { addDays, dayKey, hmToMinutes, startOfDayMs, today } from '@/core/dates';
 import { lastBackupAt } from '@/features/app/notices';
 import { photoDates } from '@/db/repos/body';
@@ -81,7 +81,7 @@ async function run(): Promise<void> {
     const t = bedtimeReminder(getProfile().sleep_bedtime, n.bedtime.minutesBefore);
     if (t) await scheduleDaily('bed:daily', t, 'Wind down', `Bedtime in ${n.bedtime.minutesBefore} minutes.`, quiet);
   }
-  if (n.steps.enabled) await scheduleDaily('steps:daily', n.steps.time, 'Step check', `Your goal is ${prefs.step_goal.toLocaleString()} steps — a short walk can close the gap.`, quiet);
+  if (n.steps.enabled) await scheduleDaily('steps:daily', n.steps.time, 'Step check', prefs.step_goal > 0 ? `Your goal is ${prefs.step_goal.toLocaleString()} steps — a short walk can close the gap.` : stepReminderText(null), quiet);
   if (n.weekly_checkin.enabled && !blocked(n.weekly_checkin.time)) await scheduleWeekly('checkin:weekly', n.weekly_checkin.weekday, n.weekly_checkin.time, 'Weekly check-in', 'Review your week and nutrition targets.');
   const photos = normalizePhotoSchedule(n.progress_photos);
   if (photos.enabled && !blocked(photos.time)) await schedulePhotos(photos);

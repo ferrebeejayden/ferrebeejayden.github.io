@@ -1,5 +1,6 @@
 import { ACTIVITY_LEVELS, FITNESS_GOALS, OCCUPATION_TYPES, STANDARD_ACTIVITY_LEVELS, type ActivityLevel, type AvatarConfig, type Experience, type FitnessGoal, type OccupationType, type Sex, type StandardActivity, type TdeeMethod, type TrainingIntensity, type TrainingPrefs } from '@/core/types';
 import type { CalorieStrategy } from '@/core/nutrition/targets';
+import { NEW_INSTALL_GOALS } from '@/core/health/goals';
 import { normalizeCurrentActivity, type CurrentActivity } from '@/core/nutrition/forgeEstimate';
 import { parseProgressionPrefs, type ProgressionPrefs } from '@/core/progression/prefs';
 import { ACCENTS, DEFAULT_THEME, parseAppearance, THEME_IDS, type AccentChoice, type Appearance, type ThemePreference } from '@/ui/tokens';
@@ -113,24 +114,30 @@ export interface WidgetConfig {
 }
 
 /**
- * Home for new users and "Restore defaults" (1.6): the player card (status window), today's
- * workout, daily quests, calories and macros, then weight and the training week as two tiles.
- * Every other widget is available in the editor but hidden. Widgets a saved layout doesn't know
- * yet are appended hidden (see mergeDashboard), so an arranged Home never fills up on its own.
- * Migration v9 moved untouched pre-1.3 Homes to the 1.3 default, v10 untouched 1.3 Homes to the
- * 1.4 default (`V10_DEFAULT_HOME`) and v12 untouched 1.4/1.5 Homes to this one
- * (`V12_DEFAULT_HOME`, which lists the same widgets in the same order).
+ * Home for new users and "Restore default" (1.8, "Daily essentials"): today's workout (name,
+ * estimated time, Start, or the rest day), calories and macros, then steps, water, sleep and
+ * weight as four tiles. Level and XP stay small, in the header's level line (the status window
+ * is hidden). Every other widget is available in the editor but hidden. Widgets a saved layout
+ * doesn't know yet are appended hidden (see mergeDashboard), so an arranged Home never fills up
+ * on its own.
+ *
+ * A saved Home is never moved to this one: there is no migration for 1.8, and an existing Home
+ * changes only when the person picks a layout. Earlier defaults are frozen where they were moved:
+ * migration v9 moved untouched pre-1.3 Homes to the 1.3 default, v10 untouched 1.3 Homes to the
+ * 1.4 default (`V10_DEFAULT_HOME`) and v12 untouched 1.4/1.5 Homes to the 1.6 default
+ * (`V12_DEFAULT_HOME`, the "Balanced" layout in features/home/layout.ts).
  */
 export const DEFAULT_DASHBOARD: WidgetConfig[] = [
-  { id: 'status', visible: true, size: 'full' },
   { id: 'today_workout', visible: true, size: 'full' },
-  { id: 'quests', visible: true, size: 'full' },
   { id: 'nutrition', visible: true, size: 'full' },
+  { id: 'steps', visible: true, size: 'compact' },
+  { id: 'water', visible: true, size: 'compact' },
+  { id: 'sleep', visible: true, size: 'compact' },
   { id: 'body_weight', visible: true, size: 'compact' },
-  { id: 'consistency', visible: true, size: 'compact' },
-  { id: 'steps', visible: false, size: 'compact' },
-  { id: 'sleep', visible: false, size: 'compact' },
-  { id: 'water', visible: false, size: 'compact' },
+  // The 1.6 default's player card, daily quests and training week: one tap away in Edit Home.
+  { id: 'status', visible: false, size: 'full' },
+  { id: 'quests', visible: false, size: 'full' },
+  { id: 'consistency', visible: false, size: 'compact' },
   { id: 'quick_stats', visible: false, size: 'full' },
   { id: 'readiness', visible: false, size: 'compact' },
   { id: 'weight_trend', visible: false, size: 'full' },
@@ -403,16 +410,26 @@ function mapPrefs(r: PrefRow): Preferences {
   };
 }
 
+/**
+ * kv key: the "status window is available" notice on Home was answered (features/home/
+ * progressionWidgets.ts → showStatusNotice). A new install starts with it answered: its Home was
+ * set up without the status window on purpose (the header shows the level line instead).
+ */
+export const STATUS_NOTICE_KEY = 'home.statusNotice.dismissed';
+
 export function ensureSingletons(): void {
   if (!db().get('SELECT id FROM preferences WHERE id = ?', [ME])) {
     // updated_at 0: defaults never win last-writer-wins against a restored backup or a synced copy.
     // New users start on the neutral Graphite theme with its own (steel blue) accent; the
-    // column defaults ('dark' / 'lime') are what pre-1.3 rows were created with.
+    // column defaults ('dark' / 'lime') are what pre-1.3 rows were created with. They also start
+    // without water and step goals (1.8, core/health/goals.ts): the column defaults (2,957 ml,
+    // 10,000 steps) are what earlier installs were created with, and those rows keep them.
     insert(
       'preferences',
-      { id: ME, theme: DEFAULT_THEME, accent: 'theme', dashboard_json: json(DEFAULT_DASHBOARD), notifications_json: json(DEFAULT_NOTIFICATIONS), updated_at: 0 },
+      { id: ME, theme: DEFAULT_THEME, accent: 'theme', dashboard_json: json(DEFAULT_DASHBOARD), notifications_json: json(DEFAULT_NOTIFICATIONS), ...NEW_INSTALL_GOALS, updated_at: 0 },
       { emit: false },
     );
+    db().run('INSERT OR IGNORE INTO kv (key, value, updated_at) VALUES (?, ?, ?)', [STATUS_NOTICE_KEY, json(true), Date.now()]);
   }
   if (!db().get('SELECT id FROM profile WHERE id = ?', [ME])) insert('profile', { id: ME, updated_at: 0 }, { emit: false });
 }

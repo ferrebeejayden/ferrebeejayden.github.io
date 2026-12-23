@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 
 import { addDays, dayKey, formatClock, parseDay, today } from '@/core/dates';
-import { goalProjection, weightSummary, type GoalProjection } from '@/core/health/weight';
+import { fluctuationNote, goalProjection, weightSummary, type GoalProjection } from '@/core/health/weight';
 import { sourceDescription } from '@/core/health/source';
 import { pageWindow } from '@/core/paging';
 import { displayWeight, fromKg, trimNumber } from '@/core/units';
@@ -48,6 +48,8 @@ export default function WeightScreen() {
   const fat = useMemo(() => (tab === 'body_fat' ? [...history].reverse().map((m) => ({ x: parseDay(m.date).getTime(), y: m.value, label: shortDate(m.date) })) : []), [history, tab]);
   const latestFat = tab === 'body_fat' ? (history[0] ?? null) : null;
   const prevFat = tab === 'body_fat' ? (history[1] ?? null) : null;
+  // Daily readings vs the trend, in one sentence (the trend is the number to follow).
+  const fluctuation = fluctuationNote(s.latestKg, s.trendKg, (kg) => formatKg(kg, u));
 
   const main =
     tab === 'weight' ? (
@@ -70,6 +72,11 @@ export default function WeightScreen() {
               },
             ]}
           />
+          {fluctuation && (
+            <Text variant="small" tone="muted">
+              {fluctuation}
+            </Text>
+          )}
         </MetricHero>
         <PanelCard title="Trend" topic="weight_trend" icon="trending-down-outline" iconColor={colors.weight}>
           <WeightChart weighIns={w} unit={u} today={t} />
@@ -109,7 +116,10 @@ export default function WeightScreen() {
     );
 
   const side = (
-    <InfoSection title="History" hint={history.length ? 'Tap a reading to edit or delete it.' : undefined}>
+    <InfoSection
+      title="History"
+      hint={history.length ? (tab === 'weight' ? 'Each reading includes normal day-to-day ups and downs; the trend above smooths them out. Tap a reading to edit or delete it.' : 'Tap a reading to edit or delete it.') : undefined}
+    >
       {history.length ? (
         <>
           <Group>

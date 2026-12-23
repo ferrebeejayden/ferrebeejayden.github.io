@@ -82,7 +82,9 @@ export function healthTiles(s: HealthTodayInput, g: HealthGoals, habits?: HabitP
 
   {
     const value = s.steps == null ? null : Math.round(s.steps).toLocaleString();
-    const caption = s.steps == null ? `Tap to add · goal ${compactNumber(g.step_goal)}` : withSourceText([s.stepsSource], `goal ${compactNumber(g.step_goal)}`);
+    // The step goal is optional (core/health/goals): without one the caption says where the count came from.
+    const goal = g.step_goal > 0 ? `goal ${compactNumber(g.step_goal)}` : null;
+    const caption = s.steps == null ? (goal ? `Tap to add · ${goal}` : 'Tap to add') : withSourceText([s.stepsSource], goal ?? 'today');
     out.push({
       key: 'steps',
       label: 'Steps',
@@ -110,8 +112,9 @@ export function healthTiles(s: HealthTodayInput, g: HealthGoals, habits?: HabitP
   {
     const logged = s.waterMl > 0;
     const value = logged ? formatFluid(s.waterMl, g.unit_fluid) : null;
-    const goal = formatFluid(g.water_goal_ml, g.unit_fluid);
-    const caption = logged ? withSourceText(s.waterSources, `goal ${goal}`) : `Nothing yet · goal ${goal}`;
+    // The water goal is optional too: without one, amounts only.
+    const goal = g.water_goal_ml > 0 ? `goal ${formatFluid(g.water_goal_ml, g.unit_fluid)}` : null;
+    const caption = logged ? withSourceText(s.waterSources, goal ?? 'today') : goal ? `Nothing yet · ${goal}` : 'Nothing yet';
     out.push({
       key: 'water',
       label: 'Water',

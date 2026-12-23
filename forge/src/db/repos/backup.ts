@@ -17,13 +17,13 @@ import { db, type Param } from '../driver';
 import { ALIVE, json, kvSet, now } from '../helpers';
 import { jsonStrings } from '../jsonShape';
 import { isUntouched13Dashboard, isUntouched14Dashboard, legacyPrefsPatch } from '../legacy';
-import { LATEST_VERSION, SYNCED_TABLES, type SyncedTable } from '../migrations';
+import { LATEST_VERSION, SYNCED_TABLES, V12_DEFAULT_HOME, type SyncedTable } from '../migrations';
 
 import { checkRow, tableColumns } from './backupRules';
 import { getHealthPrefs } from './health/prefs';
 import { exerciseIndex, invalidateExerciseIndex, saveCustomExercise, searchExercises } from './exercises';
 import { saveWorkout } from './sessions';
-import { DEFAULT_DASHBOARD, ensureSingletons } from './settings';
+import { ensureSingletons } from './settings';
 
 export const BACKUP_FORMAT = 'forge-backup';
 export const BACKUP_VERSION = 1;
@@ -174,15 +174,20 @@ const UNIQUE_KEYS: Partial<Record<SyncedTable, { where: string; params: (r: Reco
   habit_logs: { where: 'habit_id = ? AND date = ?', params: (r) => [r.habit_id as Param, r.date as Param] },
 };
 
-/** Settings from older versions, brought up to date the way their migrations did. */
+/**
+ * Settings from older versions, brought up to date the way their migrations did. An untouched
+ * Home from before 1.6 lands where that device's own migrations take it: the 1.6 default
+ * (`V12_DEFAULT_HOME`, frozen), never a later default, so restoring or syncing an older copy gives
+ * the Home that person had (1.8's new default is for new installs only).
+ */
 function upgradeLegacyRow(table: string, r: Record<string, unknown>): Record<string, unknown> {
   // Settings from Forge 1.2 or earlier (a backup, or a device not yet updated): the same
   // changes migration v9 makes, so the restored look matches what that device showed.
-  if (table === 'preferences' && !('appearance_json' in r)) return { ...r, ...legacyPrefsPatch(r, json(DEFAULT_DASHBOARD)) };
-  // From 1.3: an untouched 1.3 Home moves to the current default, as migration v10 does.
-  if (table === 'preferences' && !('progression_json' in r) && isUntouched13Dashboard(r.dashboard_json)) return { ...r, dashboard_json: json(DEFAULT_DASHBOARD) };
-  // From 1.4 or 1.5 (no 1.6 settings column): an untouched 1.4 Home moves to the current default, as migration v12 does.
-  if (table === 'preferences' && !('nutrition_json' in r) && isUntouched14Dashboard(r.dashboard_json)) return { ...r, dashboard_json: json(DEFAULT_DASHBOARD) };
+  if (table === 'preferences' && !('appearance_json' in r)) return { ...r, ...legacyPrefsPatch(r, V12_DEFAULT_HOME) };
+  // From 1.3: an untouched 1.3 Home moves on as migrations v10 and v12 move it.
+  if (table === 'preferences' && !('progression_json' in r) && isUntouched13Dashboard(r.dashboard_json)) return { ...r, dashboard_json: V12_DEFAULT_HOME };
+  // From 1.4 or 1.5 (no 1.6 settings column): an untouched 1.4 Home moves to the 1.6 default, as migration v12 does.
+  if (table === 'preferences' && !('nutrition_json' in r) && isUntouched14Dashboard(r.dashboard_json)) return { ...r, dashboard_json: V12_DEFAULT_HOME };
   return r;
 }
 

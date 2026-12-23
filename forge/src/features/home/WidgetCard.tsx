@@ -222,6 +222,7 @@ export function WidgetCard({
 /**
  * Half-width tile: icon and label, one big value, an optional progress bar and one short line
  * under it. `empty` replaces the value with what's missing and the one action that adds it.
+ * `footer` holds one-tap controls under the tile (outside its button), e.g. water containers.
  */
 export function CompactTile({
   id,
@@ -236,6 +237,7 @@ export function CompactTile({
   accessibilityLabel,
   empty,
   children,
+  footer,
   style,
 }: {
   id: WidgetId;
@@ -251,6 +253,8 @@ export function CompactTile({
   accessibilityLabel: string;
   empty?: { message: string; action?: string; onAction?: () => void; icon?: IconName };
   children?: ReactNode;
+  /** Controls under the tile, outside its button (shown with the value or the empty state). */
+  footer?: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
   const color = useWidgetTint(id);
@@ -268,7 +272,24 @@ export function CompactTile({
       />
     ) : undefined;
   return (
-    <WidgetCard id={id} title={title} small right={action} onPress={onPress} accessibilityLabel={accessibilityLabel} gap={space.xs} footer={emptyAction} style={[{ minHeight: TILE_MIN_HEIGHT }, style]}>
+    <WidgetCard
+      id={id}
+      title={title}
+      small
+      right={action}
+      onPress={onPress}
+      accessibilityLabel={accessibilityLabel}
+      gap={space.xs}
+      footer={
+        emptyAction || footer ? (
+          <>
+            {emptyAction}
+            {footer}
+          </>
+        ) : undefined
+      }
+      style={[{ minHeight: TILE_MIN_HEIGHT }, style]}
+    >
       {empty ? (
         <View style={{ flex: 1, paddingBottom: emptyAction ? space.xs : 0 }}>
           <Text variant="smallStrong" tone="muted">

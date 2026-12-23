@@ -113,7 +113,7 @@ export function HomeEditor({ date, onDragChange }: { date: DayKey; onDragChange?
           variant="ghost"
           size="sm"
           disabled={isDefaultLayout(list)}
-          accessibilityLabel="Restore the default Home: status window, steps, sleep, water and weight"
+          accessibilityLabel="Restore the default Home: today’s workout, calories and macros, steps, water, sleep and weight"
           onPress={() => saveWithUndo(list, applyLayout(list, 'minimal'), 'Default Home restored')}
         />
       </Row>

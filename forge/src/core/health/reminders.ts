@@ -174,7 +174,7 @@ export function recurringReminders(n: ReminderSettings, extra: ExtraReminders, o
   if (n.weigh_in.enabled) daily('weigh-in', n.weigh_in.time, 'Morning weigh-in', 'Weigh in after waking for the most consistent trend.');
   if (n.meals.enabled) n.meals.times.forEach((t, i) => daily(`meal-${i + 1}`, t, `Log ${(MEAL_NAMES[i] ?? `meal ${i + 1}`).toLowerCase()}`, 'A quick log keeps your targets accurate.'));
   if (n.bedtime.enabled && o.bedtime) daily('bedtime', minutesToHm(hmToMinutes(o.bedtime) - n.bedtime.minutesBefore), 'Wind down', `Bedtime in ${n.bedtime.minutesBefore} minutes.`);
-  if (n.steps.enabled) daily('steps', n.steps.time, 'Step check', `Your goal is ${o.stepGoal.toLocaleString('en-US')} steps.`);
+  if (n.steps.enabled) daily('steps', n.steps.time, 'Step check', stepReminderText(o.stepGoal));
   if (extra.readiness_checkin.enabled) daily('readiness-checkin', extra.readiness_checkin.time, 'Readiness check-in', 'How did you sleep, and how do you feel? About 20 seconds.');
   if (n.weekly_checkin.enabled && !inQuiet(n.weekly_checkin.time, quiet))
     out.push({ key: 'weekly-checkin', title: 'Weekly check-in', body: 'Review your week and nutrition targets.', hm: n.weekly_checkin.time, from: o.today, rule: { freq: 'WEEKLY', weekday: n.weekly_checkin.weekday } });
@@ -342,9 +342,19 @@ export interface DueFacts {
 }
 
 /**
+ * The step reminder's text. The step goal is optional (core/health/goals): without one it asks
+ * for a look at the day's steps and never mentions a target.
+ */
+export function stepReminderText(stepGoal: number | null | undefined): string {
+  return stepGoal != null && stepGoal > 0 ? `Your goal is ${stepGoal.toLocaleString('en-US')} steps.` : 'How are your steps today? A short walk counts.';
+}
+
+/**
  * The reminders whose time has passed today and whose thing isn't done yet, for the web app
  * (where reminders can't pop up) and phones without notification permission. Water is only
- * suggested below the goal and never pushes drinking more than it.
+ * suggested below the goal and never pushes drinking more than it; without a water goal it follows
+ * the reminder times alone, like the phone's water reminders. Without a step goal the step check is
+ * due only while no steps are logged: nothing counts as missed.
  */
 export function dueReminders(n: ReminderSettings & { workouts: { enabled: boolean; time: string } }, extra: ExtraReminders, f: DueFacts): DueReminder[] {
   const out: DueReminder[] = [];
@@ -361,7 +371,7 @@ export function dueReminders(n: ReminderSettings & { workouts: { enabled: boolea
     });
     if (idx >= 0 && (f.lastFoodMin == null || f.lastFoodMin < times[idx])) out.push({ key: 'meal', title: `Log ${(MEAL_NAMES[idx] ?? `meal ${idx + 1}`).toLowerCase()}`, detail: 'Nothing logged since then' });
   }
-  if (n.water.enabled && f.waterGoalMl > 0 && f.waterMl < f.waterGoalMl) {
+  if (n.water.enabled && (!(f.waterGoalMl > 0) || f.waterMl < f.waterGoalMl)) {
     const passedTimes = intervalTimes(n.water.start, n.water.end, n.water.everyMin)
       .map(hmToMinutes)
       .filter((t) => t <= f.nowMin);
@@ -369,7 +379,7 @@ export function dueReminders(n: ReminderSettings & { workouts: { enabled: boolea
     if (latest != null && hmToMinutes(n.water.end) >= f.nowMin - n.water.everyMin && (f.lastDrinkMin == null || f.lastDrinkMin < latest))
       out.push({ key: 'water', title: 'Water', detail: 'No drink logged since your last reminder time' });
   }
-  if (n.steps.enabled && passed(n.steps.time) && f.stepGoal > 0 && (f.steps ?? 0) < f.stepGoal)
+  if (n.steps.enabled && passed(n.steps.time) && (f.stepGoal > 0 ? (f.steps ?? 0) < f.stepGoal : f.steps == null))
     out.push({ key: 'steps', title: 'Step check', detail: f.steps == null ? 'No steps logged today' : `${f.steps.toLocaleString('en-US')} of ${f.stepGoal.toLocaleString('en-US')} so far` });
   if (n.weekly_checkin.enabled && f.weekday === n.weekly_checkin.weekday && passed(n.weekly_checkin.time) && !f.weeklyCheckinDone)
     out.push({ key: 'weekly_checkin', title: 'Weekly check-in', detail: 'Review your week and nutrition targets' });

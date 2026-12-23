@@ -8,6 +8,8 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { addDays, formatMinutes, type DayKey } from '@/core/dates';
+import { goalPercent, goalProgress, hasGoal } from '@/core/health/goals';
+import { containerSize } from '@/core/health/prefs';
 import { formatFluid, fromKg, trimNumber } from '@/core/units';
 import { weighIns, weightTrendThrough } from '@/db/repos/body';
 import { effectiveMetric, habitsForDay, HEALTH_TABLES, logSupplement, sleepNights, supplementsForDay, todaySummary, waterTotals } from '@/db/repos/health';
@@ -16,7 +18,7 @@ import { WeightSheet } from '@/features/body/WeightSheet';
 import { HabitRow } from '@/features/health/HabitParts';
 import { ReadinessCard, readinessBand, useReadiness } from '@/features/health/ReadinessCard';
 import { SupplementRow } from '@/features/health/SupplementParts';
-import { useQuickWater } from '@/features/health/healthPrefs';
+import { useQuickWater, useWaterContainers } from '@/features/health/healthPrefs';
 import { withSource } from '@/features/health/ui';
 import { addWater } from '@/features/health/WaterQuickAdd';
 import { useLive } from '@/hooks/useLive';
@@ -24,7 +26,7 @@ import { usePrefs } from '@/hooks/usePrefs';
 import { haptic } from '@/services/haptics';
 import { Sparkline } from '@/ui/charts';
 import { IconTile } from '@/ui/components';
-import { IconButton, ProgressBar, Row, Stack, Text, type IconName } from '@/ui/primitives';
+import { Button, IconButton, ProgressBar, Row, Stack, Text, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
@@ -45,6 +47,37 @@ function AddGlass({ date }: { date: DayKey }) {
   const prefs = usePrefs();
   const glass = useQuickWater().ml;
   return <IconButton name="add-circle" color={c.info} size={26} box={TILE_ACTION_BOX} label={`Add ${formatFluid(glass, prefs.unit_fluid)} of water`} onPress={() => addWater({ amountMl: glass, beverage: 'water', date }, prefs.unit_fluid)} />;
+}
+
+/**
+ * The person's saved cups and bottles as one-tap buttons (Health › Water sets them; Glass and
+ * Bottle until then), each with the same Undo toast as the water screen. `max` of them. On the
+ * half-width tile (`short`) the unit is left off the buttons ("+250"): the amount above shows it,
+ * and each button's label says it in full.
+ */
+function ContainerButtons({ date, max, short }: { date: DayKey; max: number; short?: boolean }) {
+  const prefs = usePrefs();
+  const u = prefs.unit_fluid;
+  const list = useWaterContainers().slice(0, max);
+  if (!list.length) return null;
+  return (
+    <Row gap={6} wrap>
+      {list.map((c) => {
+        const size = containerSize(c.ml, u);
+        return (
+          <Button
+            key={c.id}
+            title={`+${short ? size.replace(/ (ml|oz)$/, '') : size}`}
+            size="sm"
+            variant="tonal"
+            style={{ flexGrow: 1, flexBasis: list.length > 2 ? '30%' : '40%' }}
+            accessibilityLabel={`Add ${c.name.toLowerCase()}, ${size} of water`}
+            onPress={() => addWater({ amountMl: c.ml, beverage: 'water', date }, u)}
+          />
+        );
+      })}
+    </Row>
+  );
 }
 
 // ───────────────────────── Expanded metric card ─────────────────────────
@@ -111,10 +144,13 @@ export function StepsWidget({ date, size, style }: MetricProps) {
   const s = useSummary(date);
   const days = lastDays(date, 7);
   const week = useLive(() => (size === 'full' ? valuesFor(days, new Map([...effectiveMetric(days[0], date, 'steps', prefs.health_priority)].map(([d, v]) => [d, v.value]))) : []), [date, size, prefs.health_priority], HEALTH_TABLES);
-  const pct = s.steps != null && prefs.step_goal ? s.steps / prefs.step_goal : null;
+  // The goal is optional (core/health/goals): without one the tile shows the count only.
+  const goal = hasGoal(prefs.step_goal) ? prefs.step_goal : null;
+  const pct = goalProgress(s.steps, goal);
+  const pctText = goal != null && s.steps != null ? `${goalPercent(s.steps, goal)}% of ${goal.toLocaleString()}` : null;
   const value = s.steps == null ? '—' : Math.round(s.steps).toLocaleString();
   const open = () => router.push('/health/activity');
-  const a11y = s.steps == null ? 'Steps: none recorded today. Open activity' : `Steps today ${value}, goal ${prefs.step_goal.toLocaleString()}`;
+  const a11y = s.steps == null ? 'Steps: none recorded today. Open activity' : `Steps today ${value}${goal != null ? `, goal ${goal.toLocaleString()}` : ''}`;
   if (size === 'compact')
     return (
       <CompactTile
@@ -123,10 +159,10 @@ export function StepsWidget({ date, size, style }: MetricProps) {
         style={style}
         value={value}
         progress={pct}
-        sub={pct != null ? `${Math.round(pct * 100)}% of ${prefs.step_goal.toLocaleString()}` : undefined}
+        sub={pctText ?? (s.steps != null ? withSource([s.stepsSource], 'Today') : undefined)}
         onPress={open}
         accessibilityLabel={a11y}
-        empty={s.steps == null ? { message: 'No steps logged yet', action: 'Add', onAction: open } : undefined}
+        empty={s.steps == null ? { message: 'No steps logged yet', action: 'Add', onAction: () => router.push({ pathname: '/health/activity', params: { enter: '1' } }) } : undefined}
       />
     );
   return (
@@ -136,11 +172,11 @@ export function StepsWidget({ date, size, style }: MetricProps) {
       label="Steps"
       value={value}
       progress={pct}
-      sub={s.steps == null ? undefined : withSource([s.stepsSource], `${Math.round((pct ?? 0) * 100)}% of ${prefs.step_goal.toLocaleString()}`)}
+      sub={s.steps == null ? undefined : withSource([s.stepsSource], pctText ?? 'Today · no goal set')}
       onPress={open}
       accessibilityLabel={a11y}
       empty={s.steps == null ? <WidgetEmpty title="No steps today yet" message="Log them, or connect Apple Health or Health Connect." action="Connect steps" onAction={() => router.push('/health/connections')} /> : undefined}
-      footer={loggedDays(week) > 0 ? <WeekBars days={days} values={week} goal={prefs.step_goal} color={color} today={date} label="Steps" format={(v) => Math.round(v).toLocaleString()} /> : null}
+      footer={loggedDays(week) > 0 ? <WeekBars days={days} values={week} goal={goal} color={color} today={date} label="Steps" format={(v) => Math.round(v).toLocaleString()} /> : null}
     />
   );
 }
@@ -154,11 +190,25 @@ export function WaterWidget({ date, size, style }: MetricProps) {
   const days = lastDays(date, 7);
   const week = useLive(() => (size === 'full' ? valuesFor(days, waterTotals(days[0], date)) : []), [date, size], HEALTH_TABLES);
   const fmt = (ml: number) => formatFluid(ml, prefs.unit_fluid);
-  const progress = prefs.water_goal_ml ? s.waterMl / prefs.water_goal_ml : null;
-  const a11y = `Water today ${fmt(s.waterMl)}, goal ${fmt(prefs.water_goal_ml)}`;
+  // The goal is optional (core/health/goals): without one the tile shows the amount only.
+  const goal = hasGoal(prefs.water_goal_ml) ? prefs.water_goal_ml : null;
+  const progress = goalProgress(s.waterMl, goal);
+  const a11y = `Water today ${fmt(s.waterMl)}${goal != null ? `, goal ${fmt(goal)}` : ', no goal set'}`;
   const open = () => router.push('/health/water');
   if (size === 'compact')
-    return <CompactTile id="water" title="Water" style={style} value={fmt(s.waterMl)} progress={progress} sub={`of ${fmt(prefs.water_goal_ml)}`} onPress={open} accessibilityLabel={a11y} action={<AddGlass date={date} />} />;
+    return (
+      <CompactTile
+        id="water"
+        title="Water"
+        style={style}
+        value={fmt(s.waterMl)}
+        progress={progress}
+        sub={goal != null ? `of ${fmt(goal)}` : 'No daily goal'}
+        onPress={open}
+        accessibilityLabel={a11y}
+        footer={<ContainerButtons date={date} max={2} short />}
+      />
+    );
   return (
     <MetricCard
       id="water"
@@ -166,11 +216,15 @@ export function WaterWidget({ date, size, style }: MetricProps) {
       label="Water"
       value={fmt(s.waterMl)}
       progress={progress}
-      sub={withSource(s.waterSources, `Goal ${fmt(prefs.water_goal_ml)}`)}
+      sub={withSource(s.waterSources, goal != null ? `Goal ${fmt(goal)}` : 'No daily goal')}
       onPress={open}
       accessibilityLabel={a11y}
-      action={<AddGlass date={date} />}
-      footer={loggedDays(week) > 0 ? <WeekBars days={days} values={week} goal={prefs.water_goal_ml} color={color} today={date} label="Water" format={fmt} /> : null}
+      footer={
+        <>
+          <ContainerButtons date={date} max={4} />
+          {loggedDays(week) > 0 ? <WeekBars days={days} values={week} goal={goal} color={color} today={date} label="Water" format={fmt} /> : null}
+        </>
+      }
     />
   );
 }
@@ -229,12 +283,17 @@ function FitSparkline({ values, color }: { values: number[]; color: string }) {
   );
 }
 
+/**
+ * Body weight: the latest weigh-in and the trend. The "+" logs today's weigh-in in one tap (the
+ * weigh-in sheet, set to today); the rest of the tile opens the Weight screen.
+ */
 export function BodyWeightWidget({ date, size, style }: MetricProps) {
   const prefs = usePrefs();
   const color = useWidgetTint('body_weight');
   const s = useSummary(date);
   const [log, setLog] = useState(false);
   const u = prefs.unit_weight;
+  const add = <IconButton name="add-circle" color={color} size={26} box={TILE_ACTION_BOX} label="Log today’s weight" onPress={() => setLog(true)} />;
   const month = useLive(() => weighIns(addDays(date, -29), date).map((w) => w.kg), [date], ['body_measurements']);
   // The line is the smoothed trend (the "Trend 84.8 kg" figure), not the raw day-to-day swings.
   const trendLine = useLive(() => weightTrendThrough(date).filter((p) => p.date >= addDays(date, -29)).map((p) => p.trend), [date], ['body_measurements']);
@@ -242,7 +301,7 @@ export function BodyWeightWidget({ date, size, style }: MetricProps) {
   const trend = s.trendKg != null ? `Trend ${trimNumber(fromKg(s.trendKg, u), 1)} ${u} (est.)` : 'Latest weigh-in';
   const open = () => router.push('/body/weight');
   const a11y = s.weightKg == null ? 'Body weight: no weigh-ins yet. Open weight' : `Body weight ${value} ${u}. ${trend}`;
-  const sheet = <WeightSheet visible={log} onClose={() => setLog(false)} />;
+  const sheet = <WeightSheet visible={log} onClose={() => setLog(false)} date={date} />;
   if (size === 'compact')
     return (
       <>
@@ -254,7 +313,8 @@ export function BodyWeightWidget({ date, size, style }: MetricProps) {
           unit={s.weightKg == null ? undefined : u}
           sub={trend}
           onPress={open}
-          accessibilityLabel={a11y}
+          accessibilityLabel={`${a11y}. Opens the weight screen`}
+          action={s.weightKg == null ? undefined : add}
           empty={s.weightKg == null ? { message: 'No weigh-ins yet', action: 'Add', onAction: () => setLog(true) } : undefined}
         >
           {month.length > 2 && trendLine.length > 2 ? <FitSparkline values={trendLine} color={color} /> : null}
@@ -272,7 +332,8 @@ export function BodyWeightWidget({ date, size, style }: MetricProps) {
         unit={s.weightKg == null ? undefined : u}
         sub={s.weightKg == null ? undefined : withSource([s.weightSource], trend)}
         onPress={open}
-        accessibilityLabel={a11y}
+        accessibilityLabel={`${a11y}. Opens the weight screen`}
+        action={s.weightKg == null ? undefined : add}
         empty={s.weightKg == null ? <WidgetEmpty title="No weigh-ins yet" message="Weigh in a few times a week; the trend smooths out daily swings." action="Log weight" onAction={() => setLog(true)} /> : undefined}
         footer={
           month.length > 1 ? (
@@ -338,8 +399,8 @@ export function QuickStatsWidget({ date, style }: { date: DayKey; style?: StyleP
             color={c.category.cardio}
             label="Steps"
             value={s.steps == null ? '—' : Math.round(s.steps).toLocaleString()}
-            progress={s.steps != null && prefs.step_goal ? s.steps / prefs.step_goal : null}
-            sub={s.steps == null ? 'Not logged yet' : withSource([s.stepsSource], `Goal ${prefs.step_goal.toLocaleString()}`)}
+            progress={goalProgress(s.steps, prefs.step_goal)}
+            sub={s.steps == null ? 'Not logged yet' : withSource([s.stepsSource], hasGoal(prefs.step_goal) ? `Goal ${prefs.step_goal.toLocaleString()}` : 'No goal set')}
             onPress={() => router.push('/health/activity')}
           />
           <Tile
@@ -358,8 +419,8 @@ export function QuickStatsWidget({ date, style }: { date: DayKey; style?: StyleP
             color={c.info}
             label="Water"
             value={formatFluid(s.waterMl, prefs.unit_fluid)}
-            progress={prefs.water_goal_ml ? s.waterMl / prefs.water_goal_ml : null}
-            sub={withSource(s.waterSources, `Goal ${formatFluid(prefs.water_goal_ml, prefs.unit_fluid)}`)}
+            progress={goalProgress(s.waterMl, prefs.water_goal_ml)}
+            sub={withSource(s.waterSources, hasGoal(prefs.water_goal_ml) ? `Goal ${formatFluid(prefs.water_goal_ml, prefs.unit_fluid)}` : 'No goal set')}
             onPress={() => router.push('/health/water')}
             action={<AddGlass date={date} />}
           />

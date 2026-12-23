@@ -1,5 +1,5 @@
 /** Display helpers for health values in the user's units. */
-import { formatDay, formatMinutes, MONTHS_SHORT, parseDay, sortWeekdays, WEEKDAY_SHORT, type DayKey } from '@/core/dates';
+import { diffDays, formatDay, formatMinutes, MONTHS_SHORT, parseDay, sortWeekdays, today as todayKey, WEEKDAY_SHORT, type DayKey } from '@/core/dates';
 import { PACE_ACTIVITIES, paceBasis, paceSeconds } from '@/core/health/cardio';
 import { displayWeight, formatDistance, trimNumber, type DistanceUnit, type WeightUnit } from '@/core/units';
 
@@ -43,6 +43,12 @@ export function shortDate(key: DayKey): string {
 }
 
 export const longDate = (key: DayKey) => formatDay(key, 'long');
+
+/** "today", "yesterday" or "Mon, Dec 21", to finish a sentence ("Saved 250 ml for yesterday"). */
+export function dayPhrase(key: DayKey, ref: DayKey = todayKey()): string {
+  const n = diffDays(ref, key);
+  return n === 0 ? 'today' : n === -1 ? 'yesterday' : formatDay(key);
+}
 
 /**
  * A habit or supplement schedule: "Every day", "Weekdays", "Weekends", or the days in the

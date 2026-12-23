@@ -1,6 +1,7 @@
 import { View } from 'react-native';
 
 import { today, type DayKey } from '@/core/dates';
+import { goalPercent, hasGoal } from '@/core/health/goals';
 import { atMinutes } from '@/core/health/sleep';
 import { containerSize } from '@/core/health/prefs';
 import { formatFluid, type FluidUnit } from '@/core/units';
@@ -15,6 +16,7 @@ import { Button, Card, Icon, Row, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
 import { useMetricColors } from './dashboard';
+import { dayPhrase } from './format';
 import { useWaterContainers } from './healthPrefs';
 
 export function useWater(date: DayKey) {
@@ -28,7 +30,9 @@ export function addWater(i: Omit<WaterInput, 'at'> & { date?: DayKey }, u: Fluid
     const id = logWater({ ...i, at });
     haptic('light');
     void exportWater(i.amountMl, at, id);
-    toast(`Added ${formatFluid(i.amountMl, u)}`, { label: 'Undo', onPress: () => deleteWater(id) });
+    // Say which day when it isn't today (Quick log can log for yesterday or an earlier day).
+    const day = i.date && i.date !== today() ? ` for ${dayPhrase(i.date)}` : '';
+    toast(`Added ${formatFluid(i.amountMl, u)}${day}`, { label: 'Undo', onPress: () => deleteWater(id) });
     return id;
   } catch (e) {
     toast(e instanceof Error ? e.message : 'Could not add water');
@@ -44,13 +48,15 @@ export function undoLast(date: DayKey, u: FluidUnit) {
 /**
  * Progress ring vs the user's goal, a quick-add button per container (`max` of them; the Water
  * screen shows all) and undo. Reaching the goal is noted, nothing more: going past it earns nothing.
+ * The goal is optional: without one the ring shows the drop and the amount, with a gentle
+ * "Set a goal" when `onGoal` is given.
  */
-export function WaterQuickAdd({ date = today(), onCustom, max = 2 }: { date?: DayKey; onCustom?: () => void; max?: number }) {
+export function WaterQuickAdd({ date = today(), onCustom, onGoal, max = 2 }: { date?: DayKey; onCustom?: () => void; onGoal?: () => void; max?: number }) {
   const prefs = usePrefs();
   const u = prefs.unit_fluid;
   const { total, logs } = useWater(date);
-  const goal = prefs.water_goal_ml;
-  const pct = goal > 0 ? total / goal : 0;
+  const goal = hasGoal(prefs.water_goal_ml) ? prefs.water_goal_ml : null;
+  const pct = goal != null ? total / goal : 0;
   const color = useMetricColors().water;
   const containers = useWaterContainers().slice(0, max);
   // Two or three to a row; tighter side padding so "+ 750 ml" fits three across a 360 pt phone.
@@ -60,10 +66,14 @@ export function WaterQuickAdd({ date = today(), onCustom, max = 2 }: { date?: Da
   return (
     <Card style={{ gap: space.md }}>
       <Row gap={space.lg}>
-        <Ring value={Math.min(1, pct)} size={76} stroke={8} color={color} accessibilityLabel={`Water ${Math.round(pct * 100)} percent of goal`}>
-          <Text variant="smallStrong" tabular>
-            {Math.round(pct * 100)}%
-          </Text>
+        <Ring value={goal != null ? Math.min(1, pct) : 0} size={76} stroke={8} color={color} accessibilityLabel={goal != null ? `Water ${goalPercent(total, goal)} percent of goal` : `Water ${formatFluid(total, u)}, no daily goal`}>
+          {goal != null ? (
+            <Text variant="smallStrong" tabular>
+              {goalPercent(total, goal)}%
+            </Text>
+          ) : (
+            <Icon name="water" size={22} color={color} />
+          )}
         </Ring>
         <View style={{ flex: 1, gap: 2 }}>
           <Row gap={6}>
@@ -75,10 +85,17 @@ export function WaterQuickAdd({ date = today(), onCustom, max = 2 }: { date?: Da
           <Text variant="h2" tabular>
             {formatFluid(total, u)}
           </Text>
-          <Text variant="small" tone="muted" tabular>
-            of {formatFluid(goal, u)} goal{total >= goal && goal > 0 ? ' · reached' : ''}
-          </Text>
+          {goal != null ? (
+            <Text variant="small" tone="muted" tabular>
+              of {formatFluid(goal, u)} goal{total >= goal ? ' · reached' : ''}
+            </Text>
+          ) : (
+            <Text variant="small" tone="muted">
+              {date === today() ? 'Today' : 'This day'} · no daily goal
+            </Text>
+          )}
         </View>
+        {goal == null && onGoal && <Button title="Set a goal" size="sm" variant="ghost" onPress={onGoal} accessibilityLabel="Set a daily water goal" />}
       </Row>
       {containers.length > 0 && (
         <Row gap={space.sm} wrap>

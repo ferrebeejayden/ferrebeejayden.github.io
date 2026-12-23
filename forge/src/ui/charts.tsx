@@ -269,9 +269,17 @@ export interface Bar {
   value: number;
   color?: string;
   sub?: string;
+  /**
+   * Nothing was logged for this bar (a night without sleep data, a month without water): drawn as
+   * a small hollow marker on the baseline and read as "no data", never as a zero-height bar.
+   */
+  missing?: boolean;
 }
 
-/** Vertical columns with labels under each; value on cap for the highlighted/last bar. */
+/**
+ * Vertical columns with labels under each; value on cap for the highlighted/last bar. Bars marked
+ * `missing` show a "no data" marker instead of a column.
+ */
 export function BarChart({
   bars,
   height = 140,
@@ -306,7 +314,7 @@ export function BarChart({
       onResponderMove={(e) => setHover(Math.max(0, Math.min(bars.length - 1, Math.floor(e.nativeEvent.locationX / (slot || 1)))))}
       onResponderRelease={() => setHover(null)}
       accessibilityRole="image"
-      accessibilityLabel={bars.map((b) => `${b.label} ${formatValue(b.value)}`).join(', ')}
+      accessibilityLabel={bars.map((b) => `${b.label} ${b.missing ? 'no data' : formatValue(b.value)}`).join(', ')}
     >
       {w > 0 && (
         <Svg width={w} height={height}>
@@ -314,14 +322,22 @@ export function BarChart({
           {goal != null && <Line x1={0} x2={w} y1={sy(goal)} y2={sy(goal)} stroke={c.textFaint} strokeWidth={1} opacity={0.6} />}
           {bars.map((b, i) => {
             const x = i * slot + (slot - bw) / 2;
-            const y = sy(b.value);
+            const y = b.missing ? height - padB : sy(b.value);
             const h = height - padB - y;
             const r = Math.min(4, h);
             const d = h <= 0 ? '' : `M${x},${height - padB} L${x},${y + r} Q${x},${y} ${x + r},${y} L${x + bw - r},${y} Q${x + bw},${y} ${x + bw},${y + r} L${x + bw},${height - padB} Z`;
+            const dot = Math.max(2, Math.min(3.5, bw / 4));
             return (
               <G key={i}>
                 {h > 0 && <Path d={d} fill={b.color ?? c.accent} opacity={i === hi ? 1 : 0.55} />}
-                {i === hi && b.value > 0 && (
+                {/* No data: a hollow dot just above the baseline, so a gap never reads as zero. */}
+                {b.missing && <Circle cx={x + bw / 2} cy={height - padB - dot - 2} r={dot} fill="none" stroke={c.textFaint} strokeWidth={1} />}
+                {i === hover && b.missing && (
+                  <SvgText fontFamily={chartFont} x={x + bw / 2} y={height - padB - dot * 2 - 8} fontSize={10} fill={c.textMuted} textAnchor="middle">
+                    no data
+                  </SvgText>
+                )}
+                {i === hi && !b.missing && b.value > 0 && (
                   <SvgText fontFamily={chartFont} x={x + bw / 2} y={Math.max(11, y - 4)} fontSize={10} fontWeight="600" fill={c.text} textAnchor="middle">
                     {formatValue(b.value)}
                   </SvgText>

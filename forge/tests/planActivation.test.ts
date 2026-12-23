@@ -118,12 +118,12 @@ describe('activating from the builder', () => {
     expect(inactivePlan()).toBeNull();
   });
 
-  // 1.6: the default Home already shows today's workout (second, under the status window), so
-  // activating a plan changes no Home at all; a Home the user arranged is never changed either.
+  // 1.6: the default Home already shows today's workout (1.8: first), so activating a plan
+  // changes no Home at all; a Home the user arranged is never changed either.
   it('leaves Home alone: the default Home already shows today’s workout, and a customised Home keeps its layout', () => {
     const d = reportedDraft();
     const vis = visibleWidgets(getPreferences().dashboard).map((w) => w.id);
-    expect(vis.indexOf('today_workout')).toBe(1);
+    expect(vis.indexOf('today_workout')).toBe(0);
     const before0 = JSON.stringify(getPreferences().dashboard);
     const r = saveBuilderPlan(d, exerciseLookup(), { weekStart: 0, activate: draftStart(d, WED, 0) });
     expect(r.homeAdded).toBe(false);

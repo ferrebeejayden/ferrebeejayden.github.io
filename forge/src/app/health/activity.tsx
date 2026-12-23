@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 
 import { addDays, formatMinutes, today, weekday, WEEKDAY_LETTER, type DayKey } from '@/core/dates';
 import { walkingKcalFromSteps } from '@/core/health/cardio';
+import { goalPercent, hasGoal, NO_GOAL, STEP_GOAL_RANGE, suggestedStepGoal } from '@/core/health/goals';
 import { pickDaily } from '@/core/health/dedupe';
 import { normalizePriority, sourceDescription } from '@/core/health/source';
 import { DEFAULT_STEPS_PER_MIN, monthlyBuckets, periodStats, seriesStart, stepAverages, walkingMinutesEstimate, weeklyBuckets } from '@/core/health/steps';
@@ -13,10 +14,11 @@ import { listActivity, listCardio, setManualActivity, sourceLabel, stepsSeries }
 import { updatePreferences } from '@/db/repos/settings';
 import { MetricHero, useMetricColors } from '@/features/health/dashboard';
 import { formatSteps, shortDate } from '@/features/health/format';
+import { savedStepsMessage, stepsForDay, stepsSourceLine } from '@/features/health/manualSteps';
 import { DayStepper, Note, SourceBadge, SourceNote } from '@/features/health/ui';
 import { DetailSplit, FactRow, InfoSection, PanelCard } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
-import { usePrefs } from '@/hooks/usePrefs';
+import { usePrefs, useProfile } from '@/hooks/usePrefs';
 import { BarChart, Ring } from '@/ui/charts';
 import { NumberField, Segmented, Stepper, toast } from '@/ui/inputs';
 import { Group, ListRow, Screen } from '@/ui/layout';
@@ -30,12 +32,14 @@ type Span = 7 | 30 | 'weeks' | 'months';
 export default function ActivityScreen() {
   const color = useMetricColors().steps;
   const prefs = usePrefs();
+  const profile = useProfile();
   const t = today();
   // The Health tab's empty "Tap to add" tile opens this screen with the entry ready (?enter=1).
   const { enter } = useLocalSearchParams<{ enter?: string }>();
   const [date, setDate] = useState<DayKey>(t);
   const [span, setSpan] = useState<Span>(7);
-  const goal = prefs.step_goal;
+  // The goal is optional (core/health/goals): without one, counts and averages only.
+  const goal = hasGoal(prefs.step_goal) ? prefs.step_goal : null;
   const pr = normalizePriority(prefs.health_priority);
   const ws = prefs.week_start;
 
@@ -43,12 +47,14 @@ export default function ActivityScreen() {
   // One series covers every view: 12 calendar weeks, 12 calendar months and 90 days.
   const longSeries = useLive(() => stepsSeries(seriesStart(t, ws, 12, 12), t, pr), [t, ws, pr.join()], TABLES);
   const timeline = useLive(() => goalTimeline('step_goal'), [], TABLES);
-  const goalFor = (d: DayKey) => goalAt(timeline, d, goal);
+  const goalFor = (d: DayKey) => goalAt(timeline, d, prefs.step_goal);
   const days = span === 7 || span === 30 ? span : span === 'weeks' ? 84 : 365;
   const series = longSeries.filter((s) => s.date > addDays(t, -days));
   const walks = useLive(() => listCardio({ from: date, to: date }).filter((r) => WALKS.has(r.activity)), [date], ['cardio_sessions', 'preferences']);
   const walkMin = walks.length ? Math.round(walks.reduce((a, r) => a + r.duration_sec, 0) / 60) : null;
   const picked = pickDaily(rows, 'steps', pr).get(date) ?? null;
+  // "Apple Health · updated 7:42 am": where the day's count came from and when it last changed.
+  const sourceLine = stepsSourceLine(stepsForDay(rows, date, pr));
   const energy = pickDaily(rows, 'active_kcal', pr).get(date) ?? null;
   const weightKg = useLive(() => latestWeightKg(date), [date], TABLES);
   const manual = rows.find((r) => r.source === 'manual');
@@ -66,17 +72,21 @@ export default function ActivityScreen() {
   const averages = stepAverages(longSeries, t, ws, goalFor);
   const buckets = span === 'weeks' ? weeklyBuckets(longSeries, t, ws, 12, goalFor) : span === 'months' ? monthlyBuckets(longSeries, t, 12, goalFor) : null;
   const bars = buckets
-    ? buckets.map((b, i) => ({ label: span === 'months' || i % 3 === 0 ? b.label : '', value: Math.round(b.avgPerDay ?? 0) }))
-    : series.map((s, i) => ({ label: days === 7 ? WEEKDAY_LETTER[weekday(s.date)] : i % 7 === 0 ? shortDate(s.date).split(' ')[1] : '', value: s.steps ?? 0 }));
+    ? buckets.map((b, i) => ({ label: span === 'months' || i % 3 === 0 ? b.label : '', value: Math.round(b.avgPerDay ?? 0), missing: b.avgPerDay == null }))
+    : series.map((s, i) => ({ label: days === 7 ? WEEKDAY_LETTER[weekday(s.date)] : i % 7 === 0 ? shortDate(s.date).split(' ')[1] : '', value: s.steps ?? 0, missing: s.steps == null }));
   const walkEstimate = walkingMinutesEstimate(picked?.value);
   const avgText = (p: { avgPerDay: number | null; daysWithData: number }) => (p.avgPerDay == null ? '—' : formatSteps(p.avgPerDay));
   const daysText = (n: number) => `${n} day${n === 1 ? '' : 's'} with data`;
 
   const save = () => {
     try {
+      const before = { steps: manual?.steps ?? null, active_kcal: manual?.active_kcal ?? null };
       setManualActivity(date, { steps: entry, active_kcal: kcalEntry });
       setEntryOpen(false);
-      toast(entry == null && kcalEntry == null ? 'Manual entry cleared' : 'Saved');
+      const undo = { label: 'Undo', onPress: () => setManualActivity(date, before) };
+      // Say which count the day uses when a device above Manual in Source priority has one.
+      if (entry !== before.steps) toast(savedStepsMessage(date, entry, stepsForDay(listActivity(date, date), date, pr)), undo);
+      else toast(entry == null && kcalEntry == null ? 'Manual entry cleared' : 'Saved', undo);
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Could not save');
     }
@@ -88,7 +98,8 @@ export default function ActivityScreen() {
   };
   const other = rows.find((r) => r.source === picked?.source) ?? rows[0];
 
-  const pct = picked ? Math.round((picked.value / goal) * 100) : 0;
+  const pct = picked && goal != null ? goalPercent(picked.value, goal) : 0;
+  const caption = goal != null ? `${picked ? '' : 'Nothing logged · '}goal ${goal.toLocaleString()} steps` : picked ? 'No daily goal' : 'Nothing logged';
 
   const main = (
     <>
@@ -96,18 +107,25 @@ export default function ActivityScreen() {
         metric="steps"
         label={`Steps · ${date === t ? 'today' : shortDate(date)}`}
         value={picked ? formatSteps(picked.value) : null}
-        caption={`${picked ? '' : 'Nothing logged · '}goal ${goal.toLocaleString()} steps`}
+        caption={caption}
         topic="health_steps_goal"
         badge={picked ? <SourceBadge hideManual source={picked.source} /> : undefined}
-        accessibilityLabel={`${formatSteps(picked?.value)} steps, ${pct} percent of goal`}
+        accessibilityLabel={`${formatSteps(picked?.value)} steps${goal != null ? `, ${pct} percent of goal` : ''}${sourceLine ? `. ${sourceLine}` : ''}`}
         aside={
-          <Ring value={picked ? picked.value / goal : 0} size={84} stroke={9} color={color} accessibilityLabel={`${pct} percent of step goal`}>
-            <Text variant="smallStrong" tabular>
-              {picked ? `${pct}%` : '—'}
-            </Text>
-          </Ring>
+          goal != null ? (
+            <Ring value={picked ? picked.value / goal : 0} size={84} stroke={9} color={color} accessibilityLabel={`${pct} percent of step goal`}>
+              <Text variant="smallStrong" tabular>
+                {picked ? `${pct}%` : '—'}
+              </Text>
+            </Ring>
+          ) : undefined
         }
       >
+        {sourceLine && (
+          <Text variant="small" tone="muted" tabular>
+            {sourceLine}
+          </Text>
+        )}
         {other && (other.distance_m || other.flights) ? (
           <Text variant="small" tone="muted" tabular>
             {[other.distance_m ? formatDistance(other.distance_m, prefs.unit_distance, 2) : null, other.flights ? `${other.flights} floors` : null].filter(Boolean).join(' · ')}
@@ -194,7 +212,13 @@ export default function ActivityScreen() {
         title="History"
         icon="bar-chart-outline"
         iconColor={color}
-        hint={buckets ? `Average a day for each ${span === 'weeks' ? 'week' : 'month'}. Line = today's goal (${goal.toLocaleString()} steps)` : `Line = goal (${goal.toLocaleString()} steps)`}
+        hint={[
+          buckets ? `Average a day for each ${span === 'weeks' ? 'week' : 'month'}, over days with a count.` : null,
+          goal != null ? `Line = ${buckets ? "today's " : ''}goal (${goal.toLocaleString()} steps).` : null,
+          'A hollow dot means no count.',
+        ]
+          .filter(Boolean)
+          .join(' ')}
       >
         <Segmented
           size="sm"
@@ -207,20 +231,32 @@ export default function ActivityScreen() {
           value={span}
           onChange={setSpan}
         />
-        <BarChart bars={bars.map((b) => ({ ...b, color }))} goal={goal} />
+        <BarChart bars={bars.map((b) => ({ ...b, color }))} goal={goal ?? undefined} />
         <FactRow
           items={[
             { label: `Average a day · ${daysText(period.daysWithData)}`, value: avgText(period) },
-            { label: 'Days at goal', value: `${period.daysAtGoal}/${period.daysWithData}` },
+            // Days at goal use the goal in force each day, so earlier goals still count after it's removed.
+            ...(goal != null || period.daysAtGoal > 0 ? [{ label: 'Days at goal', value: `${period.daysAtGoal}/${period.daysWithData}` }] : []),
           ]}
         />
         <SourceNote hideManual sources={series.map((s) => s.source)} />
       </PanelCard>
-      <Card>
-        <Row justify="space-between">
+      <Card style={{ gap: space.sm }}>
+        <Row justify="space-between" wrap gap={space.sm}>
           <Text variant="bodyStrong">Step goal</Text>
-          <Stepper value={goal} onChange={(v) => updatePreferences({ step_goal: v })} step={500} min={1000} max={50000} format={(v) => v.toLocaleString()} label="Step goal" />
+          {goal != null ? (
+            <Stepper value={goal} onChange={(v) => updatePreferences({ step_goal: v })} step={500} min={STEP_GOAL_RANGE[0]} max={STEP_GOAL_RANGE[1]} format={(v) => v.toLocaleString()} label="Step goal" />
+          ) : (
+            <Button title="Set a goal" size="sm" variant="tonal" onPress={() => updatePreferences({ step_goal: suggestedStepGoal(profile.avg_steps) })} accessibilityLabel="Set a daily step goal" />
+          )}
         </Row>
+        {goal != null ? (
+          <Button title="No goal" size="sm" variant="ghost" onPress={() => updatePreferences({ step_goal: NO_GOAL })} accessibilityLabel="Remove the step goal: show counts only" />
+        ) : (
+          <Text variant="small" tone="muted">
+            Optional. Without one you see your counts and averages; nothing counts as missed.
+          </Text>
+        )}
       </Card>
     </>
   );

@@ -26,7 +26,7 @@ import { getPreferences, updatePreferences } from '@/db/repos/settings';
 import { dailyQuests, type QuestInput } from '@/features/home/quests';
 import { getProgression, resetProgressionCache } from '@/features/progression/state';
 
-import { freshDb } from './helpers/db';
+import { freshDb, withPre18Goals } from './helpers/db';
 
 const MON = '2026-12-07';
 const day = (n: number) => addDays(MON, n);
@@ -234,6 +234,8 @@ describe('through the database: Settings changes never change past XP', () => {
 
   beforeEach(async () => {
     await freshDb();
+    // An install from before 1.8, which has the 10,000-step default (1.8 installs start without one).
+    withPre18Goals();
     resetProgressionCache();
     // Ten past days of 10,500 steps and 7 h 40 min nights; today has nothing yet. The goals are
     // the defaults (10,000 steps, 8 h), never changed, so they apply to every day.

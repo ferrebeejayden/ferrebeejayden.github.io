@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { addDays, formatClock, formatDay, formatMinutes, range, today, weekday, WEEKDAY_LETTER } from '@/core/dates';
+import { dailySeries, monthlyAverages, monthsStart } from '@/core/health/periods';
 import { consistencyLabel, sleepStats } from '@/core/health/sleep';
 import { sourceDescription, sourceLabel } from '@/core/health/source';
 import { formatClockMin } from '@/core/health/time';
@@ -24,12 +25,14 @@ import { space } from '@/ui/tokens';
 const TABLES = ['sleep_records', 'preferences'];
 /** History rows shown before "Show all" (two weeks of nights). */
 const HISTORY_SHOWN = 14;
+/** 7 or 30 nights, or 12 calendar months (an average a night for each). */
+type Span = 7 | 30 | 'months';
 
 export default function SleepScreen() {
   const color = useMetricColors().sleep;
   const prefs = usePrefs();
   const t = today();
-  const [days, setDays] = useState<7 | 30>(7);
+  const [days, setDays] = useState<Span>(7);
   // The Health tab's empty "Log last night" tile opens the log sheet straight away (?enter=1).
   const { enter } = useLocalSearchParams<{ enter?: string }>();
   const [sheet, setSheet] = useState<{ record: SleepRecord | null; nap?: boolean } | null>(enter === '1' ? { record: null } : null);
@@ -45,21 +48,31 @@ export default function SleepScreen() {
     [t],
     TABLES,
   );
-  const from = addDays(t, -(days - 1));
-  const nights = data.n30.filter((n) => n.date >= from);
+  // A year of nights is read only for the 12-month view.
+  const year = useLive(() => (days === 'months' ? sleepNights(monthsStart(t), t) : null), [t, days], TABLES);
+  const from = days === 'months' ? monthsStart(t) : addDays(t, -(days - 1));
+  const nights = days === 'months' ? (year ?? []) : data.n30.filter((n) => n.date >= from);
   const s7 = sleepStats(
     data.n30.filter((n) => n.date >= addDays(t, -6)),
     goal,
   );
   const s30 = sleepStats(data.n30, goal);
-  const s = days === 7 ? s7 : s30;
+  const s = days === 7 ? s7 : days === 30 ? s30 : sleepStats(nights, goal);
+  const spanText = days === 'months' ? '12 months' : `${days} days`;
   const consistency = consistencyLabel(s.bedtimeSdMin);
   const napCount = nights.reduce((a, n) => a + (n.naps ?? 0), 0);
   const napMin = nights.reduce((a, n) => a + (n.napMin ?? 0), 0);
 
+  // A night with nothing logged (or only naps) is missing: a hollow dot, never a zero bar, and it is
+  // left out of every average (core/health/periods). Nights are filed under the wake-up date.
   const bars = useMemo(() => {
     const by = new Map(nights.map((n) => [n.date, n.durationMin]));
-    return range(from, t).map((d, i) => ({ label: days === 7 ? WEEKDAY_LETTER[weekday(d)] : i % 7 === 0 ? shortDate(d).split(' ')[1] : '', value: (by.get(d) ?? 0) / 60 }));
+    if (days === 'months')
+      return monthlyAverages(dailySeries(from, t, by), t).map((m) => ({ label: m.label, value: (m.avg ?? 0) / 60, missing: m.avg == null }));
+    return range(from, t).map((d, i) => {
+      const min = by.get(d) ?? 0;
+      return { label: days === 7 ? WEEKDAY_LETTER[weekday(d)] : i % 7 === 0 ? shortDate(d).split(' ')[1] : '', value: min / 60, missing: !(min > 0) };
+    });
   }, [nights, from, t, days]);
 
   const staged = data.records.filter((r) => r.date >= from && (r.deep_min != null || r.rem_min != null || r.light_min != null));
@@ -75,16 +88,16 @@ export default function SleepScreen() {
     <>
       <MetricHero
         metric="sleep"
-        label={`Average · last ${days} days`}
+        label={`Average · last ${spanText}`}
         value={s.avgMin == null ? null : avgText}
         caption={s.avgMin == null ? 'No nights logged in this period yet' : `${vsGoal(s.avgMin, goal)} · goal ${formatMinutes(goal)}`}
         topic="health_sleep"
-        accessibilityLabel={`Average sleep, last ${days} days, ${s.avgMin == null ? 'no nights logged' : `${avgText}, ${vsGoal(s.avgMin, goal)}`}`}
+        accessibilityLabel={`Average sleep, last ${spanText}, ${s.avgMin == null ? 'no nights logged' : `${avgText}, ${vsGoal(s.avgMin, goal)}`}`}
       >
         <FactRow
           items={[
             { label: 'Last night', value: lastNight ? formatSleep(lastNight.durationMin) : '—' },
-            days === 7
+            days !== 30
               ? { label: '30-day average', value: formatSleep(s30.avgMin == null ? null : Math.round(s30.avgMin)) }
               : { label: '7-day average', value: formatSleep(s7.avgMin == null ? null : Math.round(s7.avgMin)) },
             // A count, not a percentage ring: "2 of 7" reads at a glance (the average's gap to the goal is in the caption).
@@ -93,7 +106,12 @@ export default function SleepScreen() {
         />
       </MetricHero>
 
-      <PanelCard title="Sleep per night" icon="bar-chart-outline" iconColor={color} hint={`Last ${days} days · line = goal ${formatMinutes(goal)} · ${s.nights} night${s.nights === 1 ? '' : 's'} logged`}>
+      <PanelCard
+        title={days === 'months' ? 'Average a night, by month' : 'Sleep per night'}
+        icon="bar-chart-outline"
+        iconColor={color}
+        hint={`Last ${spanText} · line = goal ${formatMinutes(goal)} · ${s.nights} night${s.nights === 1 ? '' : 's'} logged · a hollow dot means no ${days === 'months' ? 'nights that month' : 'night logged'}`}
+      >
         <BarChart bars={bars.map((b) => ({ ...b, color }))} goal={goal / 60} formatValue={(v) => formatMinutes(Math.round(v * 60))} height={150} />
         {!nights.length && (
           <Text variant="small" tone="muted" center>
@@ -112,9 +130,9 @@ export default function SleepScreen() {
           <ListRow
             title="Naps"
             subtitle={napCount ? `Average ${formatMinutes(Math.round(napMin / napCount))} · not counted in nightly totals` : 'None logged · naps are kept separate from nights'}
-            value={`${napCount} in ${days} days`}
+            value={`${napCount} in ${spanText}`}
             onPress={() => setSheet({ record: null, nap: true })}
-            accessibilityLabel={`Naps, ${napCount} in the last ${days} days. Log a nap`}
+            accessibilityLabel={`Naps, ${napCount} in the last ${spanText}. Log a nap`}
           />
         </Group>
         <Card>
@@ -209,9 +227,11 @@ export default function SleepScreen() {
         options={[
           { value: 7, label: '7 days' },
           { value: 30, label: '30 days' },
+          { value: 'months', label: '12 months' },
         ]}
         value={days}
         onChange={setDays}
+        accessibilityLabel="Sleep period"
       />
       <DetailSplit main={main} side={side} />
       <SleepSheet visible={!!sheet} record={sheet?.record} nap={sheet?.nap} onClose={() => setSheet(null)} />

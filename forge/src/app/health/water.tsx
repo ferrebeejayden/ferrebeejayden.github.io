@@ -1,25 +1,30 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { addDays, formatClock, range, today, weekday, WEEKDAY_LETTER, type DayKey } from '@/core/dates';
+import { addDays, formatClock, today, weekday, WEEKDAY_LETTER, type DayKey } from '@/core/dates';
+import { hasGoal } from '@/core/health/goals';
 import { BEVERAGE_LABELS, BEVERAGES, type Beverage } from '@/core/health/hydration';
+import { averageOver, dailySeries, monthlyAverages, monthsStart } from '@/core/health/periods';
 import { formatFluid, fromMl, toMl } from '@/core/units';
 import { sourceDescription } from '@/core/health/source';
 import { electrolyteTotals, waterSources, waterTotals, type HydrationLog } from '@/db/repos/health';
 import type { WaterContainer } from '@/core/health/prefs';
 import { useMetricColors } from '@/features/health/dashboard';
+import { shortDate } from '@/features/health/format';
 import { addWater, useWater, WaterQuickAdd } from '@/features/health/WaterQuickAdd';
 import { DayStepper, Note, SourceBadge, SourceNote } from '@/features/health/ui';
 import { WaterSheet } from '@/features/health/WaterSheet';
 import { ContainerSheet, WaterGoalSheet, WaterSettingsList } from '@/features/health/WaterSettings';
-import { DetailSplit, InfoSection, PanelCard } from '@/features/settings/ui';
+import { DetailSplit, FactRow, InfoSection, PanelCard } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { BarChart } from '@/ui/charts';
-import { NumberField, SwitchRow } from '@/ui/inputs';
+import { NumberField, Segmented, SwitchRow } from '@/ui/inputs';
 import { EmptyState, Group, ListRow, Screen } from '@/ui/layout';
 import { Button, Card, Chip, Row, Text } from '@/ui/primitives';
 import { space, touch } from '@/ui/tokens';
+
+type Span = 7 | 30 | 'months';
 
 export default function WaterScreen() {
   const color = useMetricColors().water;
@@ -39,16 +44,20 @@ export default function WaterScreen() {
   const [editing, setEditing] = useState<HydrationLog | null>(null);
   const [goalOpen, setGoalOpen] = useState(false);
   const [container, setContainer] = useState<{ c: WaterContainer | null } | null>(null);
-  const weekSources = useLive(() => waterSources(addDays(date, -6), date), [date], ['hydration_logs']);
+  const [span, setSpan] = useState<Span>(7);
+  // The goal is optional (core/health/goals): without one the chart has no line and nothing is "missed".
+  const goal = hasGoal(prefs.water_goal_ml) ? prefs.water_goal_ml : null;
+  const from = span === 'months' ? monthsStart(date) : addDays(date, -(span - 1));
+  const spanSources = useLive(() => waterSources(from, date), [from, date], ['hydration_logs']);
   const lytes = useLive(() => electrolyteTotals(date), [date], ['hydration_logs']);
-  const week = useLive(
-    () => {
-      const tot = waterTotals(addDays(date, -6), date);
-      return range(addDays(date, -6), date).map((d) => ({ label: WEEKDAY_LETTER[weekday(d)], value: fromMl(tot.get(d) ?? 0, u) }));
-    },
-    [date, u],
-    ['hydration_logs'],
-  );
+  // Days with nothing logged stay "no data" (a hollow dot), never a zero bar, and are left out of averages.
+  const history = useLive(() => dailySeries(from, date, waterTotals(from, date)), [from, date], ['hydration_logs']);
+  const months = span === 'months' ? monthlyAverages(history, date) : null;
+  const bars = months
+    ? months.map((m) => ({ label: m.label, value: m.avg == null ? 0 : fromMl(m.avg, u), missing: m.avg == null }))
+    : history.map((d, i) => ({ label: span === 7 ? WEEKDAY_LETTER[weekday(d.date)] : i % 7 === 0 ? shortDate(d.date).split(' ')[1] : '', value: fromMl(d.value ?? 0, u), missing: d.value == null }));
+  const avg = averageOver(history, from, date);
+  const logged = (n: number) => `${n} day${n === 1 ? '' : 's'} logged`;
 
   const add = () => {
     if (amount == null) return;
@@ -66,7 +75,7 @@ export default function WaterScreen() {
       <DetailSplit
         main={
           <>
-            <WaterQuickAdd date={date} max={8} />
+            <WaterQuickAdd date={date} max={8} onGoal={() => setGoalOpen(true)} />
 
             {!custom ? (
               <Group>
@@ -112,9 +121,27 @@ export default function WaterScreen() {
               </PanelCard>
             )}
 
-            <PanelCard title="Last 7 days" topic="health_water" icon="bar-chart-outline" iconColor={color} hint={`Line = your goal (${formatFluid(prefs.water_goal_ml, u)})`}>
-              <BarChart bars={week.map((b) => ({ ...b, color }))} goal={fromMl(prefs.water_goal_ml, u)} formatValue={(v) => (u === 'ml' ? `${(v / 1000).toFixed(1)}L` : `${Math.round(v)}`)} />
-              <SourceNote hideManual sources={weekSources} />
+            <PanelCard
+              title="History"
+              topic="health_water"
+              icon="bar-chart-outline"
+              iconColor={color}
+              hint={[months ? 'Average a day for each month, over days you logged.' : null, goal != null ? `Line = your goal (${formatFluid(goal, u)}).` : null, 'A hollow dot means nothing logged.'].filter(Boolean).join(' ')}
+            >
+              <Segmented
+                size="sm"
+                options={[
+                  { value: 7, label: '7 days' },
+                  { value: 30, label: '30 days' },
+                  { value: 'months', label: '12 months' },
+                ]}
+                value={span}
+                onChange={setSpan}
+                accessibilityLabel="Water history period"
+              />
+              <BarChart bars={bars.map((b) => ({ ...b, color }))} goal={goal != null ? fromMl(goal, u) : undefined} formatValue={(v) => (u === 'ml' ? `${(v / 1000).toFixed(1)}L` : `${Math.round(v)}`)} />
+              <FactRow items={[{ label: `Average a day · ${logged(avg.daysWithData)}`, value: avg.avg == null ? '—' : formatFluid(avg.avg, u) }]} />
+              <SourceNote hideManual sources={spanSources} />
             </PanelCard>
           </>
         }
@@ -147,7 +174,7 @@ export default function WaterScreen() {
             <InfoSection title="Goal and containers">
               <WaterSettingsList onGoal={() => setGoalOpen(true)} onContainer={(c) => setContainer({ c })} />
             </InfoSection>
-            <Note>Every drink you log counts toward your total. Needs vary with body size, activity and heat, so the goal is yours to set; going past it earns nothing extra. Tap an entry to edit or delete it.</Note>
+            <Note>Every drink you log counts toward your total. Needs vary with body size, activity and heat, so a goal is optional and yours to set; going past it earns nothing extra. Tap an entry to edit or delete it.</Note>
           </>
         }
       />

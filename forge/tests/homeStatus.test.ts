@@ -1,15 +1,20 @@
 /**
- * The status window on Home and the progression widgets (Forge 1.4): the default Home starts with
- * the status window (and agrees with migration v10's frozen copy), an arranged Home gets it hidden
- * and a one-time notice, and every progression widget follows the Settings → Progression switches,
- * on Home and in the editor's catalogue, which says why widgets are missing.
+ * The status window on Home and the progression widgets (Forge 1.4): an arranged Home gets it
+ * hidden and a one-time notice, and every progression widget follows the Settings → Progression
+ * switches, on Home and in the editor's catalogue, which says why widgets are missing.
+ *
+ * 1.8 changed the default Home for new installs to "Daily essentials" (today's workout, nutrition,
+ * steps, water, sleep, weight; the level stays in the header's line, so the status window starts
+ * hidden). The 1.6–1.7 default, with the status window first, stays exactly as saved for everyone
+ * who has it (no migration) and is the "Balanced" layout; the switch tests below use it so they
+ * still cover a Home that shows the status window.
  */
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_PROGRESSION_PREFS } from '@/core/progression/prefs';
 import { V10_DEFAULT_HOME, V12_DEFAULT_HOME } from '@/db/migrations';
 import { DEFAULT_DASHBOARD, mergeDashboard, WIDGET_LABELS, type WidgetConfig, type WidgetId } from '@/db/repos/settings';
-import { addWidget, addWidgetFirst, applyLayout, isDefaultLayout, removeWidget, reorderShown, restoreDefaults, visibleWidgets } from '@/features/home/layout';
+import { addWidget, addWidgetFirst, applyLayout, isDefaultLayout, matchesLayout, removeWidget, reorderShown, restoreDefaults, visibleWidgets } from '@/features/home/layout';
 import {
   attributeOfWidget,
   ATTRIBUTE_WIDGETS,
@@ -53,19 +58,28 @@ const ARRANGED_13: WidgetConfig[] = (() => {
   return [{ ...workout, visible: true }, ...l.filter((w) => w.id !== 'today_workout')];
 })();
 
-describe('the default Home (1.6)', () => {
-  const HOME_16 = ['status', 'today_workout', 'quests', 'nutrition', 'body_weight', 'consistency'];
-  it('starts with the status window (player card) across the top, then today’s workout, daily quests, nutrition, weight and the week', () => {
-    expect(DEFAULT_DASHBOARD[0]).toEqual({ id: 'status', visible: true, size: 'full' });
-    expect(ids(visibleWidgets(DEFAULT_DASHBOARD))).toEqual(HOME_16);
-    expect(ids(visibleWidgets(restoreDefaults()))).toEqual(HOME_16);
+/** The 1.6–1.7 default Home as saved (migration v12's frozen copy, which every 1.7 widget is in). */
+const HOME_16_LIST: WidgetConfig[] = mergeDashboard(JSON.parse(V12_DEFAULT_HOME));
+const HOME_16 = ['status', 'today_workout', 'quests', 'nutrition', 'body_weight', 'consistency'];
+const DAILY = ['today_workout', 'nutrition', 'steps', 'water', 'sleep', 'body_weight'];
+
+describe('the default Home (1.8, Daily essentials)', () => {
+  it('starts with today’s workout and nutrition, then steps, water, sleep and weight as tiles; the status window starts hidden', () => {
+    expect(DEFAULT_DASHBOARD[0]).toEqual({ id: 'today_workout', visible: true, size: 'full' });
+    expect(DEFAULT_DASHBOARD[1]).toEqual({ id: 'nutrition', visible: true, size: 'full' });
+    expect(ids(visibleWidgets(DEFAULT_DASHBOARD))).toEqual(DAILY);
+    expect(visibleWidgets(DEFAULT_DASHBOARD).slice(2).every((w) => w.size === 'compact')).toBe(true);
+    expect(DEFAULT_DASHBOARD.find((w) => w.id === 'status')).toEqual({ id: 'status', visible: false, size: 'full' });
+    expect(ids(visibleWidgets(restoreDefaults()))).toEqual(DAILY);
   });
 
-  it('agrees with the copy migration v12 gives untouched 1.4 and 1.5 Homes', () => {
+  it('keeps the 1.6–1.7 default (migration v12’s copy) exactly as saved: it is the Balanced layout now, not the default', () => {
     const frozen = JSON.parse(V12_DEFAULT_HOME) as WidgetConfig[];
-    expect(frozen).toEqual(DEFAULT_DASHBOARD);
-    expect(mergeDashboard(frozen)).toEqual(DEFAULT_DASHBOARD);
-    expect(isDefaultLayout(mergeDashboard(frozen))).toBe(true);
+    expect(HOME_16_LIST).toEqual(frozen);
+    expect(ids(visibleWidgets(HOME_16_LIST))).toEqual(HOME_16);
+    expect(HOME_16_LIST[0]).toEqual({ id: 'status', visible: true, size: 'full' });
+    expect(isDefaultLayout(HOME_16_LIST)).toBe(false);
+    expect(matchesLayout(HOME_16_LIST, 'balanced')).toBe(true);
   });
 
   it('no longer treats the 1.4 default as the default (it is an older layout, moved by migration v12)', () => {
@@ -74,11 +88,11 @@ describe('the default Home (1.6)', () => {
     expect(isDefaultLayout(v14)).toBe(false);
   });
 
-  it('every 1.4 widget is in the default list, hidden except the status window, with a label and Progression metadata', () => {
+  it('every 1.4 widget is in the default list, hidden (the level shows in the header’s line), with a label and Progression metadata', () => {
     for (const id of NEW_14) {
       const d = DEFAULT_DASHBOARD.find((w) => w.id === id);
       expect(d, id).toBeDefined();
-      expect(d!.visible).toBe(id === 'status');
+      expect(d!.visible).toBe(false);
       expect(WIDGET_LABELS[id].length).toBeGreaterThan(2);
       const meta = WIDGET_META[id];
       expect(meta.group).toBe('progression');
@@ -110,8 +124,11 @@ describe('an arranged Home after the upgrade', () => {
     expect(showStatusNotice({ dashboard: merged, prefs: ON, dismissed: true })).toBe(false);
     expect(showStatusNotice({ dashboard: merged, prefs: OFF, dismissed: false })).toBe(false);
     expect(showStatusNotice({ dashboard: merged, prefs: { ...OFF, mastery: true }, dismissed: false })).toBe(true);
-    // New installs and restored defaults already show it.
+    // The default Home leaves it off on purpose (the header shows the level line): no notice.
     expect(showStatusNotice({ dashboard: DEFAULT_DASHBOARD, prefs: ON, dismissed: false })).toBe(false);
+    expect(showStatusNotice({ dashboard: restoreDefaults(), prefs: ON, dismissed: false })).toBe(false);
+    // The 1.6–1.7 default already shows it.
+    expect(showStatusNotice({ dashboard: HOME_16_LIST, prefs: ON, dismissed: false })).toBe(false);
     // A list without the status window at all (can't happen after a merge) asks nothing.
     expect(showStatusNotice({ dashboard: ARRANGED_13, prefs: ON, dismissed: false })).toBe(false);
   });
@@ -158,8 +175,12 @@ describe('progression switches', () => {
   it('with all four parts off, the status window and every progression widget are hidden, on Home and in the catalogue', () => {
     for (const id of PROGRESSION_WIDGET_IDS) expect(widgetAvailable(id, OFF), id).toBe(false);
     // Daily quests stay (as "Today's goals", without XP): they are goals first, not a progression widget.
-    expect(ids(homeWidgets(DEFAULT_DASHBOARD, OFF))).toEqual(['today_workout', 'quests', 'nutrition', 'body_weight', 'consistency']);
-    expect(ids(hiddenBySwitches(DEFAULT_DASHBOARD, OFF))).toEqual(['status']);
+    expect(ids(homeWidgets(HOME_16_LIST, OFF))).toEqual(['today_workout', 'quests', 'nutrition', 'body_weight', 'consistency']);
+    expect(ids(hiddenBySwitches(HOME_16_LIST, OFF))).toEqual(['status']);
+    // The default Home has no progression widget on it: the switches hide nothing there.
+    expect(ids(homeWidgets(DEFAULT_DASHBOARD, OFF))).toEqual(DAILY);
+    expect(hiddenBySwitches(DEFAULT_DASHBOARD, OFF)).toEqual([]);
+    expect(hiddenNote(DEFAULT_DASHBOARD, OFF)).toBeNull();
     const groups = catalogGroups(DEFAULT_DASHBOARD, { friends: true, assistant: true }, OFF);
     expect(groups.map((g) => g.group)).not.toContain('progression');
     const listed = groups.flatMap((g) => g.entries.map((e) => e.meta.id));
@@ -169,7 +190,7 @@ describe('progression switches', () => {
     expect(catalogNote(OFF)).toBe(
       'The status window and the progression widgets are hidden because “Level and XP”, “Attributes”, “Exercise mastery” and “Achievements” are all off in Settings → Progression. Switch any of them back on and they return as they were.',
     );
-    expect(hiddenNote(DEFAULT_DASHBOARD, OFF)).toBe(
+    expect(hiddenNote(HOME_16_LIST, OFF)).toBe(
       'Status window is on your Home but hidden: “Level and XP”, “Attributes”, “Exercise mastery” and “Achievements” are all off in Settings → Progression. It comes back as before when switched on.',
     );
   });
@@ -189,7 +210,7 @@ describe('progression switches', () => {
   });
 
   it('a switched-off widget keeps its place when others move around it', () => {
-    const home = addWidget(DEFAULT_DASHBOARD, 'xp_progress');
+    const home = addWidget(HOME_16_LIST, 'xp_progress');
     const p = { ...ON, levels: false };
     const shown = ids(homeWidgets(home, p));
     expect(shown).toEqual(['status', 'today_workout', 'quests', 'nutrition', 'body_weight', 'consistency']);
@@ -197,7 +218,7 @@ describe('progression switches', () => {
     const moved = reorderShown(home, shown, 4, 0);
     expect(ids(visibleWidgets(moved))).toEqual(['body_weight', 'status', 'today_workout', 'quests', 'nutrition', 'consistency', 'xp_progress']);
     // With nothing switched off it behaves like the plain reorder.
-    expect(ids(visibleWidgets(reorderShown(DEFAULT_DASHBOARD, ids(visibleWidgets(DEFAULT_DASHBOARD)), 0, 2)))).toEqual(['today_workout', 'quests', 'status', 'nutrition', 'body_weight', 'consistency']);
+    expect(ids(visibleWidgets(reorderShown(HOME_16_LIST, ids(visibleWidgets(HOME_16_LIST)), 0, 2)))).toEqual(['today_workout', 'quests', 'status', 'nutrition', 'body_weight', 'consistency']);
     expect(reorderShown(home, shown, 9, 0)).toEqual(home);
   });
 });
