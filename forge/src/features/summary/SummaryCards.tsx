@@ -50,6 +50,7 @@ export function SummaryHero({
   onCommitName,
   date,
   startedAt,
+  endedAt,
   durationSec,
   gymName,
   totals,
@@ -64,6 +65,8 @@ export function SummaryHero({
   onCommitName: () => void;
   date: string;
   startedAt: number;
+  /** When it ended (start + duration when unknown). Paused time makes the two differ. */
+  endedAt?: number | null;
   durationSec: number | null;
   gymName: string | null;
   totals: SummaryTotals;
@@ -77,7 +80,9 @@ export function SummaryHero({
   const { c } = useTheme();
   const { wide, desktop } = useBreakpoint();
   const [focus, setFocus] = useState(false);
-  const end = durationSec ? startedAt + durationSec * 1000 : null;
+  const end = endedAt ?? (durationSec ? startedAt + durationSec * 1000 : null);
+  // Paused time: the clock span minus the duration, shown when it is at least a minute.
+  const pausedMin = end && durationSec != null ? Math.round((end - startedAt) / 60000 - durationSec / 60) : 0;
   const stats: { label: string; value: string; sub?: string }[] = [
     { label: 'Duration', ...heroDuration(durationSec) },
     { label: 'Volume', value: Math.round(fromKg(volumeKg, unit)).toLocaleString(), sub: unit },
@@ -127,7 +132,7 @@ export function SummaryHero({
       <MetaRow
         items={[
           { icon: 'calendar-outline', label: formatDay(date, 'long') },
-          { icon: 'time-outline', label: end ? `${clock(startedAt)}–${clock(end)}` : clock(startedAt) },
+          { icon: 'time-outline', label: end ? `${clock(startedAt)}–${clock(end)}${pausedMin >= 1 ? ` · ${pausedMin} min paused` : ''}` : clock(startedAt) },
           !!gymName && { icon: 'location-outline', label: gymName },
         ]}
       />

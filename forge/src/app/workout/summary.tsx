@@ -135,6 +135,7 @@ export default function WorkoutSummary() {
       onCommitName={commitName}
       date={s.date}
       startedAt={s.started_at}
+      endedAt={s.ended_at}
       durationSec={s.duration_sec}
       gymName={core.gymName}
       totals={core.totals}

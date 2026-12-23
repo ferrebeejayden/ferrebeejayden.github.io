@@ -3,6 +3,7 @@ import { uuid } from '@/core/ids';
 import { summarizeSets, type SetLike } from '@/core/training/load';
 import type { PrHit, PrKind, PrSet } from '@/core/training/prs';
 import type { SessionSets } from '@/core/training/progression';
+import { durationSec } from '@/core/training/workoutTime';
 import type { LoadType, SetType, Side, TrackingMetric } from '@/core/types';
 import { isClearlyImpossible, type Measure } from '@/core/validation';
 import { hasSides, newSet, sideSummary, type DraftExercise, type DraftSet, type PreviousMatch, type WorkoutDraft } from '@/core/workout';
@@ -255,9 +256,11 @@ export function withoutImpossibleNumbers(draft: WorkoutDraft): WorkoutDraft {
   return { ...draft, exercises, ...(bwBad ? { bodyweightKg: null } : null) };
 }
 
-export function saveWorkout(input: WorkoutDraft, opts: { endedAt?: number; keepIncomplete?: boolean; source?: string } = {}): SaveResult {
+export function saveWorkout(input: WorkoutDraft, opts: { endedAt?: number; keepIncomplete?: boolean; source?: string; pausedSec?: number } = {}): SaveResult {
   const draft = withoutImpossibleNumbers(input);
   const endedAt = opts.endedAt ?? now();
+  // Paused time (draft.pauses, or `pausedSec` kept from the saved session when it is edited) never counts.
+  const duration = Math.max(0, durationSec(draft, endedAt) - Math.max(0, Math.round(opts.pausedSec ?? 0)));
   const t = now();
   const result: SaveResult = { sessionId: draft.id, prs: [], volumeKg: 0, sets: 0 };
   db().tx(() => {
@@ -272,7 +275,7 @@ export function saveWorkout(input: WorkoutDraft, opts: { endedAt?: number; keepI
         draft.gymId,
         draft.startedAt,
         endedAt,
-        Math.max(0, Math.round((endedAt - draft.startedAt) / 1000)),
+        duration,
         dayKey(draft.startedAt),
         draft.notes,
         draft.bodyweightKg,
@@ -358,7 +361,11 @@ export function saveWorkout(input: WorkoutDraft, opts: { endedAt?: number; keepI
       );
       result.volumeKg += v.volumeKg;
       result.sets += v.sets;
-      if (Object.keys(ex.settings).length || ex.equipmentId) saveEquipmentSettings(ex.exerciseId, draft.gymId, { values: ex.settings, equipmentId: ex.equipmentId }, { emit: false });
+      // The setup note is written back only when the draft carries one (it is left out when there
+      // is none and nobody typed one, and drafts from older versions leave the saved note as it is).
+      const setupNotes = ex.setupNotes === undefined ? undefined : ex.setupNotes?.trim() || null;
+      if (Object.keys(ex.settings).length || ex.equipmentId || setupNotes !== undefined)
+        saveEquipmentSettings(ex.exerciseId, draft.gymId, { values: ex.settings, equipmentId: ex.equipmentId, ...(setupNotes !== undefined ? { notes: setupNotes } : null) }, { emit: false });
     }
     if (draft.templateId) db().run('UPDATE workout_templates SET last_used_at = ?, updated_at = ? WHERE id = ?', [endedAt, t, draft.templateId]);
     if (draft.scheduledId) db().run(`UPDATE scheduled_workouts SET status = 'completed', session_id = ?, updated_at = ? WHERE id = ?`, [draft.id, t, draft.scheduledId]);
@@ -549,7 +556,9 @@ export function replaceSession(draft: WorkoutDraft, endedAt: number): SaveResult
     db().run('DELETE FROM exercise_logs WHERE session_id = ?', [draft.id]);
     db().run('DELETE FROM personal_records WHERE session_id = ?', [draft.id]);
     db().run('DELETE FROM workout_sessions WHERE id = ?', [draft.id]);
-    res = saveWorkout(draft, { endedAt: old?.ended_at ?? endedAt, source: old?.source });
+    // Time the workout was paused (start to end minus its duration) stays left out after an edit.
+    const pausedSec = old?.ended_at != null && old.duration_sec != null ? Math.max(0, Math.round((old.ended_at - old.started_at) / 1000) - old.duration_sec) : 0;
+    res = saveWorkout(draft, { endedAt: old?.ended_at ?? endedAt, source: old?.source, pausedSec });
   });
   recomputePrs([...new Set([...oldEx, ...draft.exercises.map((e) => e.exerciseId)])]);
   return res;

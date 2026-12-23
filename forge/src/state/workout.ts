@@ -11,6 +11,8 @@ import { create } from 'zustand';
 
 import { alignPrevious } from '@/core/training/previous';
 import { recommendRest } from '@/core/training/rest';
+import { isDone } from '@/core/training/timer';
+import { closePauses, defaultEnd, isPaused, loggedAfterTheFact, pausedMs, PAST_LOG_LENGTH_MS } from '@/core/training/workoutTime';
 import type { SetType } from '@/core/types';
 import type { DistanceUnit, WeightUnit } from '@/core/units';
 import {
@@ -132,6 +134,21 @@ interface WorkoutStore {
   setEffort: (exId: string, setId: string, effort: number | 'failure' | null) => void;
   completeAllFilled: () => number;
 
+  /**
+   * Pauses the workout (a phone call, waiting for a machine): the clock stops, paused time is
+   * left out of the duration, and a running rest timer pauses too. Kept in the draft, so it
+   * survives a reload or restart. Not an undo step.
+   */
+  pause: () => void;
+  /** Resumes a paused workout (and the rest timer it paused). Ticking a set resumes too. */
+  resume: () => void;
+
+  /**
+   * Saves the workout. `endedAt` is when it ended; when it's left out the workout ends now, or,
+   * for one left open (core/training/workoutTime endQuestion), at its last set. Set times are
+   * never rewritten, except for a workout logged for an earlier day ("Log a past workout"),
+   * whose sets get plausible times within an hour of its start (as before).
+   */
   finish: (opts?: { keepIncomplete?: boolean; endedAt?: number }) => SaveResult | null;
 }
 
@@ -399,8 +416,10 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
       const last = st[st.length - 1];
       if (!last) return null;
       const cur = get().draft;
-      set({ draft: last.draft, undoStack: st.slice(0, -1) });
-      persist(last.draft, get().meta.mode);
+      // Pausing is a fact about time, not an edit: undo never takes a pause (or a resume) back.
+      const restored = cur && (cur.pauses ?? last.draft.pauses) ? { ...last.draft, pauses: cur.pauses } : last.draft;
+      set({ draft: restored, undoStack: st.slice(0, -1) });
+      persist(restored, get().meta.mode);
       // Undoing a completion also stops the rest it started.
       if (cur) {
         const undone = new Set<string>();
@@ -651,7 +670,7 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
           if (at) {
             let prev: { exId: string; set: DraftSet } | null = null;
             for (const e of next.exercises) for (const x of e.sets) if (x.completed && x.completedAt && x.completedAt < at && (!prev || x.completedAt > prev.set.completedAt!)) prev = { exId: e.id, set: x };
-            if (prev && prev.set.restSec === Math.round((at - prev.set.completedAt!) / 1000))
+            if (prev && prev.set.restSec === Math.round((at - prev.set.completedAt! - pausedMs(dd.pauses, prev.set.completedAt!, at)) / 1000))
               next = mapEx(next, prev.exId, (e) => ({ ...e, sets: e.sets.map((x) => (x.id === prev!.set.id ? { ...x, restSec: null } : x)) }));
           }
           return next;
@@ -668,15 +687,18 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
         return false;
       }
       unlockRestAudio(); // Tap = user gesture: lets the end-of-rest beep play on mobile browsers.
+      // Ticking a set while paused means training again: the workout resumes first.
+      if (isPaused(d)) get().resume();
       const t = Date.now();
-      // Record rest taken after the previously completed set (any exercise).
+      // Record rest taken after the previously completed set (any exercise), paused time left out.
       let prevDone: { exId: string; setId: string; at: number } | null = null;
       for (const e of d.exercises) for (const x of e.sets) if (x.completed && x.completedAt && (!prevDone || x.completedAt > prevDone.at)) prevDone = { exId: e.id, setId: x.id, at: x.completedAt };
+      const rested = prevDone ? t - prevDone.at - pausedMs(get().draft?.pauses, prevDone.at, t) : 0;
 
       commit('Complete set', (dd) => {
         let next = mapEx(dd, exId, (e) => ({ ...e, sets: e.sets.map((x) => (x.id === setId ? { ...filled, completed: true, completedAt: t } : x)) }));
-        if (prevDone && t - prevDone.at < 30 * 60 * 1000) {
-          const rest = Math.round((t - prevDone.at) / 1000);
+        if (prevDone && rested < 30 * 60 * 1000) {
+          const rest = Math.round(rested / 1000);
           next = mapEx(next, prevDone.exId, (e) => ({ ...e, sets: e.sets.map((x) => (x.id === prevDone!.setId && x.restSec == null ? { ...x, restSec: rest } : x)) }));
         }
         return { ...next, focusExerciseId: exId };
@@ -730,16 +752,48 @@ export const useWorkout = create<WorkoutStore>((set, get) => {
       return n;
     },
 
+    pause: () => {
+      const d = get().draft;
+      if (!d || isPaused(d) || get().meta.mode === 'edit') return;
+      const t = Date.now();
+      const rt = useRestTimer.getState();
+      const rest = !!rt.timer && rt.timer.pausedRemainingMs == null && !isDone(rt.timer, t);
+      if (rest) rt.pause();
+      const next = { ...d, pauses: [...(d.pauses ?? []), { from: t, to: null, ...(rest ? { rest: true } : null) }] };
+      set({ draft: next });
+      persist(next, get().meta.mode);
+      haptic('selection');
+    },
+
+    resume: () => {
+      const d = get().draft;
+      if (!d || !isPaused(d)) return;
+      const t = Date.now();
+      const open = d.pauses![d.pauses!.length - 1]!;
+      const next = { ...d, pauses: closePauses(d.pauses, t) };
+      set({ draft: next });
+      persist(next, get().meta.mode);
+      if (open.rest) useRestTimer.getState().resume();
+      haptic('selection');
+    },
+
     finish: (opts = {}) => {
       const d = get().draft;
       if (!d) return null;
-      // Back-dated workouts (logged after the fact) get plausible set times inside the session.
-      const backdated = Date.now() - d.startedAt > 12 * 3600 * 1000;
-      const endedAt = opts.endedAt ?? (backdated ? d.startedAt + 3600 * 1000 : Date.now());
-      let doc = d;
-      if (backdated && get().meta.mode !== 'edit') {
+      const edit = get().meta.mode === 'edit';
+      const t = Date.now();
+      // A workout logged for an earlier day gets plausible set times inside the session (as in
+      // 1.7.0). Every other workout keeps its real set times: one left open ends at its last set
+      // unless the person said otherwise (the Finish sheet asks; core/training/workoutTime).
+      const pastLog = !edit && loggedAfterTheFact(d, t);
+      const endedAt = opts.endedAt ?? (pastLog ? d.startedAt + PAST_LOG_LENGTH_MS : edit ? t : defaultEnd(d, t));
+      let doc: WorkoutDraft = { ...d, pauses: closePauses(d.pauses, endedAt) };
+      if (pastLog) {
         let i = 0;
-        doc = { ...d, exercises: d.exercises.map((e) => ({ ...e, sets: e.sets.map((s) => (s.completed ? { ...s, completedAt: Math.min(endedAt, d.startedAt + ++i * 120 * 1000), restSec: null } : s)) })) };
+        doc = { ...doc, exercises: d.exercises.map((e) => ({ ...e, sets: e.sets.map((s) => (s.completed ? { ...s, completedAt: Math.min(endedAt, d.startedAt + ++i * 120 * 1000), restSec: null } : s)) })) };
+      } else if (!edit && d.exercises.some((e) => e.sets.some((s) => s.completed && s.completedAt != null && s.completedAt > endedAt))) {
+        // An end chosen before some ticks (sets ticked later, at home): those sets end with the workout.
+        doc = { ...doc, exercises: doc.exercises.map((e) => ({ ...e, sets: e.sets.map((s) => (s.completed && s.completedAt != null && s.completedAt > endedAt ? { ...s, completedAt: Math.max(d.startedAt, endedAt) } : s)) })) };
       }
       const res = get().meta.mode === 'edit' ? replaceSession(doc, endedAt) : saveWorkout(doc, { endedAt, keepIncomplete: opts.keepIncomplete });
       // Swaps made in places of a saved workout, so "Update a saved workout" can keep them in place.

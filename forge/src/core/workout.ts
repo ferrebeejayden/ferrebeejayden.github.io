@@ -1,6 +1,7 @@
 /** Active-workout document model (pure; shared by the store, repositories and AI logger). */
 import { uuid } from './ids';
 import { alignPrevious, type PrevSet } from './training/previous';
+import type { WorkoutPause } from './training/workoutTime';
 import type { LoadType, SetType, Side, TrackingMetric } from './types';
 
 export interface DraftSet {
@@ -116,6 +117,12 @@ export interface DraftExercise {
   incrementKg?: number | null;
   /** Name of the selected machine/equipment at this gym (display only). */
   equipmentName?: string | null;
+  /**
+   * The person's own setup note for this exercise at this gym (equipment_settings.notes), e.g.
+   * "left-hand machine, pin behind the seat". Saved back when the workout is saved. Optional:
+   * older drafts load (and leave the saved note as it is).
+   */
+  setupNotes?: string | null;
   /** Planned lifting tempo from the saved workout, e.g. "3-1-1-0" (display only). */
   tempo?: string | null;
   /** Planned effort on the RPE scale for the whole exercise (display only). */
@@ -166,6 +173,13 @@ export interface WorkoutDraft {
   exercises: DraftExercise[];
   /** Exercise the user is currently working on (for conversational logging). */
   focusExerciseId: string | null;
+  /**
+   * Paused stretches (core/training/workoutTime); the last one is open while paused. Paused time
+   * is left out of the duration. Optional: older drafts load.
+   */
+  pauses?: WorkoutPause[];
+  /** Logged after the fact for an earlier day ("Log a past workout"): finishing dates its sets inside an hour from the start. */
+  pastLog?: boolean;
 }
 
 export function newSet(partial: Partial<DraftSet> = {}): DraftSet {

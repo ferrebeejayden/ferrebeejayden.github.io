@@ -3,6 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } 
 import { AppState, Keyboard, Platform, Pressable, ScrollView, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { dayKey, formatClock, WEEKDAY_SHORT, weekday } from '@/core/dates';
+import { readHm } from '@/core/health/time';
+import { clockPlaceholder } from '@/core/timeFormat';
+import { endFromClock, endQuestion, isPaused, type EndQuestion } from '@/core/training/workoutTime';
 import { currentSet, draftStats, incompleteFilledSets } from '@/core/workout';
 import { listGyms } from '@/db/repos/gyms';
 import { getLoggerPrefs } from '@/db/repos/loggerPrefs';
@@ -19,10 +23,10 @@ import { useRestTimer } from '@/state/timer';
 import { flushDraft, useWorkout } from '@/state/workout';
 import { confirm, Sheet, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { EmptyState, ListRow, Screen } from '@/ui/layout';
-import { Button, Chip, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { Button, Chip, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { useToastBottom } from '@/ui/toastHooks';
-import { space } from '@/ui/tokens';
+import { radius, space } from '@/ui/tokens';
 
 /**
  * react-native-web's keyboardDismissMode "on-drag" blurs the focused field on every scroll event,
@@ -128,6 +132,7 @@ export default function ActiveWorkout() {
   const st = draftStats(draft);
   const w = useWorkout.getState();
   const gymName = gyms.find((g) => g.id === draft.gymId)?.name ?? null;
+  const paused = isPaused(draft);
 
   const addExercises = () => openExercisePicker({ multi: true, title: 'Add exercises', gymId: w.draft?.gymId ?? null, onPick: (r) => w.addExercises(r.ids, { asSuperset: r.superset }) });
 
@@ -135,7 +140,19 @@ export default function ActiveWorkout() {
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>
       {/* Header */}
       <Row justify="space-between" style={{ paddingHorizontal: space.sm, paddingVertical: space.xs }}>
-        <IconButton name="chevron-down" label="Minimise workout" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} size={26} />
+        <Row gap={0}>
+          <IconButton name="chevron-down" label="Minimise workout" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} size={26} />
+          {/* Pause and resume: one tap, no dialog. Paused time is left out of the duration. */}
+          {mode !== 'edit' && (
+            <IconButton
+              name={paused ? 'play' : 'pause'}
+              label={paused ? 'Resume workout' : 'Pause workout'}
+              color={paused ? c.accent : undefined}
+              onPress={() => (paused ? w.resume() : w.pause())}
+              size={20}
+            />
+          )}
+        </Row>
         <Pressable
           onPress={() => setDetailsOpen(true)}
           style={{ flex: 1, alignItems: 'center', minHeight: 44, justifyContent: 'center' }}
@@ -146,7 +163,7 @@ export default function ActiveWorkout() {
             {draft.name}
           </Text>
           {/* Timer and progress only: the gym is in Workout details (it was cut off on phones). */}
-          <ElapsedClock startedAt={draft.startedAt} done={st.done} sets={st.sets} editing={mode === 'edit'} />
+          <ElapsedClock startedAt={draft.startedAt} pauses={draft.pauses} done={st.done} sets={st.sets} editing={mode === 'edit'} />
         </Pressable>
         <Row gap={space.xxs}>
           <IconButton name="chatbubble-ellipses-outline" label="Log by typing or voice" color={logOpen ? c.accent : undefined} onPress={() => setLogOpen((v) => !v)} />
@@ -241,6 +258,7 @@ export default function ActiveWorkout() {
         onLayout={(e) => setDockH(e.nativeEvent.layout.height)}
         style={{ paddingHorizontal: space.md, paddingBottom: Math.max(insets.bottom, space.sm), paddingTop: space.xs, gap: space.xs, backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.border }}
       >
+        {paused && <PausedBar onResume={() => w.resume()} />}
         {timerActive && <RestTimerPanel />}
         {logOpen ? <QuickLogBar onClose={() => setLogOpen(false)} onFinish={() => setFinishOpen(true)} /> : <CurrentSetDock draft={draft} cur={cur} compact={timerActive} onShowRow={() => bringIntoView(true)} />}
       </View>
@@ -288,23 +306,112 @@ export default function ActiveWorkout() {
   );
 }
 
+/** The paused state, in the dock: what is going on and one tap to carry on. */
+function PausedBar({ onResume }: { onResume: () => void }) {
+  const { c } = useTheme();
+  return (
+    <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48, paddingLeft: space.md, paddingRight: space.xs, borderRadius: radius.lg, backgroundColor: c.surface2 }}>
+      <Icon name="pause" size={16} color={c.warning} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text variant="smallStrong" numberOfLines={1}>
+          Workout paused
+        </Text>
+        <Text variant="caption" tone="muted" numberOfLines={1}>
+          The clock and rest timer are stopped
+        </Text>
+      </View>
+      <Button title="Resume" icon="play" size="sm" onPress={onResume} accessibilityLabel="Resume workout" />
+    </View>
+  );
+}
+
+/** "7:42 PM", or "Mon 7:42 PM" when it wasn't today. */
+function whenText(ms: number, now: number): string {
+  const d = dayKey(ms);
+  return d === dayKey(now) ? formatClock(ms) : `${WEEKDAY_SHORT[weekday(d)]} ${formatClock(ms)}`;
+}
+
+type EndChoice = 'last' | 'now' | 'pick';
+
+/**
+ * Asked once, inside the Finish sheet, when a workout was left open (started over 12 hours ago,
+ * or the last set was long ago): when did it end? The last set is the default; "Now" and a time
+ * of the person's choosing are one tap away. Returns the end to save (null: not valid yet).
+ */
+function useEndChoice(q: EndQuestion | null, startedAt: number, now: number) {
+  const [choice, setChoice] = useState<EndChoice>(q?.lastSetAt != null ? 'last' : 'now');
+  const [text, setText] = useState('');
+  const picked = choice === 'pick' ? (readHm(text) ? endFromClock(readHm(text)!, startedAt, now) : null) : null;
+  const endedAt = !q ? undefined : choice === 'last' && q.lastSetAt != null ? Math.max(startedAt, q.lastSetAt) : choice === 'now' ? now : (picked ?? null);
+  return { choice, setChoice, text, setText, endedAt };
+}
+
+function EndQuestionField({ q, startedAt, now, end }: { q: EndQuestion; startedAt: number; now: number; end: ReturnType<typeof useEndChoice> }) {
+  const options: { value: EndChoice; label: string }[] = [
+    ...(q.lastSetAt != null ? [{ value: 'last' as const, label: `At my last set (${whenText(q.lastSetAt, now)})` }] : []),
+    { value: 'now', label: 'Now' },
+    { value: 'pick', label: 'Pick a time' },
+  ];
+  return (
+    <Stack gap={space.xs}>
+      <Text variant="smallStrong">When did it end?</Text>
+      <Text variant="caption" tone="muted">
+        {q.reason === 'old' ? `Started ${whenText(startedAt, now)}.` : `Your last set was ${q.lastSetAt != null ? Math.round((now - q.lastSetAt) / 60000) : 0} min ago.`} The duration uses the time you choose.
+      </Text>
+      <Row gap={space.xs} wrap accessibilityLabel="When the workout ended">
+        {options.map((o) => (
+          <Chip key={o.value} label={o.label} selected={end.choice === o.value} onPress={() => end.setChoice(o.value)} style={{ minHeight: 44 }} />
+        ))}
+      </Row>
+      {end.choice === 'pick' && (
+        <TextField
+          label="Ended at"
+          value={end.text}
+          onChangeText={end.setText}
+          keyboardType="numbers-and-punctuation"
+          placeholder={clockPlaceholder()}
+          maxLength={8}
+          autoFocus
+          error={end.text.trim() && end.endedAt == null ? `Between ${whenText(startedAt, now)} and now` : undefined}
+          hint={end.endedAt != null ? `Ends ${whenText(end.endedAt, now)}` : undefined}
+        />
+      )}
+    </Stack>
+  );
+}
+
 function FinishSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const mode = useWorkout((s) => s.meta.mode);
+  return (
+    <Sheet visible={visible} onClose={onClose} title={mode === 'edit' ? 'Save changes?' : 'Finish workout?'}>
+      {visible && <FinishBody onClose={onClose} />}
+    </Sheet>
+  );
+}
+
+function FinishBody({ onClose }: { onClose: () => void }) {
   const draft = useWorkout((s) => s.draft);
   const mode = useWorkout((s) => s.meta.mode);
+  // Read once when the sheet opens: the question and its answers don't move while it is open.
+  const [now] = useState(() => Date.now());
+  const [q] = useState(() => (draft && mode !== 'edit' ? endQuestion(draft, now) : null));
+  const end = useEndChoice(q, draft?.startedAt ?? now, now);
   if (!draft) return null;
   const st = draftStats(draft);
   const pending = incompleteFilledSets(draft);
   const finish = (opts: { completeFilled?: boolean }) => {
     const w = useWorkout.getState();
+    if (q && end.endedAt == null) return;
     if (opts.completeFilled) w.completeAllFilled();
     // The deload switch isn't stored with the session: pass it on so the summary doesn't call lighter loads worse.
     const deload = !!w.draft?.isDeload;
-    const res = w.finish();
+    const res = w.finish(end.endedAt != null ? { endedAt: end.endedAt } : {});
     onClose();
     if (res) router.replace({ pathname: '/workout/summary', params: { id: res.sessionId, prs: String(res.prs.length), ...(deload ? { deload: '1' } : {}) } });
   };
+  const blocked = !!q && end.endedAt == null;
   return (
-    <Sheet visible={visible} onClose={onClose} title={mode === 'edit' ? 'Save changes?' : 'Finish workout?'}>
+    <>
       <Stack gap={space.md}>
         {st.done === 0 && pending === 0 ? (
           <>
@@ -325,12 +432,13 @@ function FinishSheet({ visible, onClose }: { visible: boolean; onClose: () => vo
               {st.done} set{st.done === 1 ? '' : 's'} logged.
               {pending > 0 ? ` ${pending} set${pending > 1 ? 's have' : ' has'} numbers typed but isn’t ticked.` : st.sets > st.done ? ' Unticked planned sets are simply left out — that’s fine.' : ''}
             </Text>
-            {pending > 0 && <Button title={`Log ${pending} and finish`} onPress={() => finish({ completeFilled: true })} />}
-            <Button title={pending > 0 ? 'Finish without them' : mode === 'edit' ? 'Save workout' : 'Finish workout'} variant={pending > 0 ? 'secondary' : 'primary'} onPress={() => finish({})} />
+            {q && <EndQuestionField q={q} startedAt={draft.startedAt} now={now} end={end} />}
+            {pending > 0 && <Button title={`Log ${pending} and finish`} onPress={() => finish({ completeFilled: true })} disabled={blocked} />}
+            <Button title={pending > 0 ? 'Finish without them' : mode === 'edit' ? 'Save workout' : 'Finish workout'} variant={pending > 0 ? 'secondary' : 'primary'} onPress={() => finish({})} disabled={blocked} />
           </>
         )}
         <Button title="Keep training" variant="ghost" onPress={onClose} />
       </Stack>
-    </Sheet>
+    </>
   );
 }

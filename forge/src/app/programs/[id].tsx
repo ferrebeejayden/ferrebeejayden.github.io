@@ -116,6 +116,8 @@ export default function ProgramDetail() {
   // A draft's days fall on the weekdays it was made with (planAnchor), whatever the week start is now.
   const label = (i: number) => (rotation ? `Day ${i + 1}` : p.startDate ? WEEKDAY_SHORT[weekday(addDays(p.startDate, i))] : WEEKDAY_SHORT[(i + planAnchor(p, prefs.week_start)) % 7]);
   const repeating = repeats(p);
+  // A plan without blocks or deloads simply repeats: its "block" length means nothing to the user.
+  const repeatText = p.blocks.length ? `Repeats in ${p.lengthWeeks}-${rotation ? 'cycle' : 'week'} blocks` : 'Repeats until you stop it';
   const otherActive = !!active && active.id !== p.id;
   const resume = resumePoint(p);
   const archived = !!p.archivedAt;
@@ -153,7 +155,7 @@ export default function ProgramDetail() {
                 ? `Finished ${formatDay(end!, 'short')}`
                 : notYet
                   ? `Starts ${formatDay(p.startDate!, 'long')}`
-                  : `${repeating ? `Repeats in ${p.lengthWeeks}-${rotation ? 'cycle' : 'week'} blocks` : `${p.lengthWeeks} ${rotation ? (p.lengthWeeks === 1 ? 'cycle' : 'cycles') : 'weeks'}`} · ${rotation ? `${p.cycleDays}-day rotation` : 'fixed weekdays'}`}
+                  : `${repeating ? repeatText : `${p.lengthWeeks} ${rotation ? (p.lengthWeeks === 1 ? 'cycle' : 'cycles') : 'weeks'}`} · ${rotation ? `${p.cycleDays}-day rotation` : 'fixed weekdays'}`}
           </Text>
           <Badge label={archived ? 'Archived' : finished ? 'Finished' : STATUS_TEXT[p.status]} tone={p.status === 'active' && !finished ? 'accent' : 'muted'} />
         </Row>
@@ -161,7 +163,7 @@ export default function ProgramDetail() {
         {deloadNow && <Badge label="Deload week" tone="info" />}
         <MetaRow
           items={[
-            !!pos && repeating && { icon: 'repeat', label: `Repeats · ${p.lengthWeeks}-${rotation ? 'cycle' : 'week'} blocks` },
+            !!pos && repeating && { icon: 'repeat', label: p.blocks.length ? `Repeats · ${p.lengthWeeks}-${rotation ? 'cycle' : 'week'} blocks` : 'Repeats until you stop it' },
             { icon: 'calendar-outline', label: rotation ? `${workoutDays} workouts every ${p.cycleDays} days` : `${workoutDays} workouts a week` },
             !!minutes?.average && { icon: 'time-outline', label: `${estimateLabel({ minutes: minutes.average, low: minutes.low, high: minutes.high })} a session` },
             !!p.meta?.split && { icon: 'git-branch-outline', label: p.meta.split },

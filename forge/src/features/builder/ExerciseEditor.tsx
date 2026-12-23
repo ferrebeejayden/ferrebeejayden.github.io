@@ -3,7 +3,8 @@
  *  - Sets: warm-up and working set counts and each set's own targets.
  *  - Targets: rep range, effort (RIR or RPE), rest, target weight for all working sets, weight
  *    method, tempo and progression — each showing whether it follows the workout default.
- *  - Setup: the gym machine and its saved setup, one side at a time, superset, notes and
+ *  - Setup: the gym machine and its setup at the gym (seat, pads, cable height… and setup
+ *    notes, the same per-gym setup the workout uses), one side at a time, superset, notes and
  *    alternatives.
  * Swap, duplicate and remove sit at the top. Nothing here touches workout history.
  */
@@ -25,8 +26,9 @@ import { useTheme } from '@/ui/theme';
 import { radius, space } from '@/ui/tokens';
 
 import { BlockTitle, SourceTag } from './bits';
-import { machineById, machineSetup, type LastPerformance, type Machine } from './data';
+import { machineById, type LastPerformance, type Machine } from './data';
 import type { ExerciseInfo } from './hooks';
+import { MachineSetupEditor } from './MachineSetupEditor';
 import { SetTable } from './SetTable';
 
 type Tab = 'sets' | 'targets' | 'setup';
@@ -41,6 +43,8 @@ export interface ExerciseEditorProps {
   defaultRestSec: number;
   last: LastPerformance | null;
   machines: Machine[];
+  /** The gym the workout is built for (the active gym): machine setup is saved for it. */
+  gymId: string | null;
   nextName: string | null;
   onClose: () => void;
   onPatch: (p: Partial<TemplateExercise>) => void;
@@ -73,6 +77,7 @@ function EditorBody({
   defaultRestSec,
   last,
   machines,
+  gymId,
   nextName,
   onPatch,
   onSwap,
@@ -136,6 +141,9 @@ function EditorBody({
       {tab === 'setup' && (
         <SetupTab
           e={e}
+          info={info}
+          loadType={loadType}
+          gymId={gymId}
           machine={machine}
           machines={machines}
           index={index}
@@ -333,6 +341,9 @@ function TargetsTab({
 
 function SetupTab({
   e,
+  info,
+  loadType,
+  gymId,
   machine,
   machines,
   index,
@@ -345,6 +356,9 @@ function SetupTab({
   onClose,
 }: {
   e: TemplateExercise;
+  info: ExerciseInfo | undefined;
+  loadType: LoadType;
+  gymId: string | null;
   machine: Machine | null;
   machines: Machine[];
   index: number;
@@ -357,7 +371,6 @@ function SetupTab({
   onClose: () => void;
 }) {
   const { c } = useTheme();
-  const setup = machine ? machineSetup(e.exerciseId, machine) : [];
   const altNames = getExercises(e.alternatives);
   return (
     <Stack gap={space.lg}>
@@ -398,31 +411,14 @@ function SetupTab({
             )}
           </View>
         )}
-        {machine && (
-          <View style={{ backgroundColor: c.surface2, borderRadius: radius.lg, padding: space.md, gap: 6 }}>
-            <Text variant="smallStrong">Setup on {machine.name}</Text>
-            {setup.length ? (
-              setup.map((s) => (
-                <Row key={s.label} justify="space-between">
-                  <Text variant="small" tone="muted">
-                    {s.label}
-                  </Text>
-                  <Text variant="smallStrong">{s.value}</Text>
-                </Row>
-              ))
-            ) : (
-              <Text variant="small" tone="muted">
-                No saved setup yet. Seat and pad positions you enter during a workout on this machine are shown here.
-              </Text>
-            )}
-            {machine.increment_kg != null && (
-              <Text variant="caption" tone="faint">
-                Machine increments are set on the gym page.
-              </Text>
-            )}
-          </View>
+        {machine?.increment_kg != null && (
+          <Text variant="caption" tone="faint">
+            Machine increments are set on the gym page.
+          </Text>
         )}
       </Stack>
+
+      <MachineSetupEditor exerciseId={e.exerciseId} equipment={info?.equipment ?? null} loadType={loadType} planned={e.equipmentId ?? null} gymId={gymId} />
 
       <View style={{ marginHorizontal: -space.lg }}>
         <SwitchRow label="One side at a time" hint="Unilateral: plan and log each side" value={!!e.unilateral} onChange={(v) => onPatch({ unilateral: v })} icon="git-compare-outline" />

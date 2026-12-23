@@ -74,6 +74,40 @@ export interface BuildOptions {
   before?: number;
 }
 
+/** The machine and setup a workout starts an exercise with (see exerciseSetup). */
+export interface ExerciseSetup {
+  equipment: Equipment | null;
+  /** Seat, pad, cable height… as the workout fills them in. */
+  values: Record<string, string>;
+  /** The person's own setup note for the exercise at this gym (equipment_settings.notes). */
+  notes: string | null;
+  /** Previous performance on that machine (same gym → anywhere). */
+  prev: PreviousPerformance | null;
+}
+
+/**
+ * The machine and setup a workout at `gymId` starts an exercise with. Machine: the one planned
+ * in the saved workout when it is at this gym (`planned`), else the one saved or last used for
+ * the exercise here (`opts.equipmentId` picks one instead; null = none). Setup: that machine's
+ * last setup, else the setup saved for this gym, else the previous session's here. The builder's
+ * Setup tab shows and saves exactly this, so what is typed there is what the workout shows.
+ */
+export function exerciseSetup(exerciseId: string, gymId: string | null, planned?: string | null, opts: BuildOptions = {}): ExerciseSetup {
+  // Machine: explicit → saved for this exercise at this gym → the one used here last time.
+  const saved = getEquipmentSettings(exerciseId, gymId);
+  const gymPrev = gymId ? previousPerformance(exerciseId, gymId, opts.before) : null;
+  const lastHere = gymPrev?.match === 'gym' ? gymPrev.log.equipment_id : null;
+  // A machine chosen in the saved workout wins when it's usable at this gym.
+  const plannedHere = opts.equipmentId === undefined ? usableEquipment(planned, gymId) : null;
+  const equipment = plannedHere ?? usableEquipment(opts.equipmentId !== undefined ? opts.equipmentId : (saved?.equipment_id ?? lastHere), gymId);
+  const equipmentId = equipment?.id ?? null;
+  const prev = previousPerformance(exerciseId, gymId, opts.before, equipmentId);
+  // Setup: this machine's last setup → saved setup for this gym → previous session here.
+  const sameSetup = prev && prev.match !== 'other_gym' && prev.match !== 'other_machine';
+  const values = (equipmentId ? machineSettings(exerciseId, equipmentId, gymId) : null) ?? (saved && (!equipmentId || !saved.equipment_id) ? saved.values : null) ?? (sameSetup ? prev.settings : null) ?? {};
+  return { equipment, values, notes: saved?.notes?.trim() || null, prev };
+}
+
 export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: TemplateExercise | null, opts: BuildOptions = {}): DraftExercise | null {
   const ex = getEffectiveExercise(exerciseId);
   if (!ex) return null;
@@ -84,20 +118,10 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
   const targetRir = tpl?.targetRir ?? p?.target_rir ?? null;
   const method = methodFor((tpl?.progression as ProgressionMethod | null) ?? p?.progression ?? 'double', ex.metric, loadType);
 
-  // Machine: explicit → saved for this exercise at this gym → the one used here last time.
-  const saved = getEquipmentSettings(exerciseId, ctx.gymId);
-  const gymPrev = ctx.gymId ? previousPerformance(exerciseId, ctx.gymId, opts.before) : null;
-  const lastHere = gymPrev?.match === 'gym' ? gymPrev.log.equipment_id : null;
-  // A machine chosen in the saved workout wins when it's usable at this gym.
-  const planned = opts.equipmentId === undefined ? usableEquipment(tpl?.equipmentId, ctx.gymId) : null;
-  const equipment = planned ?? usableEquipment(opts.equipmentId !== undefined ? opts.equipmentId : (saved?.equipment_id ?? lastHere), ctx.gymId);
+  const setup = exerciseSetup(exerciseId, ctx.gymId, tpl?.equipmentId, opts);
+  const { equipment, prev, values: settings } = setup;
   const equipmentId = equipment?.id ?? null;
   const incrementKg = equipment?.increment_kg ?? p?.increment_kg ?? defaultIncrementFor(loadType, ctx.prefs.unit_weight);
-
-  const prev = previousPerformance(exerciseId, ctx.gymId, opts.before, equipmentId);
-  // Setup: this machine's last setup → saved setup for this gym → previous session here.
-  const sameSetup = prev && prev.match !== 'other_gym' && prev.match !== 'other_machine';
-  const settings = (equipmentId ? machineSettings(exerciseId, equipmentId, ctx.gymId) : null) ?? (saved && (!equipmentId || !saved.equipment_id) ? saved.values : null) ?? (sameSetup ? prev.settings : null) ?? {};
 
   const goal = getActiveGoal()?.type ?? null;
   const restRec = recommendRest({
@@ -211,6 +235,8 @@ export function buildDraftExercise(exerciseId: string, ctx: BuildContext, tpl?: 
     equipmentName: equipment?.name ?? null,
     incrementKg,
     settings,
+    // Only when there is one: an exercise without a note doesn't create a saved setup on finish.
+    ...(setup.notes ? { setupNotes: setup.notes } : null),
     notes: tpl?.notes ?? null,
     tempo: tpl?.tempo ?? null,
     targetRpe: tpl?.targetRpe ?? null,
@@ -288,7 +314,7 @@ export function withEquipment(e: DraftExercise, equipmentId: string | null | und
     const u = undone?.get(s.id);
     return { ...s, targetWeightKg: null, targetReps: u ? u.targetReps : s.targetReps, targetDurationSec: u ? u.targetDurationSec : (s.targetDurationSec ?? null), targetDistanceM: u ? u.targetDistanceM : (s.targetDistanceM ?? null) };
   });
-  return { ...e, equipmentId: b.equipmentId, equipmentName: b.equipmentName, incrementKg: b.incrementKg, settings: b.settings, previous: b.previous, suggestion: b.suggestion, suggestionStatus: null, suggestionUndo: null, sets };
+  return { ...e, equipmentId: b.equipmentId, equipmentName: b.equipmentName, incrementKg: b.incrementKg, settings: b.settings, setupNotes: b.setupNotes, previous: b.previous, suggestion: b.suggestion, suggestionStatus: null, suggestionUndo: null, sets };
 }
 
 /** Refreshes every exercise's previous-performance snapshot (older drafts, gym changes, edits). */
