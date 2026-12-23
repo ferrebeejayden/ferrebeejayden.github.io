@@ -27,6 +27,10 @@ const FLUSH_MS = 1800; // the app debounces its IndexedDB save
 // journey suites do. Before this the flows used the real date, so "start today's planned workout"
 // could only pass on a training day. --now <ISO time> picks another moment.
 const FLOW_T0 = Date.parse('2026-12-14T09:30:00Z');
+// Today's water on Home: the Water tile ("Water today 1.08 L…", the 1.8 Home) or the daily quest
+// ("2.5 L water. 1.08 L / 2.5 L", the 1.6–1.7 Home, which the demo backup keeps: a restored older
+// backup with an untouched Home keeps the Home it had).
+const WATER_READING = /^Water |\bwater\. /;
 
 /** @type {{ id: string, title: string, owner?: string, run: (x: any) => Promise<{ ok: boolean, detail: string }> }[]} */
 const FLOWS = [
@@ -63,14 +67,14 @@ const FLOWS = [
     title: 'Log a glass of water from Home; it persists',
     async run({ page, server, tap }) {
       await go(page, server, '/');
-      const tile = page.getByRole('button', { name: /^Water / }).first();
+      const tile = page.getByRole('button', { name: WATER_READING }).first();
       const before = await tile.getAttribute('aria-label');
       await tap(page.getByRole('button', { name: /^Add .* of water$/ }).first());
       await page.waitForTimeout(FLUSH_MS);
       await page.reload({ waitUntil: 'load' });
       await go(page, server, '/');
       const after = await page
-        .getByRole('button', { name: /^Water / })
+        .getByRole('button', { name: WATER_READING })
         .first()
         .getAttribute('aria-label');
       return { ok: before !== after, detail: `${before} -> ${after}` };
@@ -239,14 +243,14 @@ const FLOWS = [
     async run({ page, server, tap }) {
       await go(page, server, '/');
       const before = await page
-        .getByRole('button', { name: /^Water / })
+        .getByRole('button', { name: WATER_READING })
         .first()
         .getAttribute('aria-label');
       await tap(page.getByRole('button', { name: /^Add .* of water$/ }).first());
       await page.reload({ waitUntil: 'load' }); // tap() already waited 250 ms
       await go(page, server, '/');
       const after = await page
-        .getByRole('button', { name: /^Water / })
+        .getByRole('button', { name: WATER_READING })
         .first()
         .getAttribute('aria-label');
       return { ok: before !== after, detail: before !== after ? 'kept' : `lost: still "${after}" after the reload` };
