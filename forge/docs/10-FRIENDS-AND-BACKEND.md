@@ -8,8 +8,13 @@ in keep using everything above.
 
 An optional, free Supabase project adds:
 
-- **Accounts:** sign in with an email address and a 6-digit code. There are no passwords.
-- **Backup & sync:** a copy of your data in the cloud, so it syncs between your devices.
+- **Accounts (Forge 1.8):** create an account with an email address and a password, confirm
+  the email, sign in on any device, reset a forgotten password, change email or password, and
+  delete the account. Using Forge without an account stays possible.
+- **Sync:** a copy of your data in your account, so it is the same on your phone and computer
+  and survives a lost phone. Everything is still saved on the device first and works offline.
+- **Apple Health through Shortcuts:** an iPhone shortcut sends the day's steps, sleep and
+  weight to your account (section 15).
 - **Friends:** profiles, invite links, a feed of posted workouts and PRs with kudos, shared
   templates and programs, and small challenges. Optionally, friends can also see the levels,
   ranks, streak and achievements each person chooses to share, compare them, and take part in
@@ -26,8 +31,10 @@ This guide is for the person who runs the site (the "owner"). Every step fits Su
 plan and costs $0. Nothing has been set up for you, and no secret belongs in this repository.
 
 > **Testing status.** The database part has been tested with SQL tests against a local
-> PostgreSQL that imitates Supabase, and the app has been tested against a stand-in ("stub")
-> Friends server. **It has not yet been run against a real Supabase project.** Supabase also
+> PostgreSQL that imitates Supabase. Accounts and sync (1.8) have been tested end to end in
+> Chromium against a local copy of Supabase's own Auth and PostgREST servers with a mail
+> catcher (`supabase/local/stack.mjs`, `e2e/accounts.cjs`). **None of it has yet been run
+> against a real Supabase project, and nothing has been tested on a physical iPhone.** Supabase also
 > renames dashboard labels from time to time. If something you see differs from this guide,
 > look for the closest match, check the linked Supabase page, and see
 > [Troubleshooting](#13-troubleshooting).
@@ -135,21 +142,28 @@ Sources (all read on 5 December 2026):
 
 ## 2. Create the database tables (migrations)
 
-The database is described by seven files in
-[`forge/supabase/migrations/`](../supabase/migrations/). Apply them **in this order, each
-exactly once**:
+**New project (the simple way):** open [`forge/supabase/setup.sql`](../supabase/setup.sql) on
+GitHub, copy the whole file (**Copy raw file**), paste it into **SQL Editor → New query** and
+press **Run** once. It is all the files below, in order, in one file. Then go to
+[Check the result](#check-the-result).
+
+The database is described by eight files in
+[`forge/supabase/migrations/`](../supabase/migrations/). If you apply them one by one instead,
+apply them **in this order, each exactly once**:
 
 | # | File | Adds |
 |---|---|---|
 | 1 | `20261202000100_ai_usage.sql` | Assistant usage counters (empty unless you ever add the assistant) |
-| 2 | `20261202000200_sync.sql` | The cloud copy for Backup & sync |
+| 2 | `20261202000200_sync.sql` | The copy in each account that sync uses |
 | 3 | `20261203000100_hardening.sql` | Security fixes, per-account storage limits, a server clock, a project-wide assistant cap |
 | 4 | `20261203000200_social.sql` | Friends: profiles, invites, friendships, blocks, posts, kudos, shares, challenges |
 | 5 | `20261203000300_account_deletion.sql` | The function that "Delete account" uses |
 | 6 | `20261205000100_sync_grants.sql` | Lets signed-in people read and delete their own cloud copy, without relying on project defaults |
 | 7 | `20261208000100_progression_social.sql` | Progression on Friends (Forge 1.4): six more sharing switches (all off), shared levels and ranks, weekly summaries for leaderboards and progress challenges |
+| 8 | `20261223000100_accounts_health_link.sql` | Accounts (Forge 1.8): "Delete account" without an edge function, and the Apple Health shortcut key and its receiving function |
 
-Already set up Friends before Forge 1.4? Apply only file 7: see
+Already set up a project before Forge 1.8? Apply only the files it doesn't have yet (file 8 for
+a 1.4–1.7 project). Before Forge 1.4, also file 7: see
 [Adding progression to an existing project](#adding-progression-to-an-existing-project).
 
 Pick **one** of the two ways below and stick with it.
@@ -193,7 +207,7 @@ If you used Option A and later want to use the CLI for a new migration, first te
 files are already applied (add `20261208000100` only if you also applied file 7 by hand):
 
 ```sh
-npx supabase@3 migration repair --status applied 20261202000100 20261202000200 20261203000100 20261203000200 20261203000300 20261205000100 20261208000100 --remote
+npx supabase@3 migration repair --status applied 20261202000100 20261202000200 20261203000100 20261203000200 20261203000300 20261205000100 20261208000100 20261223000100 --remote
 ```
 
 ### Check the result
@@ -207,9 +221,9 @@ where n.nspname in ('public', 'private') and c.relkind = 'r'
 order by 1, 2;
 ```
 
-You should see 17 tables (15 in `public`, 2 in `private`), and `rls_on` must be `true` on
-every row. Without file 7 there are 15 (13 in `public`): `progress_profiles` and
-`progress_weeks` come from file 7.
+You should see 18 tables (15 in `public`, 3 in `private`), and `rls_on` must be `true` on
+every row. `progress_profiles` and `progress_weeks` come from file 7, `private.health_links`
+from file 8.
 
 Then run:
 
@@ -269,7 +283,7 @@ changes nothing.
 
 | Function | What it is for | Deploy it? |
 |---|---|---|
-| `delete-account` | The **Delete account** button (Profile → Backup & sync) | **Yes** |
+| `delete-account` | The **Delete account** button, for projects without file 8 (Forge 1.8 deletes accounts with a database function from file 8 and uses this only as a fallback) | Optional with file 8 |
 | `food-search` | Online USDA food search on the web, without each person needing their own key | Optional |
 | `ai-proxy` | The AI assistant, which needs a paid AI key | **No, skip it.** Not deploying it costs nothing. |
 
@@ -324,52 +338,44 @@ key unless you accept paying for it.
 
 ## 4. Authentication settings
 
-**How Forge signs in.** A person types their email address and taps **Send code**. Supabase
-emails a 6-digit code, they type it into **Code from the email** and tap **Verify**. There are
-no passwords, no sign-in links and no redirects (the code is in `src/services/sync.ts`).
-Supabase sends the **Confirm sign up** email to a new address and the **Magic link** email to
-an address it already knows, so **both** emails must contain the code.
+**How Forge signs in (1.8 and later).** Email and password. Creating an account sends a
+confirmation email with a link. The person opens it (on an iPhone it opens in Safari, which is
+fine), returns to Forge and taps **I’ve confirmed**. A forgotten password uses Supabase's
+**Reset password** email, and changing the email address its **Change email address** email.
+Every link comes back to `https://ferrebeejayden.github.io/forge/account/callback/`, a real page
+in the build, so the one-time tokens in the link never reach GitHub's servers. The code is in
+`src/services/auth.ts` and `src/app/account/`.
 
 1. **Authentication → Sign In / Providers**:
    - **Allow new users to sign up:** on for now. Section 11 shows how to close the group later.
    - **Allow anonymous sign-ins:** off (see the note below).
    - Open the **Email** provider and make sure it is enabled. Then:
-     - **Confirm email:** on. Typing the emailed code is the email verification, so nobody can
-       create an account for an address they can't read.
-     - **Email OTP Length:** 6 (the app accepts 6 to 8 digits).
-     - **Email OTP Expiration:** leave it at 3600 seconds (1 hour).
-     - **Minimum password length:** if shown, set 12 or more. Forge never uses passwords, but
-       this provider also accepts password sign-ups through the API, so a long minimum is a
-       harmless safeguard. **Leaked password protection** is only on paid plans; Forge doesn't
-       need it.
+     - **Confirm email:** on. Nobody can create an account for an address they can't read.
+     - **Secure email change:** on (a change needs a link from the old and the new address).
+     - **Minimum password length:** 8 or more. Forge asks for at least 8 characters; with a
+       higher minimum, Supabase's own message explains the rule. **Leaked password
+       protection** is only on paid plans; Forge doesn't need it.
      - Save.
-2. **Authentication → Emails → Templates** (older dashboards: **Email Templates**). Edit
-   **Confirm sign up** and **Magic link** (sometimes called "Magic link or OTP"):
-   - **Subject:** `Your Forge code`
-   - **Body:** replace everything with:
-
-     ```html
-     <h2>Your Forge code</h2>
-     <p>Enter this code in Forge: <strong>CODE</strong></p>
-     <p>It works once and expires in 1 hour. If you did not ask for it, ignore this email.</p>
-     ```
-
-     Then replace the word `CODE` with Supabase's code variable, which looks like
-     **&#123;&#123; .Token &#125;&#125;**: two opening curly braces, a space, a full stop, the
-     word `Token`, a space, and two closing curly braces. (It is described here instead of
-     printed plainly because pages in this repository must not contain two curly braces in a
-     row.)
-   - Remove any sign-in link from these two templates. If someone taps a link, the code is
-     used up and the app can't use the link.
-   - Save each template. Leave **Invite user**, **Change email address**, **Reset password**
-     and **Reauthentication** as they are; Forge doesn't send them.
-3. **Authentication → URL Configuration**:
+2. **Authentication → URL Configuration**:
    - **Site URL:** `https://ferrebeejayden.github.io/forge/` (it starts as
      `http://localhost:3000`).
-   - **Redirect URLs:** optional. You may add `https://ferrebeejayden.github.io/forge/**`. Forge
-     sends no redirects, so this is only a safety net.
+   - **Redirect URLs:** add `https://ferrebeejayden.github.io/forge/**`. **This is required**:
+     without it, links in emails go to the Site URL instead of Forge's confirmation page, and a
+     password reset can't show the new-password form.
+3. **Authentication → Emails → Templates**: the default templates work, because they contain
+   the link. You may change the subjects (for example "Confirm your Forge account"). Keep the
+   link in **Confirm sign up**, **Reset password** and **Change email address**: it is
+   Supabase's variable that looks like **&#123;&#123; .ConfirmationURL &#125;&#125;** (two
+   opening curly braces, a space, a full stop, `ConfirmationURL`, a space, two closing curly
+   braces; described rather than printed because pages here must not contain two curly braces
+   in a row). If you followed an earlier version of this guide, which replaced **Confirm sign
+   up** with a 6-digit code, put the link back.
 4. Leave **CAPTCHA** protection off. Forge doesn't send CAPTCHA answers, so turning it on would
    block every sign-in.
+
+**Accounts from before 1.8.** People who signed in with a 6-digit code have no password. Their
+devices stay signed in. To sign in on a new device they tap **Forgot your password?** on the
+sign-in screen and set one from the email.
 
 **Anonymous sign-ins.** Friends and sync only work with an email sign-in; the database refuses
 anonymous sessions. The only thing anonymous sign-ins change is `food-search`: the app starts an
@@ -462,9 +468,9 @@ address.
   GitHub variables or secrets, or in the app.
 - Supabase now allows 30 emails per hour (change it under **Authentication → Rate Limits** if
   you ever need to). With Brevo, the free plan still stops at 300 a day.
-- One address can request a new code only every 60 seconds. There are also per-IP limits on
+- One address can be sent a new email only every 60 seconds. There are also per-IP limits on
   sign-in attempts (by default 30 requests per 5 minutes).
-- You'll send the first real code in step 7.
+- You'll send the first real email in step 7.
 
 ## 6. Connect the app
 
@@ -492,8 +498,9 @@ address.
 4. Open https://ferrebeejayden.github.io/forge/. An open copy picks up the new version through
    **Profile → Install & offline → Check for update**, then **Restart** on the "ready" pill
    above the tab bar.
-5. Check: **Profile → Backup & sync** should no longer say "This build has no sync server
-   configured", and **Profile → Friends** should offer **Sign in to use Friends**.
+5. Check: a new visitor's first screen offers **Create an account**, **Sign in** and
+   **Continue without an account**, and **Profile → Account & sync** no longer says "Accounts
+   aren’t set up in this copy of Forge".
 
 For local development, put the same two variables in `forge/.env.local`, which git ignores.
 
@@ -502,10 +509,12 @@ For local development, put the same two variables in `forge/.env.local`, which g
 You need steps 1 to 6 done, plus a friend with their own phone. "You" and "your friend" each
 use their own device.
 
-1. **Sign up and confirm the email (you).** Open **Profile → Friends**. Under **Sign in to use
-   Friends**, type your email and tap **Send code**. Open the email "Your Forge code", type the
-   code into **Code from the email** and tap **Verify**. (Signing in here does not turn on
-   sync.) In the dashboard, **Authentication → Users** now lists your address.
+1. **Create an account and confirm the email (you).** Open **Profile → Account & sync →
+   Create an account** (a new visitor sees **Create an account** on the first screen). Type your
+   email and a password and tap **Create account**. Open the email (check spam), tap its link,
+   then go back to Forge and tap **I’ve confirmed**. Your data on this device moves into the
+   account and sync is on. In the dashboard, **Authentication → Users** now lists your
+   address.
 2. **Create your profile (you).** Under **Create your Friends profile**, choose a **Handle** (3
    to 20 lowercase letters, digits or underscores) and a **Display name**, then tap **Create
    profile**.
@@ -513,9 +522,8 @@ use their own device.
    **1 person** and **7 days**, tap **Create invite link**, then **Share invite** and send it to
    your friend. The link looks like `https://ferrebeejayden.github.io/forge/invite/ABCD-EFGH-JKMN`.
 4. **Accept it (your friend).** They open the link (or go to **Profile → Friends → Friends** tab,
-   type the code under **Have an invite code?** and tap **Open**). They sign in with their own
-   email and code (the first email may land in spam), create their profile, see your name and
-   tap **Accept**. You now appear in each other's **Friends** tab.
+   type the code under **Have an invite code?** and tap **Open**). They create their own account
+   (the first email may land in spam), create their profile, see your name and tap **Accept**. You now appear in each other's **Friends** tab.
 5. **Turn on sharing (both).** In **Friends**, tap the settings icon (top right) to open
    **Friends settings**. Switch on **Share workouts**, and **Share PRs** if you like. Everything
    there starts off.
@@ -528,15 +536,17 @@ use their own device.
    also offers a `.forge.json` file or a text code; see `docs/qa/phase12-w8.md`.) Your friend: **Friends → Feed**, under **Shared
    with you** open it and tap **Import as my copy**. The copy appears in their templates;
    your target weights are not included.
-8. **Sync on a second device (you).** On device 1: **Profile → Backup & sync**, sign in with the
-   same email and code. Signing in on this screen switches on **Sync automatically**, and the
-   first sync runs ("Synced · N sent · N received"). On device 2, do the same: your data
-   arrives. On iPhone, the Home Screen app and Safari tabs have separate storage, so use the
-   installed app on both.
-9. **Delete an account (your friend, or a spare test account).** **Profile → Backup & sync →
-   Delete account**, then confirm. This removes everything the server holds for that account
-   (from `supabase/migrations/20261203000300_account_deletion.sql` and
-   `supabase/functions/delete-account/index.ts`):
+8. **Sync on a second device (you).** On device 2 (a computer, say), open Forge and choose
+   **Sign in** on the first screen with the same email and password. Your data arrives and Forge
+   opens on Home, with your settings and Home layout. Log a weigh-in there and tap **Sync now**
+   in **Profile → Account & sync**; on device 1 it appears after the next sync (when the app
+   opens, comes back online, or within about 30 seconds of a change). On iPhone, the Home Screen
+   app and Safari have separate storage, so use the installed app.
+9. **Delete an account (your friend, or a spare test account).** **Profile → Account & sync →
+   Delete account**, type the password and confirm. This removes everything the server holds for
+   that account (`delete_my_account` in `supabase/migrations/20261223000100_accounts_health_link.sql`,
+   which calls `delete_user_data` from `20261203000300_account_deletion.sql`; the
+   `delete-account` edge function is only a fallback for projects without file 8):
    - the cloud copy (sync rows) and the assistant usage counters;
    - the Friends profile, and with it their Friends settings, invites, friendships, blocks,
      posts, kudos, shared templates and programs (and who they were sent to), the challenges
@@ -657,7 +667,7 @@ settings. Turning a switch off removes that part from the server straight away.
   checks that no Friends table does. The avatar's "height" and "build" are drawing proportions
   of a cartoon, not measurements.
 - **Never leaves the device:** progress photos and assistant chats. They are not synced either.
-- **Backup & sync is opt-in.** When someone turns it on, a copy of their workouts, templates,
+- **Sync comes with an account, and an account is optional.** When someone signs in, a copy of their workouts, templates,
   programs, gyms and equipment settings, custom exercises, food log, recipes and meal plans,
   targets, body measurements, sleep, water, activity, habits, supplements and settings is stored
   in **your** Supabase project:
@@ -710,7 +720,7 @@ account is capped at 50 MB, but you may prefer a closed group:
      Variables**).
   2. Run the workflow again (step 6).
 
-  After the update, **Backup & sync** says the build has no sync server, and **Friends** says it
+  After the update, **Account & sync** says accounts aren’t set up, and **Friends** says it
   needs the optional server. Everything on each device stays.
 - **Server data** stays in Supabase until you remove it:
   - pausing the project (**Settings → General → Pause project**) keeps it;

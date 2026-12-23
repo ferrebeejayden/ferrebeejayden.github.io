@@ -78,7 +78,8 @@ const freePort = () =>
   });
 
 // ───────────── JWT keys (HS256, like a hosted project's legacy anon / service_role keys) ─────────────
-const JWT_SECRET = randomBytes(32).toString('hex');
+// FORGE_STACK_JWT_SECRET keeps the keys stable across restarts (a test build can embed the anon key).
+const JWT_SECRET = process.env.FORGE_STACK_JWT_SECRET || randomBytes(32).toString('hex');
 const b64u = (b) => Buffer.from(b).toString('base64url');
 function jwt(payload) {
   const head = b64u(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));

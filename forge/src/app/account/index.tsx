@@ -3,7 +3,7 @@
  * sign out, delete). Without an account it explains that data stays on this device and offers
  * to create one. Replaces the earlier Backup & sync screen (settings/sync redirects here).
  */
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
@@ -61,7 +61,9 @@ export default function AccountScreen() {
       setAccount(a);
     });
   }, []);
-  useEffect(refresh, [refresh]);
+  // On focus too, and when the device's owner changes: coming back from signing in shows it.
+  useFocusEffect(refresh);
+  useEffect(refresh, [refresh, owner?.id]);
   // Signed in as the device's owner (or a device from before 1.8, which the first sync claims).
   const signedIn = !!account && (!owner || owner.id === account.id);
 
@@ -150,6 +152,13 @@ export default function AccountScreen() {
             hint="Saves to your account when the app opens, shortly after changes and when you’re back online. Off: changes stay on this device until you turn it on again."
             icon="cloud-outline"
           />
+
+          <InfoSection icon="heart-outline" iconColor={toneColor(c, 'heart')} title="Apple Health">
+            <Text variant="small" tone="muted">
+              Send steps, sleep and weight from your iPhone with a shortcut. Each send replaces that day’s numbers.
+            </Text>
+            <Button title="Set up Apple Health" variant="secondary" icon="heart-outline" onPress={() => router.push('/account/apple-health')} />
+          </InfoSection>
 
           <InfoSection icon="person-circle-outline" iconColor={tone} title="Sign-in">
             <Text variant="small" tone="muted">

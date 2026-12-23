@@ -14,17 +14,51 @@ import { Platform } from 'react-native';
 import { PasswordField } from '@/features/account/fields';
 import { getOwner } from '@/features/account/ownership';
 import { endSession, parseAuthCallback, passwordProblem, sessionFromCallback, setNewPassword, type AuthCallback } from '@/services/auth';
+import { currentSession } from '@/services/supabase';
 import { toast } from '@/ui/inputs';
 import { Screen } from '@/ui/layout';
 import { Button, Card, Stack, Text } from '@/ui/primitives';
 import { space } from '@/ui/tokens';
 
+const KEPT = 'forge.authCallback';
+let read: AuthCallback | null = null;
+
+/**
+ * Reads the link once per visit. The screen can mount more than once while the app starts, and
+ * the address bar is cleared after the first read, so later mounts (and a reload) reuse what was
+ * read. Kept in sessionStorage for this tab only, and dropped once used.
+ */
 function readLink(): AuthCallback | null {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
-  const c = parseAuthCallback(window.location.href);
-  // The tokens are single-use secrets: take them out of the address bar and history.
-  if (window.location.hash || window.location.search) window.history.replaceState(null, '', window.location.pathname);
-  return c;
+  const { hash, search } = window.location;
+  if (/(access_token|error|message|type)=/.test(hash + search)) {
+    read = parseAuthCallback(window.location.href);
+    try {
+      window.sessionStorage.setItem(KEPT, JSON.stringify({ ...read, at: Date.now() }));
+    } catch {
+      // Private mode: the in-memory copy is enough for this visit.
+    }
+    // The tokens are single-use secrets: take them out of the address bar and history.
+    window.history.replaceState(null, '', window.location.pathname);
+    return read;
+  }
+  if (read) return read;
+  try {
+    const kept = JSON.parse(window.sessionStorage.getItem(KEPT) ?? 'null') as (AuthCallback & { at: number }) | null;
+    if (kept && Date.now() - kept.at < 30 * 60_000) return (read = kept);
+  } catch {
+    // Nothing kept.
+  }
+  return null;
+}
+
+function forgetLink() {
+  read = read ? { ...read, accessToken: null, refreshToken: null } : null;
+  try {
+    window.sessionStorage.removeItem(KEPT);
+  } catch {
+    // Nothing kept.
+  }
 }
 
 export default function AuthCallbackScreen() {
@@ -38,7 +72,16 @@ export default function AuthCallbackScreen() {
   // A reset link carries a short-lived session: start it so the password can be changed.
   useEffect(() => {
     if (!recovery || !link) return;
-    void sessionFromCallback(link).then((r) => setReady(r.error ?? true));
+    // A second mount after the tokens were used: the session they started is already there.
+    if (!link.accessToken) {
+      void currentSession().then((sess) => setReady(sess ? true : 'This link was already used. Ask for a new one.'));
+      return;
+    }
+    void sessionFromCallback(link).then((r) => {
+      // The tokens are used up either way; the session (if any) is now in the auth client.
+      forgetLink();
+      setReady(r.error ?? true);
+    });
   }, [recovery, link]);
 
   const home = () => (getOwner() ? router.replace('/') : router.replace('/account/sign-in'));

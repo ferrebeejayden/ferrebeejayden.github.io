@@ -102,9 +102,12 @@ try {
   const migrations = readdirSync(migrationsDir)
     .filter((f) => f.endsWith('.sql'))
     .sort();
-  for (const m of migrations) psqlStrict('forge_template', join(migrationsDir, m));
+  // FORGE_SQL_SETUP=1: apply supabase/setup.sql as one script, as a new project's owner does.
+  const viaSetup = process.env.FORGE_SQL_SETUP === '1';
+  if (viaSetup) psqlStrict('forge_template', join(here, '..', 'setup.sql'));
+  else for (const m of migrations) psqlStrict('forge_template', join(migrationsDir, m));
   psqlStrict('forge_template', join(here, 'helpers.sql'));
-  console.log(`# PostgreSQL ${sql('postgres', 'show server_version').split('\n')[2]?.trim()} on port ${port}; applied ${migrations.length} migrations`);
+  console.log(`# PostgreSQL ${sql('postgres', 'show server_version').split('\n')[2]?.trim()} on port ${port}; applied ${migrations.length} migrations${viaSetup ? ' (as supabase/setup.sql)' : ''}`);
 
   const files = readdirSync(here)
     .filter((f) => f.endsWith('.test.sql') && f.includes(filter))
