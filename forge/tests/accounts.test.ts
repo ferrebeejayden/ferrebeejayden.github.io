@@ -17,6 +17,10 @@ const server = {
   seq: 0,
   user: { id: 'alice', email: 'alice@example.com', is_anonymous: false } as { id: string; email: string; is_anonymous: boolean } | null,
   pushes: 0,
+  /** Interruptions: fail push call number N, either before storing ('refused') or after ('lost': the
+   * server stored the rows but the reply never arrived); fail the next pull. */
+  failPush: null as { call: number; how: 'refused' | 'lost' } | null,
+  failPull: false,
 };
 const mine = () => server.rows.filter((r) => r.user === server.user?.id);
 const fakeClient = {
@@ -25,11 +29,14 @@ const fakeClient = {
     if (name !== 'sync_push') return { data: null, error: { message: 'unknown rpc' } };
     if (!server.user) return { data: null, error: { message: 'sign in with email', code: '28000' } };
     server.pushes++;
+    const fail = server.failPush?.call === server.pushes ? server.failPush.how : null;
+    if (fail === 'refused') return { data: null, error: { message: 'Failed to fetch' } };
     for (const r of args.p_rows) {
       const ex = mine().find((x) => x.tbl === r.tbl && x.row_id === r.row_id);
       if (!ex) server.rows.push({ ...r, data: r.deleted ? null : r.data, seq: ++server.seq, user: server.user.id });
       else if (ex.updated_at < r.updated_at) Object.assign(ex, { data: r.deleted ? null : r.data, updated_at: r.updated_at, deleted: r.deleted, seq: ++server.seq });
     }
+    if (fail === 'lost') return { data: null, error: { message: 'Failed to fetch' } };
     return { data: null, error: null };
   },
   from: () => {
@@ -41,7 +48,7 @@ const fakeClient = {
       gt: (_c: string, v: number) => ((gt = v), q),
       order: () => q,
       limit: (n: number) =>
-        Promise.resolve({
+        server.failPull ? ((server.failPull = false), Promise.resolve({ data: null, error: { message: 'Failed to fetch' } })) : Promise.resolve({
           data: mine()
             .filter((r) => r.seq > gt)
             .sort((a, b) => a.seq - b.seq)
@@ -65,7 +72,7 @@ vi.mock('@/features/settings/snapshotStore', async () => {
 import { EXERCISES, EXERCISE_LIBRARY_VERSION } from '@/data/exercises';
 import { db } from '@/db/driver';
 import { now } from '@/db/helpers';
-import { logMeasurement } from '@/db/repos/body';
+import { deleteMeasurement, logMeasurement } from '@/db/repos/body';
 import { invalidateExerciseIndex, seedExercises } from '@/db/repos/exercises';
 import { getPreferences, getProfile, updatePreferences, updateProfile } from '@/db/repos/settings';
 import { getOwner, hasLocalData, linkDevice, pendingChanges, planLink, removeDeviceData } from '@/features/account/ownership';
@@ -94,6 +101,8 @@ beforeEach(async () => {
   server.rows = [];
   server.seq = 0;
   server.pushes = 0;
+  server.failPush = null;
+  server.failPull = false;
   as(ALICE);
   await newDevice();
 });
@@ -176,6 +185,79 @@ describe('linking an account to a device', () => {
     expect(kvGet(SNAPSHOT_KEY, null)).not.toBeNull();
     await syncNow();
     expect(weights()).toEqual([70, 81]);
+  });
+});
+
+describe('interrupted syncs and deletions', () => {
+  // A deletion in Forge is a soft delete: the row syncs with deleted_at set (hard deletes sync as
+  // tombstones, deleted = true).
+  const live = (tbl: string) => mine().filter((r) => r.tbl === tbl && !r.deleted && r.data?.deleted_at == null);
+
+  it('a reply lost after the server stored the rows: the next sync finishes, with no duplicates', async () => {
+    logMeasurement({ kind: 'weight', value: 80 });
+    logMeasurement({ kind: 'weight', value: 79.6 });
+    await linkDevice(ALICE, 'move');
+    server.failPush = { call: server.pushes + 1, how: 'lost' };
+    const s = await syncNow();
+    expect(s.ok).toBe(false);
+    expect(pendingChanges()).toBeGreaterThan(0); // not marked as sent
+    expect(weights()).toEqual([79.6, 80]); // nothing lost on the device
+    expect((await syncNow()).ok).toBe(true);
+    expect(pendingChanges()).toBe(0);
+    expect(live('body_measurements')).toHaveLength(2);
+    await newDevice();
+    await linkDevice(ALICE, 'fresh');
+    await syncNow();
+    expect(weights()).toEqual([79.6, 80]);
+  });
+
+  it('a push cut off after the first of several batches: the next sync sends the rest, each row once', async () => {
+    for (let i = 0; i < 340; i++) logMeasurement({ kind: 'weight', value: 60 + i / 10, at: now() - i * 86_400_000 });
+    await linkDevice(ALICE, 'move');
+    server.failPush = { call: server.pushes + 2, how: 'refused' };
+    expect((await syncNow()).ok).toBe(false);
+    const partial = live('body_measurements').length;
+    expect(partial).toBeGreaterThan(0);
+    expect(partial).toBeLessThan(340);
+    expect((await syncNow()).ok).toBe(true);
+    expect(live('body_measurements')).toHaveLength(340);
+    expect(new Set(live('body_measurements').map((r) => r.row_id)).size).toBe(340);
+  });
+
+  it('a download cut off: nothing is half-applied twice, and the retry brings everything', async () => {
+    logMeasurement({ kind: 'weight', value: 75 });
+    await linkDevice(ALICE, 'move');
+    await syncNow();
+    await newDevice();
+    await linkDevice(ALICE, 'fresh');
+    server.failPull = true;
+    expect((await syncNow()).ok).toBe(false);
+    expect((await syncNow()).ok).toBe(true);
+    expect(weights()).toEqual([75]);
+    expect((await syncNow()).ok).toBe(true);
+    expect(weights()).toEqual([75]);
+  });
+
+  it('a deletion on one device removes the item everywhere and it does not come back', async () => {
+    logMeasurement({ kind: 'weight', value: 82 });
+    const keep = logMeasurement({ kind: 'weight', value: 81.5 });
+    await linkDevice(ALICE, 'move');
+    await syncNow();
+    // Computer: downloads both, deletes one.
+    await newDevice();
+    await linkDevice(ALICE, 'fresh');
+    await syncNow();
+    const gone = db().get<{ id: string }>("SELECT id FROM body_measurements WHERE value = 82")!.id;
+    deleteMeasurement(gone);
+    expect((await syncNow()).ok).toBe(true);
+    expect(live('body_measurements').map((r) => r.row_id)).toEqual([keep]);
+    expect(mine().find((r) => r.row_id === gone)?.data?.deleted_at).toBeTruthy();
+    // A third device sees only the one that was kept, also after more syncs.
+    await newDevice();
+    await linkDevice(ALICE, 'fresh');
+    await syncNow();
+    await syncNow();
+    expect(weights()).toEqual([81.5]);
   });
 });
 
