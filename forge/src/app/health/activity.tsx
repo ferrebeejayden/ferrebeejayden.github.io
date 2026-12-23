@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import { addDays, formatMinutes, today, weekday, WEEKDAY_LETTER, type DayKey } from '@/core/dates';
@@ -19,6 +19,7 @@ import { DayStepper, Note, SourceBadge, SourceNote } from '@/features/health/ui'
 import { DetailSplit, FactRow, InfoSection, PanelCard } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
+import { backendConfigured } from '@/services/supabase';
 import { BarChart, Ring } from '@/ui/charts';
 import { NumberField, Segmented, Stepper, toast } from '@/ui/inputs';
 import { Group, ListRow, Screen } from '@/ui/layout';
@@ -300,6 +301,18 @@ export default function ActivityScreen() {
             )}
           </Group>
         </InfoSection>
+      )}
+
+      {/* Steps from the iPhone Health app arrive through the account's Shortcut (Account › Apple Health). */}
+      {backendConfigured() && (
+        <Group>
+          <ListRow
+            title="Apple Health (Shortcuts)"
+            subtitle="Bring in steps from your iPhone’s Health app"
+            icon="heart-outline"
+            onPress={() => router.push('/account/apple-health' as Href)}
+          />
+        </Group>
       )}
 
       <InfoSection title="Source priority" hint={priorityOpen ? 'When sources disagree, the first one with data wins. Applies to steps, sleep, heart rate and cardio.' : undefined}>
