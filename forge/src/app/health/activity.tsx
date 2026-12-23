@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import { addDays, formatMinutes, today, weekday, WEEKDAY_LETTER, type DayKey } from '@/core/dates';
@@ -310,7 +310,7 @@ export default function ActivityScreen() {
             title="Apple Health (Shortcuts)"
             subtitle="Bring in steps from your iPhone’s Health app"
             icon="heart-outline"
-            onPress={() => router.push('/account/apple-health' as Href)}
+            onPress={() => router.push('/account/apple-health')}
           />
         </Group>
       )}

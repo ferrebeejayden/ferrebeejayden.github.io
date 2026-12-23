@@ -1,5 +1,6 @@
 /**
- * Home's header: profile picture, the date and a greeting in one compact block, the assistant
+ * Home's header: profile picture, the date (with the sync state when there is an account) and a
+ * greeting in one compact block, the assistant
  * (only when it is turned on and available) and Edit Home. Below it, a slot for overall
  * progression that renders only when real, computed data exists (see progression.ts).
  */
@@ -8,6 +9,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { formatDay, type DayKey } from '@/core/dates';
+import { SyncBadge } from '@/features/account/SyncBadge';
 import { LEVEL_ROUTE } from '@/features/progression/ui';
 import { useProgression } from '@/features/progression/useProgression';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
@@ -44,9 +46,12 @@ export function HomeHeader({ date, onEdit }: { date: DayKey; onEdit: () => void 
           <Avatar avatar={resolvedAvatar(profile.avatar)} name={profile.display_name} size={AVATAR} label="" />
         </Pressable>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text variant="overline" tone="muted" numberOfLines={1}>
-            {formatDay(date, 'long')}
-          </Text>
+          <Row gap={space.sm} style={{ alignItems: 'center' }}>
+            <Text variant="overline" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {formatDay(date, 'long')}
+            </Text>
+            <SyncBadge />
+          </Row>
           <Text variant="h1" accessibilityRole="header">
             {greeting(profile.display_name)}
           </Text>

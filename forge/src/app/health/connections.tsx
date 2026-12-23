@@ -29,6 +29,7 @@ import { Columns, Group, ListRow, Screen, Section } from '@/ui/layout';
 import { Badge, Button, Card, Row, Text, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
+import { backendConfigured } from '@/services/supabase';
 
 const REQUIREMENTS = {
   ios: [
@@ -89,6 +90,16 @@ export default function ConnectionsScreen() {
           {MANUAL_LINKS.map((l) => (
             <TileRow key={l.title} title={l.title} subtitle={l.sub} icon={l.icon} color={colors[l.metric]} onPress={() => router.push(l.href)} />
           ))}
+          {Platform.OS === 'web' && backendConfigured() && (
+            <TileRow
+              title="Apple Health through Shortcuts"
+              subtitle="Your iPhone sends each day’s steps (and optionally sleep and weight) to your account. Needs an account"
+              subtitleLines={3}
+              icon="phone-portrait-outline"
+              color={colors.import}
+              onPress={() => router.push('/account/apple-health')}
+            />
+          )}
           {Platform.OS === 'web' && (
             <TileRow
               title="Import an Apple Health export"
