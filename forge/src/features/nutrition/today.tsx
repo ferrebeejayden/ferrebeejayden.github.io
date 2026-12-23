@@ -85,7 +85,7 @@ export function DayBar({ date, onChange }: { date: DayKey; onChange: (d: DayKey)
 }
 
 /** Month grid: a dot marks days with food logged. Cells stay at least 44 pt. */
-export function CalendarSheet({ visible, date, onClose, onPick }: { visible: boolean; date: DayKey; onClose: () => void; onPick: (d: DayKey) => void }) {
+export function CalendarSheet({ visible, date, onClose, onPick, title = 'Go to a day' }: { visible: boolean; date: DayKey; onClose: () => void; onPick: (d: DayKey) => void; title?: string }) {
   const { c } = useTheme();
   const prefs = usePrefs();
   const weekStart = prefs.week_start ?? 0;
@@ -111,7 +111,7 @@ export function CalendarSheet({ visible, date, onClose, onPick }: { visible: boo
   const [y, m] = month.split('-').map(Number);
   const letters = weekdayOrder(weekStart).map((i) => ({ letter: WEEKDAY_LETTER[i], name: WEEKDAY_LONG[i] }));
   return (
-    <Sheet visible={visible} onClose={onClose} title="Go to a day" footer={<Button title="Today" variant="secondary" full onPress={() => onPick(t)} />}>
+    <Sheet visible={visible} onClose={onClose} title={title} footer={<Button title="Today" variant="secondary" full onPress={() => onPick(t)} />}>
       <Stack gap={space.sm}>
         <Row justify="space-between">
           <Text variant="h3" accessibilityRole="header">{`${MONTHS[m - 1]} ${y}`}</Text>

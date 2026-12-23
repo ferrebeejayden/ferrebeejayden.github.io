@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 
 import { today, type DayKey } from '@/core/dates';
 import type { DayTypeInfo } from '@/core/nutrition/dayType';
-import { COMPLETE_DAYS_TABLE, dayTotals, entriesFor, getNutritionPrefs, isDayComplete, mealSlots, mealTotals, type FoodEntry, type MealSlot, type MealTotal, type NutritionPrefs } from '@/db/repos/nutrition';
+import { COMPLETE_DAYS_TABLE, dayTotals, entriesFor, getNutritionPrefs, isDayComplete, lastMeals, mealSlots, mealTotals, type FoodEntry, type MealRepeat, type MealSlot, type MealTotal, type NutritionPrefs } from '@/db/repos/nutrition';
 import type { Nutrients } from '@/core/types';
 import { useLive } from '@/hooks/useLive';
 
@@ -23,6 +23,11 @@ export function useEntries(date: DayKey): FoodEntry[] {
 
 export function useMealTotals(date: DayKey): MealTotal[] {
   return useLive(() => mealTotals(date), [date], ['food_entries', 'meal_slots']);
+}
+
+/** Each meal's last earlier entries, for the one-tap repeat of an empty meal. */
+export function useLastMeals(date: DayKey): Map<string, MealRepeat> {
+  return useLive(() => lastMeals(date), [date], ['food_entries']);
 }
 
 export function useDayTargets(date: DayKey): { target: TargetRow | null; dayType: 'training' | 'rest'; dayTypeInfo: DayTypeInfo; split: boolean } {

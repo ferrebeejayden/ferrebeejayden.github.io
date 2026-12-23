@@ -7,6 +7,7 @@ export * from './nutrition/common';
 export * from './nutrition/days';
 export * from './nutrition/entries';
 export * from './nutrition/foods';
+export * from './nutrition/onlineCache';
 export * from './nutrition/plans';
 export * from './nutrition/prefs';
 export * from './nutrition/recipes';

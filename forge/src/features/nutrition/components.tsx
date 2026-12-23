@@ -294,6 +294,7 @@ export function MealCard({
   onMore,
   onEntryPress,
   onEntryLongPress,
+  repeat,
   flat,
 }: {
   name: string;
@@ -303,6 +304,8 @@ export function MealCard({
   onMore: () => void;
   onEntryPress: (e: FoodEntry) => void;
   onEntryLongPress: (e: FoodEntry) => void;
+  /** Shown while the meal is empty: one tap fills it with what it held last time (what it adds is shown first). */
+  repeat?: { title: string; detail: string; onPress: () => void };
   /** A section of the food diary card (no card of its own). */
   flat?: boolean;
 }) {
@@ -327,6 +330,27 @@ export function MealCard({
           <EntryRow entry={e} onPress={() => onEntryPress(e)} onLongPress={() => onEntryLongPress(e)} />
         </View>
       ))}
+      {!entries.length && repeat ? (
+        <View>
+          <View style={{ height: 1, backgroundColor: c.border, marginLeft: space.lg }} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${repeat.title} for ${name}: ${repeat.detail}`}
+            onPress={repeat.onPress}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 52, paddingVertical: space.sm, paddingHorizontal: space.lg, backgroundColor: pressed ? c.surface2 : 'transparent' })}
+          >
+            <Icon name="repeat-outline" size={18} color={c.accent} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text variant="smallStrong" color={c.accent} numberOfLines={1}>
+                {repeat.title}
+              </Text>
+              <Text variant="caption" tone="muted" numberOfLines={1} tabular>
+                {repeat.detail}
+              </Text>
+            </View>
+          </Pressable>
+        </View>
+      ) : null}
     </>
   );
   if (flat) return body;
@@ -372,6 +396,7 @@ export function FoodRow({
   onPress,
   onQuickLog,
   quickLogLabel,
+  detail,
   note,
   noteTone,
 }: {
@@ -381,6 +406,8 @@ export function FoodRow({
   onPress: () => void;
   onQuickLog?: () => void;
   quickLogLabel?: string;
+  /** A quiet line under the amount, e.g. a product's label serving. */
+  detail?: string;
   /** Extra line, e.g. a diet or allergy finding. */ note?: string;
   noteTone?: 'warning' | 'muted';
 }) {
@@ -394,7 +421,7 @@ export function FoodRow({
     <Row gap={0} style={{ minHeight: 60 }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${food.name}${food.brand ? `, ${food.brand}` : ''}. ${amount}${kindText ? `, ${kindText}` : ''}, ${formatKcal(p.n.kcal)} kcal. Source: ${src}${note ? `. ${note}` : ''}`}
+        accessibilityLabel={`${food.name}${food.brand ? `, ${food.brand}` : ''}. ${amount}${kindText ? `, ${kindText}` : ''}, ${formatKcal(p.n.kcal)} kcal.${detail ? ` ${detail}.` : ''} Source: ${src}${note ? `. ${note}` : ''}`}
         onPress={onPress}
         style={({ pressed }) => ({
           flex: 1,
@@ -421,6 +448,11 @@ export function FoodRow({
               {` · ${formatKcal(p.n.kcal)}\u00a0kcal · ${macroLine(p.n)}`}
             </Text>
           </Row>
+          {detail ? (
+            <Text variant="caption" tone="muted" numberOfLines={2} tabular>
+              {detail}
+            </Text>
+          ) : null}
           {/* Where the numbers come from (NU-5), with raw or cooked for reference foods. */}
           <Row gap={5}>
             {food.favorite && <Icon name="star" size={11} color={c.warning} />}

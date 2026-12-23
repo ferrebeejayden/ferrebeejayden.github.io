@@ -32,11 +32,12 @@ import {
 import { checkinStatus } from '@/features/nutrition/checkin';
 import { entryAmount, MealCard, MealChips } from '@/features/nutrition/components';
 import { suggestionLine } from '@/features/nutrition/daySummary';
-import { useDayComplete, useDaySummary, useDueAutoAdjust, useEntries, useMealSlots, useMealTotals } from '@/features/nutrition/hooks';
+import { useDayComplete, useDaySummary, useDueAutoAdjust, useEntries, useLastMeals, useMealSlots, useMealTotals } from '@/features/nutrition/hooks';
 import { nutritionNav, param } from '@/features/nutrition/nav';
 import { RecipeList } from '@/features/nutrition/RecipeList';
+import { dayWords, repeatMealText } from '@/features/nutrition/repeatMeal';
 import { useNutritionSuggestion } from '@/features/nutrition/targetsUi';
-import { DayBar, LogBar, SummaryCard } from '@/features/nutrition/today';
+import { CalendarSheet, DayBar, LogBar, SummaryCard } from '@/features/nutrition/today';
 import { HubHeader, InfoSection, TileRow } from '@/features/settings/ui';
 import { TutorialAnchor } from '@/features/tutorial/anchors';
 import { useLive } from '@/hooks/useLive';
@@ -116,8 +117,10 @@ function DiaryView({ date, setDate }: { date: DayKey; setDate: (d: DayKey) => vo
   const complete = useDayComplete(date);
   const suggestion = suggestionLine(useNutritionSuggestion());
 
+  const lastMeals = useLastMeals(date);
   const [mealSheet, setMealSheet] = useState<string | null>(null);
   const [entrySheet, setEntrySheet] = useState<FoodEntry | null>(null);
+  const [moveDay, setMoveDay] = useState<FoodEntry | null>(null);
   const [saveMeal, setSaveMeal] = useState<{ meal: string; name: string } | null>(null);
 
   const prev = addDays(date, -1);
@@ -161,6 +164,21 @@ function DiaryView({ date, setDate }: { date: DayKey; setDate: (d: DayKey) => vo
     toast(`Moved to ${mealName(meal, slots)}`, { label: 'Undo', onPress: () => updateEntry(e.id, { meal: e.meal }) });
   };
 
+  const moveEntryToDay = (e: FoodEntry, day: DayKey) => {
+    if (day === e.date) return;
+    updateEntry(e.id, { date: day });
+    haptic('selection');
+    toast(`Moved ${shortName(e.name)} to ${dayWords(day)}`, { label: 'Undo', onPress: () => updateEntry(e.id, { date: e.date }) });
+  };
+
+  // An empty meal offers what it held last time, count and calories first (one tap, with undo).
+  const repeatFor = (meal: string, empty: boolean) => {
+    const r = empty ? lastMeals.get(meal) : undefined;
+    if (!r) return undefined;
+    const t = repeatMealText(r);
+    return { title: t.title, detail: t.detail, onPress: () => undoable(copyMeal(r.fromDate, meal, date), `Added ${t.summary} to ${mealName(meal, slots)}`) };
+  };
+
   const sheetMeal = mealSheet ? meals.find((m) => m.meal === mealSheet) : null;
   const sheetMealName = mealSheet ? mealName(mealSheet, slots) : '';
 
@@ -186,6 +204,7 @@ function DiaryView({ date, setDate }: { date: DayKey; setDate: (d: DayKey) => vo
               name={m.label}
               entries={entries.filter((e) => e.meal === m.meal)}
               totals={m}
+              repeat={repeatFor(m.meal, !m.entries)}
               onAdd={() => nutritionNav.search({ date, meal: m.meal })}
               onMore={() => setMealSheet(m.meal)}
               onEntryPress={openEntry}
@@ -346,6 +365,15 @@ function DiaryView({ date, setDate }: { date: DayKey; setDate: (d: DayKey) => vo
                 }}
               />
               <ListRow
+                icon="calendar-outline"
+                title="Move to another day"
+                onPress={() => {
+                  const e = entrySheet;
+                  setEntrySheet(null);
+                  setMoveDay(e);
+                }}
+              />
+              <ListRow
                 icon="copy-outline"
                 title={isToday ? 'Copy to tomorrow' : 'Copy to today'}
                 onPress={() => {
@@ -367,6 +395,19 @@ function DiaryView({ date, setDate }: { date: DayKey; setDate: (d: DayKey) => vo
           </Stack>
         )}
       </Sheet>
+
+      {/* Move an entry to another day */}
+      <CalendarSheet
+        title={moveDay ? `Move ${shortName(moveDay.name)} to` : undefined}
+        visible={!!moveDay}
+        date={moveDay?.date ?? date}
+        onClose={() => setMoveDay(null)}
+        onPick={(d) => {
+          const e = moveDay;
+          setMoveDay(null);
+          if (e) moveEntryToDay(e, d);
+        }}
+      />
 
       {/* Save meal */}
       <Sheet

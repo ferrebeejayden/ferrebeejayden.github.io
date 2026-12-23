@@ -1,10 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useDeferredValue, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { relativeDay, today } from '@/core/dates';
 import { checkableAllergies, checkableDiets, findingsSummary, type DietFinding } from '@/core/nutrition/diet';
-import type { FdcFood } from '@/core/nutrition/foodApis';
 import { portionFor, type FoodPortion } from '@/core/nutrition/portion';
 import { formatKcal, quantityLabel } from '@/core/nutrition/servings';
 import {
@@ -24,16 +23,16 @@ import {
   type FoodTab,
   type SavedMeal,
 } from '@/db/repos/nutrition';
-import { ActionRow, FoodRow, macroLine, MealChips, Notice } from '@/features/nutrition/components';
+import { ActionRow, FoodRow, macroLine, MealChips } from '@/features/nutrition/components';
 import { useMealSlots, useOnlineSearch } from '@/features/nutrition/hooks';
-import { saveFdcFood, searchOnline } from '@/features/nutrition/lookup';
 import { nutritionNav, param } from '@/features/nutrition/nav';
+import { OnlineResults, useOnlineFoods } from '@/features/nutrition/OnlineResults';
 import { useLive } from '@/hooks/useLive';
 import { useProfile } from '@/hooks/usePrefs';
 import { haptic } from '@/services/haptics';
 import { Segmented, TextField, toast } from '@/ui/inputs';
 import { EmptyState, Group, Screen, Section, useSidePad } from '@/ui/layout';
-import { Button, Chip, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
+import { Chip, Icon, IconButton, Row, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
 
@@ -51,27 +50,6 @@ const EMPTY: Record<FoodTab, { icon: 'time-outline' | 'star-outline' | 'create-o
   mine: { icon: 'create-outline', title: 'No foods of your own yet', message: 'Create a food from a label, scan a barcode or build a recipe.' },
   all: { icon: 'search-outline', title: 'Search foods', message: 'Search 5,800+ foods offline.' },
 };
-
-/** FDC results rendered with the regular row (not stored until picked). */
-const fdcAsFood = (f: FdcFood): Food => ({
-  id: `fdc:${f.fdcId}`,
-  name: f.name,
-  brand: f.brand,
-  barcode: f.barcode,
-  source: 'fdc',
-  sourceRef: `fdc:${f.fdcId}`,
-  category: null,
-  state: null,
-  servings: f.serving ? [f.serving] : [],
-  per100: f.per100,
-  recipeId: null,
-  favorite: false,
-  useCount: 0,
-  lastUsedAt: null,
-  deleted: false,
-  isReference: false,
-  facts: f.facts,
-});
 
 export default function FoodSearchScreen() {
   const { c, ui } = useTheme();
@@ -125,8 +103,12 @@ export default function FoodSearchScreen() {
   const last = useLive(() => lastPortions(ids ? ids.split('|') : []), [ids], ['food_entries']);
   const amount = searching ? result.amount : null;
   const portion = (f: Food): FoodPortion => portionFor(f, { amount, last: last.get(f.id) ?? null });
-  const onlineSearch = useOnlineSearch();
-  const [online, setOnline] = useState<{ query: string; loading: boolean; foods: FdcFood[]; error?: string; setup?: boolean } | null>(null);
+  // Online (Open Food Facts, and USDA when set up): only on request, see OnlineResults.
+  const online = useOnlineFoods(q, useOnlineSearch());
+  const noteFor = (f: Food) => {
+    const fs = checking ? foodFindings(f, { diets, allergies }) : [];
+    return fs.length ? findingsSummary(fs) : undefined;
+  };
 
   const ctx = { date, meal, mode: pick ? ('pick' as const) : undefined, pickLabel };
   const open = (f: Food, p?: FoodPortion) => nutritionNav.food(f.id, { ...ctx, ...(p && p.kind !== 'default' ? { quantity: p.quantity, unit: p.unit } : null) });
@@ -150,23 +132,6 @@ export default function FoodSearchScreen() {
     toast(`Logged ${m.name} to ${where}`, { label: 'Undo', onPress: () => deleteEntries(logged) });
   };
 
-  const runOnline = async () => {
-    if (onlineSearch.mode === 'none' || !query.trim()) return;
-    const qq = query.trim();
-    setOnline({ query: qq, loading: true, foods: [] });
-    const r = await searchOnline(qq, onlineSearch.key);
-    setOnline(r.status === 'ok' ? { query: qq, loading: false, foods: r.foods } : { query: qq, loading: false, foods: [], error: r.message, setup: r.status === 'unauthorized' || r.status === 'unavailable' });
-  };
-
-  const openFdc = (f: FdcFood) => {
-    try {
-      const id = saveFdcFood(f);
-      nutritionNav.food(id, ctx);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Could not save that food.');
-    }
-  };
-
   const empty = EMPTY[tab];
   const row = (f: Food) => {
     const fs = findings.get(f.id) ?? [];
@@ -187,6 +152,7 @@ export default function FoodSearchScreen() {
           autoFocus
           autoCorrect={false}
           returnKeyType="search"
+          onSubmitEditing={() => tab === 'all' && online.run(query)}
           clearButtonMode="while-editing"
           accessibilityLabel="Search foods"
           containerStyle={{ flex: 1 }}
@@ -250,6 +216,8 @@ export default function FoodSearchScreen() {
         </View>
       )}
 
+      {searching && tab === 'all' && <OnlineResults online={online} amount={amount} ctx={ctx} noteFor={noteFor} />}
+
       {home && saved.length > 0 && (
         <Section title="Saved meals" action="All" onAction={() => nutritionNav.savedMeals({ date, meal })}>
           <Group>
@@ -260,8 +228,8 @@ export default function FoodSearchScreen() {
                 iconColor={m.favorite ? c.warning : c.accent}
                 title={m.name}
                 subtitle={`${m.items.length} item${m.items.length === 1 ? '' : 's'} · ${formatKcal(m.totals.kcal)} kcal · ${macroLine(m.totals)}`}
-                onPress={() => nutritionNav.savedMeals({ date, meal })}
-                accessibilityLabel={`${m.name}. Open saved meals`}
+                onPress={() => nutritionNav.savedMeals({ date, meal, open: m.id })}
+                accessibilityLabel={`${m.name}. Show it to scale or adjust before logging`}
                 actions={<IconButton name="add-circle" size={28} color={c.accent} label={`Log ${m.name} to ${mealName(meal, slots)}`} onPress={() => logSaved(m)} />}
               />
             ))}
@@ -304,57 +272,6 @@ export default function FoodSearchScreen() {
         </Section>
       )}
 
-      {searching && tab === 'all' && !onlineSearch.loading && (
-        <Section
-          title="Online"
-          hint={
-            onlineSearch.mode === 'own_key'
-              ? 'Optional. Uses your own USDA key from this device; needs an internet connection.'
-              : onlineSearch.mode === 'server'
-                ? 'Optional. Your search words go to Forge’s search server and USDA; needs an internet connection.'
-                : undefined
-          }
-        >
-          {onlineSearch.mode !== 'none' ? (
-            online && online.query === query.trim() ? (
-              online.loading ? (
-                <Row gap={space.sm} style={{ padding: space.md }}>
-                  <ActivityIndicator color={c.accent} />
-                  <Text variant="small" tone="muted">
-                    Searching USDA FoodData Central…
-                  </Text>
-                </Row>
-              ) : online.error ? (
-                <Stack gap={space.sm}>
-                  <Notice tone="warning">{online.error}</Notice>
-                  {online.setup ? <Button title="Nutrition settings" icon="settings-outline" variant="secondary" onPress={nutritionNav.settings} /> : <Button title="Try again" variant="secondary" onPress={runOnline} />}
-                </Stack>
-              ) : online.foods.length ? (
-                <Group>
-                  {online.foods.map((f) => {
-                    const food = fdcAsFood(f);
-                    const fs = checking ? foodFindings(food, { diets, allergies }) : [];
-                    return <FoodRow key={f.fdcId} food={food} onPress={() => openFdc(f)} note={fs.length ? findingsSummary(fs) : undefined} />;
-                  })}
-                </Group>
-              ) : (
-                <Text variant="small" tone="muted">
-                  No USDA results for “{online.query}”.
-                </Text>
-              )
-            ) : (
-              <Button title="Search USDA FoodData Central" icon="cloud-outline" variant="secondary" onPress={runOnline} />
-            )
-          ) : (
-            <Row gap={space.sm}>
-              <Text variant="small" tone="muted" style={{ flex: 1 }}>
-                Online search of USDA’s branded foods isn’t set up in this version. You can add your own free USDA key in Nutrition settings. The built-in foods above work offline either way.
-              </Text>
-              <IconButton name="settings-outline" label="Open nutrition settings" onPress={nutritionNav.settings} />
-            </Row>
-          )}
-        </Section>
-      )}
       <View style={{ height: space.lg }} />
     </Screen>
   );
