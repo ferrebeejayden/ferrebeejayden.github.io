@@ -47,6 +47,12 @@ the shortcut runs three times on the same evening, the day keeps the last value;
 the sum. Journey E sends 8,412 and then 9,034 for the same day and checks that Forge shows
 9,034, not 17,446.
 
+A **zero** for steps, distance, active energy or sleep is not saved: it usually means Health had
+no samples yet (a Watch that hadn't synced, a night that wasn't tracked), and saving it would
+replace the day's real number. The reply lists it under `ignored_zero`, and Account › Apple
+Health says so. A send with only zeros saves nothing. Tested in
+`supabase/tests/70_accounts_health_link.test.sql`.
+
 ### Steps from several places are never added together
 
 Forge keeps one value per day **per source** and shows the highest-priority one (this is the

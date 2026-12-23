@@ -17,13 +17,18 @@ Accounts, sync between your phone and computer, and faster daily logging.
   device first, so logging a set at the gym never needs a connection; it syncs when you're back
   online. Home and Account show where you stand: Saved, Saved offline, Syncing, Up to date or Sync
   failed.
-- Signing in on a new device downloads your data with your settings and your Home layout. If this
-  device already has data, you choose whether to combine it with your account or use your account's.
-  One device never mixes two accounts: someone else's data has to be removed (after an optional
-  backup) before another account can sync here.
+- Signing in on a new device downloads your data with your settings and your Home layout, and sends
+  nothing until the download is complete, so the new device's defaults never replace your settings.
+  If this device already has data, you choose whether to combine it with your account or use your
+  account's. One device never mixes two accounts: someone else's data has to be removed (after an
+  optional backup) before another account can sync here. Signing out with "remove data" erases this
+  device's copy completely, photos included, and says first what isn't in your account.
+- Changing your password or deleting your account always asks for your current password. An account
+  without one (from the earlier email-code sign-in) gets an email link to set it.
 - Apple Health through Shortcuts: with an account, your iPhone can send each day's steps (and
   optionally sleep and weight) to Forge automatically. Sending the same day again replaces it and
-  never adds to it. Account › Apple Health walks you through the shortcut.
+  never adds to it, and a zero (Health hadn't got the numbers yet) never replaces a real number.
+  Account › Apple Health walks you through the shortcut.
 - A new Home for new installs: today's workout, calories and macros, then steps, water, sleep and
   weight. Your level stays in a small line at the top. Your own Home is not changed; pick Daily
   essentials in Edit Home to try it.

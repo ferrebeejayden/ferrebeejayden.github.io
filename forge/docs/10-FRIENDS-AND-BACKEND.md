@@ -375,7 +375,14 @@ in the build, so the one-time tokens in the link never reach GitHub's servers. T
 
 **Accounts from before 1.8.** People who signed in with a 6-digit code have no password. Their
 devices stay signed in. To sign in on a new device they tap **Forgot your password?** on the
-sign-in screen and set one from the email.
+sign-in screen and set one from the email. Changing the password or deleting the account always
+asks for the current password; without one, Account offers **Email me a link to set one**.
+
+**A new device.** Signing in on a device with nothing on it downloads the account first and
+sends nothing until that download is complete; until then setup is held back, so the new
+device's defaults can't replace the account's settings. A device that synced with an account
+before 1.8 is linked to it on its first sync; any other device is linked on the Account screen,
+where the person chooses how its data joins the account.
 
 **Anonymous sign-ins.** Friends and sync only work with an email sign-in; the database refuses
 anonymous sessions. The only thing anonymous sign-ins change is `food-search`: the app starts an
