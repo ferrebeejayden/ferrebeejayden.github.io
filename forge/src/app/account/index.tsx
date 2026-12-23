@@ -10,14 +10,15 @@ import { ActivityIndicator } from 'react-native';
 import { dayKey, formatDay } from '@/core/dates';
 import { updatePreferences } from '@/db/repos/settings';
 import { EmailField, PasswordField } from '@/features/account/fields';
-import { exportBackupFile } from '@/features/account/link';
-import { pendingChanges, refreshOwnerEmail, removeDeviceData } from '@/features/account/ownership';
+import { listPhotos } from '@/db/repos/body';
+import { exportBackupFile, useAccountLink } from '@/features/account/link';
+import { firstDownloadPending, pendingChanges, refreshOwnerEmail, removeDeviceData } from '@/features/account/ownership';
 import { SYNC_ICON, SYNC_TONE, useSyncState } from '@/features/account/syncState';
 import { toneColor } from '@/features/profile/settingsGroups';
 import { InfoSection } from '@/features/settings/ui';
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
-import { changeEmail, changePassword, confirmPassword, deleteServerAccount, endSession, passwordProblem, refreshAccount, setNewPassword, validEmail } from '@/services/auth';
+import { changeEmail, changePassword, confirmPassword, deleteServerAccount, endSession, passwordProblem, refreshAccount, sendPasswordReset, validEmail } from '@/services/auth';
 import { backendConfigured } from '@/services/supabase';
 import { deleteCloudData, lastSyncStatus, syncNow } from '@/services/sync';
 import { forgetSocialCache } from '@/features/social/autopost';
@@ -54,6 +55,8 @@ export default function AccountScreen() {
   const [sheet, setSheet] = useState<SheetKind>(null);
   const configured = backendConfigured();
   const owner = sync.owner;
+  const link = useAccountLink('account');
+  const downloading = useLive(firstDownloadPending, [], ['kv:sync.firstDownload', 'kv:account.owner']);
 
   const refresh = useCallback(() => {
     void refreshAccount().then((a) => {
@@ -64,7 +67,7 @@ export default function AccountScreen() {
   // On focus too, and when the device's owner changes: coming back from signing in shows it.
   useFocusEffect(refresh);
   useEffect(refresh, [refresh, owner?.id]);
-  // Signed in as the device's owner (or a device from before 1.8, which the first sync claims).
+  // Signed in as the device's owner, or signed in on a device not linked yet (Set up sync).
   const signedIn = !!account && (!owner || owner.id === account.id);
 
   const run = async () => {
@@ -80,13 +83,20 @@ export default function AccountScreen() {
       setBusy('signout');
       if (prefs.sync_enabled) await syncNow();
       const left = pendingChanges(1000);
+      const photos = listPhotos().length;
+      const tooLarge = lastSyncStatus()?.tooLarge ?? 0;
       setBusy(null);
+      const lost = [
+        left ? `${left >= 1000 ? '1000+' : left} changes haven’t reached your account yet.` : null,
+        photos ? `${photos === 1 ? '1 progress photo' : `${photos} progress photos`} (photos never sync) will be deleted.` : null,
+        tooLarge ? `${tooLarge === 1 ? '1 item' : `${tooLarge} items`} too large to sync will be deleted.` : null,
+      ].filter(Boolean);
       const ok = await confirm({
         title: 'Sign out and remove your data from this device?',
-        message: left
-          ? `${left >= 1000 ? '1000+' : left} changes haven’t reached your account yet and would be lost. Connect to the internet and sync first, or export a backup.`
+        message: lost.length
+          ? `${lost.join(' ')} Export a backup first (with photos) if you want to keep them; or connect and sync.`
           : 'Everything is in your account. Removing it here doesn’t touch your account; sign in again to get it back.',
-        confirm: left ? 'Remove anyway' : 'Sign out and remove',
+        confirm: lost.length ? 'Remove anyway' : 'Sign out and remove',
         destructive: true,
       });
       if (!ok) return;
@@ -95,7 +105,7 @@ export default function AccountScreen() {
     await endSession();
     forgetSocialCache();
     if (removeData) {
-      removeDeviceData();
+      await removeDeviceData();
       toast('Signed out. This device’s copy was removed.');
       router.replace('/onboarding');
       return;
@@ -118,6 +128,25 @@ export default function AccountScreen() {
         </Card>
       ) : account === undefined ? (
         <ActivityIndicator color={c.accent} />
+      ) : signedIn && !owner ? (
+        <>
+          <Card>
+            <Stack gap={space.sm}>
+              <Text variant="bodyStrong">Set up sync on this device</Text>
+              <Text variant="small" tone="muted">
+                {`You’re signed in as ${account.email}, but this device isn’t linked to your account yet. Choose how its data joins your account; nothing is sent until you do.`}
+              </Text>
+              <Button title="Set up sync" icon="cloud-upload-outline" loading={!!link.busy} onPress={() => void link.begin(account)} />
+              {!!link.busy && (
+                <Text variant="caption" tone="faint">
+                  {link.busy}
+                </Text>
+              )}
+            </Stack>
+          </Card>
+          {link.sheet}
+          <Button title="Sign out" variant="secondary" icon="log-out-outline" loading={busy === 'signout'} onPress={() => void signOut(false)} />
+        </>
       ) : signedIn ? (
         <>
           <Card>
@@ -132,6 +161,11 @@ export default function AccountScreen() {
               <Text variant="caption" tone="faint">
                 {status?.ok ? `Last synced ${ago(status.at)}` : status ? `Last attempt ${ago(status.at)}` : 'Not synced yet'}
               </Text>
+              {downloading && (
+                <Text variant="small" tone="warning">
+                  Your account’s data hasn’t finished downloading. Nothing from this device is sent until it has. Tap Sync now when you’re connected.
+                </Text>
+              )}
               {status?.clockSkewMs != null && (
                 <Text variant="small" tone="warning">
                   This device’s clock is about {minutes(status.clockSkewMs)} {status.clockSkewMs > 0 ? 'fast' : 'slow'}. Set the date and time automatically so the newest edit wins on every device.
@@ -260,12 +294,10 @@ function SignedOut({ ownerEmail, otherAccount, onSignedOutOther }: { ownerEmail:
 function AccountSheets({ kind, email, onClose, onChanged }: { kind: SheetKind; email: string; onClose: () => void; onChanged: () => void }) {
   const [a, setA] = useState('');
   const [b, setB] = useState('');
-  const [noPassword, setNoPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     setA('');
     setB('');
-    setNoPassword(false);
   }, [kind]);
   const close = () => !busy && onClose();
 
@@ -300,22 +332,22 @@ function AccountSheets({ kind, email, onClose, onChanged }: { kind: SheetKind; e
     return (
       <Sheet visible onClose={close} title="Change password">
         <Stack gap={space.md}>
-          {!noPassword && <PasswordField value={a} onChange={setA} label="Current password" />}
+          <PasswordField value={a} onChange={setA} label="Current password" />
           <PasswordField value={b} onChange={setB} label="New password" isNew error={problem} />
           <Button
             title="Save new password"
             loading={busy}
-            disabled={!b || !!problem || (!noPassword && !a)}
+            disabled={!b || !!problem || !a}
             onPress={async () => {
               setBusy(true);
-              const err = noPassword ? await setNewPassword(b) : await changePassword(a, b);
+              const err = await changePassword(a, b);
               setBusy(false);
               if (err) return toast(err);
               toast('Password changed.');
               onClose();
             }}
           />
-          {!noPassword && <Button title="I don’t have a password yet (signed in with an email code)" variant="ghost" size="sm" onPress={() => setNoPassword(true)} />}
+          <NoPasswordLink email={email} />
         </Stack>
       </Sheet>
     );
@@ -332,16 +364,16 @@ function AccountSheets({ kind, email, onClose, onChanged }: { kind: SheetKind; e
             Data on this device stays, and Forge keeps working without an account. Export a backup first if you want a copy.
           </Text>
           <Button title="Export a backup" variant="secondary" icon="download-outline" disabled={busy} onPress={() => void exportBackupFile()} />
-          {!noPassword && <PasswordField value={a} onChange={setA} label="Your password" />}
+          <PasswordField value={a} onChange={setA} label="Your password" />
           <Button
             title="Delete account"
             variant="danger"
             icon="trash-outline"
             loading={busy}
-            disabled={!noPassword && !a}
+            disabled={!a}
             onPress={async () => {
               setBusy(true);
-              const wrong = noPassword ? null : await confirmPassword(a);
+              const wrong = await confirmPassword(a);
               if (wrong) {
                 setBusy(false);
                 return toast(wrong);
@@ -354,14 +386,38 @@ function AccountSheets({ kind, email, onClose, onChanged }: { kind: SheetKind; e
               onChanged();
             }}
           />
-          {!noPassword && <Button title="I don’t have a password (signed in with an email code)" variant="ghost" size="sm" onPress={() => setNoPassword(true)} />}
-          {noPassword && (
-            <Text variant="caption" tone="faint">
-              {`Deleting the account of ${email}. Tap Delete account to confirm.`}
-            </Text>
-          )}
+          <NoPasswordLink email={email} />
         </Stack>
       </Sheet>
     );
   return null;
+}
+
+/**
+ * Accounts from before 1.8 signed in with an emailed code and have no password. Changing the
+ * password or deleting the account always asks for the current one (so an unlocked phone isn't
+ * enough); without one, the reset email proves the person can read the account's inbox.
+ */
+function NoPasswordLink({ email }: { email: string }) {
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  return sent ? (
+    <Text variant="caption" tone="faint">
+      {`We emailed ${email} a link to choose a password. Open it, then come back here.`}
+    </Text>
+  ) : (
+    <Button
+      title="No password yet? Email me a link to set one"
+      variant="ghost"
+      size="sm"
+      loading={busy}
+      onPress={async () => {
+        setBusy(true);
+        const err = await sendPasswordReset(email);
+        setBusy(false);
+        if (err) return toast(err);
+        setSent(true);
+      }}
+    />
+  );
 }

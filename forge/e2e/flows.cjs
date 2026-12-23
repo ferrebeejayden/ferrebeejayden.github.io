@@ -23,6 +23,10 @@ const { chromium } = require('playwright');
 const { serve, newContext, newPage, go, seed } = require('./lib.cjs');
 
 const FLUSH_MS = 1800; // the app debounces its IndexedDB save
+// Every flow runs on the same Monday morning (a training day in the demo plan: Upper A), as the
+// journey suites do. Before this the flows used the real date, so "start today's planned workout"
+// could only pass on a training day. --now <ISO time> picks another moment.
+const FLOW_T0 = Date.parse('2026-12-14T09:30:00Z');
 
 /** @type {{ id: string, title: string, owner?: string, run: (x: any) => Promise<{ ok: boolean, detail: string }> }[]} */
 const FLOWS = [
@@ -265,6 +269,8 @@ async function main() {
   }
   const vp = String(a.viewport || 'iphone13');
   const only = a.only ? new Set(String(a.only).split(',')) : null;
+  const now = a.now ? Date.parse(String(a.now)) : FLOW_T0;
+  if (!Number.isFinite(now)) throw new Error(`--now: not a date: ${a.now}`);
   fs.mkdirSync(outdir, { recursive: true });
   const server = await serve(path.resolve(dist), { port: Number(a.port || 8208), base: a.base || '/' });
   const browser = await chromium.launch();
@@ -272,6 +278,7 @@ async function main() {
   try {
     for (const f of FLOWS.filter((x) => !only || only.has(x.id))) {
       const ctx = await newContext(browser, vp);
+      await ctx.clock.install({ time: now });
       await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: server.origin });
       const { page, errors } = await newPage(ctx, vp);
       let taps = 0;
@@ -287,7 +294,7 @@ async function main() {
       const t0 = Date.now();
       let r;
       try {
-        const meta = await seed(page, server);
+        const meta = await seed(page, server, { now });
         errors.length = 0;
         r = await f.run({ page, server, tap, meta });
       } catch (e) {

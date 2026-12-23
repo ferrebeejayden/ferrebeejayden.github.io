@@ -161,14 +161,17 @@ module.exports = function register(RUN, names, PENDING, h) {
     await builderAnswers(j, page, { days: 3, level: 'Beginner' });
     await toReview(page);
     const caption = await text(page, /^(Repeats until you stop it|Ends after)/);
-    j.ok(/^Repeats until you stop it, in \d+-week blocks/.test(caption), 'Default length: repeats until stopped, in blocks', caption);
+    j.ok(/^Repeats until you stop it(, in \d+-week blocks; the last week of each block is lighter)?\.$/.test(caption), 'Default length: repeats until stopped', caption);
+    // Blocks are named only when the plan has a lighter week; the plan screen must say the same.
+    const blockWeeks = /in (\d+)-week blocks/.exec(caption)?.[1] ?? null;
     j.ok((await fact(page, 'Length')) === 'Length: Repeats', 'Review fact: Length repeats', await fact(page, 'Length'));
     const week = planWeek(await stripCells(page));
     await activate(page);
     const id = await openActivePlan(page);
     const over = await text(page, /^Week \d+( of \d+)?$/i);
     j.ok(/^Week 1$/i.test(over), 'Plan screen: "Week 1" with no end', over);
-    await text(page, /^Repeats · \d+-week blocks$/);
+    const repeats = await text(page, /^Repeats( · \d+-week blocks| until you stop it)$/);
+    j.ok(repeats === (blockWeeks ? `Repeats · ${blockWeeks}-week blocks` : 'Repeats until you stop it'), 'Plan screen describes the repeat as the review did', `${repeats} | review: ${caption}`);
     await j.shot(page, 'plan-repeat');
 
     // Ten weeks later (past the first block): still planned, week 11.

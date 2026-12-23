@@ -18,11 +18,13 @@
  */
 import { db } from '@/db/driver';
 import { kvDelete, kvGet, kvSet, now } from '@/db/helpers';
-import { BACKUP_FORMAT, BACKUP_VERSION, deleteAllData, PORTABLE_TABLES, type Backup } from '@/db/repos/backup';
+import { BACKUP_FORMAT, BACKUP_VERSION, PORTABLE_TABLES, type Backup } from '@/db/repos/backup';
 import { LATEST_VERSION } from '@/db/migrations';
 import { getProfile, updatePreferences } from '@/db/repos/settings';
 import { restoreWithUndo } from '@/features/settings/restoreSafety';
 import { snapshotStore } from '@/features/settings/snapshotStore';
+import { wipeDevice } from '@/features/settings/wipeDevice';
+import { cancelSync, FIRST_DOWNLOAD_KEY } from '@/services/sync';
 import { supabase } from '@/services/supabase';
 
 export interface Owner {
@@ -50,6 +52,13 @@ export function refreshOwnerEmail(user: { id: string; email: string }): void {
 export function clearOwner(): void {
   kvDelete(OWNER_KEY);
   kvSet(CURSOR_KEY, null);
+  kvSet(FIRST_DOWNLOAD_KEY, null);
+}
+
+/** True while this device is waiting for its first full download of the owner's data. */
+export function firstDownloadPending(): boolean {
+  const p = kvGet<{ userId: string } | null>(FIRST_DOWNLOAD_KEY, null);
+  return !!p && p.userId === getOwner()?.id;
 }
 
 /** Tables whose rows are settings rather than things the person logged or made. */
@@ -100,6 +109,8 @@ export async function cloudItemCount(): Promise<{ n: number; error: string | nul
 export async function planLink(user: { id: string }): Promise<LinkPlan | { error: string }> {
   const owner = getOwner();
   if (owner) return owner.id === user.id ? { kind: 'same' } : { kind: 'other', owner };
+  // A device that synced with this account before 1.8 (no owner yet): its data is already there.
+  if (kvGet<{ userId?: string } | null>(CURSOR_KEY, null)?.userId === user.id) return { kind: 'same' };
   const local = hasLocalData();
   if (!local) return { kind: 'fresh' };
   const cloud = await cloudItemCount();
@@ -124,6 +135,13 @@ export async function linkDevice(user: { id: string; email: string }, mode: Link
     if (!r.ok) return r.message;
   }
   if (mode !== 'same') kvSet(CURSOR_KEY, null);
+  if (mode === 'fresh' || mode === 'replace') {
+    // Downloading the account: this device's settings are only defaults (or a theme picked before
+    // signing in), so the account's always win, and nothing is sent until the download is complete.
+    db().run('UPDATE profile SET updated_at = 0');
+    db().run('UPDATE preferences SET updated_at = 0');
+    kvSet(FIRST_DOWNLOAD_KEY, { userId: user.id, at: now() });
+  }
   setOwner(user);
   updatePreferences({ sync_enabled: true });
   return null;
@@ -133,8 +151,8 @@ export async function linkDevice(user: { id: string; email: string }, mode: Link
  * Removes everything personal from this device (signing out "and remove data", or before another
  * account uses it). The account's cloud copy is not touched.
  */
-export function removeDeviceData(): void {
-  deleteAllData();
+export async function removeDeviceData(): Promise<void> {
+  await wipeDevice();
   clearOwner();
   updatePreferences({ sync_enabled: false });
 }

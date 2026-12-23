@@ -57,6 +57,7 @@ const fakeClient = {
 };
 vi.mock('@/services/supabase', () => ({
   supabase: () => fakeClient,
+  clientFor: () => fakeClient,
   currentSession: async () => ({ user: server.user, access_token: 't' }),
   backendConfigured: () => true,
 }));
@@ -82,6 +83,8 @@ beforeEach(async () => {
   invalidateExerciseIndex();
   Object.assign(server, { rows: [], seq: 0, pushes: [], clockOffsetMs: 0, pushError: null });
   server.user.is_anonymous = false;
+  // This device was linked to the account (Profile › Account & sync); since 1.8 a sync never claims an unlinked device.
+  kvSet('account.owner', { id: server.user.id, email: server.user.email, linkedAt: now() });
 });
 
 describe('restoring a backup file is safe', () => {

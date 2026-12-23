@@ -17,7 +17,9 @@ import type { AvatarConfig, Sex } from '@/core/types';
 import { fromKg, toKg, trimNumber, type LengthUnit, type WeightUnit } from '@/core/units';
 import { parseBackup, restoreBackup, type Backup } from '@/db/repos/backup';
 import { getProfile, updatePreferences } from '@/db/repos/settings';
-import { getOwner } from '@/features/account/ownership';
+import { clearOwner, firstDownloadPending, getOwner } from '@/features/account/ownership';
+import { endSession } from '@/services/auth';
+import { cancelSync, syncNow } from '@/services/sync';
 import { recordBackup } from '@/features/app/notices';
 import { ActivityStep } from '@/features/onboarding/ActivityStep';
 import {
@@ -62,7 +64,53 @@ import { space } from '@/ui/tokens';
 const sameLook = (a: LookState, b: LookState) => JSON.stringify(a) === JSON.stringify(b);
 const WELCOME_CENTRED = { flexGrow: 1, justifyContent: 'center' } as const;
 
+/**
+ * Setup, unless this device signed in to download an account's data and the download hasn't
+ * finished: setting up from scratch then would make a second, newer setup that wins over the
+ * account's settings, goals and targets on every device.
+ */
 export default function Onboarding() {
+  const downloading = useLive(firstDownloadPending, [], ['kv:sync.firstDownload', 'kv:account.owner']);
+  return downloading ? <FinishDownload /> : <OnboardingSteps />;
+}
+
+function FinishDownload() {
+  const owner = useLive(getOwner, [], ['kv:account.owner']);
+  const [busy, setBusy] = useState<'sync' | 'out' | null>(null);
+  const retry = async () => {
+    setBusy('sync');
+    const s = await syncNow();
+    setBusy(null);
+    if (!s.ok) return toast(s.error ?? 'Sync failed. Try again when you’re connected.');
+    toast(s.pulled ? `${s.pulled} items downloaded.` : 'Downloaded.');
+    if (getProfile().onboarded_at) router.replace('/');
+  };
+  const leave = async () => {
+    setBusy('out');
+    await cancelSync();
+    await endSession();
+    clearOwner();
+    updatePreferences({ sync_enabled: false });
+    setBusy(null);
+    toast('Signed out. You can set up Forge on this device without an account.');
+  };
+  return (
+    <Screen title="Almost there" subtitle={owner ? `Signed in as ${owner.email}` : undefined}>
+      <Card>
+        <Stack gap={space.sm}>
+          <Text variant="bodyStrong">Your data hasn’t finished downloading</Text>
+          <Text variant="small" tone="muted">
+            Forge needs your account’s data on this device before you carry on, so your settings, goals and targets stay as you set them. Connect to the internet and try again.
+          </Text>
+        </Stack>
+      </Card>
+      <Button title="Try again" icon="cloud-download-outline" loading={busy === 'sync'} disabled={busy != null} onPress={() => void retry()} />
+      <Button title="Sign out and use Forge without an account" variant="ghost" loading={busy === 'out'} disabled={busy != null} onPress={() => void leave()} />
+    </Screen>
+  );
+}
+
+function OnboardingSteps() {
   const prefs = usePrefs();
   const [start] = useState(loadOnboardingStart);
   const existing = start.profile;

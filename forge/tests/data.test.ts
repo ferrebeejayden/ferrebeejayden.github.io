@@ -40,6 +40,7 @@ const fakeClient = {
 };
 vi.mock('@/services/supabase', () => ({
   supabase: () => fakeClient,
+  clientFor: () => fakeClient,
   currentSession: async () => ({ user: server.user, access_token: 't' }),
   backendConfigured: () => true,
 }));
@@ -47,7 +48,7 @@ vi.mock('@/services/supabase', () => ({
 import { detectDelimiter, parseCsv, toCsv } from '@/core/data/csv';
 import { parseDateTime, parseDuration, parseWorkoutCsv, type ImportResult } from '@/core/data/importers';
 import { db } from '@/db/driver';
-import { now } from '@/db/helpers';
+import { now, kvSet } from '@/db/helpers';
 
 const weights = () =>
   db()
@@ -247,6 +248,8 @@ describe('cloud sync (last writer wins)', () => {
     server.rows = [];
     server.seq = 0;
     server.user.is_anonymous = false;
+    // This device was linked to the account (Profile › Account & sync); since 1.8 a sync never claims an unlinked device.
+    kvSet('account.owner', { id: server.user.id, email: server.user.email, linkedAt: now() });
   });
 
   it('pushes local rows, then pulls rows from another device', async () => {

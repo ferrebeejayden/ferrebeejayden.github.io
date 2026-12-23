@@ -13,7 +13,7 @@ import { Platform } from 'react-native';
 
 import { PasswordField } from '@/features/account/fields';
 import { getOwner } from '@/features/account/ownership';
-import { endSession, parseAuthCallback, passwordProblem, sessionFromCallback, setNewPassword, type AuthCallback } from '@/services/auth';
+import { endSession, parseAuthCallback, passwordProblem, revokeLinkSession, sessionFromCallback, setNewPassword, type AuthCallback } from '@/services/auth';
 import { currentSession } from '@/services/supabase';
 import { toast } from '@/ui/inputs';
 import { Screen } from '@/ui/layout';
@@ -32,7 +32,11 @@ function readLink(): AuthCallback | null {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
   const { hash, search } = window.location;
   if (/(access_token|error|message|type)=/.test(hash + search)) {
-    read = parseAuthCallback(window.location.href);
+    const parsed = parseAuthCallback(window.location.href);
+    // Only a password reset uses the link's sign-in. Any other link's session is ended on the
+    // server and its tokens are never kept.
+    if (parsed.kind !== 'recovery' && parsed.accessToken) void revokeLinkSession(parsed.accessToken);
+    read = parsed.kind === 'recovery' ? parsed : { ...parsed, accessToken: null, refreshToken: null };
     try {
       window.sessionStorage.setItem(KEPT, JSON.stringify({ ...read, at: Date.now() }));
     } catch {

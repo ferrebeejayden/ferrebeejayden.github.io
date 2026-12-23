@@ -9,7 +9,7 @@ import { useState, type ReactNode } from 'react';
 import { today } from '@/core/dates';
 import { exportBackup } from '@/db/repos/backup';
 import { getProfile } from '@/db/repos/settings';
-import { linkDevice, pendingChanges, planLink, removeDeviceData, type LinkMode, type Owner } from '@/features/account/ownership';
+import { firstDownloadPending, linkDevice, pendingChanges, planLink, removeDeviceData, type LinkMode, type Owner } from '@/features/account/ownership';
 import { recordBackup } from '@/features/app/notices';
 import { endSession } from '@/services/auth';
 import { saveAndShare } from '@/services/files';
@@ -35,8 +35,17 @@ export async function exportBackupFile(): Promise<boolean> {
   }
 }
 
-/** Leaves the account screens for Home, or for setup when the account has none yet. */
+/**
+ * Leaves the account screens for Home, or for setup when the account has none yet. While the
+ * account's data hasn't finished downloading, it goes to Account instead (with Try again): setting
+ * up from scratch then would make a second, newer setup that wins over the account's.
+ */
 export function leaveAccountFlow(from: AccountEntry): void {
+  if (firstDownloadPending()) {
+    if (router.canDismiss()) router.dismissAll();
+    router.replace('/account');
+    return;
+  }
   if (from === 'account') {
     if (router.canGoBack()) router.back();
     else router.replace('/account');
@@ -68,7 +77,8 @@ export function useAccountLink(from: AccountEntry): { begin: (user: { id: string
     const s = await syncNow();
     setBusy(null);
     setPending(null);
-    if (!s.ok) toast(`Signed in. ${s.error ?? 'The first sync didn’t finish.'}`);
+    if (!s.ok && (mode === 'fresh' || mode === 'replace')) toast(`Signed in, but your data hasn’t finished downloading. ${s.error ?? ''}`.trim());
+    else if (!s.ok) toast(`Signed in. ${s.error ?? 'The first sync didn’t finish.'}`);
     else if (mode === 'move') toast(`Your data is in your account (${s.pushed} items).`);
     else if (mode === 'fresh' || mode === 'replace') toast(s.pulled ? `Signed in. ${s.pulled} items downloaded.` : 'Signed in.');
     else toast('Signed in. Sync is on.');
@@ -129,8 +139,8 @@ export function useAccountLink(from: AccountEntry): { begin: (user: { id: string
             variant="danger"
             icon="trash-outline"
             loading={busy != null}
-            onPress={() => {
-              removeDeviceData();
+            onPress={async () => {
+              await removeDeviceData();
               void finish(pending.user, 'fresh');
             }}
           />

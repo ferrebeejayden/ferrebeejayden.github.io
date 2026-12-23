@@ -4,12 +4,11 @@ import { useEffect, useState } from 'react';
 import { parseWorkoutCsv, type ImportResult } from '@/core/data/importers';
 import { dayKey, formatClock, formatDay, today } from '@/core/dates';
 import { countOf, type WeightUnit } from '@/core/units';
-import { wipeLocalCopies } from '@/db/open';
 import { listPhotos } from '@/db/repos/body';
-import { bodyCsv, deleteAllData, exportBackup, nutritionCsv, parseBackup, planImport, RESTORE_CATEGORIES, runImport, workoutsCsv, type Backup, type ImportPlan, type RestoreCategory, type RestoreMode } from '@/db/repos/backup';
+import { bodyCsv, exportBackup, nutritionCsv, parseBackup, planImport, RESTORE_CATEGORIES, runImport, workoutsCsv, type Backup, type ImportPlan, type RestoreCategory, type RestoreMode } from '@/db/repos/backup';
 import { backupPhotos, estimatePhotos, photoZip, restorePhotos, type PhotoEstimate } from '@/features/body/photoBackup';
 import { photoIO } from '@/features/body/photoIO';
-import { deleteAllPhotoFiles, removeProgressPhoto } from '@/features/body/photoStore';
+import { removeProgressPhoto } from '@/features/body/photoStore';
 import { lastBackupAt, recordBackup } from '@/features/app/notices';
 import { restoreResult, undoMessage } from '@/features/settings/restoreBackup';
 import { RestoreChoices } from '@/features/settings/RestoreBackupDetails';
@@ -21,14 +20,14 @@ import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { pickTextFile, saveAndShare } from '@/services/files';
 import { formatBytes } from '@/services/pwaEnv';
-import { useAssistant } from '@/state/assistant';
-import { useWorkout } from '@/state/workout';
 import { ErrorBoundary } from '@/ui/ErrorBoundary';
 import { confirm, Segmented, Sheet, SwitchRow, TextField, toast } from '@/ui/inputs';
 import { Group, ListRow, Screen } from '@/ui/layout';
 import { Button, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { space } from '@/ui/tokens';
+import { endSession } from '@/services/auth';
+import { wipeDevice } from '@/features/settings/wipeDevice';
 
 type Pending = { kind: 'backup'; backup: Backup; name: string } | { kind: 'workouts'; result: ImportResult; plan: ImportPlan; name: string } | null;
 
@@ -373,14 +372,9 @@ export default function DataSettings() {
             disabled={confirmText.trim().toUpperCase() !== 'DELETE'}
             onPress={async () => {
               if (!(await confirm({ title: 'This cannot be undone', message: 'Workouts, food log, body data, settings and everything else on this device will be erased.', confirm: 'Delete', destructive: true }))) return;
-              // discard() also clears the crash-safety mirrors and the rest timer; clearing only
-              // memory let the in-progress workout come back on the next start.
-              useWorkout.getState().discard();
-              useAssistant.getState().clear();
-              deleteAllData();
-              deleteAllPhotoFiles();
-              void forgetSnapshot(snapshotStore); // the undo copy holds the same data
-              void wipeLocalCopies(); // pre-update safety copies + free pages of the stored file
+              await wipeDevice();
+              // Signed in? Sign out too: the next person who sets up Forge here starts as a guest.
+              await endSession();
               setDeleting(false);
               toast('All data deleted');
               router.replace('/onboarding');

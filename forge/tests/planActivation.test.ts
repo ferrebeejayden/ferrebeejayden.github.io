@@ -270,6 +270,7 @@ describe('repeating plans', () => {
     expect(planLength('custom', 0, d)).toEqual({ weeks: 1, repeat: false });
     expect(planLength('custom', null, d)).toEqual({ weeks: 8, repeat: false });
     expect(lengthText({ weeks: 8, repeat: true }, true)).toMatch(/^Repeats until you stop it, in 8-week blocks; the last week of each block is lighter\.$/);
+    expect(lengthText({ weeks: 8, repeat: true }, false)).toBe('Repeats until you stop it.');
     expect(lengthText({ weeks: 1, repeat: false }, true)).toBe('Ends after 1 week. You can restart or extend it then.');
   });
 });

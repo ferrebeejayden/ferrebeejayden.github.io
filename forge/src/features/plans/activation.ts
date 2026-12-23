@@ -25,10 +25,14 @@ export function planLength(choice: LengthChoice, custom: number | null, d: Pick<
   return { weeks: choice, repeat: false };
 }
 
-/** "Repeats until you stop it, in 8-week blocks; the last week of each is lighter." */
+/**
+ * "Repeats until you stop it, in 8-week blocks; the last week of each is lighter." Without a lighter
+ * week every week is the same, so blocks mean nothing to the person and aren't mentioned (the plan
+ * screen says the same).
+ */
 export function lengthText(len: PlanLength, deload: boolean): string {
   const lighter = deload && len.weeks > 1;
-  if (len.repeat) return `Repeats until you stop it, in ${len.weeks}-week blocks${lighter ? '; the last week of each block is lighter' : ''}.`;
+  if (len.repeat) return lighter ? `Repeats until you stop it, in ${len.weeks}-week blocks; the last week of each block is lighter.` : 'Repeats until you stop it.';
   return `Ends after ${len.weeks} week${len.weeks === 1 ? '' : 's'}${lighter ? '; the last week is lighter' : ''}. You can restart or extend it then.`;
 }
 

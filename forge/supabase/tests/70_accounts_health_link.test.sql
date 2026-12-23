@@ -33,6 +33,9 @@ select tests.is((public.health_ingest((select token from t_tok where who = 'alic
 select tests.lives($$ select public.health_ingest((select token from t_tok where who = 'alice1'), jsonb_build_object('date', current_date::text, 'steps', '9,034')) $$, 'a later run for the same day (text with a grouping mark)');
 select tests.lives($$ select public.health_ingest((select token from t_tok where who = 'alice1'), jsonb_build_object('date', current_date::text, 'distance_km', '6,2')) $$, 'distance in a separate run, decimal comma');
 select tests.lives($$ select public.health_ingest((select token from t_tok where who = 'alice1'), jsonb_build_object('date', (current_date - 1)::text, 'sleep_minutes', 431, 'weight_lb', 180)) $$, 'sleep and weight for yesterday');
+-- A run before the Watch synced (or on a night without sleep data) sends zeros: they never replace real numbers.
+select tests.is((public.health_ingest((select token from t_tok where who = 'alice1'), jsonb_build_object('date', current_date::text, 'steps', 0, 'distance_km', 0, 'sleep_minutes', 0)) -> 'ignored_zero'), '["steps", "distance", "sleep"]'::jsonb, 'zeros are reported as ignored');
+select tests.is((public.health_ingest((select token from t_tok where who = 'alice1'), jsonb_build_object('date', current_date::text, 'steps', 0)) -> 'saved'), '[]'::jsonb, 'a send with only zeros saves nothing');
 
 -- Validation
 select tests.throws($$ select public.health_ingest((select token from t_tok where who = 'alice1'), '{"steps":10}') $$, 'date is required', 'YYYY-MM-DD');
@@ -52,11 +55,13 @@ select tests.is((select data ->> 'distance_m' from public.sync_rows where tbl = 
 select tests.is((select data ->> 'source' from public.sync_rows where tbl = 'activity_days'), 'apple_health', 'source is Apple Health');
 select tests.is((select row_id from public.sync_rows where tbl = 'activity_days'), 'ahs-act-' || current_date::text, 'fixed id per day');
 select tests.is((select data ->> 'duration_min' from public.sync_rows where tbl = 'sleep_records'), '431', 'sleep minutes stored');
+select tests.is(tests.rows($$ select * from public.sync_rows where tbl = 'sleep_records' $$), 1::bigint, 'no empty night was saved for today');
 select tests.is((select data ->> 'date' from public.sync_rows where tbl = 'sleep_records'), (current_date - 1)::text, 'sleep filed under the day sent');
 select tests.is((select data ->> 'value' from public.sync_rows where tbl = 'body_measurements'), '81.65', 'pounds converted to kg');
 select tests.is((select data ->> 'kind' from public.sync_rows where tbl = 'body_measurements'), 'weight', 'stored as a weight');
 select tests.ok((public.health_link_status() ->> 'last_used_at') is not null, 'last use is recorded');
-select tests.is((public.health_link_status() -> 'last_summary' ->> 'date'), (current_date - 1)::text, 'last summary names the last day received');
+select tests.is((public.health_link_status() -> 'last_summary' ->> 'date'), current_date::text, 'last summary names the last day received (the zeros-only send)');
+select tests.is((public.health_link_status() -> 'last_summary' -> 'ignored_zero'), '["steps"]'::jsonb, 'last summary says what was ignored');
 
 -- Isolation: bob sees none of alice's rows, and his token writes only to him.
 select tests.login('bob');

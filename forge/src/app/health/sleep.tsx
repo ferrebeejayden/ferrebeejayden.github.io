@@ -81,7 +81,8 @@ export default function SleepScreen() {
     return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
   };
   const latestStaged = staged[0];
-  const lastNight = data.n30.find((n) => n.date === t) ?? null;
+  // Only naps (or a 0-minute entry) is a missing night, not 0 hours of sleep.
+  const lastNight = data.n30.find((n) => n.date === t && n.durationMin > 0) ?? null;
   const avgText = formatSleep(s.avgMin == null ? null : Math.round(s.avgMin));
 
   const main = (

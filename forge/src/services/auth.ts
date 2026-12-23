@@ -178,6 +178,9 @@ export async function refreshAccount(): Promise<{ id: string; email: string; pen
     if (error) {
       // 401/403: the session was revoked or the account deleted on another device.
       if (error.status === 401 || error.status === 403 || /does not exist|not found/i.test(error.message)) {
+        // The account itself is gone (deleted on another device): this device keeps its data but is
+        // no longer tied to an account that can't sign in again, so another account can be used here.
+        if ((error as { code?: string }).code === 'user_not_found' || /does not exist/i.test(error.message)) await forgetDeletedOwner(cached.id);
         await endSession();
         return null;
       }
@@ -187,6 +190,21 @@ export async function refreshAccount(): Promise<{ id: string; email: string; pen
     return u?.email ? { id: u.id, email: u.email, pendingEmail: u.new_email ?? null } : cached;
   } catch {
     return cached;
+  }
+}
+
+/**
+ * Ends, on the server, the sign-in an email link started without touching this browser's own
+ * session (a confirmation link signs the person in, but Forge doesn't use that sign-in).
+ */
+export async function revokeLinkSession(accessToken: string): Promise<void> {
+  const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) return;
+  try {
+    await fetch(`${url.replace(/\/$/, '')}/auth/v1/logout?scope=local`, { method: 'POST', headers: { apikey: key, Authorization: `Bearer ${accessToken}` } });
+  } catch {
+    // Offline: the session expires by itself.
   }
 }
 
@@ -226,6 +244,14 @@ export async function deleteServerAccount(): Promise<string | null> {
 }
 
 /** The account is gone: this device keeps its data as a guest device. */
+async function forgetDeletedOwner(userId: string): Promise<void> {
+  const [{ getOwner, clearOwner }, { updatePreferences }, { forgetSocialCache }] = await Promise.all([import('@/features/account/ownership'), import('@/db/repos/settings'), import('@/features/social/autopost')]);
+  if (getOwner()?.id !== userId) return;
+  clearOwner();
+  updatePreferences({ sync_enabled: false });
+  forgetSocialCache();
+}
+
 async function afterAccountDeleted(): Promise<void> {
   const [{ updatePreferences }, { kvDelete, kvSet }, { forgetSocialCache }] = await Promise.all([import('@/db/repos/settings'), import('@/db/helpers'), import('@/features/social/autopost')]);
   updatePreferences({ sync_enabled: false });

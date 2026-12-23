@@ -9,6 +9,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/services/haptics', () => ({ haptic: () => {}, setHapticsEnabled: () => {} }));
 vi.mock('@/services/notifications', () => ({ scheduleRestEnd: async () => {}, cancelRestNotifications: async () => {} }));
 vi.mock('@/services/liveActivity', () => ({ updateRestActivity: () => {}, endRestActivity: () => {}, startRestActivity: () => {} }));
+// Platform storage the device wipe clears (progress photo files, pre-update safety copies).
+const wiped = vi.hoisted(() => ({ photos: 0, copies: 0 }));
+vi.mock('@/features/body/photoStore', () => ({ deleteAllPhotoFiles: () => void wiped.photos++ }));
+vi.mock('@/db/open', () => ({ wipeLocalCopies: async () => void wiped.copies++ }));
 
 type Push = { tbl: string; row_id: string; data: Record<string, unknown> | null; updated_at: number; deleted: boolean };
 type ServerRow = Push & { seq: number; user: string };
@@ -21,19 +25,30 @@ const server = {
    * server stored the rows but the reply never arrived); fail the next pull. */
   failPush: null as { call: number; how: 'refused' | 'lost' } | null,
   failPull: false,
+  /** Runs before each push call is stored (to switch accounts mid-round). */
+  beforePush: null as (() => void) | null,
 };
-const mine = () => server.rows.filter((r) => r.user === server.user?.id);
-const fakeClient = {
+const rowsOf = (uid: string | null | undefined) => server.rows.filter((r) => r.user === uid);
+const mine = () => rowsOf(server.user?.id);
+/**
+ * A client acting as `who()`. The app's global client follows whoever is signed in at each request;
+ * clientFor(token) is fixed to the token's user, like a real access token.
+ */
+function clientAs(who: () => string | null) {
+  const mineNow = () => rowsOf(who());
+  return {
   rpc: async (name: string, args: { p_rows: Push[] }) => {
     if (name === 'server_time_ms') return { data: Date.now(), error: null };
     if (name !== 'sync_push') return { data: null, error: { message: 'unknown rpc' } };
-    if (!server.user) return { data: null, error: { message: 'sign in with email', code: '28000' } };
+    server.beforePush?.();
+    const uid = who();
+    if (!uid) return { data: null, error: { message: 'sign in with email', code: '28000' } };
     server.pushes++;
     const fail = server.failPush?.call === server.pushes ? server.failPush.how : null;
     if (fail === 'refused') return { data: null, error: { message: 'Failed to fetch' } };
     for (const r of args.p_rows) {
-      const ex = mine().find((x) => x.tbl === r.tbl && x.row_id === r.row_id);
-      if (!ex) server.rows.push({ ...r, data: r.deleted ? null : r.data, seq: ++server.seq, user: server.user.id });
+      const ex = mineNow().find((x) => x.tbl === r.tbl && x.row_id === r.row_id);
+      if (!ex) server.rows.push({ ...r, data: r.deleted ? null : r.data, seq: ++server.seq, user: uid });
       else if (ex.updated_at < r.updated_at) Object.assign(ex, { data: r.deleted ? null : r.data, updated_at: r.updated_at, deleted: r.deleted, seq: ++server.seq });
     }
     if (fail === 'lost') return { data: null, error: { message: 'Failed to fetch' } };
@@ -44,12 +59,12 @@ const fakeClient = {
     let head = false;
     const q = {
       select: (_c: string, o?: { head?: boolean }) => ((head = !!o?.head), q),
-      eq: () => Promise.resolve(head ? { count: mine().filter((r) => !r.deleted).length, error: null } : { data: null, error: null }),
+      eq: () => Promise.resolve(head ? { count: mineNow().filter((r) => !r.deleted).length, error: null } : { data: null, error: null }),
       gt: (_c: string, v: number) => ((gt = v), q),
       order: () => q,
       limit: (n: number) =>
         server.failPull ? ((server.failPull = false), Promise.resolve({ data: null, error: { message: 'Failed to fetch' } })) : Promise.resolve({
-          data: mine()
+          data: mineNow()
             .filter((r) => r.seq > gt)
             .sort((a, b) => a.seq - b.seq)
             .slice(0, n),
@@ -58,10 +73,16 @@ const fakeClient = {
     };
     return q;
   },
-};
+  };
+}
+const fakeClient = clientAs(() => server.user?.id ?? null);
 vi.mock('@/services/supabase', () => ({
   supabase: () => fakeClient,
-  currentSession: async () => (server.user ? { user: server.user, access_token: 't' } : null),
+  clientFor: (token: string) => {
+    const uid = token.replace(/^tok:/, '');
+    return clientAs(() => uid);
+  },
+  currentSession: async () => (server.user ? { user: server.user, access_token: `tok:${server.user.id}` } : null),
   backendConfigured: () => true,
 }));
 vi.mock('@/features/settings/snapshotStore', async () => {
@@ -75,12 +96,12 @@ import { now } from '@/db/helpers';
 import { deleteMeasurement, logMeasurement } from '@/db/repos/body';
 import { invalidateExerciseIndex, seedExercises } from '@/db/repos/exercises';
 import { getPreferences, getProfile, updatePreferences, updateProfile } from '@/db/repos/settings';
-import { getOwner, hasLocalData, linkDevice, pendingChanges, planLink, removeDeviceData } from '@/features/account/ownership';
+import { firstDownloadPending, getOwner, hasLocalData, linkDevice, pendingChanges, planLink, removeDeviceData } from '@/features/account/ownership';
 import { describeSync, type SyncInputs } from '@/features/account/syncState';
 import { SNAPSHOT_KEY } from '@/features/settings/restoreSafety';
 import { authMessage, callbackUrl, parseAuthCallback, passwordProblem } from '@/services/auth';
-import { syncNow } from '@/services/sync';
-import { kvGet } from '@/db/helpers';
+import { NEEDS_LINK, syncNow } from '@/services/sync';
+import { kvGet, kvSet } from '@/db/helpers';
 
 import { freshDb } from './helpers/db';
 
@@ -88,6 +109,9 @@ const ALICE = { id: 'alice', email: 'alice@example.com' };
 const BOB = { id: 'bob', email: 'bob@example.com' };
 const as = (u: { id: string; email: string } | null) => (server.user = u ? { ...u, is_anonymous: false } : null);
 const weights = () => db().all<{ value: number }>("SELECT value FROM body_measurements WHERE kind = 'weight' AND deleted_at IS NULL ORDER BY value").map((r) => r.value);
+// A deletion in Forge is a soft delete: the row syncs with deleted_at set (hard deletes sync as
+// tombstones, deleted = true).
+const live = (tbl: string) => mine().filter((r) => r.tbl === tbl && !r.deleted && r.data?.deleted_at == null);
 const prefsUpdatedAt = () => db().get<{ t: number }>("SELECT updated_at AS t FROM preferences WHERE id = 'me'")!.t;
 
 /** A new device: an empty local database, as on first launch. */
@@ -103,6 +127,9 @@ beforeEach(async () => {
   server.pushes = 0;
   server.failPush = null;
   server.failPull = false;
+  server.beforePush = null;
+  wiped.photos = 0;
+  wiped.copies = 0;
   as(ALICE);
   await newDevice();
 });
@@ -189,9 +216,6 @@ describe('linking an account to a device', () => {
 });
 
 describe('interrupted syncs and deletions', () => {
-  // A deletion in Forge is a soft delete: the row syncs with deleted_at set (hard deletes sync as
-  // tombstones, deleted = true).
-  const live = (tbl: string) => mine().filter((r) => r.tbl === tbl && !r.deleted && r.data?.deleted_at == null);
 
   it('a reply lost after the server stored the rows: the next sync finishes, with no duplicates', async () => {
     logMeasurement({ kind: 'weight', value: 80 });
@@ -279,7 +303,7 @@ describe('two accounts on one device', () => {
     expect(server.rows).toHaveLength(aliceRows);
 
     // Removing Alice's data lets Bob use the device; Alice's cloud copy is untouched.
-    removeDeviceData();
+    await removeDeviceData();
     expect(weights()).toEqual([]);
     expect(getOwner()).toBeNull();
     expect(await linkDevice(BOB, 'fresh')).toBeNull();
@@ -290,12 +314,122 @@ describe('two accounts on one device', () => {
     expect(weights()).toEqual([90]);
   });
 
-  it('a device signed in before accounts (no owner yet) is claimed by its account on the first sync', async () => {
+  it('a device that synced with this account before 1.8 (no owner yet) is claimed by it on the first sync', async () => {
     updatePreferences({ sync_enabled: true });
     logMeasurement({ kind: 'weight', value: 75 });
+    kvSet('sync.cursor', { userId: 'alice', pushedAt: 0, pulledSeq: 0 }); // what 1.7 left behind
     expect(getOwner()).toBeNull();
+    expect(await planLink(ALICE)).toEqual({ kind: 'same' });
     await syncNow();
     expect(getOwner()).toMatchObject(ALICE);
+    expect(live('body_measurements')).toHaveLength(1);
+  });
+
+  it('any other device without an owner is never claimed by a sync: it must be linked first', async () => {
+    // e.g. the app was closed while "combine or replace?" was open, or 1.7 synced another account.
+    updatePreferences({ sync_enabled: true });
+    logMeasurement({ kind: 'weight', value: 75 });
+    kvSet('sync.cursor', { userId: 'bob', pushedAt: 0, pulledSeq: 0 });
+    const s = await syncNow();
+    expect(s.ok).toBe(false);
+    expect(s.error).toBe(NEEDS_LINK);
+    expect(getOwner()).toBeNull();
+    expect(server.rows).toHaveLength(0);
+  });
+
+  it('switching accounts in the middle of a sync never sends the rest to the new account', async () => {
+    for (let i = 0; i < 650; i++) logMeasurement({ kind: 'waist', value: 80 + i / 100 });
+    await linkDevice(ALICE, 'move');
+    // Bob signs in (another tab) while Alice's second batch is on its way.
+    server.beforePush = () => {
+      if (server.pushes === 1) as(BOB);
+    };
+    const s = await syncNow();
+    expect(s.ok).toBe(true);
+    expect(rowsOf('bob')).toHaveLength(0);
+    expect(rowsOf('alice').filter((r) => r.tbl === 'body_measurements')).toHaveLength(650);
+    // Bob's own next sync is refused: the device holds Alice's data.
+    const s2 = await syncNow();
+    expect(s2.error).toMatch(/alice@example.com/);
+    expect(rowsOf('bob')).toHaveLength(0);
+  });
+
+  it('removing this device’s data during a sync stops the sync before it writes anything back', async () => {
+    for (let i = 0; i < 650; i++) logMeasurement({ kind: 'waist', value: 80 + i / 100 });
+    await linkDevice(ALICE, 'move');
+    let removal: Promise<void> | null = null;
+    server.beforePush = () => {
+      removal ??= removeDeviceData();
+    };
+    const s = await syncNow();
+    await removal;
+    expect(s.ok).toBe(false);
+    expect(s.error).toBe('Sync stopped.');
+    expect(server.pushes).toBe(1); // the batch in flight; nothing after it
+    expect(db().get<{ n: number }>('SELECT COUNT(*) AS n FROM body_measurements')!.n).toBe(0);
+    expect(getOwner()).toBeNull();
+    expect(kvGet('sync.cursor', null)).toBeNull();
+    // The same wipe as Delete everything: photo files and safety copies too.
+    expect(wiped.photos).toBeGreaterThan(0);
+    expect(wiped.copies).toBeGreaterThan(0);
+  });
+});
+
+describe('a new device downloading an account', () => {
+  async function accountWithSettings() {
+    updateProfile({ display_name: 'Alice', onboarded_at: now() });
+    updatePreferences({ theme: 'light', unit_weight: 'lb' });
+    logMeasurement({ kind: 'weight', value: 80.4 });
+    await linkDevice(ALICE, 'move');
+    await syncNow();
+    await newDevice();
+  }
+
+  it('a theme picked before signing in, and a failed first download, never overwrite the account’s settings', async () => {
+    await accountWithSettings();
+    updatePreferences({ theme: 'dark' }); // chosen on the welcome screen, before signing in
+    expect(await planLink(ALICE)).toEqual({ kind: 'fresh' });
+    await linkDevice(ALICE, 'fresh');
+    expect(firstDownloadPending()).toBe(true);
+    server.failPull = true;
+    const failed = await syncNow();
+    expect(failed.ok).toBe(false);
+    expect(firstDownloadPending()).toBe(true);
+    // Nothing was sent while the download was incomplete.
+    expect(rowsOf('alice').find((r) => r.tbl === 'preferences')!.data!.theme).toBe('light');
+    expect(server.pushes).toBe(1); // only the first device's upload
+
+    const ok = await syncNow();
+    expect(ok.ok).toBe(true);
+    expect(firstDownloadPending()).toBe(false);
+    expect(getPreferences().theme).toBe('light');
+    expect(getPreferences().unit_weight).toBe('lb');
+    expect(getProfile().display_name).toBe('Alice');
+    expect(weights()).toEqual([80.4]);
+    // What was downloaded isn't sent back.
+    expect(ok.pushed).toBe(0);
+  });
+
+  it('what is recorded after linking is sent in the same round, once the download is done', async () => {
+    await accountWithSettings();
+    await linkDevice(ALICE, 'fresh');
+    logMeasurement({ kind: 'weight', value: 79.9 });
+    const s = await syncNow();
+    expect(s.ok).toBe(true);
+    expect(weights()).toEqual([79.9, 80.4]);
+    expect(live('body_measurements')).toHaveLength(2);
+    expect(rowsOf('alice').find((r) => r.tbl === 'preferences')!.data!.theme).toBe('light');
+  });
+
+  it('re-reading the last rows each sync (rows can commit out of order) adds nothing twice', async () => {
+    await accountWithSettings();
+    await linkDevice(ALICE, 'fresh');
+    await syncNow();
+    const again = await syncNow();
+    expect(again.ok).toBe(true);
+    expect(again.pulled).toBe(0);
+    expect(again.pushed).toBe(0);
+    expect(weights()).toEqual([80.4]);
   });
 });
 

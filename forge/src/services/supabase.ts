@@ -49,6 +49,16 @@ export function supabase(): SupabaseClient | null {
   }));
 }
 
+/**
+ * A client fixed to one signed-in session's access token, with no sign-in state of its own. A
+ * sync round uses it from start to finish, so signing out, signing in as someone else or an email
+ * link opened in another tab during the round can't make it read or write another account.
+ */
+export function clientFor(accessToken: string): SupabaseClient | null {
+  if (!backendConfigured()) return null;
+  return createClient(URL_!, ANON!, { accessToken: async () => accessToken });
+}
+
 export async function currentSession(): Promise<Session | null> {
   const s = supabase();
   if (!s) return null;

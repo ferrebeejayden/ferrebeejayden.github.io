@@ -327,6 +327,8 @@ export function applyRowsReport(
         const deletedAt = Math.min(finite(t.deleted_at, 0), latest);
         const local = db().get<{ updated_at: number; is_builtin?: number }>(`SELECT * FROM ${t.table_name} WHERE id = ?`, [t.row_id]);
         if (local && (local.updated_at > deletedAt || (t.table_name === 'exercises' && local.is_builtin))) continue;
+        // Already deleted here (sync re-reads a few rows each time): nothing to do.
+        if (!local && (db().get<{ d: number }>('SELECT deleted_at AS d FROM tombstones WHERE table_name = ? AND row_id = ?', [t.table_name, t.row_id])?.d ?? -1) >= deletedAt) continue;
         if (local) rep.deleted++;
         db().run(`DELETE FROM ${t.table_name} WHERE id = ?`, [t.row_id]);
         db().run('INSERT OR REPLACE INTO tombstones (table_name, row_id, deleted_at) VALUES (?, ?, ?)', [t.table_name, t.row_id, deletedAt]);

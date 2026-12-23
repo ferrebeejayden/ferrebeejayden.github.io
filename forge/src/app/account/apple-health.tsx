@@ -135,7 +135,12 @@ export default function AppleHealthShortcut() {
               <Text variant="bodyStrong">{status?.connected ? 'Connected' : 'Not connected'}</Text>
               {status?.connected && (
                 <Text variant="small" tone="muted">
-                  {status.lastUsedAt ? `Last received ${when(status.lastUsedAt)}${last?.date ? ` (for ${formatDay(last.date as `${number}-${number}-${number}`, 'short')}: ${(last.saved ?? []).join(', ')})` : ''}.` : 'Waiting for the shortcut to send something.'}
+                  {status.lastUsedAt ? `Last received ${when(status.lastUsedAt)}${last?.date ? ` (for ${formatDay(last.date as `${number}-${number}-${number}`, 'short')}: ${(last.saved ?? []).join(', ') || 'nothing new'})` : ''}.` : 'Waiting for the shortcut to send something.'}
+                </Text>
+              )}
+              {status?.connected && !!last?.ignored_zero?.length && (
+                <Text variant="small" tone="muted">
+                  {`Zero ${last.ignored_zero.join(', ')} wasn’t saved, so it can’t replace a real number. Health may not have had those samples yet (a Watch that hadn’t synced, a night not tracked).`}
                 </Text>
               )}
               {!!error && (

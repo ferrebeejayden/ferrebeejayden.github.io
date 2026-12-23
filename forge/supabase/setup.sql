@@ -1732,6 +1732,7 @@ declare
   sleep_min numeric;
   kg numeric;
   saved text[] := '{}';
+  ignored text[] := '{}';
   act jsonb := '{}';
   prev jsonb;
   rid text;
@@ -1739,7 +1740,8 @@ begin
   if p_token is null or p_token !~ '^fhs_[0-9a-f]{48}$' then
     raise exception 'invalid Forge link token' using errcode = '28000';
   end if;
-  select * into link from private.health_links where token_hash = private.health_token_hash(p_token);
+  -- Locked: two sends at once (a shortcut retried, two automations) count and save one after the other.
+  select * into link from private.health_links where token_hash = private.health_token_hash(p_token) for update;
   if not found then
     raise exception 'this Forge link token is not connected (replaced or disconnected)' using errcode = '28000';
   end if;
@@ -1775,6 +1777,12 @@ begin
   if steps is null and dist is null and kcal is null and rhr is null and sleep_min is null and kg is null then
     raise exception 'nothing to save: send steps, distance_km, active_kcal, resting_hr, sleep_minutes or weight' using errcode = '22023';
   end if;
+  -- A zero usually means Health had no samples yet (the Watch not synced, sleep not recorded):
+  -- saving it would replace the day's real number. Zeros are reported back and not saved.
+  if steps = 0 then steps := null; ignored := array_append(ignored, 'steps'); end if;
+  if dist = 0 then dist := null; ignored := array_append(ignored, 'distance'); end if;
+  if kcal = 0 then kcal := null; ignored := array_append(ignored, 'active energy'); end if;
+  if sleep_min = 0 then sleep_min := null; ignored := array_append(ignored, 'sleep'); end if;
 
   -- Activity: one row per day, merged so steps and distance can come from separate runs.
   if steps is not null then act := act || jsonb_build_object('steps', round(steps)::bigint); saved := array_append(saved, 'steps'); end if;
@@ -1818,11 +1826,11 @@ begin
 
   update private.health_links
      set last_used_at = now(),
-         last_summary = jsonb_build_object('date', day::text, 'saved', to_jsonb(saved), 'steps', round(steps)::bigint, 'sleep_minutes', round(sleep_min)::int, 'weight_kg', round(kg, 2)),
+         last_summary = jsonb_build_object('date', day::text, 'saved', to_jsonb(saved), 'ignored_zero', to_jsonb(ignored), 'steps', round(steps)::bigint, 'sleep_minutes', round(sleep_min)::int, 'weight_kg', round(kg, 2)),
          uses = case when uses_day = current_date then uses + 1 else 1 end,
          uses_day = current_date
    where user_id = uid;
-  return jsonb_build_object('ok', true, 'date', day::text, 'saved', to_jsonb(saved));
+  return jsonb_build_object('ok', true, 'date', day::text, 'saved', to_jsonb(saved), 'ignored_zero', to_jsonb(ignored));
 end;
 $$;
 

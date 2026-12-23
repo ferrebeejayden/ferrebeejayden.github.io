@@ -11,7 +11,7 @@ export interface HealthLinkStatus {
   connected: boolean;
   createdAt: number | null;
   lastUsedAt: number | null;
-  last: { date?: string; saved?: string[] } | null;
+  last: { date?: string; saved?: string[]; ignored_zero?: string[] } | null;
 }
 
 const ms = (v: unknown) => (typeof v === 'string' ? Date.parse(v) || null : null);
@@ -60,9 +60,4 @@ export function shortcutTarget(): { url: string; apikey: string } | null {
   const apikey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
   if (!base || !apikey) return null;
   return { url: `${base.replace(/\/$/, '')}/rest/v1/rpc/health_ingest`, apikey };
-}
-
-/** The request body the shortcut sends, with placeholders for the values it fills in. */
-export function exampleBody(key: string): string {
-  return JSON.stringify({ p_token: key, p_payload: { date: 'yyyy-MM-dd', steps: 0, sleep_minutes: 0, weight_kg: 0 } }, null, 2);
 }
