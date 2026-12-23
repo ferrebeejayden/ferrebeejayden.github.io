@@ -281,10 +281,18 @@ async function verify() {
     await page.screenshot({ path: path.join(DIR, 'shots', 'after-training.png') });
     const today = new Date().toISOString().slice(0, 10);
     const was = saved.weekRows.map((l) => steady(l, today));
-    const same = now.filter((l) => was.includes(steady(l, today)));
-    assert(now.length > 0 && same.length >= Math.min(now.length, saved.weekRows.length) - 1, `before ${saved.weekRows.join(' | ')}; after ${now.join(' | ')}`);
+    let same = now.filter((l) => was.includes(steady(l, today)));
+    // Recorded in an earlier calendar week (the profile was made days before this deploy): the
+    // dates can't match, so compare each weekday's workout instead ("Wednesday: Lower"), with
+    // "today" and a day's state left out. Every weekday shown in both must have the same workout.
+    const weekday = (l) => l.replace(/^(\w+day), [A-Z][a-z]{2} \d{1,2}/, '$1').replace(/, (today|done|missed|moved|skipped)$/, '');
+    const shared = now.map(weekday).filter((l) => saved.weekRows.map(weekday).some((w) => w.split(':')[0] === l.split(':')[0]));
+    if (!same.length && saved.weekRows.every((l) => !now.includes(l))) same = shared.filter((l) => saved.weekRows.map(weekday).includes(l));
+    const clash = shared.filter((l) => !saved.weekRows.map(weekday).includes(l));
+    assert(now.length > 0 && !clash.length && same.length >= Math.min(now.length, saved.weekRows.length) - 1, `before ${saved.weekRows.join(' | ')}; after ${now.join(' | ')}${clash.length ? `; different workout on ${clash.join(', ')}` : ''}`);
     const moved = saved.weekRows.filter((l) => !now.includes(l)).length;
-    return `${now.join(', ').slice(0, 200)}${moved ? ` (${moved} row(s) differ only in "today" or a past day's state, saved ${saved.createdAt.slice(0, 10)})` : ''}`;
+    const byWeekday = saved.weekRows.every((l) => !now.includes(steady(l, today)) && !now.some((n) => steady(n, today) === steady(l, today)));
+    return `${now.join(', ').slice(0, 200)}${byWeekday ? ` (saved ${saved.createdAt.slice(0, 10)}, an earlier week: compared by weekday, ${same.length} match)` : moved ? ` (${moved} row(s) differ only in "today" or a past day's state, saved ${saved.createdAt.slice(0, 10)})` : ''}`;
   });
   await ctx.close();
   fs.writeFileSync(path.join(DIR, LOCAL ? 'report-local.json' : 'report.json'), JSON.stringify({ url: APP.href, verifiedAt: new Date().toISOString(), environment: 'Chromium iPhone 13 emulation (not Safari, not a physical phone)', ...(LOCAL ? { rehearsal: `local build ${LOCAL}, service workers blocked` } : {}), before: saved, after: c, checks }, null, 2));
