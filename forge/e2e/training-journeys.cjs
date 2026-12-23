@@ -919,7 +919,8 @@ RUN[1] = async (j) => {
   j.ok(hello === 'Good morning, Sam', 'Home greets by name at 08:30', hello);
   const weight = await vis(page.getByRole('button', { name: /^Body weight / })).getAttribute('aria-label');
   j.ok(/^Body weight 80 kg/.test(weight), 'Home body-weight widget shows the weight from setup', weight.split('.')[0]);
-  // 1.6 (HH-5, HH-9): Home starts with the Build muscle layout and a real Level 1 status.
+  // 1.6 (HH-5, HH-9): Home starts with the Build muscle layout and a real Level 1 status
+  // (1.8: the status card is off by default; the header's level line shows the same start).
   const level1 = await shows(vis(page.getByText('Level 1 · 0 / 50 XP', { exact: true })), 4000);
   const workoutCard = await shows(vis(page.getByText('No workout planned', { exact: true })), 4000);
   j.ok(level1 && workoutCard, 'Home: the Build muscle layout (today’s workout first) and the status at Level 1 · 0 / 50 XP');

@@ -10,6 +10,7 @@ import { Pressable, View } from 'react-native';
 
 import { formatDay, type DayKey } from '@/core/dates';
 import { SyncBadge } from '@/features/account/SyncBadge';
+import { XP } from '@/core/progression/rules';
 import { LEVEL_ROUTE } from '@/features/progression/ui';
 import { useProgression } from '@/features/progression/useProgression';
 import { usePrefs, useProfile } from '@/hooks/usePrefs';
@@ -88,6 +89,22 @@ export function ProgressionSlot() {
   const state = useProgression();
   const statusShown = prefs.dashboard.some((w) => w.id === 'status' && w.visible);
   const s = statusShown ? null : progressionSummary(state, prefs.progression);
+  // Nothing earned yet: one quiet line with the real starting point (level 1, 0 XP) and how XP comes.
+  if (!s && !statusShown && state && prefs.progression.levels && state.overall.xp <= 0) {
+    const line = `Level ${state.overall.level} · ${state.overall.xp} / ${state.overall.nextXp} XP`;
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={`${line}. A workout earns ${XP.trainingDay.xp} or more XP. Opens your progression.`} onPress={() => router.push(LEVEL_ROUTE)} hitSlop={4} {...insetFocus}>
+        <Row gap={space.sm} style={{ alignItems: 'center' }}>
+          <Text variant="caption" weight="700">
+            {line}
+          </Text>
+          <Text variant="caption" tone="faint" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {`A workout earns ${XP.trainingDay.xp}+ XP`}
+          </Text>
+        </Row>
+      </Pressable>
+    );
+  }
   if (!s) return null;
   return (
     <Pressable
