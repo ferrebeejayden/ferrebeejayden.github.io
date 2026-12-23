@@ -7,14 +7,9 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { WEEKDAY_LONG, WEEKDAY_SHORT, weekdayOrder } from '@/core/dates';
-import { ATTRIBUTE_LABELS, ATTRIBUTES, XP, xpForLevel } from '@/core/progression/rules';
 import { CM_PER_IN } from '@/core/units';
-import { ATTRIBUTE_ABBR } from '@/features/progression/model';
-import { ATTRIBUTE_ICONS, attributeColor } from '@/features/progression/ui';
-import { withAlpha } from '@/ui/color';
 import { IconTile } from '@/ui/components';
 import { NumberField } from '@/ui/inputs';
-import { LevelBadge, SystemPanel, XpBar } from '@/ui/progression';
 import { Icon, Row, Stack, Text, type IconName } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { radius, space, touch } from '@/ui/tokens';
@@ -244,36 +239,3 @@ export function FieldLabel({ children, right }: { children: string; right?: Reac
   );
 }
 
-/**
- * The welcome's preview of the character every account starts as: level 1, no XP, the five
- * attributes empty. It is the real starting state, not an example of someone else's progress,
- * and it says how XP comes (a training day and its working sets; never for overdoing it).
- */
-export function StartingStatus() {
-  const { c } = useTheme();
-  const next = xpForLevel(2, 'overall');
-  return (
-    <SystemPanel tone="accent" title="Your character" gap={space.md}>
-      <Row gap={space.md}>
-        <LevelBadge level={1} size="lg" accessibilityLabel="Level 1" />
-        <Stack gap={6} style={{ flex: 1, minWidth: 0 }}>
-          <Text variant="h3">Level 1 · 0 / {next} XP</Text>
-          <XpBar value={0} max={next} level={1} label={`${next} XP to level 2`} />
-          <Text variant="caption" tone="muted">
-            A workout earns {XP.trainingDay.xp}+ XP. Step and sleep goals, habits and check-ins earn XP too.
-          </Text>
-        </Stack>
-      </Row>
-      <Row gap={6}>
-        {ATTRIBUTES.map((a) => (
-          <View key={a} style={{ flex: 1, alignItems: 'center', gap: 2, paddingVertical: 6, borderRadius: 10, backgroundColor: withAlpha(attributeColor(c, a), 0.1) }} accessible accessibilityLabel={`${ATTRIBUTE_LABELS[a]}: not started`}>
-            <Icon name={ATTRIBUTE_ICONS[a]} size={16} color={attributeColor(c, a)} />
-            <Text variant="caption" weight="700" style={{ fontSize: 10, letterSpacing: 0.6 }} tone="muted">
-              {ATTRIBUTE_ABBR[a]}
-            </Text>
-          </View>
-        ))}
-      </Row>
-    </SystemPanel>
-  );
-}

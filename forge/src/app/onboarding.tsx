@@ -36,7 +36,7 @@ import {
   type OnboardingForm,
 } from '@/features/onboarding/form';
 import { GoalPicker } from '@/features/onboarding/GoalPicker';
-import { Disclosure, FeatureRow, FieldLabel, HeightFtIn, NutritionLater, StartingStatus, StepProgress, StepTitle } from '@/features/onboarding/parts';
+import { Disclosure, FeatureRow, FieldLabel, HeightFtIn, NutritionLater, StepProgress, StepTitle } from '@/features/onboarding/parts';
 import { loadOnboardingStart, saveOnboarding } from '@/features/onboarding/save';
 import { LAYOUT_INFO } from '@/features/home/layout';
 import { TargetFields } from '@/features/onboarding/TargetFields';
@@ -225,17 +225,17 @@ export default function Onboarding() {
                 Forge
               </Text>
               <Text tone="muted" center>
-                {redo ? 'Every answer starts from what is saved now. Close at any time to keep everything as it is.' : 'Train, eat and recover with one plan that fits you, and level up as you go.'}
+                {redo ? 'Every answer starts from what is saved now. Close at any time to keep everything as it is.' : 'Your workouts, meals, water, sleep, steps and weight in one place.'}
               </Text>
             </Stack>
           </View>
           {!redo && (
             <>
-              <StartingStatus />
               <Stack gap={space.md} style={{ paddingHorizontal: space.xs }}>
                 <FeatureRow icon="barbell-outline" title="Training that fits" text="Plans built around your goals, days and equipment." />
                 <FeatureRow icon="restaurant-outline" title="Nutrition that adapts" text="Calorie and macro targets that adapt to your intake and weight trend, only when you say so." />
                 <FeatureRow icon="heart-outline" title="Health in one place" text="Sleep, steps, water, habits and recovery." />
+                <FeatureRow icon="trending-up-outline" title="Progress you can see" text="Strength, body weight trend and a level that grows with your training." />
                 <FeatureRow
                   icon="shield-checkmark-outline"
                   title="Private and free"
