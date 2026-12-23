@@ -26,17 +26,20 @@ select tests.is(
                      where cfg in ('search_path=""', 'search_path=', 'search_path=pg_catalog', 'search_path=pg_catalog, pg_temp'))),
   null, 'every SECURITY DEFINER function sets search_path to an empty path');
 
--- 4. Signed-out visitors (anon) can execute no function in public.
+-- 4. Signed-out visitors (anon) can execute no function in public, except health_ingest: an
+--    iPhone Shortcut calls it with the public key and a per-person link token (checked inside).
 select tests.is(
   (select string_agg(p.oid::regprocedure::text, ', ') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-   where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')),
-  null, 'anon cannot execute any public function');
+   where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')
+     and p.oid <> 'public.health_ingest(text,jsonb)'::regprocedure),
+  null, 'anon cannot execute any public function except health_ingest');
 
 -- 5. Signed-in users can execute only the intended RPCs (everything else is service-role only).
 select tests.is(
   (select string_agg(p.proname, ', ' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')
-     and p.proname not in ('sync_push', 'server_time_ms',
+     and p.proname not in ('sync_push', 'server_time_ms', 'delete_my_account',
+                           'health_link_create', 'health_link_status', 'health_link_revoke', 'health_ingest',
                            'create_invite', 'invite_preview', 'redeem_invite', 'block_user',
                            'share_item', 'create_challenge', 'join_challenge', 'challenge_leaderboard',
                            'post_progress_profile', 'post_progress_weeks', 'progress_leaderboard', 'challenge_progress')),
