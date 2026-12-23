@@ -165,7 +165,11 @@ const FLOWS = [
           await tap(save.first());
           break;
         }
-        await tap(page.getByRole('button', { name: 'Continue', exact: true }).first());
+        // A step with a question this profile never answered (1.6 asks current training on its own
+        // and never guesses it) can't continue unanswered: skip it, as someone only changing units would.
+        const cont = page.getByRole('button', { name: 'Continue', exact: true }).first();
+        if (await cont.isDisabled()) await tap(page.getByRole('button', { name: /^Skip/ }).first());
+        else await tap(cont);
       }
       await page.getByText('Setup saved').first().waitFor({ timeout: 5000 });
       await page.waitForTimeout(FLUSH_MS);
