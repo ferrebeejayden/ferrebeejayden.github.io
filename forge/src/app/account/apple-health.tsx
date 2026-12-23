@@ -206,8 +206,8 @@ export default function AppleHealthShortcut() {
           anything you don’t want to send.
         </Text>
         <Text variant="caption" tone="faint">
-          Steps can be counted twice if both an iPhone and an Apple Watch recorded them and the shortcut adds up every sample. If Forge shows more steps than the Health app, set Find Health Samples to one Source, or use Group
-          By Day.
+          With an Apple Watch, steps can be counted twice: the shortcut adds up the samples from the iPhone and the Watch, while the Health app removes the overlap. If Forge shows more steps than the Health app, add a filter to
+          Find Health Samples so it reads one Source only (your Watch, or your iPhone).
         </Text>
       </InfoSection>
 
