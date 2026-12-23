@@ -7,6 +7,25 @@ import type { Release } from '@/core/app/release';
 
 export const RELEASES: readonly Release[] = [
   {
+    version: '1.8.0',
+    date: '2026-12-23',
+    title: "Accounts, sync between your phone and computer, and faster daily logging",
+    notes: [
+      "Accounts, if you want one: create an account with your email and a password, confirm it from the email, reset a forgotten password, change your email or password, and delete the account. Forge keeps working without an account, exactly as before. This copy of Forge shows accounts once its server is set up; until then everything stays on this device.",
+      "With an account, your data syncs between your phone and your computer. Everything is saved on the device first, so logging a set at the gym never needs a connection; it syncs when you're back online. Home and Account show where you stand: Saved, Saved offline, Syncing, Up to date or Sync failed.",
+      "Signing in on a new device downloads your data with your settings and your Home layout. If this device already has data, you choose whether to combine it with your account or use your account's. One device never mixes two accounts: someone else's data has to be removed (after an optional backup) before another account can sync here.",
+      "Apple Health through Shortcuts: with an account, your iPhone can send each day's steps (and optionally sleep and weight) to Forge automatically. Sending the same day again replaces it and never adds to it. Account › Apple Health walks you through the shortcut.",
+      "A new Home for new installs: today's workout, calories and macros, then steps, water, sleep and weight. Your level stays in a small line at the top. Your own Home is not changed; pick Daily essentials in Edit Home to try it.",
+      "Quick log for any day: food, water, weight, steps and sleep for today, yesterday or an earlier day. A new Steps sheet enters, corrects or clears a day's steps, with Undo. Steps from your own entries, Apple Health and imported files are never added together: one source counts for each day.",
+      "Water and step goals are optional, and new installs start without them. Your saved bottles are one tap away on Home. Water, steps and sleep have 30-day and 12-month views, and days with nothing logged show as missing, never as zero.",
+      "Sleep that crosses midnight counts for the morning you woke up. Weight: the Home tile has a + to weigh in, and the weight screen explains day-to-day ups and downs against the trend.",
+      "Nutrition: Repeat yesterday (or another day) shows how many items and calories it will add first, and can be undone. Move an entry to another day. A saved meal opens so you can adjust it before logging. Online food search runs only when you tap search, and credits Open Food Facts.",
+      "Training: a plan you build yourself can repeat until you stop it. Save machine settings (seat, backrest, cable height, grip, attachment) per gym while building a workout. Pause and resume a workout; the rest timer pauses with it. Finishing a workout left open for hours asks when it really ended.",
+      "Fix: saving goals no longer sets 10,000 steps when you hadn't chosen a step goal.",
+    ],
+    data: "No database changes (still v12). Workouts, history, records, saved workouts, plans, settings, achievements, your look, your Home and your water, step, calorie and macro targets are kept exactly as they are. Nothing is sent anywhere unless you create an account and sign in.",
+  },
+  {
     version: '1.7.0',
     date: '2026-12-19',
     title: 'A training engine that builds your week as one program',

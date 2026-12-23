@@ -8,7 +8,7 @@ is in [09-DEPLOYMENT.md](09-DEPLOYMENT.md).
 
 | What | Example | Where it comes from | Where you see it |
 |---|---|---|---|
-| Version | `1.7.0` | `package.json` and `app.json` (tests keep them equal) | Bottom of Profile, Profile › Release notes, Install & offline, About, problem reports |
+| Version | `1.8.0` | `package.json` and `app.json` (tests keep them equal) | Bottom of Profile, Profile › Release notes, Install & offline, About, problem reports |
 | Build | `20261216.200321-6867f84` | Build time (UTC) and commit, stamped by `scripts/build-pwa.mjs` | Same places, plus `<meta name="forge-build">`, `sw.js` and `/forge/version.json` |
 | Data format | `v12` | Highest schema migration applied (`PRAGMA user_version`) | Install & offline, problem reports |
 
@@ -109,6 +109,11 @@ What happens next:
   Forge") and keeps working with it, because the newer version only added things. Anything
   logged while rolled back is kept too.
 - "What's new" is not shown for an older version.
+- **Rolling back from 1.8 to 1.7 with accounts set up:** 1.7 has no password sign-in and no
+  Account screen. Devices stay signed in and keep syncing through Backup & sync, and the
+  account's data on the server is untouched. A device that signs in again on 1.7 uses the older
+  email-code sign-in, which needs the code in the **Confirm sign up** and **Magic link** email
+  templates (docs/10, section 4 of the 1.7 version).
 
 Then **fix forward**: fix the problem, release it as a new PATCH version (for example 1.1.1;
 never reuse a version number), deploy normally. Phones update to it and the data carries on.
