@@ -487,6 +487,7 @@ export default function WorkoutBuilder() {
         defaultRestSec={prefs.default_rest_sec}
         last={current ? (last.get(current.id) ?? null) : null}
         machines={machines}
+        gymId={prefs.active_gym_id}
         nextName={current && t.exercises[curIndex + 1] ? nameOf(t.exercises[curIndex + 1]!) : null}
         onClose={() => setEditing(null)}
         onPatch={(p) => current && patchEx(current.id, p)}

@@ -1,6 +1,7 @@
 /**
  * The training plan editor: name, how the plan follows the calendar (fixed weekdays or a
- * rotation, and for rotations what happens when you miss a workout), and its days. Drag a day
+ * rotation, and for rotations what happens when you miss a workout), how long it runs (a number
+ * of weeks, or until you stop it: the repeating-plan engine generated plans use), and its days. Drag a day
  * (or use its move buttons) to reorder; tap it to make it a rest, cardio or recovery day, replace
  * its workout, add a second workout, name it, duplicate it or copy it to another weekday.
  * Saving an active plan keeps the user's own moves and swaps on the calendar.
@@ -11,7 +12,7 @@ import { Platform, Pressable, View } from 'react-native';
 
 import { WEEKDAY_SHORT } from '@/core/dates';
 import { uuid } from '@/core/ids';
-import { advanceOf, getProgram, isRotation, planAnchor, saveProgram, validateProgram, type DayKind, type ProgramBlock, type ProgramDay, type RotationAdvance, type ScheduleMode } from '@/db/repos/programs';
+import { advanceOf, getProgram, isRotation, planAnchor, repeats, saveProgram, validateProgram, type DayKind, type ProgramBlock, type ProgramDay, type RotationAdvance, type ScheduleMode } from '@/db/repos/programs';
 import { listTemplates } from '@/db/repos/templates';
 import { DragList } from '@/features/builder/DragList';
 import { ScheduleStrip } from '@/features/plans/ScheduleStrip';
@@ -22,6 +23,7 @@ import {
   editSlots,
   entry,
   moveSlot,
+  planMetaForSave,
   removeEntry,
   removeSlot,
   setSlotKind,
@@ -36,11 +38,11 @@ import {
 import { useLive } from '@/hooks/useLive';
 import { usePrefs } from '@/hooks/usePrefs';
 import { InfoButton } from '@/ui/components';
-import { confirm, Segmented, Sheet, Stepper, TextField, toast } from '@/ui/inputs';
+import { confirm, Segmented, Sheet, Stepper, TextField, toast, Toggle } from '@/ui/inputs';
 import { Group, ListRow, Screen, Section } from '@/ui/layout';
 import { Button, Card, Chip, Icon, IconButton, Row, Stack, Text } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { radius, space } from '@/ui/tokens';
+import { radius, space, touch as target } from '@/ui/tokens';
 import { insetFocus } from '@/ui/web';
 
 const KIND_LABEL: Record<DayKind, string> = { workout: 'Workout', rest: 'Rest', cardio: 'Cardio', active_recovery: 'Active recovery' };
@@ -66,6 +68,8 @@ export default function ProgramEditor() {
   // Cycles of any length other than 7 days have always rotated, whatever their stored mode.
   const [mode, setModeState] = useState<ScheduleMode>(existing && isRotation(existing) ? 'rotation' : 'calendar');
   const [advance, setAdvance] = useState<RotationAdvance>(existing ? advanceOf(existing) : 'by_date');
+  // Repeats until stopped: the length is then one block (deloads and blocks start again after it).
+  const [repeat, setRepeat] = useState(() => (existing ? repeats(existing) : false));
   const rotation = mode === 'rotation';
   const unit = rotation ? 'cycle' : 'week';
   const [days, setDays] = useState<ProgramDay[]>(() => daysForSave(existing?.days ?? [], existing?.cycleDays ?? 7));
@@ -118,7 +122,7 @@ export default function ProgramEditor() {
 
   const save = () => {
     if (err) return toast(err);
-    const meta = { ...(existing?.meta ?? {}), ...(rotation ? { advance } : { weekStart: anchor }) };
+    const meta = planMetaForSave(existing?.meta, { rotation, advance, weekStart: anchor, repeat });
     const pid = saveProgram({
       id: existing?.id,
       name,
@@ -215,10 +219,25 @@ export default function ProgramEditor() {
               </Text>
             </Stack>
           )}
+          <Row gap={space.md} justify="space-between" style={{ minHeight: target.min + 8 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text variant="bodyStrong">Repeat until I stop it</Text>
+              <Text variant="small" tone="muted">
+                {repeat ? 'New days keep appearing on your calendar as the weeks pass.' : `Ends after ${lengthWeeks} ${unit}${lengthWeeks === 1 ? '' : 's'}.`}
+              </Text>
+            </View>
+            <Toggle value={repeat} onChange={(v) => (setDirty(true), setRepeat(v))} label="Repeat until I stop it" />
+          </Row>
           <Stepper
             showLabel
-            label="Length"
-            hint={rotation ? `Cycles · about ${Math.max(1, Math.round((lengthWeeks * cycleDays) / 7))} weeks` : 'Weeks'}
+            label={repeat ? 'Block length' : 'Length'}
+            hint={
+              repeat
+                ? `${rotation ? 'Cycles' : 'Weeks'} before blocks and deloads start again`
+                : rotation
+                  ? `Cycles · about ${Math.max(1, Math.round((lengthWeeks * cycleDays) / 7))} weeks`
+                  : 'Weeks'
+            }
             value={lengthWeeks}
             min={1}
             max={52}

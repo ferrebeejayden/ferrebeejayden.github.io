@@ -30,13 +30,16 @@ import { space } from '@/ui/tokens';
 import { missedChoices, missedName } from './missed';
 import { STATUS_LABEL } from './MonthCalendar';
 
-/** Starts a workout dated on an earlier day (finishing it saves it on that day). */
+/**
+ * Starts a workout dated on an earlier day (finishing it saves it on that day, its sets dated
+ * within an hour of 6 pm: `pastLog`, so finishing doesn't ask when it ended).
+ */
 export function logPastWorkout(date: string) {
   const w = useWorkout.getState();
   if (w.draft) return router.push('/workout');
   w.startEmpty('Workout');
   const d = useWorkout.getState().draft!;
-  useWorkout.getState().startDraft({ ...d, startedAt: new Date(`${date}T18:00:00`).getTime() });
+  useWorkout.getState().startDraft({ ...d, startedAt: new Date(`${date}T18:00:00`).getTime(), pastLog: true });
   router.push('/workout');
 }
 

@@ -6,7 +6,7 @@
  */
 import { uuid } from '@/core/ids';
 import { moveTo } from '@/core/training/builder';
-import type { DayKind, ProgramDay } from '@/db/repos/programs';
+import type { DayKind, ProgramDay, ProgramMeta, RotationAdvance } from '@/db/repos/programs';
 
 export type Slot = ProgramDay[];
 
@@ -130,4 +130,15 @@ export function daysForSave(days: readonly ProgramDay[], cycleDays: number): Pro
   return toSlots(days, cycleDays)
     .slice(0, cycleDays)
     .flatMap((s, i) => (s.length ? s.map((d) => ({ ...d, dayIndex: i })) : [entry(i)]));
+}
+
+/**
+ * The plan's meta as the editor saves it: what was there (split, level, its run…) with the
+ * schedule settings on top. A plan that repeats until the user stops it keeps `repeat: true`
+ * (the same engine as generated and premade plans: db/repos/programs `repeats`, topped up as the
+ * days pass); turning it off removes it. Fixed weekdays keep the weekday day 0 falls on.
+ */
+export function planMetaForSave(existing: ProgramMeta | null | undefined, o: { rotation: boolean; advance: RotationAdvance; weekStart: number; repeat: boolean }): ProgramMeta {
+  const { repeat: _old, ...rest } = existing ?? {};
+  return { ...rest, ...(o.rotation ? { advance: o.advance } : { weekStart: o.weekStart }), ...(o.repeat ? { repeat: true } : null) };
 }

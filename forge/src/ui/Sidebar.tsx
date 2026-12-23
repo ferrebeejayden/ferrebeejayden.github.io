@@ -7,6 +7,7 @@ import { Platform, Pressable, ScrollView, View, type ViewStyle } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatDuration } from '@/core/dates';
+import { activeMs, isPaused } from '@/core/training/workoutTime';
 import { draftStats } from '@/core/workout';
 import { tutorialAnchor } from '@/features/tutorial/anchors';
 import { TAB_ANCHOR } from '@/features/tutorial/ids';
@@ -156,11 +157,13 @@ function Shortcut({ label, icon, href, current }: { label: string; icon: IconNam
 /** The "workout in progress" card, in the sidebar instead of above the tab bar. */
 function WorkoutInProgress({ compact }: { compact: boolean }) {
   const draft = useWorkout((s) => s.draft);
-  const now = useNow(1000, !!draft);
+  const paused = isPaused(draft);
+  const now = useNow(1000, !!draft && !paused);
   const { c } = useTheme();
   if (!draft) return null;
   const st = draftStats(draft);
-  const elapsed = formatDuration(Math.max(0, Math.floor((now - draft.startedAt) / 1000)));
+  // Paused time is left out; while paused the clock stops.
+  const elapsed = formatDuration(Math.floor(activeMs(draft, paused ? Date.now() : now) / 1000));
   const box: ViewStyle = compact
     ? { alignItems: 'center', gap: 4, paddingVertical: space.sm, borderRadius: radius.lg, backgroundColor: c.accentSoft }
     : { gap: 2, padding: space.md, borderRadius: radius.lg, backgroundColor: c.accentSoft, borderWidth: 1, borderColor: c.borderStrong };
@@ -168,7 +171,7 @@ function WorkoutInProgress({ compact }: { compact: boolean }) {
     <Pressable accessibilityRole="button" accessibilityLabel={`Resume ${draft.name}, ${elapsed}`} onPress={() => router.push('/workout')} style={({ pressed }) => [box, pressed && { opacity: 0.8 }]} {...insetFocus}>
       {compact ? (
         <>
-          <Icon name="play-circle" size={24} color={c.accent} />
+          <Icon name={paused ? 'pause-circle' : 'play-circle'} size={24} color={paused ? c.warning : c.accent} />
           <Text variant="caption" tabular weight="700">
             {elapsed}
           </Text>
@@ -177,8 +180,8 @@ function WorkoutInProgress({ compact }: { compact: boolean }) {
         <>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent }} />
-            <Text variant="overline" tone="accent">
-              In progress
+            <Text variant="overline" tone={paused ? 'warning' : 'accent'}>
+              {paused ? 'Paused' : 'In progress'}
             </Text>
           </View>
           <Text variant="smallStrong" numberOfLines={1}>

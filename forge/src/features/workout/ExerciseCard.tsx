@@ -122,9 +122,14 @@ export const ExerciseCard = memo(function ExerciseCard({ ex, index, count, gymId
   const prMarks = useLivePrs(ex, before, gymId);
 
   const fields = fieldsFor(ex.metric, ex.loadType !== 'none');
-  const settingsText = Object.entries(ex.settings)
-    .filter(([, v]) => v)
-    .map(([k, v]) => `${settingLabel(k).replace(/ (height|position)$/i, '')} ${v}`)
+  // The setup note (the person's own, per gym) follows the numbers on the same chip.
+  const settingsText = [
+    ...Object.entries(ex.settings)
+      .filter(([, v]) => v)
+      .map(([k, v]) => `${settingLabel(k).replace(/ (height|position)$/i, '')} ${v}`),
+    ex.setupNotes?.trim() || null,
+  ]
+    .filter(Boolean)
     .join(' · ');
   const allDone = ex.sets.length > 0 && ex.sets.every((s) => s.completed);
   const unitHead = loadUnitLabel(ex.loadType, u, { unilateral: ex.unilateral }).toUpperCase();
@@ -745,6 +750,7 @@ function SettingsEditor({ ex, equipment }: { ex: DraftExercise; equipment: Equip
   // Adding a setup (none yet): the first field is ready to type in. Editing one: nothing pops up.
   const [focusKey, setFocusKey] = useState<string | null>(() => (Object.keys(cleanSetup(ex.settings)).length ? null : (shown[0] ?? null)));
   const [custom, setCustom] = useState('');
+  const [note, setNote] = useState(ex.setupNotes ?? '');
   const exId = ex.id;
   const change = (k: string, v: string) => {
     const next = { ...latest.current, [k]: v };
@@ -788,6 +794,17 @@ function SettingsEditor({ ex, equipment }: { ex: DraftExercise; equipment: Equip
           }}
         />
       </Row>
+      <TextField
+        label="Setup notes"
+        value={note}
+        onChangeText={(v) => {
+          setNote(v);
+          // Kept with the setup at this gym when the workout is saved ('' clears a saved note).
+          useWorkout.getState().updateExercise(exId, { setupNotes: v });
+        }}
+        multiline
+        placeholder="e.g. Left-hand machine, pin behind the seat"
+      />
     </Stack>
   );
 }

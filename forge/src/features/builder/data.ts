@@ -8,9 +8,11 @@ import { exerciseForSlot } from '@/core/training/builderSlots';
 import { getSlot, slotForExercise, type MovementSlot } from '@/core/training/slots';
 import type { EquipmentType } from '@/core/types';
 import { exerciseIndex, getEffectiveExercise, getExercises } from '@/db/repos/exercises';
-import { getEquipment, listEquipment, listGyms, machineSettings, settingLabel, type Equipment } from '@/db/repos/gyms';
+import { getEquipment, listEquipment, listGyms, machineSettings, saveEquipmentSettings, settingLabel, type Equipment } from '@/db/repos/gyms';
 import { previousPerformance } from '@/db/repos/sessions';
 import type { TemplateExercise } from '@/db/repos/templates';
+import { exerciseSetup } from '@/features/workout/build';
+import { cleanSetup } from '@/features/workout/setup';
 
 /** Equipment of a visible library or custom exercise (null for archived or unknown IDs). */
 export function equipmentLookup(): (id: string) => EquipmentType | null {
@@ -90,4 +92,32 @@ export function machineSetup(exerciseId: string, m: Machine): { label: string; v
   return Object.entries(values)
     .filter(([, v]) => v != null && String(v).trim() !== '')
     .map(([k, v]) => ({ label: settingLabel(k), value: String(v) }));
+}
+
+/** The Setup tab's machine setup for an exercise at a gym (see builderSetup). */
+export interface BuilderSetup {
+  /** The machine a workout at this gym uses for it (the planned one when it is there). */
+  equipmentId: string | null;
+  equipmentName: string | null;
+  values: Record<string, string>;
+  notes: string | null;
+}
+
+/**
+ * The machine setup the builder's Setup tab shows for an exercise at a gym: exactly what a
+ * workout there starts with (features/workout/build exerciseSetup), so what is typed in the
+ * builder is what the workout shows. `planned` is the machine chosen in the saved workout.
+ */
+export function builderSetup(exerciseId: string, gymId: string | null, planned: string | null | undefined): BuilderSetup {
+  const s = exerciseSetup(exerciseId, gymId, planned);
+  return { equipmentId: s.equipment?.id ?? null, equipmentName: s.equipment?.name ?? null, values: { ...s.values }, notes: s.notes };
+}
+
+/**
+ * Saves the Setup tab into the per-gym setup the active workout reads and writes
+ * (equipment_settings), for the machine a workout at that gym would use. Each gym keeps its own.
+ */
+export function saveBuilderSetup(exerciseId: string, gymId: string | null, planned: string | null | undefined, setup: { values: Record<string, string>; notes: string | null }): void {
+  const s = exerciseSetup(exerciseId, gymId, planned);
+  saveEquipmentSettings(exerciseId, gymId, { values: cleanSetup(setup.values), notes: setup.notes?.trim() || null, equipmentId: s.equipment?.id ?? null });
 }
