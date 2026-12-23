@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_DASHBOARD, type WidgetConfig, type WidgetId } from '@/db/repos/settings';
+import { V12_DEFAULT_HOME } from '@/db/migrations';
+import { DEFAULT_DASHBOARD, mergeDashboard, type WidgetConfig, type WidgetId } from '@/db/repos/settings';
 import { widgetChrome } from '@/features/home/chrome';
 import { barHeights, lastDays, loggedDays, valuesFor } from '@/features/home/history';
 import { FITNESS_GOALS, type FitnessGoal } from '@/core/types';
@@ -18,6 +19,7 @@ import {
   LAYOUT_INFO,
   LAYOUT_KEYS,
   layoutForGoal,
+  LEGACY_GOAL_LAYOUTS,
   moveWidget,
   withTodayWorkout,
   cellRects,
@@ -40,20 +42,37 @@ import { canResize, catalogGroups, effectiveSize, GROUP_ORDER, sizesText, spanOf
 
 const ids = (l: readonly { id: WidgetId }[]) => l.map((w) => w.id);
 const item = (id: WidgetId, span: number): GridItem => ({ id, span });
+/** The 1.8 default Home ("Daily essentials"). */
+const DAILY: WidgetId[] = ['today_workout', 'nutrition', 'steps', 'water', 'sleep', 'body_weight'];
+/** A Home as an earlier version left it: these widgets shown in this order, every other one hidden. */
+const savedHome = (shown: readonly Pick<WidgetConfig, 'id' | 'size'>[]): WidgetConfig[] => [
+  ...shown.map((w) => ({ id: w.id, visible: true, size: w.size })),
+  ...DEFAULT_DASHBOARD.filter((d) => !shown.some((w) => w.id === d.id)).map((d) => ({ ...d, visible: false })),
+];
 
 describe('default Home', () => {
-  // 1.6: the player card, today's workout, daily quests and nutrition across the width, then
-  // weight and the training week side by side.
-  it('shows the player card, today’s workout, daily quests and nutrition, then weight and the week as two tiles', () => {
+  // 1.8 ("Daily essentials", for new installs): today's workout and nutrition across the width,
+  // then steps, water, sleep and weight as two rows of tiles. The level sits in the header's line.
+  it('shows today’s workout and nutrition, then steps, water, sleep and weight as four tiles', () => {
     const vis = visibleWidgets(DEFAULT_DASHBOARD);
-    expect(ids(vis)).toEqual(['status', 'today_workout', 'quests', 'nutrition', 'body_weight', 'consistency']);
-    expect(vis.slice(0, 4).every((w) => effectiveSize(w) === 'full')).toBe(true);
-    expect(vis.slice(4).every((w) => effectiveSize(w) === 'compact')).toBe(true);
+    expect(ids(vis)).toEqual(DAILY);
+    expect(vis.slice(0, 2).every((w) => effectiveSize(w) === 'full')).toBe(true);
+    expect(vis.slice(2).every((w) => effectiveSize(w) === 'compact')).toBe(true);
     const rows = packRows(
       vis.map((w) => ({ id: w.id, span: spanOf(w) })),
       gridColumns(358),
     );
-    expect(rows.map((r) => r.map((x) => x.id))).toEqual([['status'], ['today_workout'], ['quests'], ['nutrition'], ['body_weight', 'consistency']]);
+    expect(rows.map((r) => r.map((x) => x.id))).toEqual([['today_workout'], ['nutrition'], ['steps', 'water'], ['sleep', 'body_weight']]);
+  });
+
+  // The 1.6–1.7 default is not moved (no migration): it is the "Balanced" layout, kept as saved.
+  it('leaves the 1.6–1.7 default as it was: a saved copy is the Balanced layout, not the default', () => {
+    const saved = mergeDashboard(JSON.parse(V12_DEFAULT_HOME));
+    expect(ids(visibleWidgets(saved))).toEqual(['status', 'today_workout', 'quests', 'nutrition', 'body_weight', 'consistency']);
+    expect(matchesLayout(saved, 'balanced')).toBe(true);
+    expect(isDefaultLayout(saved)).toBe(false);
+    expect(isUntouchedLayout(saved)).toBe(true);
+    expect(LAYOUT_KEYS).toContain('balanced');
   });
 });
 
@@ -182,13 +201,14 @@ describe('layouts and sizes', () => {
   });
 
   it('adds a widget at the end of Home, at a size it supports', () => {
-    const l = addWidget(restoreDefaults(), 'steps', 'full');
-    expect(ids(visibleWidgets(l)).at(-1)).toBe('steps');
-    expect(l.find((w) => w.id === 'steps')?.size).toBe('full');
+    // (Steps is on the 1.8 default Home, so the widget added here is the training week.)
+    const l = addWidget(restoreDefaults(), 'consistency', 'full');
+    expect(ids(visibleWidgets(l)).at(-1)).toBe('consistency');
+    expect(l.find((w) => w.id === 'consistency')?.size).toBe('full');
     // An unsupported size is ignored.
     expect(addWidget(restoreDefaults(), 'quick_stats', 'compact').find((w) => w.id === 'quick_stats')?.size).toBe('full');
-    const removed = removeWidget(l, 'steps');
-    expect(ids(visibleWidgets(removed))).toEqual(['status', 'today_workout', 'quests', 'nutrition', 'body_weight', 'consistency']);
+    const removed = removeWidget(l, 'consistency');
+    expect(ids(visibleWidgets(removed))).toEqual(DAILY);
   });
 
   it('every widget has metadata with at least one size and a description for each', () => {
@@ -223,8 +243,16 @@ describe('goal layouts (audit HH-5)', () => {
     expect(shown('strength')).toEqual(expect.arrayContaining(['today_workout', 'prs', 'exercise_ranks']));
     expect(shown('endurance')).toEqual(expect.arrayContaining(['today_workout', 'cardio', 'steps', 'sleep']));
     expect(shown('general_health')).toEqual(expect.arrayContaining(['steps', 'sleep', 'water', 'habits']));
-    // The status window stays first on every goal Home.
-    for (const k of GOAL_LAYOUTS) expect(LAYOUTS[k][0]!.id).toBe('status');
+    // 1.8: every goal Home starts with the daily answers (as the default does) and adds one or two
+    // widgets for the goal; the status window is not on them (the header shows the level line).
+    for (const k of GOAL_LAYOUTS) {
+      expect(ids(LAYOUTS[k]).slice(0, DAILY.length), k).toEqual(DAILY);
+      expect(LAYOUTS[k].length - DAILY.length, k).toBeGreaterThanOrEqual(1);
+      expect(LAYOUTS[k].length - DAILY.length, k).toBeLessThanOrEqual(2);
+      expect(ids(LAYOUTS[k]), k).not.toContain('status');
+    }
+    // Setup gives a new install its goal's Home from the default.
+    for (const g of ALL_GOALS) expect(ids(visibleWidgets(homeForGoal(DEFAULT_DASHBOARD, g)!)).slice(0, DAILY.length), g).toEqual(DAILY);
   });
 
   it('every layout uses sizes its widgets come in, packs into rows and loses no widget', () => {
@@ -259,14 +287,30 @@ describe('goal layouts (audit HH-5)', () => {
   });
 
   it('a goal Home counts as untouched, so a training plan adds Today’s workout to it', () => {
-    const health = applyLayout(DEFAULT_DASHBOARD, 'health');
+    // The 1.7 "Everyday health" Home (no Today's workout), kept as saved by anyone who has it.
+    const health = savedHome(LEGACY_GOAL_LAYOUTS.health);
     expect(isUntouchedLayout(health)).toBe(true);
     expect(isUntouchedLayout(moveWidget(health, 'sleep', -1))).toBe(false);
     const withPlan = withTodayWorkout(health)!;
     expect(ids(visibleWidgets(withPlan)).slice(0, 2)).toEqual(['status', 'today_workout']);
     expect(withTodayWorkout(moveWidget(health, 'sleep', -1))).toBeNull();
-    // A goal Home that already shows it stays as it is.
+    // A goal Home that already shows it stays as it is: every 1.8 goal Home does.
     expect(withTodayWorkout(applyLayout(DEFAULT_DASHBOARD, 'muscle'))).toBeNull();
+    for (const k of GOAL_LAYOUTS) {
+      expect(isUntouchedLayout(applyLayout(DEFAULT_DASHBOARD, k)), k).toBe(true);
+      expect(withTodayWorkout(applyLayout(DEFAULT_DASHBOARD, k)), k).toBeNull();
+    }
+  });
+
+  it('never changes a Home an earlier version set up when setup runs again (existing Homes change only when a layout is picked)', () => {
+    const v16 = mergeDashboard(JSON.parse(V12_DEFAULT_HOME));
+    expect(homeForGoal(v16, 'fat_loss')).toBeNull();
+    expect(homeForGoal(v16, 'strength', 'muscle_building')).toBeNull();
+    for (const [k, preset] of Object.entries(LEGACY_GOAL_LAYOUTS)) {
+      const goal = ALL_GOALS.find((g) => layoutForGoal(g) === k)!;
+      const other = ALL_GOALS.find((g) => layoutForGoal(g) !== k)!;
+      expect(homeForGoal(savedHome(preset), other, goal), k).toBeNull();
+    }
   });
 });
 
@@ -281,7 +325,7 @@ describe('widget catalogue', () => {
         .filter((e) => e.onHome)
         .map((e) => e.meta.id)
         .sort(),
-    ).toEqual(['body_weight', 'consistency', 'nutrition', 'quests', 'status', 'today_workout']);
+    ).toEqual([...DAILY].sort());
   });
 
   it('hides Friends unless friends are set up, and the assistant unless it is available', () => {

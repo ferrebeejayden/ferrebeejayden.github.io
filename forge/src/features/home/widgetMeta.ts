@@ -91,10 +91,10 @@ export const WIDGET_META: Record<WidgetId, WidgetMeta> = {
     sizes: BOTH('Calories left', 'Calories, protein, carbs, fat and logging buttons'),
   }),
   // ───────── Health ─────────
-  steps: m('steps', { description: 'Today’s steps against your goal', icon: 'footsteps-outline', tint: 'cardio', group: 'health', sizes: BOTH('Today’s steps', 'Adds the last seven days') }),
+  steps: m('steps', { description: 'Today’s steps, and your goal if you set one', icon: 'footsteps-outline', tint: 'cardio', group: 'health', sizes: BOTH('Today’s steps', 'Adds the last seven days') }),
   sleep: m('sleep', { description: 'Last night’s sleep against your goal', icon: 'moon-outline', tint: 'mobility', group: 'health', sizes: BOTH('Last night', 'Adds the last seven nights') }),
-  water: m('water', { description: 'Water today, with a one-tap glass', icon: 'water-outline', tint: 'info', group: 'health', sizes: BOTH('Today’s water', 'Adds the last seven days') }),
-  body_weight: m('body_weight', { description: 'Your latest weigh-in', icon: 'scale-outline', tint: 'hypertrophy', group: 'health', sizes: BOTH('Latest weigh-in', 'Adds the trend and the last 30 days') }),
+  water: m('water', { description: 'Water today, with your cups and bottles one tap away', icon: 'water-outline', tint: 'info', group: 'health', sizes: BOTH('Today’s water', 'Adds the last seven days') }),
+  body_weight: m('body_weight', { description: 'Your latest weigh-in, with a one-tap weigh-in for today', icon: 'scale-outline', tint: 'hypertrophy', group: 'health', sizes: BOTH('Latest weigh-in', 'Adds the trend and the last 30 days') }),
   quick_stats: m('quick_stats', {
     description: 'Steps, sleep, water and weight in one card',
     icon: 'grid-outline',

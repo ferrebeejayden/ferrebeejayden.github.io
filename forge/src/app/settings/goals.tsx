@@ -1,7 +1,9 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
+import { View } from 'react-native';
 
 import { ageFromBirthDate, birthDateFromAge, today, WEEKDAY_SHORT, weekdayOrder, type DayKey } from '@/core/dates';
+import { hasGoal, NO_GOAL, suggestedStepGoal } from '@/core/health/goals';
 import { OCCUPATION_ACTIVITY_LEVEL, roundKcal } from '@/core/nutrition/energy';
 import { totalSessions } from '@/core/nutrition/forgeEstimate';
 import { targetWeightIssue } from '@/core/nutrition/safety';
@@ -43,7 +45,9 @@ export default function Goals() {
   const [adjust, setAdjust] = useState<number | null>(initialGoal?.custom_adjust_kcal ?? null);
   const [targetKg, setTargetKg] = useState<number | null>(initialGoal?.target_weight_kg ?? null);
   const [targetDate, setTargetDate] = useState<DayKey | null>(initialGoal?.target_date ?? null);
-  const [stepGoal, setStepGoal] = useState(prefs.step_goal || 10000);
+  // The step goal is optional (core/health/goals): null = no goal, saved as 0. Saved only when changed.
+  const savedStepGoal = hasGoal(prefs.step_goal) ? prefs.step_goal : null;
+  const [stepGoal, setStepGoal] = useState<number | null>(savedStepGoal);
   const [age, setAge] = useState<number | null>(p.birth_date ? ageFromBirthDate(p.birth_date) : null);
   // Round to whole inches first so 5 ft 11.6 in shows as 6 ft 0 in, never "5 ft 12 in".
   const [ft0, inch0] = useState(() => (p.height_cm ? [Math.floor(Math.round(p.height_cm / CM_PER_IN) / 12), Math.round(p.height_cm / CM_PER_IN) % 12] : [null, null]))[0];
@@ -93,7 +97,7 @@ export default function Goals() {
     (adjust ?? null) !== (initialGoal?.custom_adjust_kcal ?? null) ||
     Math.abs((targetKg ?? 0) - (initialGoal?.target_weight_kg ?? 0)) > 0.05 ||
     (targetDate ?? null) !== (initialGoal?.target_date ?? null) ||
-    stepGoal !== (prefs.step_goal || 10000);
+    stepGoal !== savedStepGoal;
   const leave = async () => {
     if (dirty && !(await confirm({ title: 'Discard changes?', message: 'Your profile and goal edits haven’t been saved.', confirm: 'Discard', destructive: true }))) return;
     if (router.canGoBack()) router.back();
@@ -102,7 +106,7 @@ export default function Goals() {
 
   const save = (recalc: boolean) => {
     updateProfile(draft);
-    if (stepGoal !== prefs.step_goal) updatePreferences({ step_goal: stepGoal });
+    if (stepGoal !== savedStepGoal) updatePreferences({ step_goal: stepGoal ?? NO_GOAL });
     if (!initialGoal || initialGoal.type !== goal)
       setGoal({
         type: goal,
@@ -255,7 +259,22 @@ export default function Goals() {
               : `${p.training_days.length} a week planned, ${sessionsNow} now. Maintenance counts what you do now; the plan is a what-if below.`}
         </Text>
         <NumberField label="Typical session (minutes)" value={p.session_minutes} onChangeValue={(v) => set('session_minutes', v ?? 60)} decimals={0} />
-        <Stepper showLabel label="Daily step goal" hint="Counted in maintenance only once you walk it" value={stepGoal} step={500} min={2000} max={30000} format={(v) => v.toLocaleString('en-US')} onChange={setStepGoal} />
+        {stepGoal != null ? (
+          <>
+            <Stepper showLabel label="Daily step goal" hint="Counted in maintenance only once you walk it" value={stepGoal} step={500} min={2000} max={30000} format={(v) => v.toLocaleString('en-US')} onChange={setStepGoal} />
+            <Button title="No step goal" size="sm" variant="ghost" onPress={() => setStepGoal(null)} accessibilityLabel="Remove the step goal: show counts only" />
+          </>
+        ) : (
+          <Row justify="space-between" gap={space.sm} wrap>
+            <View style={{ flexShrink: 1 }}>
+              <Text variant="bodyStrong">Daily step goal</Text>
+              <Text variant="small" tone="muted">
+                None · optional. Steps still show; nothing counts as missed.
+              </Text>
+            </View>
+            <Button title="Set a goal" size="sm" variant="tonal" onPress={() => setStepGoal(Math.max(2000, Math.min(30000, suggestedStepGoal(p.avg_steps))))} accessibilityLabel="Set a daily step goal" />
+          </Row>
+        )}
         {plan && <WhatIfList items={whatIfs} maintenance={plan.maintenance} />}
       </Section>
 

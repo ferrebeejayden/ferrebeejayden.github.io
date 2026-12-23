@@ -71,6 +71,19 @@ export function weightSummary(weighIns: WeighIn[], today: DayKey, rateDays = 14)
   };
 }
 
+/**
+ * One short sentence on reading the daily numbers: how far the latest weigh-in sits from the trend,
+ * and that the gap is ordinary day-to-day fluctuation (water, salt, food, timing) while the trend
+ * is the direction. `fmt` formats a kg difference in the person's unit. Null without a weigh-in.
+ */
+export function fluctuationNote(latestKg: number | null, trendKg: number | null, fmt: (kg: number) => string): string | null {
+  if (latestKg == null) return null;
+  if (trendKg == null) return `Daily weigh-ins go up and down with water and food. After ${MIN_TREND_WEIGH_INS} weigh-ins a trend smooths that out and shows the direction.`;
+  const d = latestKg - trendKg;
+  if (Math.abs(d) < 0.05) return 'Your latest weigh-in is on your trend. Daily readings move with water and food; the trend shows the direction.';
+  return `Your latest weigh-in is ${fmt(Math.abs(d))} ${d > 0 ? 'above' : 'below'} your trend: normal day-to-day fluctuation (water, salt, food, timing). The trend shows the direction.`;
+}
+
 export type GoalStatus = 'reached' | 'on_track' | 'not_moving' | 'wrong_way' | 'no_data';
 
 export interface GoalProjection {

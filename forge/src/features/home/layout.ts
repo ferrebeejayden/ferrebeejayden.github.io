@@ -75,8 +75,8 @@ export function addWidgetFirst(list: readonly WidgetConfig[], id: WidgetId): Wid
 
 /**
  * Home after the user activates a training plan: "Today's workout" joins a Home that is still in
- * its default layout or a goal layout (as setup or Layouts left it), right after the status
- * window, so the plan is one tap from Home. A Home the user arranged (or one already showing it)
+ * a layout Forge set up (as setup or Layouts left it, including the 1.6–1.7 ones; every 1.8
+ * layout already has it), right after the status window, so the plan is one tap from Home. A Home the user arranged (or one already showing it)
  * stays exactly as it is: returns null then.
  */
 export function withTodayWorkout(list: readonly WidgetConfig[]): WidgetConfig[] | null {
@@ -106,69 +106,46 @@ export function restoreDefaults(): WidgetConfig[] {
 // ───────────────────────── Ready-made layouts ─────────────────────────
 
 /**
- * Ready-made Homes. `minimal` is the default Home (the key is kept from 1.3 for saved state and
- * tests); `detailed` is close to the 1.2 Home; the rest start a Home for a goal (audit HH-5).
+ * Ready-made Homes. `minimal` is the default Home, "Daily essentials" since 1.8 (the key is kept
+ * from 1.3 for tests and callers that mean "the default"); `balanced` is the 1.6–1.7 default;
+ * `detailed` is close to the 1.2 Home; the goal layouts start a Home for a goal (audit HH-5).
+ * Every goal layout starts with the daily essentials and adds one or two widgets for the goal.
  */
-export const LAYOUT_KEYS = ['minimal', 'food', 'muscle', 'strength', 'endurance', 'health', 'detailed'] as const;
+export const LAYOUT_KEYS = ['minimal', 'food', 'muscle', 'strength', 'endurance', 'health', 'balanced', 'detailed'] as const;
 export type LayoutKey = (typeof LAYOUT_KEYS)[number];
 
 /** The goal presets: what a new Home starts with for each main goal (see layoutForGoal). */
 export const GOAL_LAYOUTS: readonly LayoutKey[] = ['food', 'muscle', 'strength', 'endurance', 'health'];
 
+type Preset = readonly Pick<WidgetConfig, 'id' | 'size'>[];
+
+/**
+ * The daily answers every Home for a new user starts with: today's workout, then calories and
+ * macros, then steps, water, sleep and weight as tiles. Level and XP sit in the header's level line.
+ */
+const DAILY: Preset = visibleWidgets(DEFAULT_DASHBOARD).map(({ id, size }) => ({ id, size }));
+
 /** Visible widgets of each ready-made layout, in order. Minimal is the default Home. */
-export const LAYOUTS: Record<LayoutKey, readonly Pick<WidgetConfig, 'id' | 'size'>[]> = {
-  minimal: visibleWidgets(DEFAULT_DASHBOARD).map(({ id, size }) => ({ id, size })),
-  // Fat loss and weight maintenance: what's left to eat today, then the weight trend that
-  // shows whether it works, steps and today's goals.
-  food: [
+export const LAYOUTS: Record<LayoutKey, Preset> = {
+  minimal: DAILY,
+  // Fat loss and weight maintenance: the daily answers, then the weight trend and the goal.
+  food: [...DAILY, { id: 'weight_trend', size: 'compact' }, { id: 'goal_progress', size: 'compact' }],
+  // Muscle building and recomposition: the daily answers, then the training week and records.
+  muscle: [...DAILY, { id: 'consistency', size: 'compact' }, { id: 'prs', size: 'compact' }],
+  // Strength and athletic performance: the daily answers, then recent records and exercise ranks.
+  strength: [...DAILY, { id: 'prs', size: 'full' }, { id: 'exercise_ranks', size: 'full' }],
+  // Endurance and cardiovascular fitness: the daily answers, then cardio this week and the week.
+  endurance: [...DAILY, { id: 'cardio', size: 'compact' }, { id: 'consistency', size: 'compact' }],
+  // General health, mobility, recovery and habits: the daily answers, then readiness and habits.
+  health: [...DAILY, { id: 'readiness', size: 'compact' }, { id: 'habits', size: 'compact' }],
+  // The 1.6 and 1.7 default Home (migration v12's V12_DEFAULT_HOME), kept as it was.
+  balanced: [
     { id: 'status', size: 'full' },
-    { id: 'nutrition', size: 'full' },
-    { id: 'weight_trend', size: 'full' },
-    { id: 'body_weight', size: 'compact' },
-    { id: 'steps', size: 'compact' },
+    { id: 'today_workout', size: 'full' },
     { id: 'quests', size: 'full' },
-  ],
-  // Muscle building and recomposition: today's workout, then calories and protein, then
-  // records, weight and the training week.
-  muscle: [
-    { id: 'status', size: 'full' },
-    { id: 'today_workout', size: 'full' },
     { id: 'nutrition', size: 'full' },
-    { id: 'prs', size: 'compact' },
     { id: 'body_weight', size: 'compact' },
-    { id: 'consistency', size: 'full' },
-  ],
-  // Strength and athletic performance: today's workout, recent records and exercise ranks
-  // first, food as a tile.
-  strength: [
-    { id: 'status', size: 'full' },
-    { id: 'today_workout', size: 'full' },
-    { id: 'prs', size: 'full' },
     { id: 'consistency', size: 'compact' },
-    { id: 'body_weight', size: 'compact' },
-    { id: 'exercise_ranks', size: 'full' },
-    { id: 'nutrition', size: 'compact' },
-    { id: 'sleep', size: 'compact' },
-  ],
-  // Endurance and cardiovascular fitness: today's session, cardio this week, steps and sleep.
-  endurance: [
-    { id: 'status', size: 'full' },
-    { id: 'today_workout', size: 'full' },
-    { id: 'cardio', size: 'compact' },
-    { id: 'steps', size: 'compact' },
-    { id: 'sleep', size: 'compact' },
-    { id: 'water', size: 'compact' },
-    { id: 'consistency', size: 'full' },
-  ],
-  // General health, mobility, recovery and habits: the everyday basics, habits and today's goals.
-  health: [
-    { id: 'status', size: 'full' },
-    { id: 'steps', size: 'compact' },
-    { id: 'sleep', size: 'compact' },
-    { id: 'water', size: 'compact' },
-    { id: 'body_weight', size: 'compact' },
-    { id: 'habits', size: 'full' },
-    { id: 'quests', size: 'full' },
   ],
   // Close to the 1.2 Home: today's training and food first, then the day's numbers, then trends.
   detailed: [
@@ -186,14 +163,69 @@ export const LAYOUTS: Record<LayoutKey, readonly Pick<WidgetConfig, 'id' | 'size
   ],
 };
 
+const DAILY_TEXT = 'Today’s workout, calories and macros, then steps, water, sleep and weight';
+
 export const LAYOUT_INFO: Record<LayoutKey, { title: string; description: string; goals?: string }> = {
-  minimal: { title: 'Balanced', description: 'Your status, today’s workout, daily quests, calories and macros, weight and the training week.' },
-  food: { title: 'Food & weight', description: 'Calories and macros first, then your weight trend, latest weigh-in, steps and daily quests.', goals: 'Fat loss · Weight maintenance' },
-  muscle: { title: 'Build muscle', description: 'Today’s workout, calories and protein, recent records, weight and the training week.', goals: 'Muscle building · Recomposition' },
-  strength: { title: 'Get stronger', description: 'Today’s workout, recent records, the training week, weight, exercise ranks, calories and sleep.', goals: 'Strength · Athletic performance' },
-  endurance: { title: 'Endurance', description: 'Today’s session, cardio this week, steps, sleep, water and the training week.', goals: 'Endurance · Cardio fitness' },
-  health: { title: 'Everyday health', description: 'Steps, sleep, water and weight, then your habits and daily quests.', goals: 'General health · Mobility · Recovery · Habits' },
+  minimal: { title: 'Daily essentials', description: `${DAILY_TEXT}. Your level stays in a small line at the top.` },
+  food: { title: 'Food & weight', description: `${DAILY_TEXT}, plus your weight trend and goal.`, goals: 'Fat loss · Weight maintenance' },
+  muscle: { title: 'Build muscle', description: `${DAILY_TEXT}, plus the training week and recent records.`, goals: 'Muscle building · Recomposition' },
+  strength: { title: 'Get stronger', description: `${DAILY_TEXT}, plus recent records and exercise ranks.`, goals: 'Strength · Athletic performance' },
+  endurance: { title: 'Endurance', description: `${DAILY_TEXT}, plus cardio and the training week.`, goals: 'Endurance · Cardio fitness' },
+  health: { title: 'Everyday health', description: `${DAILY_TEXT}, plus readiness and habits.`, goals: 'General health · Mobility · Recovery · Habits' },
+  balanced: { title: 'Balanced', description: 'The previous default Home: your status window, today’s workout, daily quests, calories and macros, weight and the training week.' },
   detailed: { title: 'Detailed', description: 'Today’s workout, calories and macros, the day’s numbers, readiness, weekly training, weight trend, goal and upcoming workouts.' },
+};
+
+/**
+ * The goal layouts as 1.6 and 1.7 set them up (frozen). A Home that is still exactly one of these
+ * (or the 1.6–1.7 default, `balanced`) counts as untouched, so activating a plan still adds
+ * Today's workout to it as it did then (withTodayWorkout). They are never applied any more.
+ */
+export const LEGACY_GOAL_LAYOUTS: Record<'food' | 'muscle' | 'strength' | 'endurance' | 'health', Preset> = {
+  food: [
+    { id: 'status', size: 'full' },
+    { id: 'nutrition', size: 'full' },
+    { id: 'weight_trend', size: 'full' },
+    { id: 'body_weight', size: 'compact' },
+    { id: 'steps', size: 'compact' },
+    { id: 'quests', size: 'full' },
+  ],
+  muscle: [
+    { id: 'status', size: 'full' },
+    { id: 'today_workout', size: 'full' },
+    { id: 'nutrition', size: 'full' },
+    { id: 'prs', size: 'compact' },
+    { id: 'body_weight', size: 'compact' },
+    { id: 'consistency', size: 'full' },
+  ],
+  strength: [
+    { id: 'status', size: 'full' },
+    { id: 'today_workout', size: 'full' },
+    { id: 'prs', size: 'full' },
+    { id: 'consistency', size: 'compact' },
+    { id: 'body_weight', size: 'compact' },
+    { id: 'exercise_ranks', size: 'full' },
+    { id: 'nutrition', size: 'compact' },
+    { id: 'sleep', size: 'compact' },
+  ],
+  endurance: [
+    { id: 'status', size: 'full' },
+    { id: 'today_workout', size: 'full' },
+    { id: 'cardio', size: 'compact' },
+    { id: 'steps', size: 'compact' },
+    { id: 'sleep', size: 'compact' },
+    { id: 'water', size: 'compact' },
+    { id: 'consistency', size: 'full' },
+  ],
+  health: [
+    { id: 'status', size: 'full' },
+    { id: 'steps', size: 'compact' },
+    { id: 'sleep', size: 'compact' },
+    { id: 'water', size: 'compact' },
+    { id: 'body_weight', size: 'compact' },
+    { id: 'habits', size: 'full' },
+    { id: 'quests', size: 'full' },
+  ],
 };
 
 const GOAL_LAYOUT: Record<FitnessGoal, LayoutKey> = {
@@ -218,7 +250,8 @@ export const layoutForGoal = (goal: FitnessGoal): LayoutKey => GOAL_LAYOUT[goal]
  * Home after setup for `goal`: the goal's layout, but only while Home is untouched: still the
  * default, or still exactly the layout of `previousGoal` (setup set it and nothing was moved
  * since). A Home the user arranged, or one already showing that layout, stays exactly as it is:
- * returns null then.
+ * returns null then. So does a Home an earlier version set up (the 1.6–1.7 default or goal
+ * layouts): existing Homes change only when the person picks a layout.
  */
 export function homeForGoal(list: readonly WidgetConfig[], goal: FitnessGoal, previousGoal?: FitnessGoal | null): WidgetConfig[] | null {
   const key = layoutForGoal(goal);
@@ -243,18 +276,24 @@ export function applyLayout(list: readonly WidgetConfig[], key: LayoutKey): Widg
   return [...shown, ...rest];
 }
 
-/** True when Home shows exactly this layout (same widgets, order and drawn sizes). */
-export function matchesLayout(list: readonly WidgetConfig[], key: LayoutKey): boolean {
+/** True when Home shows exactly these widgets (same widgets, order and drawn sizes). */
+function matchesPreset(list: readonly WidgetConfig[], b: Preset): boolean {
   const a = visibleWidgets(list);
-  const b = LAYOUTS[key];
   return a.length === b.length && a.every((w, i) => w.id === b[i].id && effectiveSize(w) === effectiveSize(b[i]));
 }
+
+/** True when Home shows exactly this layout (same widgets, order and drawn sizes). */
+export const matchesLayout = (list: readonly WidgetConfig[], key: LayoutKey): boolean => matchesPreset(list, LAYOUTS[key]);
 
 /** True when the list is the default layout (same order, visibility and sizes of visible widgets). */
 export const isDefaultLayout = (list: readonly WidgetConfig[]) => matchesLayout(list, 'minimal');
 
-/** True when Home is the default or exactly one of the goal layouts (nothing arranged by hand). */
-export const isUntouchedLayout = (list: readonly WidgetConfig[]) => isDefaultLayout(list) || GOAL_LAYOUTS.some((k) => matchesLayout(list, k));
+/**
+ * True when Home is a layout Forge set up and nothing was arranged by hand: the default, a goal
+ * layout, or one an earlier version set up (the 1.6–1.7 default and goal layouts).
+ */
+export const isUntouchedLayout = (list: readonly WidgetConfig[]) =>
+  isDefaultLayout(list) || GOAL_LAYOUTS.some((k) => matchesLayout(list, k)) || matchesLayout(list, 'balanced') || Object.values(LEGACY_GOAL_LAYOUTS).some((p) => matchesPreset(list, p));
 
 // ───────────────────────── The grid ─────────────────────────
 

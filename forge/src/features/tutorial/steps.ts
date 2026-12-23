@@ -54,7 +54,7 @@ function statusHidden(ctx: TutorialContext): { body: string; points?: readonly s
     };
   if (!ctx.statusOnHome)
     return {
-      body: 'Your status window is not on Home right now. Add it back with Edit Home to see your level, attributes and exercise ranks, worked out only from what you log.',
+      body: 'The full status window is not on Home right now. Your level, worked out only from what you log, shows in a small line at the top of Home once there is something real. Add the window with Edit Home to see your attributes and exercise ranks too.',
     };
   return null;
 }
@@ -66,7 +66,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     anchor: 'tab.home',
     fallback: 'home.main',
     title: 'Home',
-    body: 'Your daily overview: today’s workout, steps, sleep, water and weight in one place.',
+    body: 'Your daily overview: today’s workout, food, steps, water, sleep and weight in one place. The + button logs any of them, for today or an earlier day.',
   },
   {
     key: 'status',

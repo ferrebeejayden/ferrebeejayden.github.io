@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { hasGoal, NO_GOAL, SUGGESTED_WATER_GOAL_ML } from '@/core/health/goals';
 import { CONTAINER_ML_RANGE, containerSize, MAX_CONTAINERS, validateContainer, validateWaterGoal, WATER_GOAL_RANGE, type WaterContainer } from '@/core/health/prefs';
 import { formatFluid, fromMl, toMl } from '@/core/units';
 import { setWaterContainers } from '@/db/repos/health';
@@ -27,10 +28,15 @@ export function WaterGoalSheet({ visible, onClose }: { visible: boolean; onClose
   return visible ? <GoalForm onClose={onClose} /> : null;
 }
 
+/**
+ * The daily water goal is optional (core/health/goals): "No goal" saves none, and the water
+ * screens then show amounts only. Without a goal the field starts from a suggestion to edit.
+ */
 function GoalForm({ onClose }: { onClose: () => void }) {
   const p = usePrefs();
   const u = p.unit_fluid;
-  const [amount, setAmount] = useState<number | null>(round(fromMl(p.water_goal_ml, u), u));
+  const has = hasGoal(p.water_goal_ml);
+  const [amount, setAmount] = useState<number | null>(round(fromMl(has ? p.water_goal_ml : SUGGESTED_WATER_GOAL_ML, u), u));
   const ml = amount == null ? null : Math.round(toMl(amount, u));
   const err = validateWaterGoal(ml);
   const save = () => {
@@ -40,8 +46,24 @@ function GoalForm({ onClose }: { onClose: () => void }) {
     toast(`Goal set to ${formatFluid(ml, u)} a day`);
     onClose();
   };
+  const clear = () => {
+    updatePreferences({ water_goal_ml: NO_GOAL });
+    haptic('success');
+    toast('No water goal · amounts only');
+    onClose();
+  };
   return (
-    <Sheet visible onClose={onClose} title="Daily water goal" footer={<Button title="Save goal" full disabled={!!err} onPress={save} />}>
+    <Sheet
+      visible
+      onClose={onClose}
+      title="Daily water goal"
+      footer={
+        <Row gap={space.sm}>
+          {has && <Button title="No goal" variant="secondary" onPress={clear} accessibilityLabel="No water goal: show amounts only" />}
+          <Button title="Save goal" style={{ flex: 1 }} disabled={!!err} onPress={save} />
+        </Row>
+      }
+    >
       <NumberField
         label="Goal"
         plausible="waterGoalMl"
@@ -60,6 +82,7 @@ function GoalForm({ onClose }: { onClose: () => void }) {
       </Text>
       <Note>There’s no single right amount. Needs vary with body size, activity, heat and what you eat, and food provides water too. Choose a target that suits you. Forge doesn’t reward drinking more than it.</Note>
       <Note icon="time-outline">A new goal applies from today. Earlier days keep the goal they had.</Note>
+      {!has && <Note icon="water-outline">You have no water goal now: Forge shows what you drink and nothing counts as missed. A goal is optional.</Note>}
     </Sheet>
   );
 }
@@ -75,11 +98,11 @@ export function WaterSettingsList({ onGoal, onContainer }: { onGoal: () => void;
       <Group>
         <ListRow
           title="Daily goal"
-          subtitle="Your own target · changes apply from today"
-          value={formatFluid(p.water_goal_ml, u)}
+          subtitle={hasGoal(p.water_goal_ml) ? 'Your own target · changes apply from today' : 'Optional · set one, or keep amounts only'}
+          value={hasGoal(p.water_goal_ml) ? formatFluid(p.water_goal_ml, u) : 'No goal'}
           icon="flag-outline"
           onPress={onGoal}
-          accessibilityLabel={`Daily water goal, ${formatFluid(p.water_goal_ml, u)}. Change`}
+          accessibilityLabel={hasGoal(p.water_goal_ml) ? `Daily water goal, ${formatFluid(p.water_goal_ml, u)}. Change` : 'Daily water goal: none. Set a goal'}
         />
       </Group>
       <Group>

@@ -39,9 +39,9 @@ const V11_LAYOUT: WidgetConfig[] = [
 
 const NEW_IN_12: WidgetId[] = ['goal_progress', 'plan_progress', 'supplements', 'yesterday', 'steps', 'water', 'sleep', 'body_weight'];
 const NEW_IN_13: WidgetId[] = ['cardio', 'friends'];
-/** 1.6: daily quests (third in the default order). */
+/** 1.6: daily quests. */
 const NEW_IN_16: WidgetId[] = ['quests'];
-/** 1.4: the status window (first in the default order) and the progression widgets (after Friends). */
+/** 1.4: the status window and the progression widgets (after Friends). */
 const NEW_IN_14: WidgetId[] = [
   'status',
   'avatar',
@@ -65,16 +65,17 @@ describe('dashboard layout merge (upgrades)', () => {
     expect(merged.slice(0, V11_LAYOUT.length)).toEqual(V11_LAYOUT);
     const appended = merged.slice(V11_LAYOUT.length);
     expect(ids(appended)).toEqual(ids(DEFAULT_DASHBOARD).filter((id) => NEW_IN_12.includes(id) || NEW_IN_13.includes(id) || NEW_IN_14.includes(id) || NEW_IN_16.includes(id)));
-    // The status window keeps its default place (first of the appended ones); the 1.4 progression
-    // widgets come last, after the 1.3 ones.
+    // The appended widgets follow the default order: since 1.8 that starts with the daily tiles
+    // (steps, water, sleep, weight), then the status window; the 1.4 progression widgets come last,
+    // after the 1.3 ones. (Before 1.8 the status window was first of the appended ones.)
     const after13 = NEW_IN_14.slice(1);
-    expect(ids(appended)[0]).toBe('status');
+    expect(ids(appended).slice(0, 5)).toEqual(['steps', 'water', 'sleep', 'body_weight', 'status']);
     expect(ids(appended).slice(-after13.length)).toEqual(after13);
     expect(ids(appended).slice(-(after13.length + NEW_IN_13.length), -after13.length)).toEqual(NEW_IN_13);
     // Appended widgets take their default size; only Goal progress (shown by 1.2 when appended) is visible.
     for (const w of appended) expect(w.size).toBe(DEFAULT_DASHBOARD.find((d) => d.id === w.id)!.size);
-    // An upgraded Home gains at most one visible widget, even though 1.4 shows the status window,
-    // steps, sleep, water and weight to new users (the status window is offered by a notice).
+    // An upgraded Home gains at most one visible widget, even though 1.8 shows steps, water, sleep
+    // and weight to new users (and 1.6 showed the status window, which is offered by a notice).
     expect(appended.filter((w) => w.visible).map((w) => w.id)).toEqual(['goal_progress']);
   });
 
@@ -173,7 +174,9 @@ describe('editing the layout', () => {
     expect(isDefaultLayout(restoreDefaults())).toBe(true);
     expect(isDefaultLayout(moveWidget(restoreDefaults(), 'nutrition', -1))).toBe(false);
     expect(isDefaultLayout(setSize(restoreDefaults(), 'body_weight', 'full'))).toBe(false);
-    expect(isDefaultLayout(setVisible(restoreDefaults(), 'steps', true))).toBe(false);
+    // (Steps is on the 1.8 default; daily quests are not.)
+    expect(isDefaultLayout(setVisible(restoreDefaults(), 'quests', true))).toBe(false);
+    expect(isDefaultLayout(setVisible(restoreDefaults(), 'steps', false))).toBe(false);
     // restoreDefaults returns a copy, not the shared constant.
     const r = restoreDefaults();
     r[0].visible = false;

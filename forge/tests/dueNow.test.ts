@@ -23,7 +23,7 @@ import { getPreferences, updatePreferences } from '@/db/repos/settings';
 import { dueFacts, dueNow } from '@/features/health/due';
 import { calendarReminders, getExtraReminders, setExtraReminder } from '@/features/settings/reminders';
 
-import { freshDb } from './helpers/db';
+import { freshDb, withPre18Goals } from './helpers/db';
 
 /** 13:00 today, local time. */
 function at(h: number, m = 0): Date {
@@ -59,6 +59,8 @@ describe('due now (database)', () => {
 
   it('lists what is due and drops it once done', () => {
     const t = today();
+    // Someone with the pre-1.8 goals (a 1.8 install starts without step and water goals; see below).
+    withPre18Goals();
     const n = getPreferences().notifications;
     updatePreferences({ notifications: { ...n, water: { enabled: true, everyMin: 120, start: '09:00', end: '20:00' }, steps: { enabled: true, time: '12:00' } } });
     setExtraReminder('readiness_checkin', { enabled: true, time: '08:00' });
@@ -69,6 +71,20 @@ describe('due now (database)', () => {
     logWater({ amountMl: 250, at: atMinutes(t, 13 * 60) });
     saveCheckin(t, { energy: 3 });
     expect(dueNow(at(13)).map((d) => d.key)).toEqual(['steps']);
+  });
+
+  it('without step and water goals (a new install), nothing counts as missed: steps only until some are logged, water by the reminder times', () => {
+    const t = today();
+    expect(getPreferences()).toMatchObject({ step_goal: 0, water_goal_ml: 0 });
+    const n = getPreferences().notifications;
+    updatePreferences({ notifications: { ...n, water: { enabled: true, everyMin: 120, start: '09:00', end: '20:00' }, steps: { enabled: true, time: '12:00' } } });
+    expect(dueNow(at(13)).map((d) => d.key)).toEqual(['water', 'steps']);
+    expect(dueNow(at(13)).find((d) => d.key === 'steps')?.detail).toBe('No steps logged today');
+    logWater({ amountMl: 300, at: atMinutes(t, 13 * 60) });
+    setManualSteps(t, 1200);
+    expect(dueNow(at(13)).map((d) => d.key)).toEqual([]);
+    // The calendar's step reminder doesn't name a goal there isn't.
+    expect(calendarReminders().find((r) => r.key === 'steps')?.body).not.toMatch(/goal/i);
   });
 
   it('keeps the other notification settings when saving the extra reminders', () => {

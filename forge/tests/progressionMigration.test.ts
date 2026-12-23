@@ -100,10 +100,12 @@ describe('migration v10', () => {
 });
 
 describe('1.3 backups and devices', () => {
-  it('gives an untouched 1.3 Home from a backup the current default, and keeps an arranged one', async () => {
+  it('gives an untouched 1.3 Home from a backup the Home its migrations give it (the 1.6 default), and keeps an arranged one', async () => {
     await v9Db();
     applyRows({ preferences: [{ id: 'me', theme: 'graphite', accent: 'theme', appearance_json: '{}', dashboard_json: V13_HOME, updated_at: Date.now() }] });
-    expect(getPreferences().dashboard.map((w) => w.id)).toEqual(DEFAULT_DASHBOARD.map((w) => w.id));
+    // 1.8: the frozen 1.6 default (migration v12's copy), not the new default for new installs.
+    expect(getPreferences().dashboard).toEqual(JSON.parse(V12_DEFAULT_HOME));
+    expect(getPreferences().dashboard.map((w) => w.id).sort()).toEqual(DEFAULT_DASHBOARD.map((w) => w.id).sort());
     const mine = JSON.parse(V13_HOME);
     mine.reverse();
     applyRows({ preferences: [{ id: 'me', theme: 'graphite', accent: 'theme', appearance_json: '{}', dashboard_json: JSON.stringify(mine), updated_at: Date.now() + 1000 }] });

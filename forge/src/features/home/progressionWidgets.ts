@@ -13,7 +13,7 @@
  */
 import { anyProgression, type ProgressionPrefs } from '@/core/progression/prefs';
 import { ATTRIBUTES, type Attribute } from '@/core/progression/rules';
-import { WIDGET_LABELS, type WidgetConfig, type WidgetId } from '@/db/repos/settings';
+import { DEFAULT_DASHBOARD, STATUS_NOTICE_KEY, WIDGET_LABELS, type WidgetConfig, type WidgetId } from '@/db/repos/settings';
 
 /** The switch a widget needs: any part of progression, one part, or the avatar switch. */
 export type ProgressionNeed = 'any' | 'levels' | 'attributes' | 'mastery' | 'achievements' | 'avatar';
@@ -148,18 +148,26 @@ export function hiddenNote(list: readonly WidgetConfig[], p: WithMaster): string
 
 // ───────────────────────── The status window notice ─────────────────────────
 
-/** kv key: the user answered the "status window is available" notice (Add to Home or Not now). */
-export const STATUS_NOTICE_KEY = 'home.statusNotice.dismissed';
+/** kv key: the user answered the "status window is available" notice (Add to Home or Not now). New installs start with it answered (db/repos/settings → ensureSingletons). */
+export { STATUS_NOTICE_KEY };
 
 const statusVisible = (list: readonly WidgetConfig[]) => list.some((w) => w.id === 'status' && w.visible);
+
+/** Home shows exactly the default's visible widgets (the 1.8 default leaves the status window off on purpose). */
+function isDefaultHome(list: readonly WidgetConfig[]): boolean {
+  const a = list.filter((w) => w.visible);
+  const b = DEFAULT_DASHBOARD.filter((w) => w.visible);
+  return a.length === b.length && a.every((w, i) => w.id === b[i].id && w.size === b[i].size);
+}
 
 /**
  * Home's one-time notice that the status window is available: for a Home that has it hidden (an
  * arranged 1.3 Home: upgrades add new widgets hidden), while some part of progression is on, until
- * the user answers it. A Home without a status entry at all can't add it and gets no notice.
+ * the user answers it. A Home without a status entry at all can't add it and gets no notice, and
+ * neither does the default Home, which shows the level line in the header instead.
  */
 export function showStatusNotice(o: { dashboard: readonly WidgetConfig[]; prefs: ProgressionSwitches; dismissed: boolean }): boolean {
-  return !o.dismissed && anyProgression(o.prefs) && o.dashboard.some((w) => w.id === 'status') && !statusVisible(o.dashboard);
+  return !o.dismissed && anyProgression(o.prefs) && o.dashboard.some((w) => w.id === 'status') && !statusVisible(o.dashboard) && !isDefaultHome(o.dashboard);
 }
 
 /** The notice's text, naming only what the switches show. */

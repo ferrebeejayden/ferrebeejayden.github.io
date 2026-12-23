@@ -159,12 +159,12 @@ describe('new installs', () => {
     await freshDb();
   });
 
-  it('start on Graphite with the theme accent, the default appearance and the 1.6 Home (status window first)', () => {
+  it('start on Graphite with the theme accent, the default appearance and the 1.8 Home (Daily essentials)', () => {
     const p = getPreferences();
     expect(p.theme).toBe('graphite');
     expect(p.accent).toBe('theme');
     expect(p.appearance).toEqual(DEFAULT_APPEARANCE);
-    expect(p.dashboard.filter((w) => w.visible).map((w) => w.id)).toEqual(['status', 'today_workout', 'quests', 'nutrition', 'body_weight', 'consistency']);
+    expect(p.dashboard.filter((w) => w.visible).map((w) => w.id)).toEqual(['today_workout', 'nutrition', 'steps', 'water', 'sleep', 'body_weight']);
     const pr = getProfile();
     expect(pr.tdee_method).toBeNull();
     expect(pr.avatar).toBeNull();
@@ -300,7 +300,9 @@ describe('restoring 1.2 backups and syncing with 1.2 devices', () => {
     const p = getPreferences();
     expect(p.accent).toBe('lime');
     expect(p.appearance.systemDark).toBe('original');
-    expect(p.dashboard.filter((w) => w.visible).map((w) => w.id)).toEqual(DEFAULT_DASHBOARD.filter((w) => w.visible).map((w) => w.id));
+    // The Home that device's own migrations give it (v9, v10 then v12: the 1.6 default, as above),
+    // not 1.8's new default for new installs (1.8: restores no longer follow the live default).
+    expect(p.dashboard.filter((w) => w.visible).map((w) => w.id)).toEqual(['status', 'today_workout', 'quests', 'nutrition', 'body_weight', 'consistency']);
   });
 
   it('leaves 1.3 rows exactly as saved', () => {
