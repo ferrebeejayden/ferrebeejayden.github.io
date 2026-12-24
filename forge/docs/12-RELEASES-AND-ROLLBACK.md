@@ -128,7 +128,7 @@ Releases so far. **ref** accepts the commit as well as the tag:
 
 | Release | Commit | Build on the live site | Tag |
 |---|---|---|---|
-| 1.8.0 | `a6fa6e3` | `20261223.155627-a6fa6e3` (live since 23 Dec 2026) | `forge-v1.8.0` |
+| 1.8.0 | `a6fa6e3` | `20261223.155627-a6fa6e3`; with accounts on, `20261224.214837-54c062a` (same app code, live since 24 Dec 2026) | `forge-v1.8.0` |
 | 1.7.0 | `4aa0efb` | `20261219.165926-4aa0efb` | `forge-v1.7.0` |
 | 1.6.0 | `6867f84` | `20261216.200321-6867f84` | `forge-v1.6.0` |
 | 1.5.1 | `f7699ed` | `20261215.194239-f7699ed` | `forge-v1.5.1` |

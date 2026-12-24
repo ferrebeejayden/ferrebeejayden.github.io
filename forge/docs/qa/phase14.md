@@ -46,6 +46,25 @@ device keeps its data.
   failed for a stale record (it expected 1.6.0 because that profile had already been updated in
   the 1.7 release); the check now compares with the new build instead.
 
+## Accounts turned on (24 Dec 2026, build `20261224.214837-54c062a`)
+
+The owner created the Supabase project, ran `setup.sql` and set the two GitHub variables. Same app
+code as 1.8.0; only the build settings changed.
+
+- The shipped files hold the project address and its publishable key, and no secret key. The
+  page's security policy allows that one project and nothing else.
+- Checked against the hosted project with the public key only (nothing created, no email sent):
+  sign-in service up; sign-up open with email confirmation required; every table and function
+  from `setup.sql` present; without signing in, every table refuses reads and writes and every
+  function except the Apple Health import refuses to run; the import rejects a malformed token
+  and an unknown one; the private schema is not reachable.
+- Live site suite, iPhone and Pixel emulation: 42 of 42. The Welcome screen offers Create an
+  account, Sign in and Continue without an account, and the guest path works as before.
+  (`prod.cjs` tapped "Get started", which this Welcome replaces; it now takes the guest button
+  and checks the other two choices are shown.)
+- Not checked from here: creating a real account (it needs an inbox), the redirect URL and SMTP
+  settings (not visible from outside), sync between two real devices, the Shortcut.
+
 ## The independent review
 
 An independent review of the account and sync code found eight problems before release. All are
@@ -79,6 +98,7 @@ failed there and pass now.
 
 - **On an iPhone:** the Home Screen app, the Shortcut itself (Health permissions, the automation,
   the Source filter), email links opening in Safari, offline use at the gym.
-- **The hosted Supabase project:** not created yet; accounts stay hidden on the live site until it
-  is (see doc 10). Real email delivery (SMTP) is untested.
+- **A real account on the hosted project:** sign-up, the confirmation email and its link, sign-in
+  on a second device and sync between them. Tested only on the local stack; the hosted project's
+  setup is checked from outside (above).
 - **Open Food Facts keyword search:** refused from this test machine; barcode lookup works.

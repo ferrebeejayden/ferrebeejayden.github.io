@@ -102,6 +102,9 @@ async function waitSaved(page, timeout = 20_000) {
   );
 }
 const btn = (page, name) => page.getByRole('button', { name, exact: true });
+// The Welcome screen's first button: "Get started", or "Continue without an account" when the
+// site is built with a backend and offers Create an account / Sign in as well.
+const startBtn = (page) => page.getByRole('button', { name: /^(Get started|Continue without an account)$/ });
 const vis = (loc) => loc.filter({ visible: true }).and(loc.page().locator(':not([inert] *)')).first();
 async function text(page, re, timeout = 20_000) {
   const loc = vis(page.getByText(re));
@@ -354,7 +357,7 @@ async function staticChecks() {
 // ───────────────────────────── first run, per device ─────────────────────────────
 
 async function onboard(page) {
-  await vis(btn(page, 'Get started')).click();
+  await vis(startBtn(page)).click();
   await page.getByLabel('Name (optional)').fill(PERSONA.name);
   await btn(page, 'Continue').click();
   await vis(page.getByRole('tab', { name: 'Male', exact: true })).click();
@@ -438,13 +441,16 @@ async function deviceFirstRun(key, build) {
     assert(res.status() === 200, `status ${res.status()}`);
     await appReady(page);
     await page.waitForURL(/\/onboarding/, { timeout: 30_000 });
-    await vis(btn(page, 'Get started')).waitFor({ timeout: 30_000 });
+    await vis(startBtn(page)).waitFor({ timeout: 30_000 });
     const ms = Date.now() - t0;
     const fcp = await page.evaluate(() => performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null);
     (report.measurements.firstLoad ??= {})[key] = { welcomeVisibleMs: ms, fcpMs: fcp && Math.round(fcp) };
     await shot(page, key, 'welcome');
+    // With a backend, the Welcome offers all three first-launch choices.
+    const accounts = (await startBtn(page).first().innerText()).trim() !== 'Get started';
+    if (accounts) for (const b of ['Create an account', 'Sign in']) assert(await btn(page, b).isVisible(), `"${b}" missing next to "Continue without an account"`);
     assert(!errors.length, errors.join(' | '));
-    return `Welcome visible ${ms} ms after navigation (FCP ${Math.round(fcp)} ms), cold cache over the network`;
+    return `Welcome visible ${ms} ms after navigation (FCP ${Math.round(fcp)} ms), cold cache over the network; ${accounts ? 'Create an account, Sign in and Continue without an account offered' : 'no account options (no backend configured)'}`;
   });
 
   await check(g, 'service worker: active, controls the app, whole app precached', async () => {
